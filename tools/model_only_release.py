@@ -464,12 +464,11 @@ def sandbox_build(repo, sandbox):
 
 
 def remote_head(repo, branch):
-    out = run(["git", "ls-remote", "--exit-code", f"https://github.com/{repo}.git", f"refs/heads/{branch}"],
-              env={"PATH": "/usr/bin:/bin", "GIT_TERMINAL_PROMPT": "0", "HOME": "/nonexistent",
-                   "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}, cwd="/")
-    lines = [l.split("\t") for l in out.splitlines() if l.strip()]
-    require(len(lines) == 1 and lines[0][1] == f"refs/heads/{branch}", f"fresh GitHub {branch} head unavailable")
-    return lines[0][0]
+    """Fresh head from the GitHub REST API (not git, so no URL rewrite or mirror applies)."""
+    require(re.fullmatch(r"popcre/designflow-[a-z-]+", repo) and branch in ("develop", "sandbox-albert"), "ref refused")
+    sha = run(["/usr/bin/gh", "api", f"repos/{repo}/git/ref/heads/{branch}", "--jq", ".object.sha"]).strip()
+    require(re.fullmatch(r"[0-9a-f]{40}", sha), f"fresh GitHub {branch} head unavailable")
+    return sha
 
 
 def verify_promote(root, repo, target_branch, build_fn=sandbox_build, remote_fn=remote_head):
