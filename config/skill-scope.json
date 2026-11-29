@@ -1,7 +1,9 @@
 {
   "schema_version": 1,
-  "description": "Repository-scoped skills. Skill name maps to repository identity keys from config/repo-identities.tsv. A skill absent from this file installs globally. Protected skills (config/skill-trigger-policy.json) must never appear here — their automatic trigger is the enforcement. DesignFlow skills stay global because sessions run from the non-git dflow_plm parent.",
+  "description": "Repository-scoped skills. Skill name maps to repository identity keys from config/repo-identities.tsv. A skill absent from this file installs globally. Protected skills (config/skill-trigger-policy.json) must never appear here — their automatic trigger is the enforcement. Scoped skills also propagate to non-git multi-repo parent folders (e.g. dflow_plm) alongside the owning repo.",
   "skills": {
+    "ag-dev": ["designflow-frontend"],
+    "ag-update": ["designflow-frontend"],
     "disney-source-data-scrape": ["licensor-source-data"],
     "licensor-incremental-capture": ["licensor-source-data"],
     "nbcu-creative-assets-scrape": ["licensor-source-data"],

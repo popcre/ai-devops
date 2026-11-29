@@ -462,6 +462,69 @@ printf ready > "$(dirname "$0")/muse-store-called"
     Assert-True (Test-Path (Join-Path $fixture "bin\muse-store-called")) "Muse install stage did not invoke store-key --if-missing"
     Assert-True ($output -match "Muse protected per-user key store is ready") "Muse install stage did not report protected key-store readiness"
 
+    # Repository-scoped skills (config/skill-scope.json): skip globals,
+    # quarantine any existing global copy, reject protected skills, deliver to
+    # nested clone + non-git multi-repo parent, and leave git-tracked copies alone.
+    $fixture = New-Fixture "scoped-skills"
+    New-TestSkill $fixture "shared" "repo-only-skill"
+    New-TestSkill $fixture "shared" "protected-skill"
+    New-Item -ItemType Directory -Force -Path (Join-Path $fixture "config") | Out-Null
+    '{"schema_version":1,"skills":{"repo-only-skill":["demo-app"]}}' | Set-Content -LiteralPath (Join-Path $fixture "config\skill-scope.json")
+    '{"schema_version":1,"repeated_run_minimum":3,"platforms":["windows","linux"],"protected_skills":["protected-skill"]}' | Set-Content -LiteralPath (Join-Path $fixture "config\skill-trigger-policy.json")
+    $idFile = Join-Path $TempRoot "scoped-skills\identities.tsv"
+    "demo-app`tgithub.com/example/demo-app" | Set-Content -LiteralPath $idFile
+    $scanRoot = Join-Path $TempRoot "scoped-skills\clones"
+    $parentDir = Join-Path $scanRoot "dflow_plm"
+    $childRepo = Join-Path $parentDir "demo-app"
+    New-Item -ItemType Directory -Force -Path (Join-Path $childRepo ".agents\skills\repo-only-skill") | Out-Null
+    git -C $childRepo init -q
+    git -C $childRepo remote add origin https://github.com/example/demo-app.git
+    @("---", "name: repo-only-skill", "description: tracked-upstream", "---") | Set-Content -LiteralPath (Join-Path $childRepo ".agents\skills\repo-only-skill\SKILL.md")
+    git -C $childRepo -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgSign=false add .agents/skills/repo-only-skill/SKILL.md
+    git -C $childRepo -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgSign=false commit -qm "track" | Out-Null
+    git -C $fixture add config/skill-scope.json config/skill-trigger-policy.json skills/shared/repo-only-skill skills/shared/protected-skill
+    git -C $fixture -c "core.hooksPath=$NoHooks" commit -m "add scoped skill fixture" | Out-Null
+    git -C $fixture push | Out-Null
+
+    $scopedClaude = Join-Path $TempRoot "scoped-skills\claude"
+    $scopedCodex = Join-Path $TempRoot "scoped-skills\codex"
+    # Seed old global copy to prove quarantine runs for scoped skills.
+    New-Item -ItemType Directory -Force -Path (Join-Path $scopedClaude "skills\repo-only-skill") | Out-Null
+    "old global" | Set-Content -LiteralPath (Join-Path $scopedClaude "skills\repo-only-skill\SKILL.md")
+    "" | Set-Content -LiteralPath (Join-Path $scopedClaude "skills\repo-only-skill\.ai-devops-managed")
+
+    $oldIdEnv = $env:AI_REPO_IDENTITY_FILE
+    $oldRootsEnv = $env:AI_REPO_CLONE_ROOTS
+    try {
+        $env:AI_REPO_IDENTITY_FILE = $idFile
+        $env:AI_REPO_CLONE_ROOTS = $scanRoot
+        $output = Invoke-Installer $fixture $scopedClaude $scopedCodex
+    } finally {
+        if ($null -ne $oldIdEnv) { $env:AI_REPO_IDENTITY_FILE = $oldIdEnv } else { Remove-Item Env:\AI_REPO_IDENTITY_FILE -ErrorAction SilentlyContinue }
+        if ($null -ne $oldRootsEnv) { $env:AI_REPO_CLONE_ROOTS = $oldRootsEnv } else { Remove-Item Env:\AI_REPO_CLONE_ROOTS -ErrorAction SilentlyContinue }
+    }
+    Assert-True (-not (Test-Path (Join-Path $scopedClaude "skills\repo-only-skill"))) "scoped skill installed globally in Claude"
+    Assert-True (-not (Test-Path (Join-Path $scopedCodex "skills\repo-only-skill"))) "scoped skill installed globally in Codex"
+    Assert-True (Test-Path (Join-Path $scopedClaude "skills-quarantine\repo-only-skill\SKILL.md")) "old global scoped skill was not quarantined"
+    Assert-True (Test-Path (Join-Path $parentDir ".claude\skills\repo-only-skill\SKILL.md")) "parent folder missing .claude skill"
+    Assert-True (Test-Path (Join-Path $parentDir ".agents\skills\repo-only-skill\SKILL.md")) "parent folder missing .agents skill"
+    Assert-True (Test-Path (Join-Path $childRepo ".claude\skills\repo-only-skill\SKILL.md")) "child repo missing .claude skill"
+    Assert-True ((Get-Content -Raw -LiteralPath (Join-Path $childRepo ".agents\skills\repo-only-skill\SKILL.md")) -match "tracked-upstream") "git-tracked skill was overwritten"
+    Assert-True (-not (git -C $childRepo status --porcelain)) "child repo working tree dirty after scoped skill install"
+    Assert-True (-not (Test-Path (Join-Path $scanRoot ".claude\skills\repo-only-skill"))) "scan root received scoped skill"
+
+    '{"schema_version":1,"skills":{"protected-skill":["demo-app"]}}' | Set-Content -LiteralPath (Join-Path $fixture "config\skill-scope.json")
+    git -C $fixture add config/skill-scope.json
+    git -C $fixture -c "core.hooksPath=$NoHooks" commit -m "invalid protected scope" | Out-Null
+    git -C $fixture push | Out-Null
+    $rejected = $false
+    try {
+        $null = Invoke-Installer $fixture $scopedClaude $scopedCodex
+    } catch {
+        if ($_.Exception.Message -match "protected") { $rejected = $true }
+    }
+    Assert-True $rejected "protected skill in skill-scope.json was not rejected"
+
     Write-Host "PASS: install-ai-devops-windows"
 } finally {
     Remove-Item -LiteralPath $TempRoot -Recurse -Force -ErrorAction SilentlyContinue

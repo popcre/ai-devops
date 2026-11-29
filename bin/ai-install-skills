@@ -645,11 +645,17 @@ find_repo_clone_roots() {
     printf '%s\n' "${_CLONE_ROOTS_CACHE[$key]}"
     return 0
   fi
-  local root clone url identity wt canonical collected=""
+  local root sub clone url identity wt canonical collected=""
+  local -a candidates=()
   local -A seen=()
   while IFS= read -r root; do
-    [[ -n "$root" && -d "$root/$key" ]] || continue
-    clone="$root/$key"
+    [[ -n "$root" && -d "$root" ]] || continue
+    [[ -d "$root/$key" ]] && candidates+=("$root/$key")
+    for sub in "$root"/*/; do
+      [[ -d "${sub}$key" ]] && candidates+=("${sub%/}/$key")
+    done
+  done < <(skill_clone_roots)
+  for clone in "${candidates[@]}"; do
     [[ -d "$clone/.git" || -f "$clone/.git" ]] || continue
     url="$(git -C "$clone" remote get-url origin 2>/dev/null || true)"
     [[ -n "$url" ]] || continue
@@ -671,8 +677,53 @@ find_repo_clone_roots() {
       printf '%s\n' "$clone"
       git -C "$clone" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p'
     )
-  done < <(skill_clone_roots)
+  done
   _CLONE_ROOTS_CACHE["$key"]="$collected"
+  printf '%s' "$collected"
+}
+
+declare -A _DELIVERY_ROOTS_CACHE=()
+find_repo_delivery_roots() {
+  local key="$1"
+  if [[ -n "${_DELIVERY_ROOTS_CACHE[$key]:-}" ]]; then
+    printf '%s\n' "${_DELIVERY_ROOTS_CACHE[$key]}"
+    return 0
+  fi
+  local wt canonical parent parent_canon scan_root collected="" is_scan=0
+  local -a scan_roots=()
+  local -A seen=()
+  while IFS= read -r scan_root; do
+    [[ -n "$scan_root" ]] && scan_roots+=("$scan_root")
+  done < <(skill_clone_roots)
+  while IFS= read -r wt; do
+    [[ -n "$wt" && -d "$wt" ]] || continue
+    canonical="$(ai_path_canonical "$wt")" || continue
+    if [[ -z "${seen[$canonical]:-}" ]]; then
+      seen[$canonical]=1
+      collected+="$wt"$'\n'
+    fi
+    # Only primary clones (.git dir) propagate to a multi-repo non-git parent.
+    [[ -d "$wt/.git" ]] || continue
+    parent="$(dirname "$wt")"
+    [[ -n "$parent" && -d "$parent" && ! -e "$parent/.git" ]] || continue
+    case "$(basename "$parent")" in
+      worktrees|*.worktrees|*-worktrees) continue ;;
+    esac
+    is_scan=0
+    for scan_root in "${scan_roots[@]}"; do
+      if ai_same_path "$parent" "$scan_root"; then
+        is_scan=1
+        break
+      fi
+    done
+    ((is_scan)) && continue
+    parent_canon="$(ai_path_canonical "$parent")" || continue
+    if [[ -z "${seen[$parent_canon]:-}" ]]; then
+      seen[$parent_canon]=1
+      collected+="$parent"$'\n'
+    fi
+  done < <(find_repo_clone_roots "$key")
+  _DELIVERY_ROOTS_CACHE["$key"]="$collected"
   printf '%s' "$collected"
 }
 
@@ -689,6 +740,7 @@ git_exclude_file() {
 
 ensure_git_exclude() {
   local clone="$1" pattern="$2" exclude
+  [[ -e "$clone/.git" ]] || return 0
   exclude="$(git_exclude_file "$clone")" || return 0
   [[ -n "$exclude" ]] || return 0
   do_write mkdir -p "$(dirname "$exclude")"
@@ -711,23 +763,31 @@ source_dir_for_skill() {
   return 1
 }
 
-# Install one repository-scoped skill into each owning clone's client folders.
+# Install one repository-scoped skill into each owning clone's client folders
+# and any non-git multi-repo parent folder (skipping git-tracked files).
 install_repo_scoped_skill() {
-  local name="$1" src key clone
+  local name="$1" src key target subdir_label subdir label
   src="$(source_dir_for_skill "$name")" || return 0
   echo "repo-scoped $name -> ${SKILL_SCOPE_KEYS[$name]}"
   while IFS= read -r key; do
     [[ -n "$key" ]] || continue
-    while IFS= read -r clone; do
-      [[ -n "$clone" ]] || continue
-      ensure_git_exclude "$clone" ".claude/skills/"
-      ensure_git_exclude "$clone" ".agents/skills/"
-      run mkdir -p "$clone/.claude/skills" "$clone/.agents/skills"
-      # Claude Code: <repo>/.claude/skills (proven by designflow-frontend).
-      # Codex:       <repo>/.agents/skills (OpenAI "Build skills" docs).
-      reconcile_skill "$src" "$clone/.claude/skills" "$name" "repo-claude" "$clone"
-      reconcile_skill "$src" "$clone/.agents/skills" "$name" "repo-codex" "$clone"
-    done < <(find_repo_clone_roots "$key")
+    while IFS= read -r target; do
+      [[ -n "$target" ]] || continue
+      if [[ -e "$target/.git" ]]; then
+        ensure_git_exclude "$target" ".claude/skills/"
+        ensure_git_exclude "$target" ".agents/skills/"
+      fi
+      for subdir_label in ".claude/skills:repo-claude" ".agents/skills:repo-codex"; do
+        subdir="${subdir_label%%:*}"
+        label="${subdir_label#*:}"
+        if [[ -e "$target/.git" ]] && git -C "$target" ls-files --error-unmatch "$subdir/$name/SKILL.md" >/dev/null 2>&1; then
+          echo "  = $name ($label) tracked in git — left untouched"
+          continue
+        fi
+        run mkdir -p "$target/$subdir"
+        reconcile_skill "$src" "$target/$subdir" "$name" "$label" "$target"
+      done
+    done < <(find_repo_delivery_roots "$key")
   done < <(skill_scope_key_list "$name")
 }
 

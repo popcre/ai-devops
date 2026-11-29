@@ -832,6 +832,92 @@ function Sync-SkillFiles {
     }
 }
 
+function Read-SkillScope {
+    param([string]$Root)
+
+    $scopeMap = @{}
+    $scopeFile = Join-Path $Root "config\skill-scope.json"
+    if (-not (Test-Path -LiteralPath $scopeFile)) {
+        return $scopeMap
+    }
+
+    $protected = @()
+    $policyFile = Join-Path $Root "config\skill-trigger-policy.json"
+    if (Test-Path -LiteralPath $policyFile) {
+        $policyObj = Get-Content -Raw -LiteralPath $policyFile | ConvertFrom-Json
+        if ($policyObj -and $policyObj.protected_skills) {
+            $protected = @($policyObj.protected_skills | ForEach-Object { [string]$_ })
+        }
+    }
+
+    $scopeObj = Get-Content -Raw -LiteralPath $scopeFile | ConvertFrom-Json
+    if ($scopeObj -and $scopeObj.skills) {
+        foreach ($prop in $scopeObj.skills.PSObject.Properties) {
+            $skillName = [string]$prop.Name
+            $keys = @($prop.Value | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | ForEach-Object { [string]$_ })
+            if ($keys.Count -eq 0) {
+                throw "skill-scope.json entry '$skillName' has no repository keys."
+            }
+            if ($protected -contains $skillName) {
+                throw "skill-scope.json lists protected skill '$skillName'; it must stay global."
+            }
+            $scopeMap[$skillName] = $keys
+        }
+    }
+    return $scopeMap
+}
+
+function Reconcile-SingleSkill {
+    param(
+        [string]$SkillPath,
+        [string]$DestRoot,
+        [string]$SkillName,
+        [string]$Label,
+        [string]$BackupRoot
+    )
+
+    $dest = Join-Path $DestRoot $SkillName
+    $info = Get-SkillState -Source $SkillPath -Dest $dest
+    $changed = $info.Changed
+    $prefix = ""
+    if ($SkillsDryRun) { $prefix = "[skills-dry-run] " }
+
+    switch ($info.State) {
+        "identical" {
+            Write-Note "$prefix= $SkillName ($Label) up to date"
+            $markerHashes = Read-SkillMarker (Join-Path $dest $script:ManagedMarker)
+            $markerCurrent = $markerHashes.Count -eq $info.SourceHashes.Count
+            foreach ($rel in $info.SourceHashes.Keys) {
+                if ($markerHashes[$rel] -ne $info.SourceHashes[$rel]) { $markerCurrent = $false }
+            }
+            if (-not $markerCurrent) {
+                Write-SkillMarker -Dest $dest -SourceHashes $info.SourceHashes
+            }
+            return
+        }
+        "absent" {
+            Write-Note "$prefix+ $SkillName ($Label) install"
+            $changed = @($info.SourceHashes.Keys)
+        }
+        "update" {
+            Write-Note "$prefix~ $SkillName ($Label) update, $($changed.Count) file(s): $($changed -join ' ')"
+        }
+        "local-edits" {
+            Write-Warning "! $SkillName ($Label) LOCAL EDITS - backing up, then updating: $($changed -join ' ')"
+            Backup-InstalledPath -Path $dest -BackupRoot $BackupRoot -Name $SkillName
+        }
+        "unmanaged" {
+            Write-Warning "! $SkillName ($Label) exists but ai-devops never installed it - backing up, then adopting"
+            Backup-InstalledPath -Path $dest -BackupRoot $BackupRoot -Name $SkillName
+            if (-not $SkillsDryRun) { Remove-Item -LiteralPath $dest -Recurse -Force }
+            $changed = @($info.SourceHashes.Keys)
+        }
+    }
+
+    Sync-SkillFiles -Source $SkillPath -Dest $dest -Changed $changed
+    Write-SkillMarker -Dest $dest -SourceHashes $info.SourceHashes
+}
+
 function Install-SkillFolder {
     param(
         [string]$SourceRoot,
@@ -847,66 +933,102 @@ function Install-SkillFolder {
 
     Ensure-Directory $DestRoot
     $count = 0
+    $prefix = if ($SkillsDryRun) { "[skills-dry-run] " } else { "" }
     Get-ChildItem -LiteralPath $SourceRoot -Directory | ForEach-Object {
         $skillFile = Join-Path $_.FullName "SKILL.md"
         if (-not (Test-Path -LiteralPath $skillFile)) {
             return
         }
 
-        # Capture these BEFORE the switch: inside a switch block $_ is the
-        # switch's own value, not the pipeline item, so $_.Name would be empty.
         $skillName = $_.Name
-        $skillPath = $_.FullName
-        $dest = Join-Path $DestRoot $skillName
-        $info = Get-SkillState -Source $skillPath -Dest $dest
-        $changed = $info.Changed
-        $prefix = ""
-        if ($SkillsDryRun) { $prefix = "[skills-dry-run] " }
-
-        switch ($info.State) {
-            "identical" {
-                Write-Note "$prefix= $skillName ($Label) up to date"
-                # Reconcile stale metadata without rewriting current content.
-                $markerHashes = Read-SkillMarker (Join-Path $dest $script:ManagedMarker)
-                $markerCurrent = $markerHashes.Count -eq $info.SourceHashes.Count
-                foreach ($rel in $info.SourceHashes.Keys) {
-                    if ($markerHashes[$rel] -ne $info.SourceHashes[$rel]) { $markerCurrent = $false }
-                }
-                if (-not $markerCurrent) {
-                    Write-SkillMarker -Dest $dest -SourceHashes $info.SourceHashes
-                }
-                $script:InstalledSkillCount += 1
-                $count += 1
-                return
-            }
-            "absent" {
-                Write-Note "$prefix+ $skillName ($Label) install"
-                $changed = @($info.SourceHashes.Keys)
-            }
-            "update" {
-                Write-Note "$prefix~ $skillName ($Label) update, $($changed.Count) file(s): $($changed -join ' ')"
-            }
-            "local-edits" {
-                Write-Warning "! $skillName ($Label) LOCAL EDITS - backing up, then updating: $($changed -join ' ')"
-                Backup-InstalledPath -Path $dest -BackupRoot (Join-Path $ClientHome "skills-backup") -Name $skillName
-            }
-            "unmanaged" {
-                Write-Warning "! $skillName ($Label) exists but ai-devops never installed it - backing up, then adopting"
-                Backup-InstalledPath -Path $dest -BackupRoot (Join-Path $ClientHome "skills-backup") -Name $skillName
-                if (-not $SkillsDryRun) { Remove-Item -LiteralPath $dest -Recurse -Force }
-                $changed = @($info.SourceHashes.Keys)
-            }
+        if ($script:SkillScope -and $script:SkillScope.ContainsKey($skillName)) {
+            Write-Note "$prefix> $skillName ($Label) repo-scoped - not installed globally"
+            return
         }
 
-        Sync-SkillFiles -Source $skillPath -Dest $dest -Changed $changed
-        # Stamp as ai-devops-managed so a later run may retire it. Vendor skills
-        # sharing this root never get the marker and are never moved.
-        Write-SkillMarker -Dest $dest -SourceHashes $info.SourceHashes
+        Reconcile-SingleSkill `
+            -SkillPath $_.FullName `
+            -DestRoot $DestRoot `
+            -SkillName $skillName `
+            -Label $Label `
+            -BackupRoot (Join-Path $ClientHome "skills-backup")
         $script:InstalledSkillCount += 1
         $count += 1
     }
 
     return $count
+}
+
+function Add-RepoSkillGitExclude {
+    param([string]$Root, [string[]]$Patterns)
+
+    if ($SkillsDryRun) { return }
+    if (-not (Test-Path -LiteralPath (Join-Path $Root ".git"))) { return }
+    $commonOut = Invoke-GitCommand @("-C", $Root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    if ($script:LastGitExitCode -ne 0 -or -not $commonOut) { return }
+    $common = ([string]($commonOut | Select-Object -Last 1)).Trim()
+    if (-not $common) { return }
+    $exclude = Join-Path $common "info\exclude"
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $exclude) | Out-Null
+    $existing = if (Test-Path -LiteralPath $exclude) { @(Get-Content -LiteralPath $exclude) } else { @() }
+    foreach ($pat in $Patterns) {
+        if ($existing -notcontains $pat) {
+            Add-Content -LiteralPath $exclude -Value $pat
+            $existing += $pat
+        }
+    }
+}
+
+function Install-RepoScopedSkills {
+    param([string]$Root)
+
+    if (-not $script:SkillScope -or $script:SkillScope.Count -eq 0) { return }
+    $identityPath = if ($env:AI_REPO_IDENTITY_FILE) { $env:AI_REPO_IDENTITY_FILE } else { Join-Path $Root "config\repo-identities.tsv" }
+    $clientDirs = @(
+        @{ Subdir = ".claude\skills"; Rel = ".claude/skills"; Label = "repo-claude" },
+        @{ Subdir = ".agents\skills"; Rel = ".agents/skills"; Label = "repo-codex" }
+    )
+    $orderedSkills = [string[]]@($script:SkillScope.Keys)
+    [Array]::Sort($orderedSkills, [StringComparer]::Ordinal)
+    foreach ($skillName in $orderedSkills) {
+        $srcDir = $null
+        foreach ($tree in @("claude", "codex", "shared")) {
+            $candidate = Join-Path $Root "skills\$tree\$skillName"
+            if (Test-Path -LiteralPath (Join-Path $candidate "SKILL.md")) {
+                $srcDir = $candidate
+                break
+            }
+        }
+        if (-not $srcDir) { continue }
+        $keys = @($script:SkillScope[$skillName])
+        Write-Note "repo-scoped $skillName -> $($keys -join ',')"
+        foreach ($key in $keys) {
+            $targets = @(Get-AiDevOpsProjectDeliveryRoots -Key $key -Path $identityPath | Where-Object { $_ })
+            foreach ($target in $targets) {
+                $isGit = Test-Path -LiteralPath (Join-Path $target ".git")
+                if ($isGit) {
+                    Add-RepoSkillGitExclude -Root $target -Patterns @(".claude/skills/", ".agents/skills/")
+                }
+                foreach ($c in $clientDirs) {
+                    if ($isGit) {
+                        Invoke-GitCommand @("-C", $target, "ls-files", "--error-unmatch", "$($c.Rel)/$skillName/SKILL.md") 2>$null | Out-Null
+                        if ($script:LastGitExitCode -eq 0) {
+                            Write-Note "= $skillName ($($c.Label)) tracked in git - left untouched"
+                            continue
+                        }
+                    }
+                    $destRoot = Join-Path $target $c.Subdir
+                    Ensure-Directory $destRoot
+                    Reconcile-SingleSkill `
+                        -SkillPath $srcDir `
+                        -DestRoot $destRoot `
+                        -SkillName $skillName `
+                        -Label $c.Label `
+                        -BackupRoot (Join-Path $target "skills-backup")
+                }
+            }
+        }
+    }
 }
 
 # Quarantine skills ai-devops installed that the repo no longer ships. Generic
@@ -930,7 +1052,11 @@ function Invoke-OrphanSkillPruning {
     foreach ($src in $SourceRoots) {
         if (-not (Test-Path -LiteralPath $src)) { continue }
         Get-ChildItem -LiteralPath $src -Directory | ForEach-Object {
-            if (Test-Path -LiteralPath (Join-Path $_.FullName "SKILL.md")) { $expected += $_.Name }
+            if (Test-Path -LiteralPath (Join-Path $_.FullName "SKILL.md")) {
+                if (-not ($script:SkillScope -and $script:SkillScope.ContainsKey($_.Name))) {
+                    $expected += $_.Name
+                }
+            }
         }
     }
     # An empty repo set means a broken checkout, not that everything retired.
@@ -1127,6 +1253,7 @@ if ($SourceGateOnly) {
 }
 
 Assert-NoSharedSkillCollisions -Root $RepoPath
+$script:SkillScope = Read-SkillScope -Root $RepoPath
 
 Write-Step "Installing Claude skills"
 $script:InstalledSkillCount = 0
@@ -1251,6 +1378,11 @@ if (Test-Path -LiteralPath $AntigravityHome) {
     Invoke-OrphanSkillPruning -ClientHome $AntigravityHome -Label "Antigravity" -Root $RepoPath -SourceRoots $agySkillRoots
 } else {
     Write-Note "Antigravity home not present - Antigravity skills stage was skipped."
+}
+
+if ($script:SkillScope -and $script:SkillScope.Count -gt 0) {
+    Write-Step "Installing repository-scoped skills"
+    Install-RepoScopedSkills -Root $RepoPath
 }
 
 Write-Step "Installing global instruction files"
