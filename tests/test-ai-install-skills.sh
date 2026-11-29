@@ -451,6 +451,24 @@ grep -qxF '.claude/skills/' "$clones/demo-app/.git/info/exclude" || fail "claude
 grep -qxF '.agents/skills/' "$clones/demo-app/.git/info/exclude" || fail "codex skills not excluded from git"
 grep -Fq 'repo-scoped' "$TMP_ROOT/reposcope.out" || fail "repo-scoped install not reported"
 
+echo "10b/13 nested multi-repo parent receives scoped skills and tracked copy stays untouched"
+nested_clones="$TMP_ROOT/nested/clones"
+nested_parent="$nested_clones/dflow_plm"
+nested_child="$nested_parent/demo-app"
+mkdir -p "$nested_child/.agents/skills/repo-only-skill"
+git -C "$nested_child" init -q
+git -C "$nested_child" remote add origin https://github.com/example/demo-app.git
+printf '%s\n' '---' 'name: repo-only-skill' 'description: tracked-upstream' '---' > "$nested_child/.agents/skills/repo-only-skill/SKILL.md"
+git -C "$nested_child" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgSign=false add .agents/skills/repo-only-skill/SKILL.md
+git -C "$nested_child" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgSign=false commit -qm "track repo skill"
+AI_SKILL_CLONE_ROOTS="$nested_clones" run_installer "$fixture" "$TMP_ROOT/nested/claude" "$TMP_ROOT/nested/codex" >"$TMP_ROOT/nested.out"
+assert_file "$nested_parent/.claude/skills/repo-only-skill/SKILL.md"
+assert_file "$nested_parent/.agents/skills/repo-only-skill/SKILL.md"
+assert_file "$nested_child/.claude/skills/repo-only-skill/SKILL.md"
+grep -Fq 'description: tracked-upstream' "$nested_child/.agents/skills/repo-only-skill/SKILL.md" || fail "git-tracked skill was overwritten"
+[[ -z "$(git -C "$nested_child" status --porcelain)" ]] || fail "nested repo working tree is dirty after scoped install"
+assert_absent "$nested_clones/.claude/skills/repo-only-skill"
+
 echo "11/13 protected skill in the scope file is rejected"
 fixture="$TMP_ROOT/protect/repo"; claude="$TMP_ROOT/protect/claude"; codex="$TMP_ROOT/protect/codex"
 make_fixture "$fixture"
