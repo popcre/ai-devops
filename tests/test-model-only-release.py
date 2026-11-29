@@ -208,6 +208,9 @@ class Promote(unittest.TestCase):
         with self.assertRaisesRegex(mor.Refused, "only for develop"):
             mor.verify_promote(d, REPO, "main", build_fn=lambda r, s: "b", remote_fn=lambda r, b: "")
 
+    def test_computed_require_ignored(self):
+        self.assertEqual(mor.code_requires("require('./seed' + x); require('./a')"), ["./a"])
+
     def test_stale_sandbox_ref_refused(self):
         d, sb = self.setup(["scripts/seed-writer.js"])
         self.remote = {"sandbox-albert": "0" * 40}

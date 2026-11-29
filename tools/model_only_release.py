@@ -420,7 +420,9 @@ def code_requires(src):
         start = m.end()
         end = code.find(m.group(1), start)
         require(end > start, "unterminated require literal")
-        found.append(code[start:end])
+        # Only a complete single-literal call counts: require('x') — never a computed name.
+        if re.match(r"\s*\)", code[end + 1:]):
+            found.append(code[start:end])
     return found
 
 
@@ -463,7 +465,8 @@ def sandbox_build(repo, sandbox):
 
 def remote_head(repo, branch):
     out = run(["git", "ls-remote", "--exit-code", f"https://github.com/{repo}.git", f"refs/heads/{branch}"],
-              env={"PATH": "/usr/bin:/bin", "GIT_TERMINAL_PROMPT": "0", "HOME": os.environ.get("HOME", "/nonexistent")})
+              env={"PATH": "/usr/bin:/bin", "GIT_TERMINAL_PROMPT": "0", "HOME": "/nonexistent",
+                   "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"}, cwd="/")
     lines = [l.split("\t") for l in out.splitlines() if l.strip()]
     require(len(lines) == 1 and lines[0][1] == f"refs/heads/{branch}", f"fresh GitHub {branch} head unavailable")
     return lines[0][0]
