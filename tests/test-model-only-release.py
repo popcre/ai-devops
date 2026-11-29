@@ -92,6 +92,24 @@ class Lane(unittest.TestCase):
         with self.assertRaisesRegex(mor.Refused, "may not be removed"):
             self.verify(d)
 
+    def test_codex_findings_refused(self):
+        cases = {
+            "implicit timestamps": MODEL.replace(", timestamps: false", ""),
+            "version option": MODEL.replace("timestamps: false", "timestamps: false, version: true"),
+            "conditional virtual": MODEL.replace("type: DataTypes.VIRTUAL", "type: x ? DataTypes.VIRTUAL : DataTypes.TEXT"),
+            "unresolved attribute": MODEL.replace("name: { type: DataTypes.TEXT, allowNull: false },", "name: someDef,"),
+        }
+        for label, src in cases.items():
+            with self.subTest(label), self.assertRaises(mor.Refused):
+                self.verify(self.repo({"models/db/productType.js": src}))
+        with self.assertRaisesRegex(mor.Refused, "structure/DDL"):
+            self.verify(self.repo({"models/db/productType.js": MODEL, "docs/migrations/001.js": "x", "docs/x.sql": "y"}))
+        with self.assertRaisesRegex(mor.Refused, "disagrees"):
+            self.verify(self.repo({"models/db/productType.js": MODEL.replace("timestamps: false", "timestamps: false, schema: 'plm'")}))
+        nopk = MODEL.replace("id: { type: DataTypes.BIGINT, primaryKey: true },", "")
+        with self.assertRaisesRegex(mor.Refused, "columns missing.*id"):
+            self.verify(self.repo({"models/db/productType.js": nopk}), db={"dflow.product_type": {"name", "display_label"}})
+
     def test_main_target_unaffected(self):
         d = self.repo({"models/db/productType.js": MODEL})
         for branch in ("main", "production"):
