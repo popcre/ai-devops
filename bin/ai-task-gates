@@ -80,7 +80,7 @@ usage: ai-task-gates <command> [options]
         [--first-install] [--application-release-target MANIFEST]
         [--action-manifest-stdin --action-stage initial-forward|original-restoration]
         [--application-workflow-target .ai-devops/application-workflow-target.json]
-        [--published-sandbox-refresh]
+        [--published-sandbox-refresh] [--model-only-develop]
         Recompute the change set and decide whether ACTION may start.
   authorize-install --target-head SHA --installed-checkout PATH
         --installed-launcher PATH --review-report PATH --reviewer-approval REPORT
@@ -671,6 +671,10 @@ APP_RELEASE_CONSUMER_GATE='cloud-build-release-review'
 APP_RELEASE_EXPECTED_TARGET='{"schema_version":1,"repository":"popcre/designflow-backend","route":"cloud-build-branch-push","branch":"sandbox-albert","project":"lithe-breaker-323913","region":"us-east4","service":"popcre-albert-core-sandbox"}'
 APP_RELEASE_MANIFEST_BLOB=''; APP_RELEASE_CONSUMER_BLOB=''; APP_RELEASE_HEAD=''
 APP_RELEASE_PREFLIGHT=''; APP_RELEASE_PROOF=''
+# --model-only-develop: shared-db contributors limited to Sequelize models and
+# table-schema-map rows may ride a develop promotion only after a fail-closed,
+# read-only proof that every table and column already exists on develop.
+MODEL_ONLY_DEVELOP=0; MODEL_ONLY_EVIDENCE=''
 APP_RELEASE_SERVICES='{"popcre/designflow-backend":"popcre-albert-core-sandbox","popcre/designflow-frontend":"popcre-albert-frontend-sandbox","popcre/designflow-item-master":"popcre-albert-item-sandbox","popcre/designflow-tracking":"popcre-albert-tracking-sandbox"}'
 
 application_release_supplement(){
@@ -882,12 +886,23 @@ application_release_validate_target(){ # SUPPLIED_PATH EFFECTIVE_CLASS
   if [ "$IDENTITY" != popcre/designflow-backend ]; then
     [ "$APP_RELEASE_PREFLIGHT" = "$IDENTITY" ] \
       || blocked 'ai-task-gates: STOP. New application release did not pass pre-discovery confinement.'
+    local model_only_needed=0
     for contributor in "${CONTRIBUTORS[@]}"; do
-      case "$(printf '%b' "$contributor")" in
+      contributor="$(printf '%b' "$contributor")"
+      case "$contributor" in
+        shared-db$'\t'models/db/*.js|shared-db$'\t'config/table-schema-map.js)
+          [ "$MODEL_ONLY_DEVELOP" -eq 1 ] && [[ "${contributor#*$'\t'}" != */*/*/* ]] \
+            || blocked 'ai-task-gates: STOP. New application source release cannot contain structural, infrastructure, production or private-evidence contributors.'
+          model_only_needed=1 ;;
         shared-db$'\t'*|infrastructure$'\t'*|production$'\t'*|private-evidence$'\t'*)
           blocked 'ai-task-gates: STOP. New application source release cannot contain structural, infrastructure, production or private-evidence contributors.' ;;
       esac
     done
+    if [ "$model_only_needed" -eq 1 ] && [ -z "$MODEL_ONLY_EVIDENCE" ]; then
+      MODEL_ONLY_EVIDENCE="$(/usr/bin/python3 -I "$ROOT/tools/model_only_release.py" verify "$TOPLEVEL" "$IDENTITY" --target-branch develop)" \
+        && [ -n "$MODEL_ONLY_EVIDENCE" ] \
+        || blocked 'ai-task-gates: STOP. Model-only develop lane refused: the diff is not model-only or a model does not match the deployed develop database.'
+    fi
     proof="$(application_release_supplement prove "$TOPLEVEL" "$IDENTITY" "$(state_field base)")" \
       || blocked 'ai-task-gates: STOP. New application source-release proof refused.'
     [ -z "$APP_RELEASE_PROOF" ] || [ "$APP_RELEASE_PROOF" = "$proof" ] \
@@ -910,6 +925,7 @@ application_release_finish(){ # EFFECTIVE_CLASS
   reason="head=$head manifest_blob=$APP_RELEASE_MANIFEST_BLOB consumer_blob=$APP_RELEASE_CONSUMER_BLOB approval=$summary"
   if [ "$IDENTITY" != popcre/designflow-backend ]; then
     reason="$reason repository=$IDENTITY target=$APP_RELEASE_EXPECTED_TARGET proof=$APP_RELEASE_PROOF"
+    [ -z "$MODEL_ONLY_EVIDENCE" ] || reason="$reason model_only_develop=$MODEL_ONLY_EVIDENCE"
   fi
   state_record_override application-source-release deploy "$reason" "$effective" \
     && state="$(state_path)" \
@@ -1427,6 +1443,7 @@ cmd_check(){
       --application-release-target) need_value "$@"; application_release_target="$2"; shift 2 ;;
       --application-workflow-target) need_value "$@"; application_workflow_target="$2"; shift 2 ;;
       --published-sandbox-refresh) published_refresh=1; shift ;;
+      --model-only-develop) MODEL_ONLY_DEVELOP=1; shift ;;
       *) die "unknown option for check: $1" ;;
     esac
   done
@@ -1464,6 +1481,10 @@ cmd_check(){
     export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=2
     export GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false
     export GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null
+  fi
+  if [ "$MODEL_ONLY_DEVELOP" -eq 1 ]; then
+    [ -n "$application_release_target" ] \
+      || blocked 'ai-task-gates: STOP. --model-only-develop applies only with --application-release-target for a develop promotion.'
   fi
   if [ -n "$application_release_target" ]; then
     [ "$action" = deploy ] || blocked 'ai-task-gates: STOP. --application-release-target applies only to --before deploy.'
