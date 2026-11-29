@@ -73,7 +73,7 @@ def git(root, *args):
 
 # ---------------------------------------------------------------- diff scan
 def changed_paths(root, base, head):
-    raw = git(root, "diff", "--no-renames", "--name-status", "-z", base, head)
+    raw = git(root, "diff", "--no-renames", "--ignore-submodules=none", "--no-ext-diff", "--name-status", "-z", base, head)
     parts = [p for p in raw.split("\0") if p]
     require(len(parts) % 2 == 0, "unparseable diff")
     return [(parts[i], parts[i + 1]) for i in range(0, len(parts), 2)]
@@ -391,6 +391,39 @@ PROMOTE_BRANCH = re.compile(r"promote/[a-z0-9][a-z0-9._-]{0,80}\Z")
 REQUIRE_RE = re.compile(r"""require\(\s*['"]([^'"]+)['"]\s*\)""")
 
 
+def mask_strings(code):
+    """Same length as code; string/template contents blanked so text inside them is never code."""
+    out, quote, i = list(code), None, 0
+    while i < len(code):
+        c = code[i]
+        if quote:
+            if c == "\\":
+                out[i] = " "
+                if i + 1 < len(code):
+                    out[i + 1] = " "
+                i += 2; continue
+            if c == quote:
+                quote = None
+            else:
+                out[i] = " "
+        elif c in "'\"`":
+            quote = c
+        i += 1
+    return "".join(out)
+
+
+def code_requires(src):
+    code = strip_comments(src)
+    masked = mask_strings(code)
+    found = []
+    for m in re.finditer(r"\brequire\s*\(\s*(['\"])", masked):
+        start = m.end()
+        end = code.find(m.group(1), start)
+        require(end > start, "unterminated require literal")
+        found.append(code[start:end])
+    return found
+
+
 def module_of(path):
     return path[:-3] if path.endswith(".js") else path
 
@@ -403,9 +436,9 @@ def excluded_dependents_ok(root, sandbox, excluded):
     for path in sorted(set(excluded) - forbidden_set):
         require(path.endswith(".js") and path.startswith(("tests/", "scripts/")),
                 f"excluded path is neither lane-forbidden nor a dependent test/script: {path}")
-        src = strip_comments(git(root, "show", f"{sandbox}:{path}"))
+        src = git(root, "show", f"{sandbox}:{path}")
         hits = []
-        for target in REQUIRE_RE.findall(src):
+        for target in code_requires(src):
             if not target.startswith("."):
                 continue
             resolved = os.path.normpath(os.path.join(os.path.dirname(path), target))
@@ -449,7 +482,7 @@ def verify_promote(root, repo, target_branch, build_fn=sandbox_build, remote_fn=
     parents = git(root, "rev-list", "--parents", "-n", "1", head).split()[1:]
     require(parents == [develop], "promote branch must be exactly one commit on current origin/develop")
     require(not git(root, "status", "--porcelain", "--untracked-files=all"), "worktree must be clean")
-    raw = git(root, "diff", "--no-renames", "--name-status", "-z", sandbox, head)
+    raw = git(root, "diff", "--no-renames", "--ignore-submodules=none", "--no-ext-diff", "--name-status", "-z", sandbox, head)
     parts = [p for p in raw.split("\0") if p]
     require(len(parts) % 2 == 0, "unparseable diff")
     changes = [(parts[i], parts[i + 1]) for i in range(0, len(parts), 2)]

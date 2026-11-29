@@ -136,7 +136,7 @@ class Promote(unittest.TestCase):
         files = {"scripts/seed-writer.js": "x\n", "scripts/spike/a.sql": "select 1\n",
                  "tests/unit/writer.test.js": "require('../../scripts/seed-writer');\n",
                  "tests/unit/other.test.js": "require('../../app');\n", "lib.js": "2\n",
-                 "tests/unit/commented.test.js": "// require('../../scripts/seed-writer');\nrequire('../../app');\n"}
+                 "tests/unit/commented.test.js": "// require('../../scripts/seed-writer');\nit(\"require('../../scripts/seed-writer')\", () => require('../../app'));\n"}
         for p, c in files.items():
             w(p, c)
         sh(d, "add", "-A"); sh(d, "commit", "-qm", "sandbox")
