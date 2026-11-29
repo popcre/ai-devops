@@ -124,5 +124,104 @@ class Lane(unittest.TestCase):
         self.assertIn("--model-only-develop applies only", out.stdout + out.stderr)
 
 
+class Promote(unittest.TestCase):
+    """promote/* branch: one commit on develop, sandbox tree minus forbidden deletions."""
+    def setup(self, deletions, extra=None, branch="promote/im-x", two_commits=False):
+        d = tempfile.mkdtemp()
+        sh(d, "init", "-q", "-b", "develop")
+        w = lambda p, c: (pathlib.Path(d, p).parent.mkdir(parents=True, exist_ok=True), pathlib.Path(d, p).write_text(c))
+        w("app.js", "1\n"); sh(d, "add", "-A"); sh(d, "commit", "-qm", "base")
+        sh(d, "update-ref", "refs/remotes/origin/develop", "HEAD")
+        sh(d, "checkout", "-qb", "sandbox-albert")
+        files = {"scripts/seed-writer.js": "x\n", "scripts/spike/a.sql": "select 1\n",
+                 "tests/unit/writer.test.js": "require('../../scripts/seed-writer');\n",
+                 "tests/unit/other.test.js": "require('../../app');\n", "lib.js": "2\n",
+                 "tests/unit/commented.test.js": "// require('../../scripts/seed-writer');\nit(\"require('../../scripts/seed-writer')\", () => require('../../app'));\n"}
+        for p, c in files.items():
+            w(p, c)
+        sh(d, "add", "-A"); sh(d, "commit", "-qm", "sandbox")
+        sh(d, "update-ref", "refs/remotes/origin/sandbox-albert", "HEAD")
+        sandbox = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        sh(d, "checkout", "-q", "-b", branch, "origin/develop")
+        sh(d, "checkout", "origin/sandbox-albert", "--", ".")
+        for p in deletions:
+            sh(d, "rm", "-q", "-f", p)
+        for p, c in (extra or {}).items():
+            w(p, c)
+        sh(d, "add", "-A"); sh(d, "commit", "-qm", "release")
+        if two_commits:
+            w("app2.js", "x"); sh(d, "add", "-A"); sh(d, "commit", "-qm", "more")
+        return d, sandbox
+
+    def run_promote(self, d, sandbox, build=True):
+        def build_fn(repo, sha):
+            self.assertEqual(sha, sandbox)
+            if not build:
+                raise mor.Refused("no SUCCESS sandbox Cloud Build for the exact sandbox-albert head")
+            return "b1"
+        remote = getattr(self, "remote", None)
+        def remote_fn(repo, branch):
+            if remote and branch in remote:
+                return remote[branch]
+            return subprocess.run(["git", "-C", d, "rev-parse", f"refs/remotes/origin/{branch}"],
+                                  capture_output=True, text=True).stdout.strip()
+        return mor.verify_promote(d, REPO, "develop", build_fn=build_fn, remote_fn=remote_fn)
+
+    def test_passes(self):
+        d, sb = self.setup(["scripts/seed-writer.js", "scripts/spike/a.sql", "tests/unit/writer.test.js"])
+        ev = self.run_promote(d, sb)
+        self.assertEqual(ev["excluded_dependents"], ["tests/unit/writer.test.js"])
+        self.assertEqual(ev["sandbox_head"], sb)
+
+    def test_added_or_changed_file_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js"], extra={"lib.js": "changed\n"})
+        with self.assertRaisesRegex(mor.Refused, "adds or changes"):
+            self.run_promote(d, sb)
+
+    def test_non_forbidden_exclusion_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js", "lib.js"])
+        with self.assertRaisesRegex(mor.Refused, "neither lane-forbidden"):
+            self.run_promote(d, sb)
+
+    def test_unrelated_test_exclusion_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js", "tests/unit/other.test.js"])
+        with self.assertRaisesRegex(mor.Refused, "imports no excluded file"):
+            self.run_promote(d, sb)
+
+    def test_two_commits_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js"], two_commits=True)
+        with self.assertRaisesRegex(mor.Refused, "exactly one commit"):
+            self.run_promote(d, sb)
+
+    def test_branch_name_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js"], branch="release-x")
+        with self.assertRaisesRegex(mor.Refused, "promote/"):
+            self.run_promote(d, sb)
+
+    def test_no_sandbox_build_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js"])
+        with self.assertRaisesRegex(mor.Refused, "Cloud Build"):
+            self.run_promote(d, sb, build=False)
+
+    def test_main_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js"])
+        with self.assertRaisesRegex(mor.Refused, "only for develop"):
+            mor.verify_promote(d, REPO, "main", build_fn=lambda r, s: "b", remote_fn=lambda r, b: "")
+
+    def test_computed_require_ignored(self):
+        self.assertEqual(mor.code_requires("require('./seed' + x); require('./a')"), ["./a"])
+
+    def test_stale_sandbox_ref_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js"])
+        self.remote = {"sandbox-albert": "0" * 40}
+        with self.assertRaisesRegex(mor.Refused, "fresh GitHub head"):
+            self.run_promote(d, sb)
+
+    def test_commented_require_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js", "tests/unit/commented.test.js"])
+        with self.assertRaisesRegex(mor.Refused, "imports no excluded file"):
+            self.run_promote(d, sb)
+
+
 if __name__ == "__main__":
     unittest.main()
