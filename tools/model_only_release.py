@@ -47,6 +47,7 @@ DDL_TOKENS = re.compile(
     r"CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|CREATE\s+INDEX|TRUNCATE|INSERT\s+INTO|"
     r"UPDATE\s+\w+\s+SET|DELETE\s+FROM|bulkInsert|bulkCreate|child_process|require\(\s*['\"](?:fs|child_process|pg)['\"])",
     re.I)
+DOC_SUFFIXES = (".md", ".csv", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".xlsx", ".pdf", ".txt", ".json")
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 SQL_IDENT = re.compile(r"[a-z_][a-z0-9_]*\Z")
 
@@ -81,7 +82,7 @@ def changed_paths(root, base, head):
 def forbidden(path):
     low = path.lower()
     # Documentation evidence is inert; only its SQL is still refused below.
-    if low.startswith("docs/") and not low.endswith((".sql", ".psql", ".ddl", ".pgsql", ".plpgsql")):
+    if low.startswith("docs/") and low.endswith(DOC_SUFFIXES):
         return False
     return any(fnmatch.fnmatchcase(low, g) for g in FORBIDDEN_GLOBS)
 
@@ -197,27 +198,38 @@ def parse_model(src):
     require(m_opt, "model options object is required")
     o_start = m_opt.end() - 1
     o_end = match_brace(code, o_start)
-    columns = []
+    columns, has_pk = [], False
     for key, value in top_level_entries(code[a_start + 1:a_end]):
         column = key
+        if not value.startswith("{"):
+            require(re.fullmatch(r"DataTypes\s*\.\s*[A-Z][A-Z0-9_]*(\s*\([^()]*\))?", value),
+                    f"model attribute {key} is not a literal definition")
         if value.startswith("{"):
             sub = dict(top_level_entries(value[1:match_brace(value, 0)]))
-            if re.search(r"DataTypes\s*\.\s*VIRTUAL", sub.get("type", "")):
+            if re.fullmatch(r"DataTypes\s*\.\s*VIRTUAL", sub.get("type", "").strip()):
                 continue
+            require("VIRTUAL" not in sub.get("type", ""), f"conditional or wrapped VIRTUAL type on {key}")
+            if sub.get("primaryKey", "").strip() == "true":
+                has_pk = True
             if "field" in sub:
                 column = string_value(sub["field"])
                 require(column, "model field override must be a plain string")
         require(SQL_IDENT.fullmatch(column), f"column name is not a plain lower-case identifier: {column}")
         columns.append(column)
     options = dict(top_level_entries(code[o_start + 1:o_end]))
+    unknown = set(options) - {"tableName", "schema", "timestamps", "paranoid", "freezeTableName"}
+    require(not unknown, f"model options outside the closed set: {', '.join(sorted(unknown))}")
     table = string_value(options.get("tableName", ""))
     require(table and SQL_IDENT.fullmatch(table), "model options need a plain tableName")
     schema = string_value(options["schema"]) if "schema" in options else None
     require("schema" not in options or schema, "model schema option must be a plain string")
     require(columns, "model declares no columns")
-    for flag in ("timestamps", "paranoid"):
-        if flag in options and options[flag].strip() != "false":
-            raise Refused(f"model option {flag} must be false so no implicit columns are assumed")
+    require(options.get("timestamps", "").strip() == "false",
+            "model option timestamps: false is required so no implicit columns are assumed")
+    if "paranoid" in options and options["paranoid"].strip() != "false":
+        raise Refused("model option paranoid must be false")
+    if not has_pk:
+        columns.append("id")  # Sequelize adds an implicit id primary key
     require("underscored" not in options, "underscored option is refused (implicit column names)")
     return {"model": model, "table": table, "schema": schema, "columns": sorted(set(columns))}
 
@@ -343,6 +355,9 @@ def verify(root, repo, target_branch, fetch=fetch_columns, target_fn=develop_tar
     pairs = {(m["schema"], m["table"]) for m in models}
     for key in added_rows:
         owners = [m for m in models if key in (m["model"], m["table"])]
+        for owner in owners:
+            require(owner["schema"] == schema_map[key],
+                    f"table-schema-map row {key} disagrees with model schema {owner['schema']}")
         if owners:
             continue
         require(SQL_IDENT.fullmatch(key), f"added table-schema-map row is not a table name: {key}")
