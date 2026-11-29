@@ -899,11 +899,17 @@ application_release_validate_target(){ # SUPPLIED_PATH EFFECTIVE_CLASS
       esac
     done
     if [ "$model_only_needed" -eq 1 ] && [ -z "$MODEL_ONLY_EVIDENCE" ]; then
-      MODEL_ONLY_EVIDENCE="$(/usr/bin/python3 -I "$ROOT/tools/model_only_release.py" verify "$TOPLEVEL" "$IDENTITY" --target-branch develop)" \
+      local promote_flag=()
+      case "$(git -C "$TOPLEVEL" symbolic-ref --short HEAD 2>/dev/null)" in promote/*) promote_flag=(--promote-branch) ;; esac
+      MODEL_ONLY_EVIDENCE="$(/usr/bin/python3 -I "$ROOT/tools/model_only_release.py" verify "$TOPLEVEL" "$IDENTITY" --target-branch develop "${promote_flag[@]}")" \
         && [ -n "$MODEL_ONLY_EVIDENCE" ] \
         || blocked 'ai-task-gates: STOP. Model-only develop lane refused: the diff is not model-only or a model does not match the deployed develop database.'
     fi
-    proof="$(application_release_supplement prove "$TOPLEVEL" "$IDENTITY" "$(state_field base)")" \
+    local promote_arg=()
+    if [ -n "$MODEL_ONLY_EVIDENCE" ] && jq -e '.promote.sandbox_head' <<<"$MODEL_ONLY_EVIDENCE" >/dev/null 2>&1; then
+      promote_arg=(--promote-branch)
+    fi
+    proof="$(application_release_supplement prove "$TOPLEVEL" "$IDENTITY" "$(state_field base)" "${promote_arg[@]}")" \
       || blocked 'ai-task-gates: STOP. New application source-release proof refused.'
     [ -z "$APP_RELEASE_PROOF" ] || [ "$APP_RELEASE_PROOF" = "$proof" ] \
       || blocked 'ai-task-gates: STOP. Application context or fresh remote proof moved during admission.'

@@ -381,15 +381,90 @@ def verify(root, repo, target_branch, fetch=fetch_columns, target_fn=develop_tar
     }
 
 
+# ---------------------------------------------------------------- promote branch
+SANDBOX_SERVICES = {
+    "popcre/designflow-item-master": "popcre-albert-item-sandbox",
+    "popcre/designflow-backend": "popcre-albert-core-sandbox",
+    "popcre/designflow-tracking": "popcre-albert-tracking-sandbox",
+}
+PROMOTE_BRANCH = re.compile(r"promote/[a-z0-9][a-z0-9._-]{0,80}\Z")
+REQUIRE_RE = re.compile(r"""require\(\s*['"]([^'"]+)['"]\s*\)""")
+
+
+def module_of(path):
+    return path[:-3] if path.endswith(".js") else path
+
+
+def excluded_dependents_ok(root, sandbox, excluded):
+    """Each excluded path is lane-forbidden, or a tests/ or scripts/ JS file whose
+    every relative require of a changed module points only at excluded files."""
+    forbidden_set = {p for p in excluded if forbidden(p)}
+    require(forbidden_set, "promote branch excludes no lane-forbidden file")
+    for path in sorted(set(excluded) - forbidden_set):
+        require(path.endswith(".js") and path.startswith(("tests/", "scripts/")),
+                f"excluded path is neither lane-forbidden nor a dependent test/script: {path}")
+        src = git(root, "show", f"{sandbox}:{path}")
+        hits = []
+        for target in REQUIRE_RE.findall(src):
+            if not target.startswith("."):
+                continue
+            resolved = os.path.normpath(os.path.join(os.path.dirname(path), target))
+            if module_of(resolved) in {module_of(e) for e in excluded}:
+                hits.append(resolved)
+        require(hits, f"excluded dependent imports no excluded file: {path}")
+    return sorted(forbidden_set), sorted(set(excluded) - forbidden_set)
+
+
+def sandbox_build(repo, sandbox):
+    service = SANDBOX_SERVICES.get(repo)
+    require(service, "repository has no closed sandbox target")
+    builds = json.loads(gcloud("builds", "list", f"--region={REGION}", "--limit=20",
+                               f"--filter=substitutions.COMMIT_SHA={sandbox} AND status=SUCCESS",
+                               "--format=json(id,status,substitutions.TRIGGER_NAME,substitutions.COMMIT_SHA)")) 
+    ok = [b for b in builds if b.get("status") == "SUCCESS"
+          and (b.get("substitutions") or {}).get("TRIGGER_NAME") == service
+          and (b.get("substitutions") or {}).get("COMMIT_SHA") == sandbox]
+    require(ok, "no SUCCESS sandbox Cloud Build for the exact sandbox-albert head")
+    return ok[0]["id"]
+
+
+def verify_promote(root, repo, target_branch, build_fn=sandbox_build):
+    require(target_branch == TARGET_BRANCH, "promote branch lane exists only for develop")
+    require(repo in SANDBOX_SERVICES, "repository has no closed promote target")
+    branch = git(root, "symbolic-ref", "--short", "HEAD")
+    require(PROMOTE_BRANCH.fullmatch(branch), "promote branch must be named promote/<slug>")
+    head = git(root, "rev-parse", "HEAD")
+    develop = git(root, "rev-parse", "refs/remotes/origin/develop")
+    sandbox = git(root, "rev-parse", "refs/remotes/origin/sandbox-albert")
+    parents = git(root, "rev-list", "--parents", "-n", "1", head).split()[1:]
+    require(parents == [develop], "promote branch must be exactly one commit on current origin/develop")
+    require(not git(root, "status", "--porcelain", "--untracked-files=all"), "worktree must be clean")
+    raw = git(root, "diff", "--no-renames", "--name-status", "-z", sandbox, head)
+    parts = [p for p in raw.split("\0") if p]
+    require(len(parts) % 2 == 0, "unparseable diff")
+    changes = [(parts[i], parts[i + 1]) for i in range(0, len(parts), 2)]
+    require(all(st == "D" for st, _ in changes),
+            "promote tree adds or changes files relative to the sandbox-albert head")
+    excluded = [p for _, p in changes]
+    forbidden_paths, dependents = excluded_dependents_ok(root, sandbox, excluded)
+    build_id = build_fn(repo, sandbox)
+    return {"branch": branch, "head": head, "develop": develop, "sandbox_head": sandbox,
+            "sandbox_build": build_id, "excluded_forbidden": forbidden_paths,
+            "excluded_dependents": dependents}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
     v = sub.add_parser("verify")
     v.add_argument("root"); v.add_argument("repository")
     v.add_argument("--target-branch", required=True)
+    v.add_argument("--promote-branch", action="store_true")
     args = parser.parse_args(argv)
     try:
         evidence = verify(args.root, args.repository, args.target_branch)
+        if args.promote_branch:
+            evidence["promote"] = verify_promote(args.root, args.repository, args.target_branch)
     except (Refused, OSError, subprocess.SubprocessError, json.JSONDecodeError, KeyError, IndexError) as exc:
         print(f"model-only lane refused: {exc}", file=sys.stderr)
         return 3

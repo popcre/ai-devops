@@ -137,7 +137,7 @@ def origin_forms(repo):
     } | {f"ssh://git@github.com/{repo}{suffix}" for suffix in ("", ".git")}
 
 
-def local_context(root, repo, base, env):
+def local_context(root, repo, base, env, promote=False):
     require(repo in NEW_REPOSITORIES, "supplemental target refused")
     require(SHA.fullmatch(base), "recorded base unavailable")
     root = Path(root).resolve(strict=True)
@@ -155,7 +155,11 @@ def local_context(root, repo, base, env):
     effective_origin = git(root, env, "remote", "get-url", "origin")
     require(raw_origin in origin_forms(repo) and effective_origin in origin_forms(repo),
             "canonical origin required")
-    require(git(root, env, "symbolic-ref", "--short", "HEAD") == "sandbox-albert",
+    branch = git(root, env, "symbolic-ref", "--short", "HEAD")
+    # A promote/* branch is accepted only with the model-only develop lane, which
+    # separately proves it is one commit on develop whose tree is the exact
+    # sandbox-albert head minus lane-forbidden deletions (tools/model_only_release.py).
+    require(branch == "sandbox-albert" or (promote and re.fullmatch(r"promote/[a-z0-9][a-z0-9._-]{0,80}", branch)),
             "actual sandbox source branch required")
     head = git(root, env, "rev-parse", "HEAD")
     develop = git(root, env, "rev-parse", "refs/remotes/origin/develop")
@@ -467,13 +471,13 @@ def prove_refresh(root, repo, base, env):
     return {**before, **cloud}
 
 
-def prove(root, repo, base, env):
+def prove(root, repo, base, env, promote=False):
     env = confined_environment(env)
-    before = local_context(root, repo, base, env)
+    before = local_context(root, repo, base, env, promote)
     helper, closure = installed_helper(root, env)
     require(remote_ref(root, repo, helper, env) == before["develop"],
             "local develop differs from fresh canonical remote")
-    after = local_context(root, repo, base, env)
+    after = local_context(root, repo, base, env, promote)
     _, closure_after = installed_helper(root, env)
     require(before == after and closure == closure_after, "source or helper moved during proof")
     return {**after, "helper": closure}
@@ -485,6 +489,7 @@ def main():
     parser.add_argument("root")
     parser.add_argument("repository", nargs="?")
     parser.add_argument("base", nargs="?")
+    parser.add_argument("--promote-branch", action="store_true")
     args = parser.parse_args()
     try:
         if args.mode == "preflight":
@@ -497,7 +502,7 @@ def main():
         elif args.mode == "prove-refresh":
             print(json.dumps(prove_refresh(args.root, args.repository, args.base, os.environ), sort_keys=True))
         else:
-            print(json.dumps(prove(args.root, args.repository, args.base, os.environ), sort_keys=True))
+            print(json.dumps(prove(args.root, args.repository, args.base, os.environ, args.promote_branch), sort_keys=True))
         return 0
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         # Never echo remote output, environment/configuration or credentials.
