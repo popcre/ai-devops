@@ -135,7 +135,8 @@ class Promote(unittest.TestCase):
         sh(d, "checkout", "-qb", "sandbox-albert")
         files = {"scripts/seed-writer.js": "x\n", "scripts/spike/a.sql": "select 1\n",
                  "tests/unit/writer.test.js": "require('../../scripts/seed-writer');\n",
-                 "tests/unit/other.test.js": "require('../../app');\n", "lib.js": "2\n"}
+                 "tests/unit/other.test.js": "require('../../app');\n", "lib.js": "2\n",
+                 "tests/unit/commented.test.js": "// require('../../scripts/seed-writer');\nrequire('../../app');\n"}
         for p, c in files.items():
             w(p, c)
         sh(d, "add", "-A"); sh(d, "commit", "-qm", "sandbox")
@@ -158,7 +159,13 @@ class Promote(unittest.TestCase):
             if not build:
                 raise mor.Refused("no SUCCESS sandbox Cloud Build for the exact sandbox-albert head")
             return "b1"
-        return mor.verify_promote(d, REPO, "develop", build_fn=build_fn)
+        remote = getattr(self, "remote", None)
+        def remote_fn(repo, branch):
+            if remote and branch in remote:
+                return remote[branch]
+            return subprocess.run(["git", "-C", d, "rev-parse", f"refs/remotes/origin/{branch}"],
+                                  capture_output=True, text=True).stdout.strip()
+        return mor.verify_promote(d, REPO, "develop", build_fn=build_fn, remote_fn=remote_fn)
 
     def test_passes(self):
         d, sb = self.setup(["scripts/seed-writer.js", "scripts/spike/a.sql", "tests/unit/writer.test.js"])
@@ -199,7 +206,18 @@ class Promote(unittest.TestCase):
     def test_main_refused(self):
         d, sb = self.setup(["scripts/seed-writer.js"])
         with self.assertRaisesRegex(mor.Refused, "only for develop"):
-            mor.verify_promote(d, REPO, "main", build_fn=lambda r, s: "b")
+            mor.verify_promote(d, REPO, "main", build_fn=lambda r, s: "b", remote_fn=lambda r, b: "")
+
+    def test_stale_sandbox_ref_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js"])
+        self.remote = {"sandbox-albert": "0" * 40}
+        with self.assertRaisesRegex(mor.Refused, "fresh GitHub head"):
+            self.run_promote(d, sb)
+
+    def test_commented_require_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js", "tests/unit/commented.test.js"])
+        with self.assertRaisesRegex(mor.Refused, "imports no excluded file"):
+            self.run_promote(d, sb)
 
 
 if __name__ == "__main__":

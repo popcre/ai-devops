@@ -403,7 +403,7 @@ def excluded_dependents_ok(root, sandbox, excluded):
     for path in sorted(set(excluded) - forbidden_set):
         require(path.endswith(".js") and path.startswith(("tests/", "scripts/")),
                 f"excluded path is neither lane-forbidden nor a dependent test/script: {path}")
-        src = git(root, "show", f"{sandbox}:{path}")
+        src = strip_comments(git(root, "show", f"{sandbox}:{path}"))
         hits = []
         for target in REQUIRE_RE.findall(src):
             if not target.startswith("."):
@@ -428,7 +428,15 @@ def sandbox_build(repo, sandbox):
     return ok[0]["id"]
 
 
-def verify_promote(root, repo, target_branch, build_fn=sandbox_build):
+def remote_head(repo, branch):
+    out = run(["git", "ls-remote", "--exit-code", f"https://github.com/{repo}.git", f"refs/heads/{branch}"],
+              env={"PATH": "/usr/bin:/bin", "GIT_TERMINAL_PROMPT": "0", "HOME": os.environ.get("HOME", "/nonexistent")})
+    lines = [l.split("\t") for l in out.splitlines() if l.strip()]
+    require(len(lines) == 1 and lines[0][1] == f"refs/heads/{branch}", f"fresh GitHub {branch} head unavailable")
+    return lines[0][0]
+
+
+def verify_promote(root, repo, target_branch, build_fn=sandbox_build, remote_fn=remote_head):
     require(target_branch == TARGET_BRANCH, "promote branch lane exists only for develop")
     require(repo in SANDBOX_SERVICES, "repository has no closed promote target")
     branch = git(root, "symbolic-ref", "--short", "HEAD")
@@ -436,6 +444,8 @@ def verify_promote(root, repo, target_branch, build_fn=sandbox_build):
     head = git(root, "rev-parse", "HEAD")
     develop = git(root, "rev-parse", "refs/remotes/origin/develop")
     sandbox = git(root, "rev-parse", "refs/remotes/origin/sandbox-albert")
+    require(remote_fn(repo, "sandbox-albert") == sandbox, "local sandbox-albert ref differs from fresh GitHub head")
+    require(remote_fn(repo, "develop") == develop, "local develop ref differs from fresh GitHub head")
     parents = git(root, "rev-list", "--parents", "-n", "1", head).split()[1:]
     require(parents == [develop], "promote branch must be exactly one commit on current origin/develop")
     require(not git(root, "status", "--porcelain", "--untracked-files=all"), "worktree must be clean")
