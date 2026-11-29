@@ -1,0 +1,386 @@
+#!/usr/bin/env python3
+"""Verified model-only lane for DesignFlow sandbox -> develop promotions.
+
+A promotion may carry Sequelize model files (and their table-schema-map rows)
+only when they describe tables and columns that already exist in the deployed
+develop database. This module never writes: it reads Git, reads the develop
+Cloud Build trigger and its DB secrets, and runs one read-only information_schema
+query inside BEGIN READ ONLY ... ROLLBACK. It fails closed on anything else.
+
+It has no main/production mode. The only accepted target branch is develop.
+"""
+import argparse
+import fnmatch
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+
+TARGET_BRANCH = "develop"
+PROJECT = "lithe-breaker-323913"
+REGION = "us-east4"
+# Repository -> exact develop Cloud Build trigger/service. Closed map.
+DEVELOP_SERVICES = {
+    "popcre/designflow-item-master": "popcre-item-dev",
+    "popcre/designflow-backend": "popcre-core-dev",
+    "popcre/designflow-tracking": "popcre-tracking-dev",
+}
+SCHEMA_MAP = "config/table-schema-map.js"
+MODEL_RE = re.compile(r"models/db/[A-Za-z0-9_]+\.js\Z")
+MODEL_EXCLUDED = {"models/db/init-models.js", "models/db/index.js"}
+# Any of these anywhere in the diff refuses the lane (structure, DDL, seeds, SQL).
+FORBIDDEN_GLOBS = (
+    "*.sql", "*.psql", "*.ddl", "*.pgsql", "*.plpgsql",
+    "migrations/*", "*/migrations/*", "migration/*", "*/migration/*",
+    "seeders/*", "*/seeders/*", "seeds/*", "*/seeds/*", "*seed*.js", "*seed*.ts", "*seed*.mjs", "*seed*.cjs",
+    "supabase/*", "shared-db/*", "prisma/*", "*/prisma/*",
+    "*schema.prisma", "*/schema.js", "schema.js", "*.schema.sql",
+    "models/db.js", "models/db/init-models.js", "models/db/index.js",
+    ".sequelizerc", "config/config.json",
+)
+# Model files must not run structure-changing code.
+DDL_TOKENS = re.compile(
+    r"\b(sync\s*\(|queryInterface|createTable|dropTable|addColumn|removeColumn|changeColumn|"
+    r"renameColumn|renameTable|addIndex|removeIndex|addConstraint|\.query\s*\(|"
+    r"CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|CREATE\s+INDEX|TRUNCATE|INSERT\s+INTO|"
+    r"UPDATE\s+\w+\s+SET|DELETE\s+FROM|bulkInsert|bulkCreate|child_process|require\(\s*['\"](?:fs|child_process|pg)['\"])",
+    re.I)
+IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+SQL_IDENT = re.compile(r"[a-z_][a-z0-9_]*\Z")
+
+
+class Refused(ValueError):
+    pass
+
+
+def require(ok, message):
+    if not ok:
+        raise Refused(message)
+
+
+def run(cmd, cwd=None, env=None, stdin=None):
+    out = subprocess.run(cmd, cwd=cwd, env=env, input=stdin, capture_output=True, timeout=120)
+    require(out.returncode == 0, f"command failed: {os.path.basename(cmd[0])} {cmd[1] if len(cmd) > 1 else ''}")
+    return out.stdout.decode()
+
+
+def git(root, *args):
+    return run(["git", "-C", root, *args]).strip()
+
+
+# ---------------------------------------------------------------- diff scan
+def changed_paths(root, base, head):
+    raw = git(root, "diff", "--no-renames", "--name-status", "-z", base, head)
+    parts = [p for p in raw.split("\0") if p]
+    require(len(parts) % 2 == 0, "unparseable diff")
+    return [(parts[i], parts[i + 1]) for i in range(0, len(parts), 2)]
+
+
+def forbidden(path):
+    low = path.lower()
+    # Documentation evidence is inert; only its SQL is still refused below.
+    if low.startswith("docs/") and not low.endswith((".sql", ".psql", ".ddl", ".pgsql", ".plpgsql")):
+        return False
+    return any(fnmatch.fnmatchcase(low, g) for g in FORBIDDEN_GLOBS)
+
+
+def scan(changes):
+    """Return (model paths, schema-map changed). Refuse structure of any kind."""
+    models, schema_map = [], False
+    for status, path in changes:
+        require(not forbidden(path), f"structure/DDL/seed/SQL file in diff: {path}")
+        if path == SCHEMA_MAP:
+            require(status == "M", "table-schema-map must be modified, not added or deleted")
+            schema_map = True
+        elif path.startswith("models/"):
+            require(MODEL_RE.fullmatch(path) and path not in MODEL_EXCLUDED,
+                    f"model path outside models/db/<Name>.js: {path}")
+            require(status in ("A", "M"), f"model deletion is not model-only: {path}")
+            models.append(path)
+    return models, schema_map
+
+
+# ---------------------------------------------------------------- JS parsing
+def strip_comments(src):
+    out, i, n, quote = [], 0, len(src), None
+    while i < n:
+        c = src[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(src[i + 1]); i += 2; continue
+            if c == quote:
+                quote = None
+            i += 1; continue
+        if c in "'\"`":
+            quote = c; out.append(c); i += 1; continue
+        if src.startswith("//", i):
+            j = src.find("\n", i); i = n if j < 0 else j; continue
+        if src.startswith("/*", i):
+            j = src.find("*/", i + 2); require(j >= 0, "unterminated comment"); i = j + 2; continue
+        out.append(c); i += 1
+    require(quote is None, "unterminated string")
+    return "".join(out)
+
+
+def match_brace(src, start):
+    require(src[start] == "{", "expected object literal")
+    depth, i, quote = 0, start, None
+    while i < len(src):
+        c = src[i]
+        if quote:
+            if c == "\\":
+                i += 2; continue
+            if c == quote:
+                quote = None
+        elif c in "'\"`":
+            quote = c
+        elif c in "{[(":
+            depth += 1
+        elif c in "}])":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    raise Refused("unbalanced object literal")
+
+
+def top_level_entries(body):
+    """Split an object literal body into top-level `key: value` entries."""
+    entries, depth, cur, quote, i = [], 0, [], None, 0
+    while i < len(body):
+        c = body[i]
+        if quote:
+            cur.append(c)
+            if c == "\\" and i + 1 < len(body):
+                cur.append(body[i + 1]); i += 2; continue
+            if c == quote:
+                quote = None
+        elif c in "'\"`":
+            quote = c; cur.append(c)
+        elif c in "{[(":
+            depth += 1; cur.append(c)
+        elif c in "}])":
+            depth -= 1; cur.append(c)
+        elif c == "," and depth == 0:
+            entries.append("".join(cur)); cur = []
+        else:
+            cur.append(c)
+        i += 1
+    entries.append("".join(cur))
+    result = []
+    for entry in (e.strip() for e in entries):
+        if not entry:
+            continue
+        m = re.match(r"""(?:(['"])([A-Za-z_][A-Za-z0-9_]*)\1|([A-Za-z_][A-Za-z0-9_]*))\s*:\s*(.*)\Z""", entry, re.S)
+        require(m, "model attribute is not a plain key: value entry")
+        result.append((m.group(2) or m.group(3), m.group(4).strip()))
+    return result
+
+
+def string_value(expr):
+    m = re.fullmatch(r"""(['"])([A-Za-z_][A-Za-z0-9_]*)\1""", expr.strip())
+    return m.group(2) if m else None
+
+
+def parse_model(src):
+    require(not DDL_TOKENS.search(src), "model file contains structure-changing or query code")
+    code = strip_comments(src)
+    defines = list(re.finditer(r"\bsequelize\s*\.\s*define\s*\(\s*(['\"])([A-Za-z_][A-Za-z0-9_]*)\1\s*,\s*", code))
+    require(len(defines) == 1, "model file must contain exactly one sequelize.define")
+    model = defines[0].group(2)
+    a_start = defines[0].end()
+    a_end = match_brace(code, a_start)
+    m_opt = re.compile(r"\s*,\s*\{").match(code, a_end + 1)
+    require(m_opt, "model options object is required")
+    o_start = m_opt.end() - 1
+    o_end = match_brace(code, o_start)
+    columns = []
+    for key, value in top_level_entries(code[a_start + 1:a_end]):
+        column = key
+        if value.startswith("{"):
+            sub = dict(top_level_entries(value[1:match_brace(value, 0)]))
+            if re.search(r"DataTypes\s*\.\s*VIRTUAL", sub.get("type", "")):
+                continue
+            if "field" in sub:
+                column = string_value(sub["field"])
+                require(column, "model field override must be a plain string")
+        require(SQL_IDENT.fullmatch(column), f"column name is not a plain lower-case identifier: {column}")
+        columns.append(column)
+    options = dict(top_level_entries(code[o_start + 1:o_end]))
+    table = string_value(options.get("tableName", ""))
+    require(table and SQL_IDENT.fullmatch(table), "model options need a plain tableName")
+    schema = string_value(options["schema"]) if "schema" in options else None
+    require("schema" not in options or schema, "model schema option must be a plain string")
+    require(columns, "model declares no columns")
+    for flag in ("timestamps", "paranoid"):
+        if flag in options and options[flag].strip() != "false":
+            raise Refused(f"model option {flag} must be false so no implicit columns are assumed")
+    require("underscored" not in options, "underscored option is refused (implicit column names)")
+    return {"model": model, "table": table, "schema": schema, "columns": sorted(set(columns))}
+
+
+def parse_schema_map(src):
+    code = strip_comments(src)
+    m = re.search(r"\bconst\s+TABLE_SCHEMA\s*=\s*(?:Object\.freeze\(\s*)?\{", code)
+    require(m, "TABLE_SCHEMA map not found")
+    start = m.end() - 1
+    entries = top_level_entries(code[start + 1:match_brace(code, start)])
+    out = {}
+    for key, value in entries:
+        schema = string_value(value)
+        require(schema and SQL_IDENT.fullmatch(schema), f"TABLE_SCHEMA value is not a plain schema: {key}")
+        out[key] = schema
+    return out
+
+
+def schema_map_additions(root, base, head):
+    """table-schema-map may only gain `key: 'schema',` rows and comments."""
+    diff = git(root, "diff", "--no-renames", "-U0", base, head, "--", SCHEMA_MAP)
+    added = []
+    for line in diff.splitlines():
+        if line.startswith(("+++", "---", "@@", "diff ", "index ")):
+            continue
+        require(not line.startswith("-"), "table-schema-map lines may not be removed or changed")
+        if line.startswith("+"):
+            text = line[1:].strip()
+            if not text or text.startswith("//"):
+                continue
+            m = re.fullmatch(r"""(?:(['"])([A-Za-z_][A-Za-z0-9_]*)\1|([A-Za-z_][A-Za-z0-9_]*))\s*:\s*'([a-z_][a-z0-9_]*)',?""", text)
+            require(m, "table-schema-map change is not a plain table: 'schema' row")
+            added.append(m.group(2) or m.group(3))
+    return added
+
+
+# ---------------------------------------------------------------- database
+def gcloud(*args):
+    return run(["gcloud", *args, f"--project={PROJECT}"])
+
+
+def develop_target(repo):
+    service = DEVELOP_SERVICES.get(repo)
+    require(service, "repository has no closed develop model-only target")
+    triggers = json.loads(gcloud("builds", "triggers", "list", f"--region={REGION}",
+                                 "--format=json(id,name,disabled,repositoryEventConfig,substitutions)"))
+    matches = [t for t in triggers if t.get("name") == service and not t.get("disabled")
+               and (t.get("repositoryEventConfig") or {}).get("push", {}).get("branch") == f"^{TARGET_BRANCH}$"]
+    require(len(matches) == 1, "exact enabled develop Cloud Build trigger is unavailable")
+    sub = matches[0].get("substitutions") or {}
+    require(sub.get("_SERVICE_NAME") == service and sub.get("_APP_ENV") == TARGET_BRANCH,
+            "develop trigger service or environment differs")
+    require(sub.get("_DB_PROVIDER") == "supabase" and sub.get("_DB_NETWORK_PATH") == "public-pooler"
+            and sub.get("_DB_EXPECTED_PORT") == "6543" and sub.get("_DB_SCHEMA") == "dflow",
+            "develop trigger is not the Supabase 6543 pooler with schema dflow")
+    secrets = {}
+    for part in ("HOST", "PORT", "NAME", "USER", "PASSWORD"):
+        name = sub.get(f"_DB_{part}_SECRET", "")
+        require(re.fullmatch(r"DB_[A-Z_]+_DEV", name), f"develop DB {part.lower()} secret is not a *_DEV secret")
+        version = sub.get(f"_DB_{part}_SECRET_VERSION", "latest")
+        require(re.fullmatch(r"latest|[0-9]+", version), "secret version refused")
+        secrets[part] = (name, version)
+    return {"trigger_id": matches[0].get("id"), "service": service, "secrets": secrets}
+
+
+def secret(name, version):
+    return gcloud("secrets", "versions", "access", version, f"--secret={name}")
+
+
+def build_query(pairs):
+    values = ",".join(f"('{s}','{t}')" for s, t in sorted(pairs))
+    return ("BEGIN READ ONLY;\n"
+            "SELECT 'ro', current_setting('transaction_read_only');\n"
+            "SELECT c.table_schema || '.' || c.table_name, c.column_name FROM information_schema.columns c "
+            f"JOIN (VALUES {values}) AS w(s, t) ON c.table_schema = w.s AND c.table_name = w.t;\n"
+            "ROLLBACK;\n")
+
+
+def fetch_columns(target, pairs):
+    """Read-only: returns ({'schema.table': {columns}}, read_only_setting, host_digest)."""
+    for s, t in pairs:
+        require(SQL_IDENT.fullmatch(s) and SQL_IDENT.fullmatch(t), "unsafe identifier")
+    values = {part: secret(*target["secrets"][part]).strip() for part in target["secrets"]}
+    require(values["PORT"] == "6543", "develop DB port secret is not the 6543 pooler")
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin:" + os.path.expanduser("~/.local/bin"),
+           "PGHOST": values["HOST"], "PGPORT": values["PORT"], "PGDATABASE": values["NAME"],
+           "PGUSER": values["USER"], "PGPASSWORD": values["PASSWORD"], "PGSSLMODE": "require",
+           "PGCONNECT_TIMEOUT": "20", "PGAPPNAME": "ai-task-gates-model-only"}
+    out = run(["psql", "-X", "-q", "-A", "-t", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-f", "-"],
+              env=env, stdin=build_query(pairs).encode())
+    found, ro = {}, None
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        key, _, value = line.partition("\t")
+        if key == "ro":
+            ro = value
+        else:
+            found.setdefault(key, set()).add(value)
+    return found, ro, hashlib.sha256(values["HOST"].encode()).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------- verify
+def verify(root, repo, target_branch, fetch=fetch_columns, target_fn=develop_target):
+    require(target_branch == TARGET_BRANCH, "model-only lane exists only for develop; main/production is unchanged")
+    require(repo in DEVELOP_SERVICES, "repository has no closed develop model-only target")
+    head = git(root, "rev-parse", "HEAD")
+    develop = git(root, "rev-parse", "refs/remotes/origin/develop")
+    base = git(root, "merge-base", head, develop)
+    require(not git(root, "status", "--porcelain", "--untracked-files=all"), "worktree must be clean")
+    changes = changed_paths(root, base, head)
+    model_paths, map_changed = scan(changes)
+    require(model_paths or map_changed, "no model files in diff; the model-only lane is not needed")
+    schema_map = parse_schema_map(git(root, "show", f"{head}:{SCHEMA_MAP}"))
+    added_rows = schema_map_additions(root, base, head) if map_changed else []
+    models = []
+    for path in model_paths:
+        m = parse_model(git(root, "show", f"{head}:{path}"))
+        schema = m["schema"] or schema_map.get(m["model"]) or schema_map.get(m["table"])
+        require(schema, f"model {m['model']} has no schema in {SCHEMA_MAP}")
+        m.update(path=path, schema=schema)
+        models.append(m)
+    pairs = {(m["schema"], m["table"]) for m in models}
+    for key in added_rows:
+        owners = [m for m in models if key in (m["model"], m["table"])]
+        if owners:
+            continue
+        require(SQL_IDENT.fullmatch(key), f"added table-schema-map row is not a table name: {key}")
+        pairs.add((schema_map[key], key))
+    target = target_fn(repo)
+    found, read_only, host_digest = fetch(target, sorted(pairs))
+    require(read_only == "on", "verification transaction was not read-only")
+    for schema, table in sorted(pairs):
+        require(f"{schema}.{table}" in found, f"table does not exist in deployed develop DB: {schema}.{table}")
+    for m in models:
+        missing = sorted(set(m["columns"]) - found[f"{m['schema']}.{m['table']}"])
+        require(not missing, f"columns missing in develop {m['schema']}.{m['table']}: {', '.join(missing)}")
+    return {
+        "lane": "model-only-develop", "repository": repo, "target_branch": TARGET_BRANCH,
+        "head": head, "develop": develop, "base": base, "changed_paths": len(changes),
+        "forbidden_scan": "clean", "db": {"trigger_id": target.get("trigger_id"), "service": target.get("service"),
+        "port": 6543, "host_sha256_16": host_digest, "transaction": "BEGIN READ ONLY/ROLLBACK", "read_only": read_only},
+        "tables": [{"schema": m["schema"], "table": m["table"], "model": m["model"], "path": m["path"],
+                    "columns": len(m["columns"])} for m in sorted(models, key=lambda x: x["path"])],
+        "schema_map_rows": sorted(added_rows),
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    v = sub.add_parser("verify")
+    v.add_argument("root"); v.add_argument("repository")
+    v.add_argument("--target-branch", required=True)
+    args = parser.parse_args(argv)
+    try:
+        evidence = verify(args.root, args.repository, args.target_branch)
+    except (Refused, OSError, subprocess.SubprocessError, json.JSONDecodeError, KeyError, IndexError) as exc:
+        print(f"model-only lane refused: {exc}", file=sys.stderr)
+        return 3
+    print(json.dumps(evidence, sort_keys=True, separators=(",", ":")))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
