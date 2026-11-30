@@ -52,6 +52,22 @@ run_stage() {
   fi
 }
 
+# Per-user stages (skills, hooks, permissions, secrets, memory, user crontab)
+# write into the invoking user's home. Under `sudo ./update.sh` HOME is /root,
+# so they used to land under /root and miss the user's saved GitHub sign-in,
+# 1Password token and memory hub. Run them as SUDO_USER instead.
+AS_USER=()
+INVOKING_HOME="$HOME"
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+  AS_USER=(sudo -u "$SUDO_USER" -H --preserve-env=OP_SERVICE_ACCOUNT_TOKEN --)
+  INVOKING_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+fi
+run_user_stage() {
+  local classification="$1" name="$2"
+  shift 2
+  run_stage "$classification" "$name" "${AS_USER[@]}" "$@"
+}
+
 print_summary() {
   echo
   info "Install stage summary"
@@ -299,7 +315,7 @@ backup_install_crontab() {
   local tmp err
   tmp="$(mktemp)" || return 1
   err="$(mktemp)" || return 1
-  if crontab -l > "$tmp" 2>"$err"; then
+  if "${AS_USER[@]}" crontab -l > "$tmp" 2>"$err"; then
     $SUDO install -m 600 "$tmp" "$BACKUP_DIR/crontab" || return 1
   elif grep -qi '^no crontab for ' "$err"; then
     $SUDO touch "$BACKUP_DIR/crontab.absent" || return 1
@@ -336,20 +352,20 @@ restore_install_crontab() {
     chmod 600 "$tmp" || return 1
     $SUDO cat "$BACKUP_DIR/crontab" > "$tmp" || { rm -f -- "$tmp"; return 1; }
     cmp -s <(strip_managed_cron < "$tmp") \
-      <(crontab -l 2>/dev/null | strip_managed_cron) || { rm -f -- "$tmp"; return 1; }
-    crontab "$tmp"
+      <("${AS_USER[@]}" crontab -l 2>/dev/null | strip_managed_cron) || { rm -f -- "$tmp"; return 1; }
+    "${AS_USER[@]}" crontab - < "$tmp"
     local rc=$?
     rm -f -- "$tmp"
     return "$rc"
   elif $SUDO test -f "$BACKUP_DIR/crontab.absent"; then
     # Remove only the installer-owned entries; retain anything another
     # actor added during this attempt.
-    [ -z "$(crontab -l 2>/dev/null | strip_managed_cron)" ] || return 1
-    "$REPO_ROOT/bin/ai-blocker-watch" unschedule &&
-      "$REPO_ROOT/bin/ai-reap-shared-db-worktrees" unschedule &&
-      "$REPO_ROOT/bin/ai-local-watch" unschedule &&
-      "$REPO_ROOT/bin/ai-housekeeping" unschedule &&
-      "$REPO_ROOT/bin/ai-memory-health" unschedule
+    [ -z "$("${AS_USER[@]}" crontab -l 2>/dev/null | strip_managed_cron)" ] || return 1
+    "${AS_USER[@]}" "$REPO_ROOT/bin/ai-blocker-watch" unschedule &&
+      "${AS_USER[@]}" "$REPO_ROOT/bin/ai-reap-shared-db-worktrees" unschedule &&
+      "${AS_USER[@]}" "$REPO_ROOT/bin/ai-local-watch" unschedule &&
+      "${AS_USER[@]}" "$REPO_ROOT/bin/ai-housekeeping" unschedule &&
+      "${AS_USER[@]}" "$REPO_ROOT/bin/ai-memory-health" unschedule
   else
     return 1
   fi
@@ -600,18 +616,15 @@ run_stage required "Managed git hooks (retire reviewer post-merge hook)" "$REPO_
 #     Skills go into the invoking user's home (run this as your normal user,
 #     NOT via sudo, so they don't land under /root).
 # --------------------------------------------------------------------------
-if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
-  warn "Running as root via sudo; skills would land under /root. Re-run as your normal user for per-user skill install."
-fi
 # Skills are copied into two user homes and have their own backup semantics.
 # The checkout cannot safely rewind after this point without proving every
 # copied byte and permission. Leave the target pending for explicit repair.
 SOURCE_ROLLBACK_SAFE=0
-run_stage required "Claude and Codex skills" "$REPO_ROOT/bin/ai-install-skills"
+run_user_stage required "Claude and Codex skills" "$REPO_ROOT/bin/ai-install-skills"
 
 # Machine topology and provider identifiers are restored from the protected
 # configuration repository before any generated config consumes them.
-run_stage required "Protected machine configuration" "$REPO_ROOT/bin/ai-private-config" sync
+run_user_stage required "Protected machine configuration" "$REPO_ROOT/bin/ai-private-config" sync
 
 # --------------------------------------------------------------------------
 # 4.6 Git commit identity. Without a global identity Git does not stop — it
@@ -620,7 +633,7 @@ run_stage required "Protected machine configuration" "$REPO_ROOT/bin/ai-private-
 #     Machine-level on purpose: every agent (Claude, Codex, GLM, Grok, Kimi)
 #     uses the same git binary, so one setting covers all of them.
 # --------------------------------------------------------------------------
-run_stage required "Git commit identity" "$REPO_ROOT/bin/ai-git-identity"
+run_user_stage required "Git commit identity" "$REPO_ROOT/bin/ai-git-identity"
 
 # --------------------------------------------------------------------------
 # 4.7 Claude tool permissions. Claude Code stops and asks before a tool that is
@@ -629,7 +642,7 @@ run_stage required "Git commit identity" "$REPO_ROOT/bin/ai-git-identity"
 #     required entries live in config/claude-permissions.allow and are merged
 #     into the USER-level ~/.claude/settings.json, covering every project.
 # --------------------------------------------------------------------------
-run_stage required "Claude tool permissions" "$REPO_ROOT/bin/ai-claude-permissions"
+run_user_stage required "Claude tool permissions" "$REPO_ROOT/bin/ai-claude-permissions"
 
 # --------------------------------------------------------------------------
 # 4.8 Claude closeout (completion-check) hook. The Stop hook keeps a turn from
@@ -637,8 +650,8 @@ run_stage required "Claude tool permissions" "$REPO_ROOT/bin/ai-claude-permissio
 #     (#1183 child 3): the hook does not require an `ai-blocker-watch wait`.
 #     Idempotent and strictly additive to ~/.claude/settings.json.
 # --------------------------------------------------------------------------
-run_stage required "Claude closeout hook" "$REPO_ROOT/bin/ai-install-completion-check-hook" --client claude
-run_stage required "Claude PR-poll guard hook" "$REPO_ROOT/bin/ai-install-pr-poll-guard-hook"
+run_user_stage required "Claude closeout hook" "$REPO_ROOT/bin/ai-install-completion-check-hook" --client claude
+run_user_stage required "Claude PR-poll guard hook" "$REPO_ROOT/bin/ai-install-pr-poll-guard-hook"
 
 # --------------------------------------------------------------------------
 # 4.8b Claude plugins. Claude Code plugins are per-machine state, so the list
@@ -647,14 +660,14 @@ run_stage required "Claude PR-poll guard hook" "$REPO_ROOT/bin/ai-install-pr-pol
 #     needs belongs under skills/shared/ (#2791). Optional: it needs the network
 #     and the `claude` command, and a machine without the command is SKIP.
 # --------------------------------------------------------------------------
-run_stage optional "Claude plugins" "$REPO_ROOT/bin/ai-claude-plugins"
+run_user_stage optional "Claude plugins" "$REPO_ROOT/bin/ai-claude-plugins"
 
 # --------------------------------------------------------------------------
 # 4.9 Session temp cleanup (plan_session-temp-cleanup.md). Each Claude Code
 #     session gets its own temp folder that its SessionEnd hook deletes, plus a
 #     30-minute backup sweep for crashed sessions. Linux only; SKIP elsewhere.
 # --------------------------------------------------------------------------
-run_stage required "Session temp cleanup" "$REPO_ROOT/bin/ai-install-session-tmp"
+run_user_stage required "Session temp cleanup" "$REPO_ROOT/bin/ai-install-session-tmp"
 
 # --------------------------------------------------------------------------
 # 4b. Secrets + Claude launcher (interactive only)
@@ -664,10 +677,10 @@ run_stage required "Session temp cleanup" "$REPO_ROOT/bin/ai-install-session-tmp
 # interactive terminal (it may prompt once for the token). In automation, run
 # `setup-secrets.sh` by hand, or pass OP_SERVICE_ACCOUNT_TOKEN in the env.
 secrets_available=0
-[ -t 0 ] || [ -n "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] || [ -s "$HOME/.config/ai-devops/op-service-account" ] && secrets_available=1
+[ -t 0 ] || [ -n "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] || [ -s "$INVOKING_HOME/.config/ai-devops/op-service-account" ] && secrets_available=1
 if [ "$REQUIRE_SECRETS" = "yes" ] || { [ "$REQUIRE_SECRETS" = "auto" ] && [ "$secrets_available" -eq 1 ]; }; then
-  run_stage required "Secrets wiring" "$REPO_ROOT/bin/setup-secrets.sh"
-  run_stage optional "Scoped Azure CLI mailbox profile" bash "$REPO_ROOT/tools/setup-az-mail.sh"
+  run_user_stage required "Secrets wiring" "$REPO_ROOT/bin/setup-secrets.sh"
+  run_user_stage optional "Scoped Azure CLI mailbox profile" bash "$REPO_ROOT/tools/setup-az-mail.sh"
 elif [ "$REQUIRE_SECRETS" = "no" ]; then
   stage_results+=("SKIP\tselected\tSecrets wiring (--skip-secrets)")
   stage_results+=("SKIP\tselected\tAzure CLI mailbox profile (--skip-secrets)")
@@ -678,7 +691,7 @@ else
 fi
 # Desktop GUI apps (Claude Desktop, ChatGPT/Codex). Skips any app not installed
 # and does nothing without the catalog the secrets stage writes.
-run_stage optional "Desktop app MCP wiring" "$REPO_ROOT/bin/setup-desktop-apps.sh"
+run_user_stage optional "Desktop app MCP wiring" "$REPO_ROOT/bin/setup-desktop-apps.sh"
 
 # --------------------------------------------------------------------------
 # 4c. Memory auto-sync (keep Claude memories in sync across machines)
@@ -699,7 +712,8 @@ seed_memory() {
     "$REPO_ROOT/bin/ai-memory-sync"
   fi
 }
-run_stage required "Private memory seed" seed_memory
+if [ -x "$BIN_TARGET/ai-memory-sync" ]; then memory_sync="$BIN_TARGET/ai-memory-sync"; else memory_sync="$REPO_ROOT/bin/ai-memory-sync"; fi
+run_user_stage required "Private memory seed" "$memory_sync"
 
 # --------------------------------------------------------------------------
 # 4c-b. Blocker watch scheduling (#549). A waiting session is only woken by a
@@ -715,28 +729,28 @@ run_stage required "Private memory seed" seed_memory
 #     wakes are needed on EVERY machine that runs sessions, including the
 #     Windows boxes Ansible does not manage.)
 # --------------------------------------------------------------------------
-run_stage optional "Blocker watch scheduling" "$REPO_ROOT/bin/ai-blocker-watch" schedule
+run_user_stage optional "Blocker watch scheduling" "$REPO_ROOT/bin/ai-blocker-watch" schedule
 
 # Optional: retire shared-db worktrees whose pull requests already merged.
 # Same shape as the blocker-watch stage — one marked, idempotent `schedule`
 # command per platform. Machines with no shared-db checkout schedule the sweep
 # anyway; the run itself exits 0 with "nothing to reap" until one appears.
-run_stage optional "Shared-db worktree reap scheduling" "$REPO_ROOT/bin/ai-reap-shared-db-worktrees" schedule
+run_user_stage optional "Shared-db worktree reap scheduling" "$REPO_ROOT/bin/ai-reap-shared-db-worktrees" schedule
 
 # Optional: watchdog duty pool — local timed CI alarms (queue-slow, runner-pool,
 # membership drift, merge-queue drift) with claim/lease failover across
 # watch_hosts (docs/watchdog-duty-pool.md). Only a pool member schedules;
 # others exit 0 with "not in watch_hosts". Free Actions stay backup only.
-run_stage optional "Watchdog duty pool (local-watch) scheduling" "$REPO_ROOT/bin/ai-local-watch" schedule
+run_user_stage optional "Watchdog duty pool (local-watch) scheduling" "$REPO_ROOT/bin/ai-local-watch" schedule
 
 # Retired reviewer jobs and the observation-week freeze window (#2073, skinny
 # review). The hourly reviewer-log sync is unscheduled, and the window file is
 # deleted here so no hand-run privileged command is ever needed.
 retire_reviewer_jobs() {
   local cron
-  cron="$(crontab -l 2>/dev/null || true)"
+  cron="$("${AS_USER[@]}" crontab -l 2>/dev/null || true)"
   if printf '%s\n' "$cron" | grep -q 'ai-reviewer-logs-sync'; then
-    printf '%s\n' "$cron" | grep -v 'ai-reviewer-logs-sync' | crontab - || return 1
+    printf '%s\n' "$cron" | grep -v 'ai-reviewer-logs-sync' | "${AS_USER[@]}" crontab - || return 1
   fi
   $SUDO rm -f -- "$ETC_DIR/observation-week.json"
 }
@@ -747,23 +761,23 @@ run_stage required "Retire reviewer jobs and freeze window" retire_reviewer_jobs
 # command per platform. Windows machines that run setup-machine.ps1 get the
 # AiDevOps-Housekeeping Scheduled Task there; this stage covers Ubuntu/macOS
 # user crontab and any Windows box that only runs install.sh.
-run_stage optional "Housekeeping schedule" "$REPO_ROOT/bin/ai-housekeeping" schedule
+run_user_stage optional "Housekeeping schedule" "$REPO_ROOT/bin/ai-housekeeping" schedule
 
 # Optional: weekly read-only memory-health report (#2799). Same shape as the
 # stages above - one marked, idempotent `schedule` command per platform. On
 # Windows `schedule` registers the same Scheduled Task that
 # bin/install-memory-health-task.ps1 does; here it is the Ubuntu/macOS user
 # crontab line, so a server also gets the report file every week.
-run_stage optional "Memory health scheduling" "$REPO_ROOT/bin/ai-memory-health" schedule
+run_user_stage optional "Memory health scheduling" "$REPO_ROOT/bin/ai-memory-health" schedule
 
 # Optional: daily transcript upload (plan_transcript-store.md step 1). SKIP on a
 # host with no Dropbox; the Windows installer has the same stage.
-run_stage optional "Transcript upload" "$REPO_ROOT/bin/ai-transcript-upload" --sync
+run_user_stage optional "Transcript upload" "$REPO_ROOT/bin/ai-transcript-upload" --sync
 
 # Optional: nightly off-GitHub backup of every repository (code, issues, PRs)
 # to the local drive, the Synology NAS and Dropbox. Installs only on the
 # backup host (edge-dev3); SKIP elsewhere.
-run_stage optional "GitHub backup" "$REPO_ROOT/bin/ai-github-backup" --install
+run_user_stage optional "GitHub backup" "$REPO_ROOT/bin/ai-github-backup" --install
 
 publish_install_manifest() {
   local source_sha staged owner group
@@ -795,7 +809,7 @@ run_stage required "Managed artifact manifest" publish_install_manifest
 if [ "$(id -u)" -eq 0 ]; then
   stage_results+=("SKIP\toptional\tOpenCode GLM server (root install)")
   warn "Running as root — skipping OpenCode GLM server setup. Re-run as your normal user, or run: bin/setup-opencode-glm.sh"
-elif [ -s "$HOME/.config/ai-devops/op-service-account" ]; then
+elif [ -s "$INVOKING_HOME/.config/ai-devops/op-service-account" ]; then
   run_stage required "OpenCode GLM server (pinned $(tr -d ' \t\r\n' < "$REPO_ROOT/config/opencode/version"))" \
     "$REPO_ROOT/bin/setup-opencode-glm.sh"
   run_stage required "Protected Muse review profile" \

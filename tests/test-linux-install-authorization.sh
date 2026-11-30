@@ -355,7 +355,7 @@ SOURCE_ROLLBACK_SAFE=1
 record_restored_state || fail 'safe rollback proof was refused'
 [ "$(cat "$AI_DEVOPS_INSTALL_ROLLBACK_PROOF_FILE")" = "$target" ] ||
   fail 'safe rollback proof omitted target'
-grep -B1 -F 'run_stage required "Claude and Codex skills"' "$ROOT/install.sh" |
+grep -B1 -F 'run_user_stage required "Claude and Codex skills"' "$ROOT/install.sh" |
   grep -Fq 'SOURCE_ROLLBACK_SAFE=0' || fail 'skill copy did not end source rollback eligibility'
 
 # The real report writer preserves exact tab-separated stage outcomes in a
