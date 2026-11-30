@@ -9,7 +9,13 @@ read-when: Fixing the scheduled full verification failure (issue 988)
 
 Written 2026-11-04 3:54 PM EST. [Current handoff](https://github.com/popcre/ai-devops/blob/main/HANDOFF.d/2026-11-19T1555Z-edge-dev3-codex-weekly-verify-proof.md).
 
-## STATUS (2026-11-19)
+## STATUS (2026-11-30)
+
+The [November 23 scheduled run](https://github.com/popcre/ai-devops/actions/runs/45234243571) passed the complete matrix and closed #988. The [November 30 scheduled run](https://github.com/popcre/ai-devops/actions/runs/46491752796) failed Linux sections 2–4, Windows sections 1 and 5, and both aggregates. [#988 was reopened](https://github.com/popcre/ai-devops/issues/988#issuecomment-7294590665).
+
+Start with the current issue receipt and the latest scheduled run. Keep the regular schedule and all nine sections. Close #988 only after a later scheduled run on main includes the repairs and passes both aggregates and all nine sections. The reporter must reuse #988 when a scheduled failure recurs.
+
+## Historical status (2026-11-19)
 
 | Step | State | Evidence |
 |---|---|---|

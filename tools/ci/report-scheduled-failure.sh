@@ -11,7 +11,7 @@
 #
 # Usage:
 #   report-scheduled-failure.sh --run-url URL --repo OWNER/NAME \
-#     [--results "job=result job=result ..."] [--title TEXT]
+#     [--results "job=result job=result ..."] [--title TEXT] [--tracker NUMBER]
 #   report-scheduled-failure.sh --run-url URL --repo OWNER/NAME \
 #     --per-test [--results "job=conclusion ..."] \
 #     [--pr-number N] [--head-sha SHA] [--event NAME]
@@ -27,6 +27,7 @@ RUN_URL=""
 REPO="${GITHUB_REPOSITORY:-}"
 RESULTS=""
 TITLE='Scheduled full verification is failing'
+TRACKER=""
 PER_TEST=0
 PR_NUMBER=""
 HEAD_SHA=""
@@ -40,6 +41,7 @@ while [ "$#" -gt 0 ]; do
     --repo) [ "$#" -ge 2 ] || die '--repo requires a value'; REPO="$2"; shift 2 ;;
     --results) [ "$#" -ge 2 ] || die '--results requires a value'; RESULTS="$2"; shift 2 ;;
     --title) [ "$#" -ge 2 ] || die '--title requires a value'; TITLE="$2"; shift 2 ;;
+    --tracker) [ "$#" -ge 2 ] || die '--tracker requires a value'; TRACKER="$2"; shift 2 ;;
     --per-test) PER_TEST=1; shift ;;
     --pr-number) [ "$#" -ge 2 ] || die '--pr-number requires a value'; PR_NUMBER="$2"; shift 2 ;;
     --head-sha) [ "$#" -ge 2 ] || die '--head-sha requires a value'; HEAD_SHA="$2"; shift 2 ;;
@@ -247,7 +249,18 @@ Report-only category: ${detail}
 
 ${detail_notes}${guidance}"
 
-existing="$(gh issue list --repo "$REPO" --state open --search "in:title $TITLE" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)"
+if [ -n "$TRACKER" ]; then
+  [[ "$TRACKER" =~ ^[1-9][0-9]*$ ]] || die 'invalid tracker number'
+  state="$(gh issue view "$TRACKER" --repo "$REPO" --json state --jq .state)"
+  case "$state" in
+    CLOSED) gh issue reopen "$TRACKER" --repo "$REPO" ;;
+    OPEN) ;;
+    *) die 'unknown tracker state' ;;
+  esac
+  existing="$TRACKER"
+else
+  existing="$(gh issue list --repo "$REPO" --state open --search "in:title $TITLE" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)"
+fi
 # Labels may not exist yet; create before every attach.
 gh label create "$label" --repo "$REPO" --force >/dev/null 2>&1 || true
 if [ -n "$existing" ]; then

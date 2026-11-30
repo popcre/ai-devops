@@ -99,7 +99,7 @@ while IFS= read -r found; do
 # Filtered out: filesystem paths that merely end in an ai-devops* directory
 # name, and `gh api repos/<owner>/<repo>` calls, which are API requests rather
 # than identity comparisons.
-done < <(grep -rhoE '(github\.com/)?[A-Za-z0-9._][A-Za-z0-9._-]*/ai-devops(-[A-Za-z0-9._-]+)?(\.git)?' "$ROOT/bin" --exclude-dir=.git | grep -vE '^([.]|repos/|api/|share/|state/|worksp/|local/|bin/|opt/|var/|etc/|cache/|lib/|log/|tmp/|run/)' | LC_ALL=C sort -u)
+done < <(grep -rhoIE '(github\.com/)?[A-Za-z0-9._][A-Za-z0-9._-]*/ai-devops(-[A-Za-z0-9._-]+)?(\.git)?' "$ROOT/bin" --exclude-dir=.git | grep -vE '^([.]|repos/|api/|share/|state/|worksp/|local/|bin/|opt/|var/|etc/|cache/|lib/|log/|tmp/|run/|plugins/ai-devops-project-mcp$)' | LC_ALL=C sort -u)
 [ "$missing" -eq 0 ] && ok 'every ai-devops identity literal in bin/ is listed in the table' \
                      || bad 'every ai-devops identity literal in bin/ is listed in the table'
 

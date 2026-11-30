@@ -114,7 +114,8 @@ grefuses "reset-hard dirty refused" "$D" 'git reset --hard' 'git reset --hard HE
 gallows "reset-hard clean allowed" "$C" 'git reset --hard'
 grefuses "reset-hard quoted -C refused" "$C" "git -C \"$DS\" reset --hard"
 grefuses "reset-hard chained cd refused" "$C" "cd \"$G\" && cd dirty && git reset --hard" "cd $D/sub && cd .. && git reset --hard"
-gallows "reset-hard -C overrides cd" "$C" "cd \"$D\" && git -C \"$C\" reset --hard"
+clean_path="$(cygpath -m "$C" 2>/dev/null || printf '%s' "$C")"
+gallows "reset-hard -C overrides cd" "$C" "cd \"$D\" && git -C \"$clean_path\" reset --hard"
 grefuses "reset-hard unknown dir refused" "$C" 'cd "$(pick)" && git reset --hard' 'cd "$SOMEWHERE" && git reset --hard'
 grefuses "reset-hard status error refused" "$C" "git -C \"$G/norepo\" reset --hard"
 grefuses "reset-hard in bash -c refused" "$D" "bash -c 'git reset --hard'" "sh -lc 'cd $D && git reset --hard'" "eval 'git reset --hard'"
@@ -152,11 +153,16 @@ rm -f "$G/home/.config/ai-devops/destructive-guard.off"
 grefuses "removing the off switch turns the guard back on" "$D" 'git reset --hard'
 # Fail-open: no python3 on PATH, or only a Windows Store alias.
 GNOPY="$TMP/gnopy"; mkdir -p "$GNOPY"
-for t in bash jq awk grep sed tr cat; do p="$(command -v "$t")" && ln -sf "$p" "$GNOPY/$t"; done
-jq -nc --arg d "$D" '{tool_name:"Bash",cwd:$d,tool_input:{command:"git reset --hard"}}' | PATH="$GNOPY" "$GNOPY/bash" "$HOOK" >/dev/null 2>&1
+fixture_bash="$(type -P bash)" || exit 1
+for t in jq awk grep sed tr cat; do
+  tool_path="$(type -P "$t")" || exit 1
+  printf '#!%s\nexec %q "$@"\n' "$fixture_bash" "$tool_path" >"$GNOPY/$t"
+  chmod +x "$GNOPY/$t" || exit 1
+done
+jq -nc --arg d "$D" '{tool_name:"Bash",cwd:$d,tool_input:{command:"git reset --hard"}}' | PATH="$GNOPY" "$fixture_bash" "$HOOK" >/dev/null 2>&1
 check "guard python3 missing allowed" "[ \$? -eq 0 ]"
 GWA="$TMP/gwa/WindowsApps"; mkdir -p "$GWA"; printf '#!/bin/sh\necho Blocked: alias ran\n' >"$GWA/python3"; chmod +x "$GWA/python3"
-jq -nc --arg d "$D" '{tool_name:"Bash",cwd:$d,tool_input:{command:"git reset --hard"}}' | PATH="$GWA:$GNOPY" "$GNOPY/bash" "$HOOK" >/dev/null 2>&1
+jq -nc --arg d "$D" '{tool_name:"Bash",cwd:$d,tool_input:{command:"git reset --hard"}}' | PATH="$GWA:$GNOPY" "$fixture_bash" "$HOOK" >/dev/null 2>&1
 check "guard never runs a WindowsApps python3 alias" "[ \$? -eq 0 ]"
 # Windows payload cwd: backslashes and a drive letter are normalized, not crashed on.
 check "a Windows payload cwd does not crash the guard" "[ \"\$(gfire 'C:\\\\Users\\\\x\\\\repo' 'git status')\" = 0 ]"
