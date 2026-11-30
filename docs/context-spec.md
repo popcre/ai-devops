@@ -183,9 +183,10 @@ GitHub refs, the enabled Item Master sandbox
 trigger and its exact sandbox pooler configuration, then checks that
 `plm."itemHeader".hts_auto_source` is nullable PostgreSQL text in a read-only
 transaction using Item Master's pinned Supabase CA. The existing exact-source
-receipt binds the result and authorizes only the normal sandbox Git push. The
-option ceases to match the authorized delta once it has landed on the sandbox
-branch.
+receipt binds the result and authorizes only the normal sandbox Git push.
+The proof admits that push under the central shared-db rule. Any repository
+deployment prohibition still applies. The option ceases to match the authorized
+delta once it has landed on the sandbox branch.
 
 For a published DesignFlow sandbox refresh, declare `deployment` with
 `--base HEAD` on the current published
