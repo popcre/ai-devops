@@ -83,6 +83,11 @@ if [ -x "$tmp_tool" ]; then
   if [ "$DRY_RUN" -eq 1 ]; then "$tmp_tool" --remove --dry-run || exit 1; else "$tmp_tool" --remove || exit 1; fi
 fi
 
+cs_tool="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/bin/ai-install-canonical-sync"
+if [ -x "$cs_tool" ]; then
+  if [ "$DRY_RUN" -eq 1 ]; then echo "Would remove the canonical sync timer"; else "$cs_tool" --remove || exit 1; fi
+fi
+
 # Unschedule any installer-owned timers before the repo or commands go away,
 # so a later delete of the repo cannot orphan a scheduled task or cron entry.
 hk_tool="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/bin/ai-housekeeping"

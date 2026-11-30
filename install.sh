@@ -675,6 +675,14 @@ run_user_stage optional "Claude plugins" "$REPO_ROOT/bin/ai-claude-plugins"
 run_user_stage required "Session temp cleanup" "$REPO_ROOT/bin/ai-install-session-tmp"
 
 # --------------------------------------------------------------------------
+# 4.10 Canonical checkout sync. Claude desktop reads each project's .mcp.json
+#      from the canonical checkout, so a stale one launches outdated connector
+#      launchers (u2giants/popdam3 docs/KNOWN_QUIRKS.md). Fast-forward clean default-branch
+#      checkouts every 10 minutes. Linux only; SKIP elsewhere.
+# --------------------------------------------------------------------------
+run_user_stage optional "Canonical checkout sync" "$REPO_ROOT/bin/ai-install-canonical-sync"
+
+# --------------------------------------------------------------------------
 # 4b. Secrets + Claude launcher (interactive only)
 # --------------------------------------------------------------------------
 # Wires the vault-locked 1Password service-account token, the central mcp.env
