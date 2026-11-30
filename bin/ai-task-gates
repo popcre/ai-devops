@@ -865,7 +865,8 @@ application_release_validate_target(){ # SUPPLIED_PATH EFFECTIVE_CLASS
   [ "$supplied" = "$APP_RELEASE_MANIFEST_PATH" ] \
     || blocked 'ai-task-gates: STOP. Application release manifest path differs from the centrally approved path.'
   if [ "$ITEM_MASTER_HTS_SANDBOX" -eq 1 ]; then
-    [ "$IDENTITY" = popcre/designflow-item-master ] && [ "$effective" = shared-db ] \
+    [ "$POLICY_FILE" = "$ROOT/config/task-gates.json" ] \
+      && [ "$IDENTITY" = popcre/designflow-item-master ] && [ "$effective" = shared-db ] \
       && [ "$(state_field declared_class)" = shared-db ] \
       || blocked 'ai-task-gates: STOP. The HTS sandbox proof is restricted to the declared Item Master shared-db model change.'
   else
@@ -894,7 +895,7 @@ application_release_validate_target(){ # SUPPLIED_PATH EFFECTIVE_CLASS
     [ "$APP_RELEASE_PREFLIGHT" = "$IDENTITY" ] \
       || blocked 'ai-task-gates: STOP. HTS sandbox pre-discovery confinement refused.'
     proof="$(/usr/bin/python3 -I "$ROOT/tools/application_source_release.py" prove-item-hts \
-      "$TOPLEVEL" "$IDENTITY" "$(state_field base)")" \
+      "$TOPLEVEL" "$IDENTITY" "$(state_field base)")" && [ -n "$proof" ] \
       || blocked 'ai-task-gates: STOP. Exact Item Master sandbox source, trigger or read-only HTS column proof refused.'
     [ -z "$APP_RELEASE_PROOF" ] || [ "$APP_RELEASE_PROOF" = "$proof" ] \
       || blocked 'ai-task-gates: STOP. Item Master source or sandbox proof moved during admission.'
@@ -1796,6 +1797,15 @@ sys.stdout.buffer.write(("\n".join(names) + "\n").encode("utf-8", "surrogateesca
   } | LC_ALL=C sort -u)"
   effective_gate="$(merged_gate "$IDENTITY" "$effective")"
   forbidden="$(printf '%s\n' "$effective_gate" | sed -n 's/^forbidden\t//p')"
+  # The authorized HTS reader release remains shared-db, so compare its
+  # verified exact source against the default deploy prohibition here.
+  # Repository-specific prohibitions and all other actions still apply.
+  if [ "$application_release_ready" -eq 1 ] && [ "$ITEM_MASTER_HTS_SANDBOX" -eq 1 ] \
+    && [ "$action" = deploy ] && [ "$effective" = shared-db ] \
+    && [ "$IDENTITY" = popcre/designflow-item-master ] && [ -n "$APP_RELEASE_PROOF" ] \
+    && ! merged_gate "$IDENTITY" "$effective" repository | grep -qx $'forbidden\tdeploy'; then
+    forbidden="$(printf '%s\n' "$forbidden" | sed '/^deploy$/d')"
+  fi
   local required_full="" unchecked_required=""
   required_full="$(printf '%s\n' "$required_gate" | sed -n 's/^required\t//p' | paste -sd, -)"; split_required_gates "$required_full"; required="$REQUIRED_CHECKED"; unchecked_required="$REQUIRED_UNCHECKED"
   # local-tests evidence must be decided BEFORE the first approval call site in

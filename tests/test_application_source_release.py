@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -285,6 +286,106 @@ class ReleaseProof(unittest.TestCase):
             release.item_hts_ca(self.root, self.env)
         with patch.object(release, "ITEM_HTS_CA", release.digest(b"test cert")):
             self.assertEqual(release.item_hts_ca(self.root, self.env), b"test cert")
+
+    def test_item_hts_front_door_requires_stable_proof_and_persists_receipt(self):
+        self.g("remote", "set-url", "origin", f"https://github.com/{release.ITEM_MASTER}.git")
+        source = Path(__file__).resolve().parents[1]
+        toolkit = Path(self.temp.name) / "isolated-toolkit"
+        paths = ("bin/ai-task-gates", "tools/lib/task-gates.sh", "config/task-gates.json")
+        for path in paths:
+            destination = toolkit / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / path, destination)
+
+        gates = {"schema_version": 1,
+                 "gates": {"deployment": {"required": ["cloud-build-release-review"]},
+                           "shared-db": {"forbidden_actions": ["database"]}}}
+        (self.root / ".ai-devops").mkdir()
+        consumer = self.root / ".ai-devops/task-gates.json"
+        consumer.write_text(json.dumps(gates))
+        policy = json.loads((toolkit / "config/task-gates.json").read_text())
+        (self.root / release.MANIFEST).write_text(json.dumps(
+            policy["application_source_releases"][release.ITEM_MASTER]["target"]))
+        self.g("add", ".ai-devops")
+        self.g("commit", "-qm", "published fixture declarations")
+        published = self.g("rev-parse", "HEAD")
+        model = self.root / release.ITEM_HTS_MODEL
+        model.parent.mkdir(parents=True)
+        model.write_text("// fixture model delta\n")
+        self.g("add", release.ITEM_HTS_MODEL)
+        self.g("commit", "-qm", "candidate")
+        exact = ["--application-release-target", release.MANIFEST, "--item-master-hts-sandbox"]
+        launcher = ["/bin/bash", str(toolkit / "bin/ai-task-gates")]
+        helper = toolkit / "tools/application_source_release.py"
+        calls = toolkit / "proof-count"
+        proof = {"repository": release.ITEM_MASTER, "head": self.g("rev-parse", "HEAD"),
+                 "hts_column": {"type": "text", "nullable": True, "transaction_read_only": True}}
+
+        def check(state, mode, args):
+            # Substitute the read-only helper only in this private TOOLKIT
+            # fixture. The real shell parser, gates, arbitration and receipt
+            # writer run unmodified. Proof contents are covered independently
+            # by the real graph and Cloud/PG boundary tests above.
+            calls.unlink(missing_ok=True)
+            helper.write_text(f"""
+from pathlib import Path
+import sys
+if sys.argv[1] == "preflight":
+    print({release.ITEM_MASTER!r})
+elif sys.argv[1] == "prove-item-hts" and sys.argv[3:] == [{release.ITEM_MASTER!r}, {published!r}]:
+    if {mode!r} == "refuse":
+        sys.exit(3)
+    counter = Path({str(calls)!r})
+    count = int(counter.read_text()) + 1 if counter.exists() else 1
+    counter.write_text(str(count))
+    if {mode!r} != "empty":
+        print({json.dumps(proof)!r} if count == 1 or {mode!r} != "drift" else "{{}}")
+else:
+    sys.exit(3)
+""")
+            env = {**self.env, "AI_TASK_GATES_DIR": str(Path(self.temp.name) / state)}
+            start = subprocess.run(launcher + ["start", "--class", "shared-db", "--base", published],
+                                   cwd=self.root, env=env, capture_output=True)
+            self.assertEqual(start.returncode, 0, start.stderr.decode())
+            result = subprocess.run(launcher + ["check", "--before", *args],
+                                    cwd=self.root, env=env, capture_output=True)
+            status = subprocess.run(launcher + ["status"], cwd=self.root, env=env, capture_output=True,
+                                    check=True)
+            return result, json.loads(status.stdout)["overrides"]
+
+        result, receipts = check("positive", "stable", ["deploy", *exact])
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        self.assertIn(b"recorded exact application source-release override", result.stdout)
+        self.assertEqual(calls.read_text(), "2")
+        self.assertEqual(len(receipts), 1)
+        self.assertEqual(receipts[0]["kind"], "application-source-release")
+        self.assertEqual(receipts[0]["action"], "deploy")
+        self.assertEqual(receipts[0]["observed_class"], "shared-db")
+        self.assertIn(f"head={proof['head']}", receipts[0]["reason"])
+        self.assertIn(json.dumps(proof), receipts[0]["reason"])
+
+        for label, mode, args, message in (
+            ("generic", "stable", ["deploy"], b"requires explicit"),
+            ("database", "stable", ["database"], b"forbidden for the protected class"),
+            ("wrong-action", "stable", ["database", *exact], b"requires only the exact"),
+            ("proof-refused", "refuse", ["deploy", *exact], b"HTS column proof refused"),
+            ("empty-proof", "empty", ["deploy", *exact], b"HTS column proof refused"),
+            ("moving-proof", "drift", ["deploy", *exact], b"proof moved during admission"),
+        ):
+            with self.subTest(label=label):
+                result, receipts = check(label, mode, args)
+                self.assertEqual(result.returncode, 3, result.stderr.decode())
+                self.assertIn(message, result.stderr)
+                self.assertEqual(receipts, [])
+
+        gates["gates"]["shared-db"]["forbidden_actions"].append("deploy")
+        consumer.write_text(json.dumps(gates))
+        self.g("add", str(consumer))
+        self.g("commit", "-qm", "repository-specific deployment ban")
+        result, receipts = check("repository-ban", "stable", ["deploy", *exact])
+        self.assertEqual(result.returncode, 3, result.stderr.decode())
+        self.assertIn(b"forbidden for the protected class", result.stderr)
+        self.assertEqual(receipts, [])
 
     def test_published_frontend_mirror_fast_forward(self):
         repo = "popcre/designflow-frontend"
