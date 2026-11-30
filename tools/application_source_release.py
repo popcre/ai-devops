@@ -38,6 +38,7 @@ ITEM_HTS_DELTA = {
 }
 # Sandbox commit a699b791 published the same field with two explanatory comments.
 ITEM_HTS_PUBLISHED_MODEL = "05a8bcbcdd9371a4ac5b25362801547798d0796d"
+ITEM_HTS_SCHEMA_ASSERTION = b"""    expect(statement).toContain('FROM "plm"."itemHeader" AS "itemHeader"');\n"""
 TRACKING = "popcre/designflow-tracking"
 REFRESH_TARGETS = {
     FRONTEND: ("pop-dflow-frontend", "popcre-albert-frontend-sandbox", "popcre-frontend-dev"),
@@ -348,6 +349,16 @@ def verify_item_hts_delta(root, base, head, env):
         require(any(model_entry == f"100644 blob {blob}\t{ITEM_HTS_MODEL}" for blob in verified_models),
                 "the published HTS model does not match an authorized source")
         expected = {ITEM_HTS_TEST: ITEM_HTS_DELTA[ITEM_HTS_TEST]}
+        published_test = ITEM_HTS_DELTA[ITEM_HTS_TEST][1]
+        if git(root, env, "ls-tree", base, "--", ITEM_HTS_TEST) == f"100644 blob {published_test}\t{ITEM_HTS_TEST}":
+            # Allow the already published test to become schema-independent.
+            # Derive the permitted blob from its exact original bytes.
+            test = run([GIT, "-C", str(root), "show", f"{base}:{ITEM_HTS_TEST}"], root, env)
+            require(test.count(ITEM_HTS_SCHEMA_ASSERTION) == 1, "expected HTS schema assertion is unavailable")
+            corrected = test.replace(ITEM_HTS_SCHEMA_ASSERTION, b"", 1)
+            corrected_blob = run([GIT, "-C", str(root), "hash-object", "--stdin"], root, env,
+                                 stdin=corrected).decode().strip()
+            expected = {ITEM_HTS_TEST: (published_test, corrected_blob)}
     require(sorted(paths) == sorted(expected), "unexpected HTS release paths")
     for path, (old_blob, new_blob) in expected.items():
         old_entry = f"100644 blob {old_blob}\t{path}" if old_blob else ""
