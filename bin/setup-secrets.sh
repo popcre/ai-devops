@@ -61,6 +61,14 @@ while [ -L "$_self" ]; do
   case "$_self" in /*) ;; *) _self="$_dir/$_self" ;; esac
 done
 REPO_ROOT="$(cd "$(dirname "$_self")/.." && pwd -P)"
+# Under `sudo ./update.sh` HOME is /root, which has no saved service-account
+# token, so this asked for one again although the invoking user already has it.
+# Wire secrets for the invoking user instead (their token, shell and MCP files).
+if [ "${AI_SETUP_SECRETS_AS_USER_DONE:-0}" != 1 ] && [ -z "${AI_DEVOPS_CONFIG:-}" ] &&
+   [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+  exec sudo -u "$SUDO_USER" -H --preserve-env=OP_SERVICE_ACCOUNT_TOKEN \
+    env AI_SETUP_SECRETS_AS_USER_DONE=1 "$_self" "$@"
+fi
 unset _self _dir
 CFG_DIR="${AI_DEVOPS_CONFIG:-$HOME/.config/ai-devops}"
 TOKEN_FILE="$CFG_DIR/op-service-account"
