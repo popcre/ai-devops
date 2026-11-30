@@ -1322,6 +1322,47 @@ WScript.Quit exitCode
 }
 
 # --------------------------------------------------------------------------
+# 5e. Canonical checkout sync - every 10 minutes
+# --------------------------------------------------------------------------
+# Claude desktop reads each project's .mcp.json from the canonical checkout, so
+# a stale one launches outdated connector launchers (u2giants/popdam3
+# docs/KNOWN_QUIRKS.md). bin/ai-canonical-sync fast-forwards only clean,
+# default-branch checkouts under C:\repos and D:\repos; it never touches
+# worktrees, local changes, other branches or the guarded toolkit checkout.
+Step "Canonical checkout sync (every 10 minutes)"
+if (Test-Path $gitBash) {
+  $taskDir = Join-Path $HOME ".config\ai-devops"
+  New-Item -ItemType Directory -Force -Path $taskDir | Out-Null
+  Copy-Item -LiteralPath (Join-Path $RepoPath "bin\ai-canonical-sync") -Destination (Join-Path $taskDir "canonical-sync") -Force
+  $csLauncher = Join-Path $taskDir "canonical-sync-hidden.vbs"
+  $escapedBash = $gitBash.Replace('"', '""')
+  $csLauncherBody = @"
+Set shell = CreateObject("WScript.Shell")
+exitCode = shell.Run("""$escapedBash"" -lc ""bash ~/.config/ai-devops/canonical-sync > ~/.cache/ai-canonical-sync.log 2>&1""", 0, True)
+WScript.Quit exitCode
+"@
+  Set-Content -LiteralPath $csLauncher -Value $csLauncherBody -Encoding ascii
+  try {
+    $csAction = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\wscript.exe" `
+      -Argument "//B //NoLogo `"$csLauncher`""
+    $csTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date `
+      -RepetitionInterval (New-TimeSpan -Minutes 10)
+    $csSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew `
+      -ExecutionTimeLimit (New-TimeSpan -Minutes 9) -StartWhenAvailable
+    $csPrincipal = New-ScheduledTaskPrincipal -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) `
+      -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName "AiDevOps-CanonicalSync" -Action $csAction -Trigger $csTrigger `
+      -Settings $csSettings -Principal $csPrincipal -Description "Fast-forward clean canonical repo checkouts (ai-devops)" `
+      -Force -ErrorAction Stop | Out-Null
+    Ok "Scheduled task 'AiDevOps-CanonicalSync' every 10 minutes (hidden; no wake)"
+  } catch {
+    Warn "Could not create the canonical sync task: $($_.Exception.Message)"
+  }
+} else {
+  Warn "Git bash not found (install Git) - canonical sync not scheduled."
+}
+
+# --------------------------------------------------------------------------
 # 6c. Codex's OWN config (~/.codex/config.toml). Codex receives the catalog
 # minus scoped servers, independently of the two Claude membership lists.
 # --------------------------------------------------------------------------
