@@ -287,6 +287,41 @@ class ReleaseProof(unittest.TestCase):
         with patch.object(release, "ITEM_HTS_CA", release.digest(b"test cert")):
             self.assertEqual(release.item_hts_ca(self.root, self.env), b"test cert")
 
+    def test_item_hts_correction_only_removes_the_hardcoded_schema_assertion(self):
+        model = self.root / release.ITEM_HTS_MODEL
+        model.parent.mkdir(parents=True)
+        model.write_text("published model fixture\n")
+        test = self.root / release.ITEM_HTS_TEST
+        test.parent.mkdir(parents=True)
+        portable = b"preserved START\npreserved END\n"
+        original = b"preserved START\n" + release.ITEM_HTS_SCHEMA_ASSERTION + b"preserved END\n"
+        test.write_bytes(original)
+        self.g("add", release.ITEM_HTS_MODEL, release.ITEM_HTS_TEST)
+        self.g("commit", "-qm", "published original regression and model")
+        old_head = self.g("rev-parse", "HEAD")
+        model_blob = self.g("rev-parse", f"HEAD:{release.ITEM_HTS_MODEL}")
+        test_blob = self.g("rev-parse", f"HEAD:{release.ITEM_HTS_TEST}")
+        delta = {**release.ITEM_HTS_DELTA, release.ITEM_HTS_TEST: (None, test_blob)}
+
+        with patch.object(release, "ITEM_HTS_DELTA", delta), \
+                patch.object(release, "ITEM_HTS_PUBLISHED_MODEL", model_blob):
+            test.write_bytes(portable)
+            self.g("add", release.ITEM_HTS_TEST)
+            self.g("commit", "-qm", "schema-independent regression")
+            corrected_head = self.g("rev-parse", "HEAD")
+            release.verify_item_hts_delta(self.root, old_head, corrected_head, self.env)
+
+            for changed in (portable + b"added code\n", b"preserved START\n"):
+                with self.subTest(changed=changed):
+                    test.write_bytes(changed)
+                    self.g("add", release.ITEM_HTS_TEST)
+                    self.g("commit", "-q", "--amend", "--no-edit")
+                    with self.assertRaisesRegex(ValueError, "companion test differs"):
+                        release.verify_item_hts_delta(self.root, old_head, "HEAD", self.env)
+
+            with self.assertRaisesRegex(ValueError, "companion test differs"):
+                release.verify_item_hts_delta(self.root, corrected_head, "HEAD", self.env)
+
     def test_item_hts_front_door_requires_stable_proof_and_persists_receipt(self):
         self.g("remote", "set-url", "origin", f"https://github.com/{release.ITEM_MASTER}.git")
         source = Path(__file__).resolve().parents[1]
