@@ -10,17 +10,20 @@ set -u
 root="${1:-${AI_REPOS_ROOT:-$HOME/repos}}"
 [ -d "$root" ] || { echo "SKIP no repos root $root"; exit 0; }
 rc=0
+export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
 for d in "$root"/*/ "$root"/*/*/; do
   d="${d%/}"
+  [ -L "$d" ] && continue                             # never follow a symlink out of the root
   [ -d "$d/.git" ] || continue                       # canonical only (worktrees have a .git file)
   name="${d#"$root"/}"
   head="$(git -C "$d" symbolic-ref -q --short HEAD)" || { echo "SKIP $name detached"; continue; }
   def="$(git -C "$d" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)"; def="${def#origin/}"
-  [ -n "$def" ] || def="$(git -C "$d" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\(.*\)\tHEAD$|\1|p')"
+  [ -n "$def" ] || def="$(timeout 60 git -C "$d" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\(.*\)\tHEAD$|\1|p')"
   [ -n "$def" ] && [ "$head" = "$def" ] || { echo "SKIP $name on $head, not ${def:-default}"; continue; }
-  [ -z "$(git -C "$d" status --porcelain --untracked-files=no)" ] || { echo "SKIP $name has local changes"; continue; }
-  if ! timeout 120 git -C "$d" fetch -q origin "$def" 2>/dev/null; then echo "WARN $name fetch failed"; rc=1; continue; fi
-  if git -C "$d" merge -q --ff-only FETCH_HEAD >/dev/null 2>&1; then echo "OK $name $(git -C "$d" rev-parse --short HEAD)"
+  st="$(git -C "$d" status --porcelain --untracked-files=no)" || { echo "WARN $name status failed"; rc=1; continue; }
+  [ -z "$st" ] || { echo "SKIP $name has local changes"; continue; }
+  if ! timeout 120 git -C "$d" fetch -q origin "+refs/heads/$def:refs/remotes/origin/$def" 2>/dev/null; then echo "WARN $name fetch failed"; rc=1; continue; fi
+  if git -C "$d" merge -q --ff-only --no-overwrite-ignore "refs/remotes/origin/$def" >/dev/null 2>&1; then echo "OK $name $(git -C "$d" rev-parse --short HEAD)"
   else echo "SKIP $name not a fast-forward"; fi
 done
 exit "$rc"

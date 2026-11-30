@@ -17,10 +17,12 @@ g "$work/repos/branch" checkout -q -b feature
 g "$work/repos/clean" worktree add -q "$work/repos/clean/.wt" -b wt
 g "$work/up" commit -q --allow-empty -m two
 new="$(g "$work/up" rev-parse HEAD)"
+ln -s "$work/repos/clean" "$work/repos/link"
 out="$(bash "$sync" "$work/repos")"
 check "clean default checkout fast-forwarded" '[ "$(g "$work/repos/clean" rev-parse HEAD)" = "$new" ]'
 check "dirty checkout left alone" '[ "$(g "$work/repos/dirty" rev-parse HEAD)" != "$new" ] && grep -q "SKIP dirty has local changes" <<<"$out"'
 check "feature-branch checkout left alone" 'grep -q "SKIP branch on feature" <<<"$out"'
+check "symlinked checkout not visited" '! grep -q "^OK link" <<<"$out"'
 check "worktree left alone" '[ "$(g "$work/repos/clean/.wt" rev-parse HEAD)" != "$new" ]'
 export HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config"; mkdir -p "$HOME"
 printf '#!/bin/sh\necho "$*" >> "%s/sc.log"\n' "$work" > "$work/sc"; chmod +x "$work/sc"; export AI_CANONICAL_SYNC_SYSTEMCTL="$work/sc"
