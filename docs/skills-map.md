@@ -75,6 +75,7 @@ the others live where noted.
 |---|---|---|
 | ⚙ [`supabase`](../skills/shared/supabase/SKILL.md) | Comprehensive Supabase development skill (Database, Auth, Edge Functions, Realtime, Storage, Vectors, Cron, Queues; supabase-js / SSR integrations; CLI and MCP; schema changes, migrations, RLS). Vendored from supabase/agent-skills. | "help me with Supabase auth" / "debug this RLS policy" / "set up supabase in Next.js" |
 | ⚙ [`supabase-postgres-best-practices`](../skills/shared/supabase-postgres-best-practices/SKILL.md) | Postgres performance and design rules from Supabase across 8 priority categories (indexes, schema, RLS, connections, locking, monitoring). Load before writing SQL or changing a schema. | "optimize this query" / "review my schema for performance" / "add proper indexes" |
+| ⚙ [`modern-web-guidance`](../skills/shared/modern-web-guidance/SKILL.md) | Google Chrome's modern HTML/CSS/client-side JS best practices (200+ guides, Baseline-aware fallbacks, legacy-scan). Searches its guides via `npx modern-web-guidance`. Vendored from GoogleChrome/modern-web-guidance @9eb7c288 (Apache-2.0). | "build a modal dialog" / "add dark mode" / "modernize this frontend" |
 
 ## Meta
 
