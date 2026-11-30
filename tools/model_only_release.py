@@ -16,6 +16,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import sys
 
 TARGET_BRANCH = "develop"
@@ -47,6 +48,11 @@ DDL_TOKENS = re.compile(
     r"CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|CREATE\s+INDEX|TRUNCATE|INSERT\s+INTO|"
     r"UPDATE\s+\w+\s+SET|DELETE\s+FROM|bulkInsert|bulkCreate|child_process|require\(\s*['\"](?:fs|child_process|pg)['\"])",
     re.I)
+# Sync-style behaviour in any form (options, method calls, property access).
+SYNC_OPTIONS = re.compile(r"(\b(alter|force|sync|drop|truncate|restartIdentity)\s*:)|(\.\s*(sync|drop|truncate|destroy|upsert|update|create)\b)", re.I)
+# Deployed columns a model may leave unmapped, by exact schema.table.column.
+UNMAPPED_ALLOW_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config", "model-only-unmapped-columns.json")
+LANE_LOG = os.path.expanduser("~/.local/state/ai-devops/task-gates/model-only-lane.log")
 DOC_SUFFIXES = (".md", ".csv", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".xlsx", ".pdf", ".txt", ".json")
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 SQL_IDENT = re.compile(r"[a-z_][a-z0-9_]*\Z")
@@ -95,9 +101,9 @@ def scan(changes):
         if path == SCHEMA_MAP:
             require(status == "M", "table-schema-map must be modified, not added or deleted")
             schema_map = True
-        elif path.startswith("models/"):
+        else:
             require(MODEL_RE.fullmatch(path) and path not in MODEL_EXCLUDED,
-                    f"model path outside models/db/<Name>.js: {path}")
+                    f"file outside the model-only scope (models/db/<Name>.js or {SCHEMA_MAP}): {path}")
             require(status in ("A", "M"), f"model deletion is not model-only: {path}")
             models.append(path)
     return models, schema_map
@@ -187,8 +193,12 @@ def string_value(expr):
 
 
 def parse_model(src):
-    require(not DDL_TOKENS.search(src), "model file contains structure-changing or query code")
+    # Comments are removed first so their wording can never decide the verdict
+    # (bb654d96: a reworded comment flipped the old raw-text guard). String
+    # literals stay in `code`, so a DDL/DML string still refuses.
     code = strip_comments(src)
+    require(not DDL_TOKENS.search(code), "model file contains structure-changing or query code")
+    require(not SYNC_OPTIONS.search(code), "model file sets sync/alter/force/drop behaviour")
     defines = list(re.finditer(r"\bsequelize\s*\.\s*define\s*\(\s*(['\"])([A-Za-z_][A-Za-z0-9_]*)\1\s*,\s*", code))
     require(len(defines) == 1, "model file must contain exactly one sequelize.define")
     model = defines[0].group(2)
@@ -333,7 +343,25 @@ def fetch_columns(target, pairs):
 
 
 # ---------------------------------------------------------------- verify
-def verify(root, repo, target_branch, fetch=fetch_columns, target_fn=develop_target):
+def load_unmapped_allow(path=None):
+    path = path or UNMAPPED_ALLOW_FILE
+    if not os.path.exists(path):
+        return {}
+    with open(path) as fh:
+        data = json.load(fh)
+    require(isinstance(data, dict) and data.get("schema_version") == 1 and isinstance(data.get("columns"), list),
+            "unmapped-column allow-list is invalid")
+    allow = {}
+    for entry in data["columns"]:
+        parts = entry.split(".") if isinstance(entry, str) else []
+        require(len(parts) == 3 and all(SQL_IDENT.fullmatch(x) for x in parts),
+                f"unmapped-column allow-list entry must be schema.table.column: {entry}")
+        allow.setdefault(f"{parts[0]}.{parts[1]}", set()).add(parts[2])
+    return allow
+
+
+def verify(root, repo, target_branch, fetch=fetch_columns, target_fn=develop_target, allow=None):
+    allow = load_unmapped_allow() if allow is None else allow
     require(target_branch == TARGET_BRANCH, "model-only lane exists only for develop; main/production is unchanged")
     require(repo in DEVELOP_SERVICES, "repository has no closed develop model-only target")
     head = git(root, "rev-parse", "HEAD")
@@ -370,6 +398,9 @@ def verify(root, repo, target_branch, fetch=fetch_columns, target_fn=develop_tar
     for m in models:
         missing = sorted(set(m["columns"]) - found[f"{m['schema']}.{m['table']}"])
         require(not missing, f"columns missing in develop {m['schema']}.{m['table']}: {', '.join(missing)}")
+        key = f"{m['schema']}.{m['table']}"
+        unmapped = sorted(found[key] - set(m["columns"]) - allow.get(key, set()))
+        require(not unmapped, f"deployed columns not mapped by the model and not allow-listed in {key}: {', '.join(unmapped)}")
     return {
         "lane": "model-only-develop", "repository": repo, "target_branch": TARGET_BRANCH,
         "head": head, "develop": develop, "base": base, "changed_paths": len(changes),
@@ -378,6 +409,8 @@ def verify(root, repo, target_branch, fetch=fetch_columns, target_fn=develop_tar
         "tables": [{"schema": m["schema"], "table": m["table"], "model": m["model"], "path": m["path"],
                     "columns": len(m["columns"])} for m in sorted(models, key=lambda x: x["path"])],
         "schema_map_rows": sorted(added_rows),
+        "schema_map_tables": sorted(f"{s}.{t}" for s, t in pairs),
+        "tables_verified": sorted(f"{s}.{t}" for s, t in pairs),
     }
 
 
@@ -498,6 +531,19 @@ def verify_promote(root, repo, target_branch, build_fn=sandbox_build, remote_fn=
             "excluded_dependents": dependents}
 
 
+def log_use(evidence, path=None):
+    """Append one line per lane use naming every table it verified."""
+    path = path or LANE_LOG
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tables = sorted({f"{t['schema']}.{t['table']}" for t in evidence["tables"]} |
+                    set(evidence.get("schema_map_tables", [])))
+    line = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "repository": evidence["repository"],
+            "head": evidence["head"], "tables_verified": tables}
+    with open(path, "a") as fh:
+        fh.write(json.dumps(line, sort_keys=True) + "\n")
+    print(f"model-only lane verified tables: {', '.join(tables)}", file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -513,6 +559,7 @@ def main(argv=None):
     except (Refused, OSError, subprocess.SubprocessError, json.JSONDecodeError, KeyError, IndexError) as exc:
         print(f"model-only lane refused: {exc}", file=sys.stderr)
         return 3
+    log_use(evidence)
     print(json.dumps(evidence, sort_keys=True, separators=(",", ":")))
     return 0
 
