@@ -51,5 +51,18 @@ git -C "$FIXTURE" remote set-url origin https://github.com/example/wrong.git
 expect_ok 'fixture override is explicit and test-only' run doctor
 expect_fail 'production validation rejects the wrong upstream' env AI_PRIVATE_CONFIG_HOME="$FIXTURE" "$TOOL" doctor
 
+# Under sudo the tool must hand itself to the invoking user (their gh sign-in
+# and checkout), not open a new browser login as root.
+STUB="$TMP/stub"; mkdir -p "$STUB"
+printf '#!/bin/sh\necho 0\n' > "$STUB/id"
+printf '#!/bin/sh\necho "SUDO $*" > "%s/sudo.log"\n' "$TMP" > "$STUB/sudo"
+chmod +x "$STUB/id" "$STUB/sudo"
+env -u AI_PRIVATE_CONFIG_HOME PATH="$STUB:$PATH" SUDO_USER=albert "$TOOL" sync >/dev/null 2>&1
+grep -q '^SUDO -u albert -H env AI_PRIVATE_CONFIG_AS_USER_DONE=1 .*ai-private-config sync$' "$TMP/sudo.log" 2>/dev/null &&
+  ok 'sudo run re-executes as the invoking user' || bad 'sudo run re-executes as the invoking user'
+rm -f "$TMP/sudo.log"
+env -u AI_PRIVATE_CONFIG_HOME PATH="$STUB:$PATH" SUDO_USER=root AI_PRIVATE_CONFIG_HOME="$FIXTURE" AI_PRIVATE_CONFIG_ALLOW_FIXTURE=1 "$TOOL" doctor >/dev/null 2>&1
+[ ! -e "$TMP/sudo.log" ] && ok 'explicit home or root user does not re-execute' || bad 'explicit home or root user does not re-execute'
+
 printf '%s\n' "Passed: $PASS" "Failed: $FAIL"
 [ "$FAIL" -eq 0 ]

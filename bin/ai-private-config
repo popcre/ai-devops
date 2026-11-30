@@ -12,6 +12,14 @@ done
 AI_TOOL_ROOT="$(cd "$(dirname "$_ai_self")/.." && pwd)"
 AI_REPO_IDENTITY="$AI_TOOL_ROOT/bin/ai-repo-identity"
 die(){ printf 'ai-private-config: error: %s\n' "$*" >&2; exit 1; }
+# Under `sudo ./update.sh` HOME is /root, which has neither a GitHub CLI
+# sign-in nor the protected checkout, so sync used to start a fresh browser
+# login. Run as the invoking user instead: their sign-in and checkout are the
+# real ones, and root can still read the paths printed.
+if [ "${AI_PRIVATE_CONFIG_AS_USER_DONE:-0}" != 1 ] && [ -z "${AI_PRIVATE_CONFIG_HOME:-}" ] &&
+   [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
+  exec sudo -u "$SUDO_USER" -H env AI_PRIVATE_CONFIG_AS_USER_DONE=1 "$_ai_self" "$@"
+fi
 default_root(){
   if [ -n "${AI_PRIVATE_CONFIG_HOME:-}" ]; then printf '%s' "$AI_PRIVATE_CONFIG_HOME"; return; fi
   if [ -n "${USERPROFILE:-}" ] && command -v cygpath >/dev/null 2>&1; then
