@@ -3,7 +3,7 @@
 When a web application served from a `public` origin (or an intranet `local` origin) connects to a user's private local network (such as a LAN printer, IoT hub, or router at `192.168.1.x` or `device.local`) or to a local companion service running on the user's machine (`127.0.0.1`, `[::1]`, or `localhost`), browsers gate the connection behind a **Local Network Access (LNA)** permission prompt.
 
 Local Network Access splits access into two granular permissions and `Permissions-Policy` tokens based on the IP address space lattice (`public` → `local` → `loopback`), enforcing checks **only** when a request crosses from a *less private* address space into a *more private* address space:
-- **`local-network`**: Required when connecting from a `public` origin to the `local` address space (RFC 1918 private IPv4 ranges `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, link-local `169.254.0.0/16` / `fe80::/10`, IPv6 Unique Local Addresses `fc00::/7`, and `.local` mDNS hostnames).
+- **`local-network`**: Required when connecting from a `public` origin to the `local` address space (RFC 1918 private IPv4 ranges `10/8`, `172.16/12`, `192.168/16`, link-local `169.254.0.0/16` / `fe80::/10`, IPv6 Unique Local Addresses `fc00::/7`, and `.local` mDNS hostnames).
 - **`loopback-network`**: Required when connecting from a `public` or `local` origin to the `loopback` address space (`127.0.0.0/8`, `::1/128`, or `localhost`).
 
 Because `localhost` (`127.0.0.1` and `[::1]`) is already in the most private (`loopback`) address space, serving your web app from `http://localhost` during local development will **not** trigger LNA checks by default. To test LNA prompts and permission states locally without deploying to a public server, either override your local dev server's IPv4 and IPv6 address space to `public` using the `--ip-address-space-overrides=127.0.0.1:8080=public,[::1]:8080=public` Chromium flag, or manually toggle **Local network** and **Loopback network** between `Ask`, `Allow`, and `Block` in browser **Site settings**.
@@ -66,7 +66,7 @@ Explicitly setting `targetAddressSpace` does two critical things:
  * Connects to a local network device (e.g., LAN printer or IoT hub) over HTTP.
  * Example endpoint URL is illustrative; replace with your device's address.
  */
-export async function fetchLocalDeviceStatus(deviceUrl = 'http://192.168.1.100:8080/api/status') {
+export async function fetchLocalDeviceStatus(deviceUrl = 'http://192.168.1.x:8080/api/status') {
   const request = new Request(deviceUrl, {
     method: 'GET',
     mode: 'cors',
@@ -105,14 +105,14 @@ export async function fetchLoopbackDaemon(daemonUrl = 'http://127.0.0.1:45678/he
 
 Local Network Access restrictions also govern `WebSocket` and `WebTransport` connections:
 
-- **`WebSocket`**: The `WebSocket(url, protocols)` constructor only accepts a subprotocol string or array as its second argument—do **not** pass a `{ targetAddressSpace }` options object, which throws a `SyntaxError`. Instead, the browser inspects the `WebSocket` URL before DNS resolution: `ws://` connections initiated from an `https://` page are exempted from Mixed Content blocking when the URL host is syntactically recognizable as local or loopback—specifically a private or loopback IP literal (`ws://192.168.1.100:8080`, `ws://127.0.0.1:8080`, `ws://[::1]:8080`), `localhost` (`*.localhost`), or a `.local` mDNS hostname (`ws://device.local:8080`)—and gated behind the `local-network` or `loopback-network` permission prompt. If a local endpoint is addressed via a custom non-`.local` DNS hostname, connect over `wss://`.
+- **`WebSocket`**: The `WebSocket(url, protocols)` constructor only accepts a subprotocol string or array as its second argument—do **not** pass a `{ targetAddressSpace }` options object, which throws a `SyntaxError`. Instead, the browser inspects the `WebSocket` URL before DNS resolution: `ws://` connections initiated from an `https://` page are exempted from Mixed Content blocking when the URL host is syntactically recognizable as local or loopback—specifically a private or loopback IP literal (`ws://192.168.1.x:8080`, `ws://127.0.0.1:8080`, `ws://[::1]:8080`), `localhost` (`*.localhost`), or a `.local` mDNS hostname (`ws://device.local:8080`)—and gated behind the `local-network` or `loopback-network` permission prompt. If a local endpoint is addressed via a custom non-`.local` DNS hostname, connect over `wss://`.
 - **`WebTransport`**: Because `WebTransport` strictly requires `https://` (HTTP/3 over QUIC with TLS or `serverCertificateHashes` for local self-signed certificates), it never triggers Mixed Content blocks and does not accept a `targetAddressSpace` option. Instead, the browser automatically verifies the resolved IP address space and gates the `transport.ready` promise behind the `local-network` or `loopback-network` permission prompt.
 
 ```javascript
 /**
  * Opens a WebSocket connection to a local network device (IP literal, .local, or localhost).
  */
-export function openLocalWebSocket(wsUrl = 'ws://192.168.1.100:8080/stream') {
+export function openLocalWebSocket(wsUrl = 'ws://192.168.1.x:8080/stream') {
   // Pass only subprotocol string(s) as the second argument (never an options object).
   // Browsers exempt ws:// from Mixed Content when the host is a local/loopback IP literal,
   // .local, or localhost, and gate the connection on 'local-network' or 'loopback-network'.
@@ -123,7 +123,7 @@ export function openLocalWebSocket(wsUrl = 'ws://192.168.1.100:8080/stream') {
 /**
  * Opens a WebTransport session to a local network endpoint using a pinned self-signed certificate hash.
  */
-export async function openLocalWebTransport(wtUrl = 'https://192.168.1.100:4433/wt', certSha256Bytes) {
+export async function openLocalWebTransport(wtUrl = 'https://192.168.1.x:4433/wt', certSha256Bytes) {
   const transport = new WebTransport(wtUrl, {
     serverCertificateHashes: [
       {

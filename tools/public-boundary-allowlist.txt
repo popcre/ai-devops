@@ -30,3 +30,10 @@ indistinguishability
 # The public npm organization name used by the MCP SDK packages in the pinned
 # runtime lockfile, not a project identifier.
 modelcontextprotocol
+# Web platform API names in the vendored skills/shared/modern-web-guidance guides
+# (Google Chrome, Apache-2.0): a URL fragment for Promise.withResolvers(), the
+# WebMCP form attribute, a scroll-snap event handler, and an English word.
+promisewithresolvers
+toolparamdescription
+onscrollsnapchanging
+internationalization
