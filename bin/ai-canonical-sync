@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# ai-canonical-sync — fast-forward every canonical checkout under a repos root
+# to its upstream default branch, so tools that read config from the canonical
+# checkout (Claude desktop reads .mcp.json via --project-config-root) never run
+# a stale copy. Safe by construction: skips worktrees, dirty trees, checkouts
+# not on the upstream default branch, and anything that is not a fast-forward.
+#
+# usage: ai-canonical-sync [REPOS_ROOT]   (default: $AI_REPOS_ROOT or ~/repos)
+set -u
+root="${1:-${AI_REPOS_ROOT:-$HOME/repos}}"
+[ -d "$root" ] || { echo "SKIP no repos root $root"; exit 0; }
+rc=0
+for d in "$root"/*/ "$root"/*/*/; do
+  d="${d%/}"
+  [ -d "$d/.git" ] || continue                       # canonical only (worktrees have a .git file)
+  name="${d#"$root"/}"
+  head="$(git -C "$d" symbolic-ref -q --short HEAD)" || { echo "SKIP $name detached"; continue; }
+  def="$(git -C "$d" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)"; def="${def#origin/}"
+  [ -n "$def" ] || def="$(git -C "$d" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\(.*\)\tHEAD$|\1|p')"
+  [ -n "$def" ] && [ "$head" = "$def" ] || { echo "SKIP $name on $head, not ${def:-default}"; continue; }
+  [ -z "$(git -C "$d" status --porcelain --untracked-files=no)" ] || { echo "SKIP $name has local changes"; continue; }
+  if ! timeout 120 git -C "$d" fetch -q origin "$def" 2>/dev/null; then echo "WARN $name fetch failed"; rc=1; continue; fi
+  if git -C "$d" merge -q --ff-only FETCH_HEAD >/dev/null 2>&1; then echo "OK $name $(git -C "$d" rev-parse --short HEAD)"
+  else echo "SKIP $name not a fast-forward"; fi
+done
+exit "$rc"
