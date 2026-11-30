@@ -80,7 +80,7 @@ usage: ai-task-gates <command> [options]
         [--first-install] [--application-release-target MANIFEST]
         [--action-manifest-stdin --action-stage initial-forward|original-restoration]
         [--application-workflow-target .ai-devops/application-workflow-target.json]
-        [--published-sandbox-refresh] [--model-only-develop]
+        [--published-sandbox-refresh] [--model-only-develop] [--item-master-hts-sandbox]
         Recompute the change set and decide whether ACTION may start.
   authorize-install --target-head SHA --installed-checkout PATH
         --installed-launcher PATH --review-report PATH --reviewer-approval REPORT
@@ -675,6 +675,7 @@ APP_RELEASE_PREFLIGHT=''; APP_RELEASE_PROOF=''
 # table-schema-map rows may ride a develop promotion only after a fail-closed,
 # read-only proof that every table and column already exists on develop.
 MODEL_ONLY_DEVELOP=0; MODEL_ONLY_EVIDENCE=''
+ITEM_MASTER_HTS_SANDBOX=0
 APP_RELEASE_SERVICES='{"popcre/designflow-backend":"popcre-albert-core-sandbox","popcre/designflow-frontend":"popcre-albert-frontend-sandbox","popcre/designflow-item-master":"popcre-albert-item-sandbox","popcre/designflow-tracking":"popcre-albert-tracking-sandbox"}'
 
 application_release_supplement(){
@@ -863,8 +864,14 @@ application_release_validate_target(){ # SUPPLIED_PATH EFFECTIVE_CLASS
   validate_application_release_policy
   [ "$supplied" = "$APP_RELEASE_MANIFEST_PATH" ] \
     || blocked 'ai-task-gates: STOP. Application release manifest path differs from the centrally approved path.'
-  jq -e --arg id "$IDENTITY" 'has($id)' <<< "$APP_RELEASE_SERVICES" >/dev/null && [ "$effective" = deployment ] \
-    || blocked 'ai-task-gates: STOP. Application source release is limited to canonical popcre/designflow-backend or the three exact new sandbox targets with effective class deployment.'
+  if [ "$ITEM_MASTER_HTS_SANDBOX" -eq 1 ]; then
+    [ "$IDENTITY" = popcre/designflow-item-master ] && [ "$effective" = shared-db ] \
+      && [ "$(state_field declared_class)" = shared-db ] \
+      || blocked 'ai-task-gates: STOP. The HTS sandbox proof is restricted to the declared Item Master shared-db model change.'
+  else
+    jq -e --arg id "$IDENTITY" 'has($id)' <<< "$APP_RELEASE_SERVICES" >/dev/null && [ "$effective" = deployment ] \
+      || blocked 'ai-task-gates: STOP. Application source release is limited to canonical popcre/designflow-backend or the three exact new sandbox targets with effective class deployment.'
+  fi
   APP_RELEASE_EXPECTED_TARGET="$(jq -c --arg id "$IDENTITY" '.application_source_releases[$id].target' "$POLICY_FILE")"
   origin="$(git -C "$TOPLEVEL" remote get-url origin 2>/dev/null || true)"
   case "$origin" in
@@ -883,6 +890,17 @@ application_release_validate_target(){ # SUPPLIED_PATH EFFECTIVE_CLASS
     || blocked 'ai-task-gates: STOP. The application release manifest must be a regular clean file committed at HEAD.'
   APP_RELEASE_HEAD="$(git -C "$TOPLEVEL" rev-parse HEAD 2>/dev/null)" \
     || blocked 'ai-task-gates: STOP. Application release source HEAD is unavailable.'
+  if [ "$ITEM_MASTER_HTS_SANDBOX" -eq 1 ]; then
+    [ "$APP_RELEASE_PREFLIGHT" = "$IDENTITY" ] \
+      || blocked 'ai-task-gates: STOP. HTS sandbox pre-discovery confinement refused.'
+    proof="$(/usr/bin/python3 -I "$ROOT/tools/application_source_release.py" prove-item-hts \
+      "$TOPLEVEL" "$IDENTITY" "$(state_field base)")" \
+      || blocked 'ai-task-gates: STOP. Exact Item Master sandbox source, trigger or read-only HTS column proof refused.'
+    [ -z "$APP_RELEASE_PROOF" ] || [ "$APP_RELEASE_PROOF" = "$proof" ] \
+      || blocked 'ai-task-gates: STOP. Item Master source or sandbox proof moved during admission.'
+    APP_RELEASE_PROOF="$proof"
+    return 0
+  fi
   if [ "$IDENTITY" != popcre/designflow-backend ]; then
     [ "$APP_RELEASE_PREFLIGHT" = "$IDENTITY" ] \
       || blocked 'ai-task-gates: STOP. New application release did not pass pre-discovery confinement.'
@@ -1450,10 +1468,17 @@ cmd_check(){
       --application-workflow-target) need_value "$@"; application_workflow_target="$2"; shift 2 ;;
       --published-sandbox-refresh) published_refresh=1; shift ;;
       --model-only-develop) MODEL_ONLY_DEVELOP=1; shift ;;
+      --item-master-hts-sandbox) ITEM_MASTER_HTS_SANDBOX=1; shift ;;
       *) die "unknown option for check: $1" ;;
     esac
   done
   [ -n "$action" ] || die 'check requires --before ACTION.'
+  if [ "$ITEM_MASTER_HTS_SANDBOX" -eq 1 ]; then
+    [ "$action" = deploy ] && [ -n "$application_release_target" ] \
+      && [ "$published_refresh" -eq 0 ] && [ "$MODEL_ONLY_DEVELOP" -eq 0 ] \
+      && [ "$action_manifest_stdin" -eq 0 ] && [ -z "$application_workflow_target$scoped_skills_plan" ] \
+      || blocked 'ai-task-gates: STOP. The HTS sandbox proof requires only the exact Item Master application release target.'
+  fi
   if [ "$published_refresh" -eq 1 ]; then
     [ "$action" = deploy ] && [ -n "$acknowledge" ] && [ "$base_explicit" -eq 0 ] \
       && [ -z "$application_release_target$application_workflow_target$reviewer_approval$small_entry$target_head$installed_checkout$installed_launcher$scoped_skills_plan" ] \

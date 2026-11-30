@@ -139,6 +139,122 @@ class ReleaseProof(unittest.TestCase):
         self.assertEqual(proof["head"], self.g("rev-parse", "HEAD"))
         self.assertEqual(seen, ["sandbox-albert", "develop", "develop", "sandbox-albert"])
 
+    def test_item_hts_proves_both_fresh_refs_and_exact_delta(self):
+        model = self.root / release.ITEM_HTS_MODEL
+        model.parent.mkdir(parents=True)
+        model.write_text("old model fixture\n")
+        self.g("add", release.ITEM_HTS_MODEL)
+        self.g("commit", "-qm", "published model")
+        refs = self.prepare_refresh(release.ITEM_MASTER, preserve_sandbox=True)
+        model = self.root / release.ITEM_HTS_MODEL
+        test = self.root / release.ITEM_HTS_TEST
+        model.write_text("new model fixture\n")
+        test.parent.mkdir(parents=True)
+        test.write_text("new test fixture\n")
+        old_blob = self.g("rev-parse", f"HEAD:{release.ITEM_HTS_MODEL}")
+        expected = {
+            release.ITEM_HTS_MODEL: (old_blob, self.g("hash-object", release.ITEM_HTS_MODEL)),
+            release.ITEM_HTS_TEST: (None, self.g("hash-object", release.ITEM_HTS_TEST)),
+        }
+        self.g("add", release.ITEM_HTS_MODEL, release.ITEM_HTS_TEST)
+        self.g("commit", "-qm", "approved delta")
+        head = self.g("rev-parse", "HEAD")
+        with patch.object(release, "ITEM_HTS_DELTA", expected), self.refresh_api(refs) as seen:
+            proof = release.prove_refresh(self.root, release.ITEM_MASTER, refs["sandbox-albert"],
+                                          self.env, item_hts=True)
+            self.assertEqual(proof["head"], head)
+            self.assertEqual(seen, ["sandbox-albert", "develop", "develop", "sandbox-albert"])
+            self.g("checkout", "-qb", "wrong-branch")
+            with self.assertRaisesRegex(ValueError, "isolated sandbox-albert"):
+                release.refresh_context(self.root, release.ITEM_MASTER, refs["sandbox-albert"],
+                                        self.env, item_hts=True)
+            self.g("checkout", "-q", "--detach", head)
+            self.g("remote", "set-url", "origin", f"https://github.com/{release.FRONTEND}.git")
+            with self.assertRaisesRegex(ValueError, "Item Master only"):
+                release.refresh_context(self.root, release.FRONTEND, refs["sandbox-albert"],
+                                        self.env, item_hts=True)
+            self.g("remote", "set-url", "origin", f"https://github.com/{release.ITEM_MASTER}.git")
+            for path, content, error in (
+                (model, "different model", "authorized source"),
+                (test, "different test", "authorized source"),
+                (self.root / "shared-db" / "mirror.sql", "local SQL", "unexpected HTS release paths"),
+            ):
+                with self.subTest(path=path.name):
+                    path.write_text(content)
+                    self.g("add", str(path))
+                    self.g("commit", "-q", "--amend", "--no-edit")
+                    with self.assertRaisesRegex(ValueError, error):
+                        release.refresh_context(self.root, release.ITEM_MASTER, refs["sandbox-albert"],
+                                                self.env, item_hts=True)
+                    self.g("checkout", "-q", "--detach", head)
+            refs["develop"] = "a" * 40
+            with self.assertRaisesRegex(ValueError, "differs from fresh canonical remote"):
+                release.prove_refresh(self.root, release.ITEM_MASTER, refs["sandbox-albert"],
+                                      self.env, item_hts=True)
+
+    def test_item_hts_column_requires_sandbox_credentials_and_exact_read_only_result(self):
+        credentials = {"HOST": "test.pooler.supabase.com", "PORT": "6543", "NAME": "postgres",
+                       "USER": "sandbox", "PASSWORD": "fixture"}
+        sub = {f"_DB_{key}_SECRET": f"DB_{key}_SANDBOX" for key in credentials}
+        sub.update({f"_DB_{key}_SECRET_VERSION": "latest" for key in credentials})
+        home = self.root / "pg-home"
+        psql = home / ".local/bin/psql"
+        psql.parent.mkdir(parents=True, mode=0o700)
+        psql.write_text("fixture\n")
+        psql.chmod(0o700)
+
+        def secret(name, version):
+            self.assertEqual(version, "latest")
+            return credentials[name.removeprefix("DB_").removesuffix("_SANDBOX")]
+
+        def query(argv, root, env, *, stdin):
+            self.assertEqual(env["PGSSLMODE"], "verify-full")
+            self.assertEqual(env["PGPORT"], "6543")
+            self.assertEqual(Path(env["PGSSLROOTCERT"]).read_bytes(), b"test certificate")
+            self.assertNotIn(credentials["PASSWORD"], argv)
+            self.assertNotIn("PGPASSWORD", env)
+            self.assertEqual(Path(env["PGPASSFILE"]).read_text(), "*:*:*:*:fixture\n")
+            self.assertIn(b"BEGIN READ ONLY;", stdin)
+            self.assertIn(b"n.nspname = 'plm' AND c.relname = 'itemHeader'", stdin)
+            self.assertIn(b"a.attname = 'hts_auto_source'", stdin)
+            self.assertIn(b"ROLLBACK;", stdin)
+            return b"on\ntext|f\n"
+
+        identity = release.digest(json.dumps({key: val for key, val in credentials.items() if key != "PASSWORD"},
+                                             sort_keys=True).encode())
+        with patch.object(release, "item_hts_ca", return_value=b"test certificate"), \
+                patch.object(release, "ITEM_HTS_SANDBOX_IDENTITY", identity):
+            with patch.object(release, "run", side_effect=query):
+                evidence = release.verify_item_hts_column(self.root, home, sub, secret, self.env)
+            self.assertTrue(evidence["nullable"])
+            self.assertEqual(evidence["column"], "plm.itemHeader.hts_auto_source")
+            for result in (b"off\ntext|f\n", b"on\n", b"on\ntext|t\n", b"on\ncharacter varying|f\n"):
+                with self.subTest(result=result), patch.object(release, "run", return_value=result):
+                    with self.assertRaisesRegex(ValueError, "nullable text column"):
+                        release.verify_item_hts_column(self.root, home, sub, secret, self.env)
+            with self.assertRaisesRegex(ValueError, "exact sandbox secrets"):
+                release.verify_item_hts_column(self.root, home, {**sub, "_DB_HOST_SECRET": "DB_HOST_DEV"},
+                                               secret, self.env)
+            credentials["PORT"] = "5432"
+            with self.assertRaisesRegex(ValueError, "not for a Supabase pooler"):
+                release.verify_item_hts_column(self.root, home, sub, secret, self.env)
+            credentials["PORT"] = "6543"
+            credentials["USER"] = "foreign-sandbox"
+            with self.assertRaisesRegex(ValueError, "sandbox database identity differs"):
+                release.verify_item_hts_column(self.root, home, sub, secret, self.env)
+
+    def test_item_hts_ca_uses_only_the_pinned_committed_certificate(self):
+        certificate = self.root / "config/certificates/supabase-root-2021.js"
+        certificate.parent.mkdir(parents=True)
+        certificate.write_text('module.exports = "test cert";\n')
+        self.g("add", str(certificate))
+        self.g("commit", "-qm", "published certificate")
+        certificate.write_text('module.exports = "local override";\n')
+        with self.assertRaisesRegex(ValueError, "fingerprint differs"):
+            release.item_hts_ca(self.root, self.env)
+        with patch.object(release, "ITEM_HTS_CA", release.digest(b"test cert")):
+            self.assertEqual(release.item_hts_ca(self.root, self.env), b"test cert")
+
     def test_published_frontend_mirror_fast_forward(self):
         repo = "popcre/designflow-frontend"
         refs = self.prepare_refresh(repo, fast_forward=True)
@@ -458,6 +574,17 @@ class ReleaseProof(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
                     release.cloud_refresh_proof(self.root, repo, develop, self.env)
                 sandbox["substitutions"]["_DB_SCHEMA"] = "dflow"
+            if repo == release.ITEM_MASTER:
+                sandbox["ignoredFiles"] = ["shared-db/**"]
+                with patch.object(release, "verify_item_hts_column", return_value={"type": "text"}) as verify:
+                    self.assertEqual(release.cloud_refresh_proof(self.root, repo, develop, supplied, item_hts=True),
+                                     {"sandbox_trigger": sandbox_trigger, "hts_column": {"type": "text"}})
+                    sandbox["repositoryEventConfig"]["push"]["branch"] = "^develop$"
+                    with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
+                        release.cloud_refresh_proof(self.root, repo, develop, supplied, item_hts=True)
+                    verify.assert_called_once()
+                sandbox["repositoryEventConfig"]["push"]["branch"] = "^sandbox-albert$"
+                sandbox["ignoredFiles"] = []
             sandbox["disabled"] = True
             with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
                 release.cloud_refresh_proof(self.root, repo, develop, self.env)

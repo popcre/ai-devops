@@ -14,6 +14,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 
 NEW_REPOSITORIES = {
     "popcre/designflow-tracking", "popcre/designflow-frontend",
@@ -24,6 +25,17 @@ DATA_SYNCING = "popcre/designflow-data-syncing"
 BACKEND = "popcre/designflow-backend"
 BFF = "popcre/designflow-bff"
 ITEM_MASTER = "popcre/designflow-item-master"
+ITEM_HTS_MODEL = "models/db/itemHeader.js"
+ITEM_HTS_TEST = "tests/unit/item-detail-hts-source.test.js"
+ITEM_HTS_CA = "700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7"
+ITEM_HTS_SANDBOX_IDENTITY = "ad2cc0d93ea95aad78a45de1c858273b3b1e3e1c0e1d7859ead0a98d718b8c78"
+# #691 authorizes only these reviewed model and regression-test bytes. Git
+# commit IDs may change when the two published parents need to be refreshed.
+ITEM_HTS_DELTA = {
+    ITEM_HTS_MODEL: ("680e526b0cddc03220a5381a09214686ecbd7de1",
+                     "25835a296ee475bea67af3d9b4c08dd57b908945"),
+    ITEM_HTS_TEST: (None, "902348f923d5398bd8cba925b958f9aa0eef04b8"),
+}
 TRACKING = "popcre/designflow-tracking"
 REFRESH_TARGETS = {
     FRONTEND: ("pop-dflow-frontend", "popcre-albert-frontend-sandbox", "popcre-frontend-dev"),
@@ -119,9 +131,9 @@ def discriminator(root):
         return ""
 
 
-def run(argv, root, env, timeout_seconds=30, max_stdout=262144):
+def run(argv, root, env, timeout_seconds=30, max_stdout=262144, stdin=None):
     completed = subprocess.run(argv, cwd=root, env=env, capture_output=True, timeout=timeout_seconds,
-                               check=False)
+                               check=False, input=stdin)
     require(completed.returncode == 0, "read-only source-release proof command failed")
     require(len(completed.stdout) <= max_stdout, "oversized proof response")
     return completed.stdout
@@ -251,7 +263,7 @@ def remote_ref(root, repo, helper, env, branch="develop"):
     return obj["sha"]
 
 
-def refresh_context(root, repo, base, env):
+def refresh_context(root, repo, base, env, item_hts=False):
     require(repo in REFRESH_TARGETS and SHA.fullmatch(base), "refresh target or base refused")
     root = Path(root).resolve(strict=True)
     require(Path.cwd().resolve() == root
@@ -283,10 +295,19 @@ def refresh_context(root, repo, base, env):
     head = git(root, env, "rev-parse", "HEAD")
     require(sandbox == base and head != sandbox and all(map(SHA.fullmatch, (sandbox, develop, head))),
             "refresh base or source ref is unavailable, differs, or has no update")
-    if head == develop:
+    source_head = head
+    if item_hts:
+        require(repo == ITEM_MASTER, "HTS sandbox release is Item Master only")
+        parents = git(root, env, "show", "-s", "--format=%P", head).split()
+        require(len(parents) == 1, "HTS source must be one change after the published sync")
+        source_head, = parents
+        verify_item_hts_delta(root, source_head, head, env)
+    if source_head == sandbox and item_hts:
+        git(root, env, "merge-base", "--is-ancestor", develop, sandbox)
+    elif source_head == develop:
         git(root, env, "merge-base", "--is-ancestor", sandbox, develop)
     else:
-        parents = git(root, env, "show", "-s", "--format=%P", head).split()
+        parents = git(root, env, "show", "-s", "--format=%P", source_head).split()
         require(parents == [sandbox, develop], "refresh must merge only the two published heads")
     if repo == DATA_SYNCING:
         require(git(root, env, "rev-parse", f"{head}^{{tree}}") == git(root, env, "rev-parse", f"{develop}^{{tree}}"),
@@ -296,23 +317,35 @@ def refresh_context(root, repo, base, env):
         # Preserve sandbox-only application files and take the published mirror
         # byte for byte. A merge cannot author its own change in either half.
         handoffs = ":(glob)HANDOFF.d/*.md"
-        git(root, env, "diff", "--quiet", sandbox, head, "--", ".", ":(exclude)shared-db",
+        git(root, env, "diff", "--ignore-submodules=none", "--quiet", sandbox, source_head, "--", ".", ":(exclude)shared-db",
             ":(exclude,glob)HANDOFF.d/*.md")
-        git(root, env, "diff", "--quiet", develop, head, "--", "shared-db")
+        git(root, env, "diff", "--ignore-submodules=none", "--quiet", develop, source_head, "--", "shared-db")
         # Handoff notes may only arrive as exact published develop files.
-        notes = [n for n in git(root, env, "diff", "--no-renames", "--name-only", sandbox, head,
+        notes = [n for n in git(root, env, "diff", "--no-renames", "--name-only", sandbox, source_head,
                                 "--", handoffs).splitlines() if n]
         if notes:
-            git(root, env, "diff", "--quiet", develop, head, "--", *notes)
-            listing = git(root, env, "ls-tree", head, "--", *notes).splitlines()
+            git(root, env, "diff", "--quiet", develop, source_head, "--", *notes)
+            listing = git(root, env, "ls-tree", source_head, "--", *notes).splitlines()
             require(len(listing) == len(notes) and all(e.startswith("100644 blob ") for e in listing),
                     "published handoff notes must be regular files")
-        require(git(root, env, "diff", "--name-only", sandbox, head, "--", "shared-db").strip(),
+        require(item_hts or git(root, env, "diff", "--name-only", sandbox, source_head, "--", "shared-db").strip(),
                 "published mirror did not change")
         paths = {}
     config = run([GIT, "-C", str(root), "config", "--null", "--list", "--show-origin"], root, env)
     return {"repository": repo, "head": head, "sandbox-albert": sandbox, "develop": develop,
             "config_sha256": digest(config), **paths}
+
+
+def verify_item_hts_delta(root, base, head, env):
+    paths = git(root, env, "diff", "--ignore-submodules=none", "--no-renames", "--name-only",
+                base, head).splitlines()
+    require(sorted(paths) == sorted(ITEM_HTS_DELTA), "unexpected HTS release paths")
+    for path, (old_blob, new_blob) in ITEM_HTS_DELTA.items():
+        old_entry = f"100644 blob {old_blob}\t{path}" if old_blob else ""
+        new_entry = f"100644 blob {new_blob}\t{path}"
+        require(git(root, env, "ls-tree", base, "--", path) == old_entry
+                and git(root, env, "ls-tree", head, "--", path) == new_entry,
+                "HTS model or companion test differs from the authorized source")
 
 
 def data_syncing_refresh_paths(root, sandbox, develop, env):
@@ -341,7 +374,7 @@ def data_syncing_refresh_paths(root, sandbox, develop, env):
     return len(fields) // 2
 
 
-def cloud_refresh_proof(root, repo, source_head, env):
+def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
     import grp
     import pwd  # The maintained exact GitHub ref verifier is Linux-only.
 
@@ -374,11 +407,13 @@ def cloud_refresh_proof(root, repo, source_head, env):
     linked_repo = cloud("builds", "repositories", "describe", source_repo, f"--connection={connection}",
                         "--format=json(name,remoteUri)")
     require(linked_repo == {"name": cloud_repo, "remoteUri": github}, "Cloud Build source repository differs")
+    db_secret_fields = "".join(f",substitutions._DB_{part}_SECRET,substitutions._DB_{part}_SECRET_VERSION"
+                               for part in ("HOST", "PORT", "NAME", "USER", "PASSWORD")) if item_hts else ""
     triggers = cloud("builds", "triggers", "list",
                      "--format=json(id,name,disabled,filename,filter,ignoredFiles,includedFiles,repositoryEventConfig,"
                      "substitutions._SERVICE_NAME,substitutions._APP_ENV,substitutions._REGION,"
                      "substitutions._DB_PROVIDER,substitutions._DB_NETWORK_PATH,substitutions._DB_SCHEMA,"
-                     "substitutions._DB_EXPECTED_PORT,substitutions._DB_SSL)")
+                     f"substitutions._DB_EXPECTED_PORT,substitutions._DB_SSL{db_secret_fields})")
 
     def trigger_id(branch, service, ignored, extra=None):
         substitutions = {"_SERVICE_NAME": service, "_APP_ENV": branch, "_REGION": region, **(extra or {})}
@@ -398,7 +433,16 @@ def cloud_refresh_proof(root, repo, source_head, env):
     if repo in database_apps:
         sandbox_db = {"_DB_PROVIDER": "supabase", "_DB_NETWORK_PATH": "public-pooler",
                       "_DB_SCHEMA": "dflow", "_DB_EXPECTED_PORT": "6543", "_DB_SSL": "true"}
-    sandbox_trigger = trigger_id("sandbox-albert", sandbox_service, [], sandbox_db)
+    sandbox_trigger = trigger_id("sandbox-albert", sandbox_service, ["shared-db/**"] if item_hts else [], sandbox_db)
+    if item_hts:
+        trigger = next(entry for entry in triggers if entry.get("id") == sandbox_trigger)
+
+        def secret(name, version):
+            return run([gcloud, "--quiet", "secrets", "versions", "access", version,
+                        f"--secret={name}", f"--project={project}"], root, child).decode().strip()
+
+        return {"sandbox_trigger": sandbox_trigger,
+                "hts_column": verify_item_hts_column(root, home, trigger["substitutions"], secret, env)}
     use_develop = repo == DATA_SYNCING
     tested_trigger = trigger_id("develop", develop_service, ["shared-db/**"]) if use_develop else sandbox_trigger
     if repo == FRONTEND:
@@ -453,16 +497,91 @@ def cloud_refresh_proof(root, repo, source_head, env):
     raise ValueError("no successful Cloud Build with the exact application files outside the shared-db mirror")
 
 
-def prove_refresh(root, repo, base, env):
+def item_hts_ca(root, env):
+    # Reuse Item Master's release-verified Supabase trust anchor. Parse its
+    # committed literal as data and check the independently recorded fingerprint.
+    source = git(root, env, "show", "HEAD:config/certificates/supabase-root-2021.js")
+    match = re.search(r'^module\.exports = ("[^"]+");$', source, re.MULTILINE)
+    require(match, "Item Master Supabase CA literal unavailable")
+    certificate = json.loads(match[1]).encode()
+    require(digest(certificate) == ITEM_HTS_CA, "Item Master Supabase CA fingerprint differs")
+    return certificate
+
+
+def verify_item_hts_column(root, home, substitutions, secret, git_env):
+    import grp
+    import pwd
+
+    names = {key: f"DB_{key}_SANDBOX" for key in ("HOST", "PORT", "NAME", "USER", "PASSWORD")}
+    versions = {key: substitutions.get(f"_DB_{key}_SECRET_VERSION") for key in names}
+    require(all(substitutions.get(f"_DB_{key}_SECRET") == name
+                and isinstance(versions[key], str) and re.fullmatch(r"latest|[1-9][0-9]*", versions[key])
+                for key, name in names.items()), "Item Master build does not use the exact sandbox secrets")
+    certificate = item_hts_ca(root, git_env)
+    values = {key: secret(names[key], versions[key]) for key in names if key != "PASSWORD"}
+    require(values["PORT"] == "6543"
+            and re.fullmatch(r"[a-z0-9-]+\.pooler\.supabase\.(?:com|co)", values["HOST"])
+            and all(values.values()), "Item Master credentials are not for a Supabase pooler")
+    identity = digest(json.dumps(values, sort_keys=True).encode())
+    require(identity == ITEM_HTS_SANDBOX_IDENTITY, "Item Master sandbox database identity differs")
+    password = secret(names["PASSWORD"], versions["PASSWORD"])
+    require(password and "\n" not in password and "\r" not in password, "Item Master sandbox password unavailable")
+    psql = Path("/usr/bin/psql")
+    if psql.exists():
+        psql = public_binary(psql)
+    else:
+        # Some qualified Linux desktops use the user-space client. Resolve
+        # only the account's standard helper, never a PATH-selected client.
+        psql = home / ".local/bin/psql"
+        for entry in (psql, psql.parent, psql.parent.parent):
+            info = entry.lstat()
+            require(info.st_uid == os.getuid() and not info.st_mode & 0o002
+                    and not entry.is_symlink(), "sandbox PostgreSQL client outside account custody")
+            if info.st_mode & 0o020:
+                members = set(grp.getgrgid(info.st_gid).gr_mem)
+                members.update(user.pw_name for user in pwd.getpwall() if user.pw_gid == info.st_gid)
+                require(members == {pwd.getpwuid(os.getuid()).pw_name},
+                        "sandbox PostgreSQL client is writable by another account")
+        require(psql.is_file() and os.access(psql, os.X_OK), "sandbox PostgreSQL client unavailable")
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin",
+           **{f"PG{key}": value for key, value in values.items() if key != "NAME"},
+           "PGDATABASE": values["NAME"], "PGSSLMODE": "verify-full", "PGCONNECT_TIMEOUT": "10",
+           "PGAPPNAME": "ai-task-gates-item-691"}
+    sql = (
+        "BEGIN READ ONLY;\n"
+        "SELECT current_setting('transaction_read_only');\n"
+        "SELECT pg_catalog.format_type(a.atttypid,a.atttypmod), a.attnotnull "
+        "FROM pg_catalog.pg_attribute a "
+        "JOIN pg_catalog.pg_class c ON c.oid = a.attrelid "
+        "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = 'plm' AND c.relname = 'itemHeader' AND c.relkind IN ('r','p') "
+        "AND a.attname = 'hts_auto_source' AND a.attnum > 0 AND NOT a.attisdropped;\n"
+        "ROLLBACK;\n"
+    )
+    with tempfile.NamedTemporaryFile() as ca, tempfile.NamedTemporaryFile() as passfile:
+        ca.write(certificate)
+        ca.flush()
+        passfile.write(("*:*:*:*:" + password.replace("\\", "\\\\").replace(":", "\\:") + "\n").encode())
+        passfile.flush()
+        env["PGSSLROOTCERT"] = ca.name
+        env["PGPASSFILE"] = passfile.name
+        results = run([str(psql), "-X", "-q", "-A", "-t", "-w", "-v", "ON_ERROR_STOP=1", "-f", "-"],
+                      root, env, stdin=sql.encode())
+    require(results.splitlines() == [b"on", b"text|f"], "expected nullable text column unavailable")
+    return {"column": "plm.itemHeader.hts_auto_source", "type": "text", "nullable": True,
+            "transaction_read_only": True, "database_identity_sha256": identity}
+
+
+def prove_refresh(root, repo, base, env, item_hts=False):
     env = confined_environment(env)
-    before = refresh_context(root, repo, base, env)
+    before = refresh_context(root, repo, base, env, item_hts)
     helper, closure = installed_helper(root, env)
     for branch in REFRESH_BRANCHES:
         require(remote_ref(root, repo, helper, env, branch) == before[branch],
                 "local refresh parent differs from fresh canonical remote")
     tested_source = before["develop"] if repo == DATA_SYNCING else before["sandbox-albert"]
-    cloud = cloud_refresh_proof(root, repo, tested_source, env)
-    after = refresh_context(root, repo, base, env)
+    cloud = cloud_refresh_proof(root, repo, tested_source, env, item_hts)
+    after = refresh_context(root, repo, base, env, item_hts)
     _, closure_after = installed_helper(root, env)
     require(before == after and closure == closure_after, "refresh source or helper moved during proof")
     for branch in reversed(REFRESH_BRANCHES):
@@ -485,7 +604,8 @@ def prove(root, repo, base, env, promote=False):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("preflight", "prove", "refresh-preflight", "prove-refresh"))
+    parser.add_argument("mode", choices=("preflight", "prove", "refresh-preflight", "prove-refresh",
+                                         "prove-item-hts"))
     parser.add_argument("root")
     parser.add_argument("repository", nargs="?")
     parser.add_argument("base", nargs="?")
@@ -499,8 +619,9 @@ def main():
             print(repo)
         elif args.mode == "refresh-preflight":
             confined_environment(os.environ)
-        elif args.mode == "prove-refresh":
-            print(json.dumps(prove_refresh(args.root, args.repository, args.base, os.environ), sort_keys=True))
+        elif args.mode in {"prove-refresh", "prove-item-hts"}:
+            print(json.dumps(prove_refresh(args.root, args.repository, args.base, os.environ,
+                                           item_hts=args.mode == "prove-item-hts"), sort_keys=True))
         else:
             print(json.dumps(prove(args.root, args.repository, args.base, os.environ, args.promote_branch), sort_keys=True))
         return 0
