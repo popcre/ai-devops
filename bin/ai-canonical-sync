@@ -6,9 +6,10 @@
 # not on the upstream default branch, and anything that is not a fast-forward.
 #
 # usage: ai-canonical-sync [REPOS_ROOT ...]
-#   default: $AI_REPOS_ROOT, else every existing one of ~/repos and /worksp (hetz).
+#   default: $AI_REPOS_ROOT, else every existing one of ~/repos, /worksp (hetz),
+#   C:\repos and D:\repos (Windows, via Git Bash).
 set -u
-if (($#)); then roots=("$@"); elif [ -n "${AI_REPOS_ROOT:-}" ]; then roots=("$AI_REPOS_ROOT"); else roots=("$HOME/repos" /worksp); fi
+if (($#)); then roots=("$@"); elif [ -n "${AI_REPOS_ROOT:-}" ]; then roots=("$AI_REPOS_ROOT"); else roots=("$HOME/repos" /worksp /c/repos /d/repos); fi
 rc=0
 for root in "${roots[@]}"; do
 [ -d "$root" ] || continue
@@ -20,7 +21,7 @@ for d in "$root"/*/ "$root"/*/*/; do
   name="${d#"$root"/}"
   # The installed ai-devops toolkit moves only through its protected updater.
   [ -f "$d/install.sh" ] && [ -d "$d/skills/shared" ] && { echo "SKIP $name is the protected toolkit checkout"; continue; }
-  head="$(git -C "$d" symbolic-ref -q --short HEAD)" || { echo "SKIP $name detached"; continue; }
+  head="$(git -C "$d" symbolic-ref -q --short HEAD 2>/dev/null)" || { echo "SKIP $name detached"; continue; }
   def="$(git -C "$d" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)"; def="${def#origin/}"
   [ -n "$def" ] || def="$(timeout 60 git -C "$d" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\(.*\)\tHEAD$|\1|p')"
   [ -n "$def" ] && [ "$head" = "$def" ] || { echo "SKIP $name on $head, not ${def:-default}"; continue; }
