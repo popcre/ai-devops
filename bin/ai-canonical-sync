@@ -5,17 +5,21 @@
 # a stale copy. Safe by construction: skips worktrees, dirty trees, checkouts
 # not on the upstream default branch, and anything that is not a fast-forward.
 #
-# usage: ai-canonical-sync [REPOS_ROOT]   (default: $AI_REPOS_ROOT or ~/repos)
+# usage: ai-canonical-sync [REPOS_ROOT ...]
+#   default: $AI_REPOS_ROOT, else every existing one of ~/repos and /worksp (hetz).
 set -u
-root="${1:-${AI_REPOS_ROOT:-$HOME/repos}}"
-[ -d "$root" ] || { echo "SKIP no repos root $root"; exit 0; }
+if (($#)); then roots=("$@"); elif [ -n "${AI_REPOS_ROOT:-}" ]; then roots=("$AI_REPOS_ROOT"); else roots=("$HOME/repos" /worksp); fi
 rc=0
+for root in "${roots[@]}"; do
+[ -d "$root" ] || continue
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
 for d in "$root"/*/ "$root"/*/*/; do
   d="${d%/}"
   [ -L "$d" ] && continue                             # never follow a symlink out of the root
   [ -d "$d/.git" ] || continue                       # canonical only (worktrees have a .git file)
   name="${d#"$root"/}"
+  # The installed ai-devops toolkit moves only through its protected updater.
+  [ -f "$d/install.sh" ] && [ -d "$d/skills/shared" ] && { echo "SKIP $name is the protected toolkit checkout"; continue; }
   head="$(git -C "$d" symbolic-ref -q --short HEAD)" || { echo "SKIP $name detached"; continue; }
   def="$(git -C "$d" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)"; def="${def#origin/}"
   [ -n "$def" ] || def="$(timeout 60 git -C "$d" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\(.*\)\tHEAD$|\1|p')"
@@ -25,5 +29,6 @@ for d in "$root"/*/ "$root"/*/*/; do
   if ! timeout 120 git -C "$d" fetch -q origin "+refs/heads/$def:refs/remotes/origin/$def" 2>/dev/null; then echo "WARN $name fetch failed"; rc=1; continue; fi
   if git -C "$d" merge -q --ff-only --no-overwrite-ignore "refs/remotes/origin/$def" >/dev/null 2>&1; then echo "OK $name $(git -C "$d" rev-parse --short HEAD)"
   else echo "SKIP $name not a fast-forward"; fi
+done
 done
 exit "$rc"
