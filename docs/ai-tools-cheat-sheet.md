@@ -43,6 +43,10 @@ The gate records admission; it does not execute SQL or enforce the connection.
 Keep credentials and private rows out of public output. Use `database` for mutations;
 all existing mutation prohibitions remain in force. Never reclassify a write as a read.
 
+For the exact Item Master #691 sandbox release, use the committed application
+release target with `--item-master-hts-sandbox`. The source and live column
+checks are described in [the sandbox release rules](context-spec.md).
+
 ## ai-muse (`bin/ai-muse`; needs `AI_MUSE_CALLER=claude` or `codex`)
 
 ```text

@@ -173,6 +173,18 @@ must supply the exact target flag on every deploy, including future releases
 after the declaration is upstream. Generic deploy cannot omit the closed proof;
 other actions and backend's original route remain unchanged.
 
+Item Master #691 has a closed `--item-master-hts-sandbox` option for
+`check --before deploy --application-release-target .ai-devops/application-release-target.json`.
+It keeps the `shared-db` classification and admits only the reviewed HTS
+model and regression-test blobs on top of the exact published sandbox/develop
+sync. The check proves both fresh GitHub refs, the enabled Item Master sandbox
+trigger and its exact sandbox pooler configuration, then checks that
+`plm."itemHeader".hts_auto_source` is nullable PostgreSQL text in a read-only
+transaction using Item Master's pinned Supabase CA. The existing exact-source
+receipt binds the result and authorizes only the normal sandbox Git push. The
+option ceases to match the authorized delta once it has landed on the sandbox
+branch.
+
 For a published DesignFlow sandbox refresh, declare `deployment` with
 `--base HEAD` on the current published
 `sandbox-albert` head before merging. The explicit
