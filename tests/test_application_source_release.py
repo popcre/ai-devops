@@ -243,6 +243,37 @@ class ReleaseProof(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "sandbox database identity differs"):
                 release.verify_item_hts_column(self.root, home, sub, secret, self.env)
 
+    def test_item_hts_test_only_delta_requires_exact_published_model_and_test(self):
+        model = self.root / release.ITEM_HTS_MODEL
+        model.parent.mkdir(parents=True)
+        model.write_text("published model fixture\n")
+        self.g("add", release.ITEM_HTS_MODEL)
+        self.g("commit", "-qm", "published model")
+        refs = self.prepare_refresh(release.ITEM_MASTER, preserve_sandbox=True)
+        model_blob = self.g("rev-parse", f"HEAD:{release.ITEM_HTS_MODEL}")
+        test = self.root / release.ITEM_HTS_TEST
+        test.parent.mkdir(parents=True)
+        test.write_text("reviewed test fixture\n")
+        test_blob = self.g("hash-object", release.ITEM_HTS_TEST)
+        delta = {**release.ITEM_HTS_DELTA, release.ITEM_HTS_TEST: (None, test_blob)}
+        self.g("add", release.ITEM_HTS_TEST)
+        self.g("commit", "-qm", "approved test only")
+        with patch.object(release, "ITEM_HTS_DELTA", delta):
+            with self.assertRaisesRegex(ValueError, "published HTS model does not match"):
+                release.refresh_context(self.root, release.ITEM_MASTER, refs["sandbox-albert"],
+                                        self.env, item_hts=True)
+            with patch.object(release, "ITEM_HTS_PUBLISHED_MODEL", model_blob), self.refresh_api(refs) as seen:
+                proof = release.prove_refresh(self.root, release.ITEM_MASTER, refs["sandbox-albert"],
+                                              self.env, item_hts=True)
+                self.assertEqual(proof["head"], self.g("rev-parse", "HEAD"))
+                self.assertEqual(seen, ["sandbox-albert", "develop", "develop", "sandbox-albert"])
+                test.write_text("different test")
+                self.g("add", release.ITEM_HTS_TEST)
+                self.g("commit", "-q", "--amend", "--no-edit")
+                with self.assertRaisesRegex(ValueError, "companion test differs"):
+                    release.refresh_context(self.root, release.ITEM_MASTER, refs["sandbox-albert"],
+                                            self.env, item_hts=True)
+
     def test_item_hts_ca_uses_only_the_pinned_committed_certificate(self):
         certificate = self.root / "config/certificates/supabase-root-2021.js"
         certificate.parent.mkdir(parents=True)
