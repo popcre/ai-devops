@@ -36,6 +36,8 @@ ITEM_HTS_DELTA = {
                      "25835a296ee475bea67af3d9b4c08dd57b908945"),
     ITEM_HTS_TEST: (None, "902348f923d5398bd8cba925b958f9aa0eef04b8"),
 }
+# Sandbox commit a699b791 published the same field with two explanatory comments.
+ITEM_HTS_PUBLISHED_MODEL = "05a8bcbcdd9371a4ac5b25362801547798d0796d"
 TRACKING = "popcre/designflow-tracking"
 REFRESH_TARGETS = {
     FRONTEND: ("pop-dflow-frontend", "popcre-albert-frontend-sandbox", "popcre-frontend-dev"),
@@ -339,8 +341,15 @@ def refresh_context(root, repo, base, env, item_hts=False):
 def verify_item_hts_delta(root, base, head, env):
     paths = git(root, env, "diff", "--ignore-submodules=none", "--no-renames", "--name-only",
                 base, head).splitlines()
-    require(sorted(paths) == sorted(ITEM_HTS_DELTA), "unexpected HTS release paths")
-    for path, (old_blob, new_blob) in ITEM_HTS_DELTA.items():
+    expected = ITEM_HTS_DELTA
+    if paths == [ITEM_HTS_TEST]:
+        model_entry = git(root, env, "ls-tree", base, "--", ITEM_HTS_MODEL)
+        verified_models = (ITEM_HTS_DELTA[ITEM_HTS_MODEL][1], ITEM_HTS_PUBLISHED_MODEL)
+        require(any(model_entry == f"100644 blob {blob}\t{ITEM_HTS_MODEL}" for blob in verified_models),
+                "the published HTS model does not match an authorized source")
+        expected = {ITEM_HTS_TEST: ITEM_HTS_DELTA[ITEM_HTS_TEST]}
+    require(sorted(paths) == sorted(expected), "unexpected HTS release paths")
+    for path, (old_blob, new_blob) in expected.items():
         old_entry = f"100644 blob {old_blob}\t{path}" if old_blob else ""
         new_entry = f"100644 blob {new_blob}\t{path}"
         require(git(root, env, "ls-tree", base, "--", path) == old_entry
