@@ -188,6 +188,39 @@ DESIGNFLOW_QA_TARGETS = {
                                   "teams_group_sha256",
                                   "recipient_set_sha256"],
     },
+    "rfq-sourcing-offer-upload": {
+        "schema_version": 1,
+        "repository": "popcre/designflow-backend",
+        "issue": "https://github.com/popcre/designflow-frontend/issues/733",
+        "route": "authenticated-application-http",
+        "api_origin": "https://api.alsand.designflow.app/api/core",
+        "project": "lithe-breaker-323913",
+        "region": "us-east4",
+        "service": "popcre-albert-core-sandbox",
+        "scope": "rfq-sourcing-offer-upload",
+        "routes": [
+            "GET /getRFQFactoryTemplate",
+            "POST /importFactoryRFQ",
+            "POST /findRFQItemByPriceCode",
+            "POST /getRfqItemVendors",
+            "POST /deleteRFQItem",
+        ],
+        "limits": {
+            "synthetic_only": True,
+            "maximum_fixtures": 1,
+            "maximum_rfq_groups": 1,
+            "maximum_rfq_items": 1,
+            "maximum_upload_attempts": 1,
+            "maximum_delete_attempts": 1,
+            "maximum_attachments": 0,
+            "existing_records_read_only": True,
+            "messages": False,
+        },
+        "forbidden": ["production", "direct-sql", "schema", "real-records",
+                      "unlisted-route", "delete-outside-fixture"],
+        "private_binding_keys": ["actor_sha256", "factory_id_sha256",
+                                  "workbook_sha256"],
+    },
     "rfq-delete-copies": {
         "schema_version": 1,
         "repository": "popcre/designflow-backend",
@@ -885,8 +918,11 @@ def bounded_designflow_qa(value, root):
         if not all(isinstance(item, str) and re.fullmatch(r"[a-f0-9]{64}", item)
                    for item in value["bindings"].values()):
             continue
+        # The issue belongs to the owning feature repository. Its exact URL and
+        # the separate executable repository have already matched above.
+        issue_repository = target["issue"].removeprefix("https://github.com/").split("/issues/", 1)[0]
         if not bounded_metadata(value, root, maximum_hours=1,
-                                repository=target["repository"]):
+                                repository=issue_repository):
             continue
         if not private_qa_bindings(value, root, target):
             continue

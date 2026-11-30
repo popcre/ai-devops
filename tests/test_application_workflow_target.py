@@ -299,6 +299,18 @@ class BoundedDesignFlowQATarget(ClosedRecoveryTarget):
             with self.subTest(field=field):
                 self.assertEqual(self.validate(candidate), 1)
 
+    def test_rfq_offer_upload_is_one_attachment_free_sandbox_workbook(self):
+        declaration = self.declaration("rfq-sourcing-offer-upload")
+        self.assertEqual(declaration["issue"], "https://github.com/popcre/designflow-frontend/issues/733")
+        self.assertEqual(declaration["repository"], "popcre/designflow-backend")
+        self.assertIn("POST /importFactoryRFQ", declaration["routes"])
+        for field, value in (("maximum_upload_attempts", 2), ("maximum_rfq_items", 2),
+                             ("maximum_attachments", 1), ("messages", True)):
+            candidate = copy.deepcopy(declaration)
+            candidate["limits"][field] = value
+            with self.subTest(field=field):
+                self.assertEqual(self.validate(candidate), 1)
+
     def test_profiles_reject_expiry_route_scope_binding_and_production_changes(self):
         for name in TARGET.DESIGNFLOW_QA_TARGETS:
             declaration = self.declaration(name)
