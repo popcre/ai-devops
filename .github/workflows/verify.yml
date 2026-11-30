@@ -587,7 +587,8 @@ jobs:
           bash tools/ci/report-scheduled-failure.sh \
             --run-url "$RUN_URL" \
             --repo "$GITHUB_REPOSITORY" \
-            --results "$needs_summary"
+            --results "$needs_summary" \
+            --tracker 988
 
   # One ci-red issue per failing test on merge-group and PR runs (step 1.4).
   # Advisory: blocks nothing. Capacity failures produce none. Auto-closes

@@ -255,14 +255,19 @@ for i in 1 2 3 4 5 6 7 8 9 10; do edit v16 & done; wait
 check "sensors: parallel PostToolUse lines never lose an event" "[ \"\$(grep -c mutation \"$XDG_STATE_HOME/ai-devops/completion-check/turns/v16\")\" = 10 ]"
 
 NOPY="$TMP/nopy"; mkdir -p "$NOPY"
-for t in bash jq awk grep cat date mkdir rm mv tr cksum tail printf; do p="$(command -v "$t")" && ln -sf "$p" "$NOPY/$t"; done
+fixture_bash="$(type -P bash)" || exit 1
+for t in jq awk grep cat date mkdir rm mv tr cksum tail; do
+  tool_path="$(type -P "$t")" || exit 1
+  printf '#!%s\nexec %q "$@"\n' "$fixture_bash" "$tool_path" >"$NOPY/$t"
+  chmod +x "$NOPY/$t" || exit 1
+done
 newturn v17; edit v17
-jq -nc '{hook_event_name:"PostToolUse",session_id:"v17",tool_name:"Bash",tool_input:{command:"pytest"}}' | PATH="$NOPY" "$NOPY/bash" "$HOOK" --sensors >/dev/null 2>&1; nopy_rc=$?
+jq -nc '{hook_event_name:"PostToolUse",session_id:"v17",tool_name:"Bash",tool_input:{command:"pytest"}}' | PATH="$NOPY" "$fixture_bash" "$HOOK" --sensors >/dev/null 2>&1; nopy_rc=$?
 sstop v17 q17 'Done.\n\nThe task is complete.' >/dev/null
 check "sensors: python3 missing -> inspection, no crash" "[ $nopy_rc = 0 ] && [ \"\$(rc)\" = 2 ]"
 WAPPS="$TMP/WindowsApps"; mkdir -p "$WAPPS"; printf '#!/bin/sh\necho verification\n' >"$WAPPS/python3"; chmod +x "$WAPPS/python3"
 newturn v18; edit v18
-jq -nc '{hook_event_name:"PostToolUse",session_id:"v18",tool_name:"Bash",tool_input:{command:"echo hi"}}' | PATH="$WAPPS:$NOPY" "$NOPY/bash" "$HOOK" --sensors >/dev/null 2>&1
+jq -nc '{hook_event_name:"PostToolUse",session_id:"v18",tool_name:"Bash",tool_input:{command:"echo hi"}}' | PATH="$WAPPS:$NOPY" "$fixture_bash" "$HOOK" --sensors >/dev/null 2>&1
 sstop v18 q18 'Done.\n\nThe task is complete.' >/dev/null
 check "sensors: a WindowsApps python3 alias is never run" "[ \"\$(rc)\" = 2 ]"
 
@@ -335,7 +340,8 @@ jq -nc '{hook_event_name:"Stop",session_id:"reg",prompt_id:"r1",last_assistant_m
 check "future promise exits 2 through the registered command line" "[ $reg_rc -eq 2 ] && grep -q 'no implementation' \"$TMP/regerr\""
 ZH="$TMP/zhome"; mkdir -p "$ZH/cli"
 HOME="$TMP/fakehome4" bash "$INSTALL" --client zcode --zcode-home "$ZH" --repo-root "$ROOT" >/dev/null 2>&1
-zcmd="bash \"$TMP/fakehome4/.config/ai-devops/completion-check-hook\""
+zpath="$TMP/fakehome4/.config/ai-devops/completion-check-hook"
+zcmd="bash \"$(cygpath -m "$zpath" 2>/dev/null || printf '%s' "$zpath")\""
 # The ZCode branch is untouched by #2835: same three events, same command, no --sensors.
 check "zcode config byte-identical (no --sensors, same three events)" \
   "jq -e --arg c \"\$zcmd\" '(.hooks.events | keys | sort) == [\"PostToolUse\",\"Stop\",\"UserPromptSubmit\"] and ([.hooks.events[][].hooks[].command] | all(. == \$c)) and ([.hooks.events[][].hooks[].timeoutMs] | all(. == 30000))' \"$ZH/cli/config.json\" >/dev/null"

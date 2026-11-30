@@ -1514,8 +1514,13 @@ check 'an action-gate naming an undeclared class fails closed' \
 
 # The application exception is an exact committed source target, not a generic
 # release of deployment actions or the reviewer-safety refusal.
-check 'new source-release proof module passes offline real-graph and mocked API tests' \
-  "'$PY_BIN' '$ROOT/tests/test_application_source_release.py'"
+source_release_log="$TMP/source-release-tests.log"
+if "$PY_BIN" "$ROOT/tests/test_application_source_release.py" >"$source_release_log" 2>&1; then
+  ok 'new source-release proof module passes offline real-graph and mocked API tests'
+else
+  cat "$source_release_log"
+  bad 'new source-release proof module passes offline real-graph and mocked API tests'
+fi
 
 for new_repo in designflow-tracking designflow-frontend designflow-item-master; do
   NEW_APP="$TMP/$new_repo-release"

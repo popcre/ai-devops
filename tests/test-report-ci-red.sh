@@ -22,6 +22,14 @@ HEAD_SHA='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 check "reporter exists and is executable" "test -x '$CMD'"
 check "reporter parses as valid bash" "bash -n '$CMD'"
 
+# A fixed weekly tracker survives closure without creating a duplicate.
+: > "$LOG"
+GH_FIXTURE_TRACKER_STATE=CLOSED bash "$CMD" --run-url 'https://example/run/988' --repo o/r \
+  --tracker 988 --results 'linux-offline=failure' >"$TMP/scheduled" 2>&1
+check "scheduled recurrence reopens and updates the same tracker" \
+  "grep -q 'issue reopen 988' '$LOG' && grep -q 'issue comment 988' '$LOG' &&
+   ! grep -q 'issue create' '$LOG' && grep -q 'updated issue #988' '$TMP/scheduled'"
+
 # One issue per failing result test.
 : > "$LOG"
 GH_FIXTURE_ISSUE='' bash "$CMD" --run-url 'https://example/run/1' --repo o/r \

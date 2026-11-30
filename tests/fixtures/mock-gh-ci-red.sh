@@ -18,6 +18,8 @@ case "$1 $2" in
     # Simulate --jq for green-count queries.
     if [[ "$*" == *"--json comments"* ]]; then
       echo "${GH_FIXTURE_GREEN_COUNT:-0}"
+    elif [[ "$*" == *"--json state"* ]]; then
+      echo "${GH_FIXTURE_TRACKER_STATE:-OPEN}"
     fi
     ;;
   "issue create")
