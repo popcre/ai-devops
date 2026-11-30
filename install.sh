@@ -59,8 +59,13 @@ run_stage() {
 AS_USER=()
 INVOKING_HOME="$HOME"
 if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
-  AS_USER=(sudo -u "$SUDO_USER" -H --preserve-env=OP_SERVICE_ACCOUNT_TOKEN --)
   INVOKING_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+  # systemd --user stages (GitHub backup, transcript upload timers) need the
+  # user's session bus, which sudo does not pass along.
+  invoking_uid="$(id -u "$SUDO_USER")"
+  AS_USER=(sudo -u "$SUDO_USER" -H --preserve-env=OP_SERVICE_ACCOUNT_TOKEN --
+    env XDG_RUNTIME_DIR="/run/user/$invoking_uid"
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$invoking_uid/bus")
 fi
 run_user_stage() {
   local classification="$1" name="$2"
