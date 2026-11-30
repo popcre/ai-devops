@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "_note": "Deployed develop columns a Sequelize model may leave unmapped in the model-only lane (exact schema.table.column only, e.g. embedding vectors). Adding an entry needs a reviewed PR.",
+  "columns": []
+}

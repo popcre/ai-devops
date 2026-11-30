@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for tools/model_only_release.py (no network, no database)."""
 import importlib.util
+import json
 import os
 import pathlib
 import subprocess
@@ -55,9 +56,82 @@ class Lane(unittest.TestCase):
         return mor.verify(d, REPO, branch, fetch=lambda t, pairs: (db, "on", "h"), target_fn=lambda r: TARGET)
 
     def test_model_only_passes(self):
-        ev = self.verify(self.repo({"models/db/productType.js": MODEL, "controllers/x.js": "1\n"}))
+        ev = self.verify(self.repo({"models/db/productType.js": MODEL}))
         self.assertEqual(ev["lane"], "model-only-develop")
         self.assertEqual(ev["tables"][0]["table"], "product_type")
+        self.assertEqual(ev["tables_verified"], ["dflow.product_type"])
+
+    # (1) scope: any changed file other than models/db/<Name>.js or the schema map refuses.
+    def test_non_model_file_falls_back_to_refusal(self):
+        for extra in ("controllers/x.js", "helpers/assembledDescriptionLib.js", "docs/notes.md",
+                      "HANDOFF.d/2026-11-29-x.md", "package.json"):
+            with self.subTest(extra=extra):
+                with self.assertRaisesRegex(mor.Refused, "outside the model-only scope"):
+                    self.verify(self.repo({"models/db/productType.js": MODEL, extra: "1\n"}))
+
+    def test_pr320_shape_refused(self):
+        files = {"models/db/productType.js": MODEL, "routes/item_master.js": "1\n",
+                 "helpers/assembledDescriptionLib.js": "1\n", "data/product-type-examples.json": "{}\n"}
+        with self.assertRaises(mor.Refused):
+            self.verify(self.repo(files))
+
+    # (2) deployed columns must all be mapped unless explicitly allow-listed.
+    def test_unmapped_deployed_column_refused(self):
+        db = {"dflow.product_type": {"id", "name", "display_label", "embedding"}}
+        with self.assertRaisesRegex(mor.Refused, "not mapped by the model and not allow-listed.*embedding"):
+            self.verify(self.repo({"models/db/productType.js": MODEL}), db=db)
+
+    def test_allow_listed_unmapped_column_passes(self):
+        db = {"dflow.product_type": {"id", "name", "display_label", "embedding"}}
+        d = self.repo({"models/db/productType.js": MODEL})
+        ev = mor.verify(d, REPO, "develop", fetch=lambda t, p: (db, "on", "h"), target_fn=lambda r: TARGET,
+                        allow={"dflow.product_type": {"embedding"}})
+        self.assertEqual(ev["tables_verified"], ["dflow.product_type"])
+
+    def test_allow_list_is_exact_per_table(self):
+        db = {"dflow.product_type": {"id", "name", "display_label", "embedding"}}
+        d = self.repo({"models/db/productType.js": MODEL})
+        with self.assertRaises(mor.Refused):
+            mor.verify(d, REPO, "develop", fetch=lambda t, p: (db, "on", "h"), target_fn=lambda r: TARGET,
+                       allow={"dflow.other_table": {"embedding"}})
+
+    def test_allow_list_file_validated(self):
+        f = pathlib.Path(tempfile.mkdtemp(), "a.json")
+        f.write_text('{"schema_version": 1, "columns": ["dflow.product_type.embedding"]}')
+        self.assertEqual(mor.load_unmapped_allow(str(f)), {"dflow.product_type": {"embedding"}})
+        f.write_text('{"schema_version": 1, "columns": ["embedding"]}')
+        with self.assertRaises(mor.Refused):
+            mor.load_unmapped_allow(str(f))
+        shipped = mor.load_unmapped_allow()
+        self.assertIsInstance(shipped, dict)
+
+    # (3) behaviour decides, never comment wording.
+    def test_comment_wording_never_decides(self):
+        for comment in ("// call sequelize.sync() later", "/* ALTER TABLE x ADD y */", "// force: true is bad",
+                        "// DELETE FROM is not used here"):
+            with self.subTest(comment=comment):
+                ev = self.verify(self.repo({"models/db/productType.js": comment + "\n" + MODEL}))
+                self.assertEqual(ev["lane"], "model-only-develop")
+
+    def test_sync_alter_force_behaviour_refused(self):
+        for bad in ("sequelize.sync({ alter: true });", "module.exports.x = { force: true };",
+                    "sequelize.models.productType.drop();", "const s = 'ALTER TABLE dflow.x ADD c int';",
+                    "const s = `INSERT INTO dflow.x VALUES (1)`;", "const q = 'DELETE FROM dflow.x';",
+                    "const q = 'UPDATE x SET a = 1';"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(mor.Refused):
+                    self.verify(self.repo({"models/db/productType.js": MODEL + bad + "\n"}))
+
+    # (4) every use logs the tables it verified.
+    def test_use_is_logged_with_tables(self):
+        ev = self.verify(self.repo({"models/db/productType.js": MODEL}))
+        log = pathlib.Path(tempfile.mkdtemp(), "lane.log")
+        mor.log_use(ev, str(log))
+        mor.log_use(ev, str(log))
+        lines = [json.loads(x) for x in log.read_text().splitlines()]
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[0]["tables_verified"], ["dflow.product_type"])
+        self.assertEqual(lines[0]["head"], ev["head"])
         self.assertEqual(ev["db"]["read_only"], "on")
 
     def test_migration_present_fails(self):
