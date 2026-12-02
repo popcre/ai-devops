@@ -534,6 +534,13 @@ else:
         with self.assertRaisesRegex(ValueError, "read-only source-release proof command failed"):
             release.refresh_context(self.root, repo, refs["sandbox-albert"], self.env)
 
+    def test_mirror_refresh_admits_non_ascii_published_handoff(self):
+        repo = release.TRACKING
+        refs = self.prepare_handoff_refresh(repo, note="HANDOFF.d/caf\u00e9 [1].md")
+        with self.refresh_api(refs):
+            proof = release.prove_refresh(self.root, repo, refs["sandbox-albert"], self.env)
+        self.assertEqual(proof["head"], self.g("rev-parse", "HEAD"))
+
     def test_data_syncing_refresh_allows_only_unmodified_published_tree(self):
         repo = release.DATA_SYNCING
         refs = self.prepare_refresh(repo, fast_forward=True)

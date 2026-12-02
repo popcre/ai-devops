@@ -325,11 +325,14 @@ def refresh_context(root, repo, base, env, item_hts=False):
             ":(exclude,glob)HANDOFF.d/*.md")
         git(root, env, "diff", "--ignore-submodules=none", "--quiet", develop, source_head, "--", "shared-db")
         # Handoff notes may only arrive as exact published develop files.
-        notes = [n for n in git(root, env, "diff", "--no-renames", "--name-only", sandbox, source_head,
-                                "--", handoffs).splitlines() if n]
+        # NUL-separated names and literal pathspecs: a note named like a glob
+        # (HANDOFF.d/a[1].md) must be checked as itself, not as a pattern.
+        notes = [os.fsdecode(n) for n in run([GIT, "-C", str(root), "diff", "--no-renames", "--name-only", "-z",
+                                              sandbox, source_head, "--", handoffs], root, env).split(b"\0") if n]
         if notes:
-            git(root, env, "diff", "--quiet", develop, source_head, "--", *notes)
-            listing = git(root, env, "ls-tree", source_head, "--", *notes).splitlines()
+            git(root, env, "--literal-pathspecs", "diff", "--quiet", develop, source_head, "--", *notes)
+            listing = [e for e in run([GIT, "--literal-pathspecs", "-C", str(root), "ls-tree", "-z", source_head,
+                                       "--", *notes], root, env).decode().split("\0") if e]
             require(len(listing) == len(notes) and all(e.startswith("100644 blob ") for e in listing),
                     "published handoff notes must be regular files")
         require(item_hts or git(root, env, "diff", "--name-only", sandbox, source_head, "--", "shared-db").strip(),
