@@ -23,18 +23,28 @@ git clone -q "$work/up" "$work/repos/badfetch"; g "$work/repos/badfetch" remote 
 g "$work/repos/badfetch" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 # Git Bash's default `ln -s` silently copies the directory (#2975). Ask for a
 # real link: native symlink first, then an NTFS junction (no admin needed).
-MSYS=winsymlinks:nativestrict ln -s "$work/repos/clean" "$work/repos/link" 2>/dev/null
-if [ ! -L "$work/repos/link" ] && command -v cygpath >/dev/null; then
-  rm -rf "$work/repos/link"
-  cmd //c mklink //J "$(cygpath -w "$work/repos/link")" "$(cygpath -w "$work/repos/clean")" >/dev/null 2>&1
-fi
-[ -L "$work/repos/link" ] || { rm -rf "$work/repos/link"; nolink=1; }
+# Only Windows may fall back or skip; elsewhere a failed link must fail (#2992).
+nolink=0
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    MSYS=winsymlinks:nativestrict ln -s "$work/repos/clean" "$work/repos/link" 2>/dev/null
+    if [ ! -L "$work/repos/link" ]; then
+      rm -rf "$work/repos/link"
+      wl="$(cygpath -w "$work/repos/link")"; wc="$(cygpath -w "$work/repos/clean")"
+      # Never hand cmd an empty path: it would open an interactive shell.
+      if [ -n "$wl" ] && [ -n "$wc" ]; then
+        cmd //c mklink //J "$wl" "$wc" </dev/null >/dev/null 2>&1
+      fi
+    fi
+    [ -L "$work/repos/link" ] || { rm -rf "$work/repos/link"; nolink=1; } ;;
+  *) ln -s "$work/repos/clean" "$work/repos/link" ;;
+esac
 printf '%s\n' "$work/repos/tk" > "$work/tkfile"; export AI_CANONICAL_SYNC_TOOLKIT_FILE="$work/tkfile"
 out="$(bash "$sync" "$work/repos")"; rc=$?
 check "clean default checkout fast-forwarded" '[ "$(g "$work/repos/clean" rev-parse HEAD)" = "$new" ]'
 check "dirty checkout left alone" '[ "$(g "$work/repos/dirty" rev-parse HEAD)" != "$new" ] && grep -q "SKIP dirty has local changes" <<<"$out"'
 check "feature-branch checkout left alone" 'grep -q "SKIP branch on feature" <<<"$out"'
-if [ -n "${nolink:-}" ]; then echo "SKIP symlinked checkout not visited: this host cannot create a symlink or junction"
+if [ "$nolink" = 1 ]; then skip "symlinked checkout not visited: this Windows host cannot create a symlink or junction"
 else check "symlinked checkout not visited" '[ -L "$work/repos/link" ] && ! grep -q "^OK link" <<<"$out"'; fi
 check "toolkit checkout left alone" 'grep -q "SKIP tk is the protected toolkit" <<<"$out" && [ "$(g "$work/repos/tk" rev-parse HEAD)" != "$new" ]'
 check "toolkit-shaped unrelated repo still syncs" '[ "$(g "$work/repos/lookalike" rev-parse HEAD)" = "$new" ] && ! grep -q "SKIP lookalike" <<<"$out"'
