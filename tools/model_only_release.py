@@ -83,7 +83,10 @@ def require(ok, message):
 def run(cmd, cwd=None, env=None, stdin=None):
     out = subprocess.run(cmd, cwd=cwd, env=env, input=stdin, capture_output=True, timeout=120)
     require(out.returncode == 0, f"command failed: {os.path.basename(cmd[0])} {cmd[1] if len(cmd) > 1 else ''}")
-    return out.stdout.decode()
+    try:
+        return out.stdout.decode()
+    except UnicodeDecodeError:
+        raise Refused(f"command output is not UTF-8: {os.path.basename(cmd[0])} {cmd[-1]}") from None
 
 
 def git(root, *args):
@@ -506,15 +509,20 @@ def module_of(path):
 
 
 def relative_targets(path, src):
-    """Repo-relative modules named by each relative require in one JS file."""
+    """Repo-relative modules named by each relative require in one JS file.
+    A parse refusal names the file so the operator can find it."""
+    try:
+        found = code_requires(src)
+    except Refused as exc:
+        raise Refused(f"{path}: {exc}") from None
     return [module_of(posixpath.normpath(posixpath.join(posixpath.dirname(path), t)))
-            for t in code_requires(src) if t.startswith(".")]
+            for t in found if t.startswith(".")]
 
 
 def excluded_dependents_ok(root, sandbox, excluded):
     """Each excluded path is lane-forbidden, or a tests/ or scripts/ JS file that
     imports at least one excluded file and whose every relative require points
-    only at excluded files (so no surviving code loses its test)."""
+    only at excluded files or JSON data (so no surviving code loses its test)."""
     forbidden_set = {p for p in excluded if forbidden(p)}
     require(forbidden_set, "promote branch excludes no lane-forbidden file")
     excluded_modules = {module_of(e) for e in excluded}
@@ -524,18 +532,23 @@ def excluded_dependents_ok(root, sandbox, excluded):
         targets = relative_targets(path, git(root, "show", f"{sandbox}:{path}"))
         require(any(t in excluded_modules for t in targets),
                 f"excluded dependent imports no excluded file: {path}")
-        surviving = sorted(t for t in targets if t not in excluded_modules)
+        surviving = sorted(t for t in targets if t not in excluded_modules and not t.endswith(".json"))
         require(not surviving, f"excluded dependent also imports surviving code: {path} -> {', '.join(surviving)}")
     return sorted(forbidden_set), sorted(set(excluded) - forbidden_set)
 
 
 def no_dangling_imports(root, head, excluded):
-    """No JS file that survives on the promote head may require an excluded file."""
+    """No JS file that survives on the promote head may require an excluded file.
+    Only files whose text names an excluded module's basename are parsed: a relative
+    require of that module must spell its basename, so other files cannot dangle."""
     excluded_modules = {module_of(e) for e in excluded}
+    names = {posixpath.basename(m) for m in excluded_modules}
     listing = git(root, "ls-tree", "-r", "-z", "--name-only", head)
     for path in sorted(p for p in listing.split("\0") if p.endswith(".js")):
-        dangling = sorted(t for t in relative_targets(path, git(root, "show", f"{head}:{path}"))
-                          if t in excluded_modules)
+        src = git(root, "show", f"{head}:{path}")
+        if not any(n in src for n in names):
+            continue
+        dangling = sorted(t for t in relative_targets(path, src) if t in excluded_modules)
         require(not dangling, f"surviving file imports an excluded file: {path} -> {', '.join(dangling)}")
 
 
