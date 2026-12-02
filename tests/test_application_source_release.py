@@ -223,8 +223,16 @@ class ReleaseProof(unittest.TestCase):
 
         identity = release.digest(json.dumps({key: val for key, val in credentials.items() if key != "PASSWORD"},
                                              sort_keys=True).encode())
+        # Exercise the user-space client path on every host: hosted runners
+        # ship a system /usr/bin/psql whose origin this fixture cannot own.
+        real_exists = Path.exists
+
+        def exists(path, *args, **kwargs):
+            return False if str(path) == "/usr/bin/psql" else real_exists(path, *args, **kwargs)
+
         with patch.object(release, "item_hts_ca", return_value=b"test certificate"), \
-                patch.object(release, "ITEM_HTS_SANDBOX_IDENTITY", identity):
+                patch.object(release, "ITEM_HTS_SANDBOX_IDENTITY", identity), \
+                patch.object(Path, "exists", exists):
             with patch.object(release, "run", side_effect=query):
                 evidence = release.verify_item_hts_column(self.root, home, sub, secret, self.env)
             self.assertTrue(evidence["nullable"])
