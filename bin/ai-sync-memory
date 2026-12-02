@@ -15,6 +15,7 @@
 #
 #   ai-sync-memory push [--dry-run]   # machine memory  -> repo   (commit/push is a separate step)
 #   ai-sync-memory pull [--dry-run]   # repo memory     -> machine (only for projects that already exist locally)
+#   ai-sync-memory replace <project> <name.md> <file> [--dry-run]  # corrected text replaces old copies everywhere
 #
 # Memory is SECRET-FREE by policy (facts, not credentials), so it is git-tracked
 # directly. Never let a secret into a memory file.
@@ -302,11 +303,22 @@ copy_fact_union() {
     base="$(basename "$file")"
     [[ "$base" == "MEMORY.md" || "$base" == "$FORGET_NAME" ||
        "$base" == MEMORY.md.merge.* || "$base" == MEMORY.md.additions.* ||
-       "$base" == MEMORY.md.tombstone.* || "$base" == "$FORGET_NAME.tmp" ]] && continue
+       "$base" == MEMORY.md.tombstone.* || "$base" == "$FORGET_NAME.tmp" ||
+       "$base" == "$REPLACE_NAME" || "$base" == "$REPLACE_NAME.tmp" ]] && continue
     target="$destination/$base"
     if [[ ! -e "$target" ]]; then
       run cp -a "$file" "$target"
     elif ! cmp -s "$file" "$target"; then
+      # An explicit replacement (see `replace` below) wins over the fork rules:
+      # the newest recorded text overwrites any copy that matches an OLDER
+      # recorded text. A copy that matches no recorded text was edited on its
+      # own, so it still forks and nothing is lost.
+      case "$(replacement_verdict "$destination/$REPLACE_NAME" "$base" "$file" "$target")" in
+        source) run cp -a "$file" "$target"
+                echo "  replace $label/$base  (newer recorded text)"
+                continue ;;
+        target) continue ;;
+      esac
       # A memory that one side has EXTENDED is an update, not a conflict. Forking
       # it created a second file that no later sync could ever reconcile, so a
       # single edited memory multiplied into a copy per machine (ai-devops
@@ -368,6 +380,7 @@ ensure_index_coverage() {
 usage() {
   echo "usage: ai-sync-memory {push|pull} [--dry-run]" >&2
   echo "       ai-sync-memory forget <project> <file.md> \"<reason>\"" >&2
+  echo "       ai-sync-memory replace <project> <name.md> <new-text-file> [--dry-run]" >&2
   exit 2
 }
 
@@ -414,6 +427,51 @@ canonical() {
 #       with the hub's so a deletion recorded anywhere reaches the hub.
 # pull: deletes tombstoned files from the machine, so the removal propagates.
 FORGET_NAME=".forgotten"
+
+# --- Replacements ----------------------------------------------------------
+# A corrected note used to fork: an edit that changes or removes a line is not
+# a superset of the old text, so every other machine kept the old copy and the
+# hub grew a `name--<host>.md` twin (#2820). File times cannot say which copy
+# is newer, because copies and restores reset them. So a correction is
+# recorded explicitly, like a tombstone. Each project may carry `.replaced`:
+#     <filename><TAB><new-text-hash><TAB><previous-text-hash><TAB><YYYY-MM-DD>
+# Hashes are SHA-256 of the text with carriage returns removed, so a Windows
+# CRLF checkout matches. The last line for a name is the current text. A copy
+# matching any earlier recorded text is overwritten by the current text; a copy
+# matching none was edited separately and still forks.
+REPLACE_NAME=".replaced"
+
+text_hash() {
+  tr -d '\r' < "$1" | sha256sum | awk '{print $1}'
+}
+
+# Is HASH a recorded text (new or previous) for NAME in RECORDS?
+replacement_known() {
+  awk -F'\t' -v n="$2" -v h="$3" '$1 == n && ($2 == h || $3 == h) {f = 1} END {exit !f}' "$1"
+}
+
+# Prints "source" when SOURCE holds the newest recorded text and TARGET holds an
+# older recorded one, "target" for the reverse, and nothing otherwise.
+replacement_verdict() {
+  local records="$1" name="$2" source="$3" target="$4" latest sh th
+  [[ -f "$records" ]] || return 0
+  latest="$(awk -F'\t' -v n="$name" '$1 == n && $2 != "" {h = $2} END {print h}' "$records")"
+  [[ -n "$latest" ]] || return 0
+  sh="$(text_hash "$source")"; th="$(text_hash "$target")"
+  if [[ "$sh" == "$latest" ]] && replacement_known "$records" "$name" "$th"; then echo source
+  elif [[ "$th" == "$latest" ]] && replacement_known "$records" "$name" "$sh"; then echo target
+  fi
+}
+
+# Union the replacement list FROM into INTO, keeping first-seen order.
+union_replacements() {
+  local from="$1" into="$2"
+  [[ -f "$from" || -f "$into" ]] || return 0
+  [[ "$DRY_RUN" == "--dry-run" ]] && return 0
+  { cat "$into" 2>/dev/null; cat "$from" 2>/dev/null; } \
+    | awk 'NF && !seen[$0]++' > "$into.tmp" || true
+  mv -f "$into.tmp" "$into"
+}
 
 # Names listed in a project's tombstone file (comments/blank lines ignored).
 tombstoned_names() {
@@ -481,6 +539,7 @@ case "$DIRECTION" in
       # MEMORY.md is union-merged below. An older machine can add genuinely new
       # entries but cannot shrink the hub index or rewrite its wording; only an
       # explicit tombstone removes one.
+      union_replacements "$md/$REPLACE_NAME" "$dest/$REPLACE_NAME"
       copy_fact_union "$md" "$dest" "$(hostname)"
       if [[ -n "$hub_index" ]]; then
         if ! merge_memory_index "$md/MEMORY.md" "$hub_index" "$dest/MEMORY.md" "$dest/$FORGET_NAME"; then
@@ -502,7 +561,7 @@ case "$DIRECTION" in
         base="$(basename "$rf")"
         [[ "$base" == "$FORGET_NAME" || "$base" == MEMORY.md.merge.* ||
            "$base" == MEMORY.md.additions.* || "$base" == MEMORY.md.tombstone.* ||
-           "$base" == "$FORGET_NAME.tmp" ]] && continue
+           "$base" == "$FORGET_NAME.tmp" || "$base" == "$REPLACE_NAME" ]] && continue
         [[ -e "$md/$base" ]] || echo "  note    memory/$proj/$base is in the hub but not on this machine (deleted here, or never pulled) — 'ai-sync-memory forget $proj $base \"why\"' to propagate a deletion"
       done < <(find "$dest" -maxdepth 1 -type f 2>/dev/null)
       echo "  push  $slug  ->  memory/$proj"
@@ -563,6 +622,7 @@ case "$DIRECTION" in
               | awk 'NF && !seen[$0]++' > "$md/$FORGET_NAME.tmp" || true
             mv -f "$md/$FORGET_NAME.tmp" "$md/$FORGET_NAME"
           fi
+          union_replacements "$pd/$REPLACE_NAME" "$md/$REPLACE_NAME"
           copy_fact_union "$pd" "$md" "hub"
           if [[ -n "$local_index" ]]; then
             if ! merge_memory_index "$local_index" "$pd/MEMORY.md" "$md/MEMORY.md" "$md/$FORGET_NAME"; then
@@ -675,6 +735,40 @@ case "$DIRECTION" in
     fi
     echo "  tombstoned $file in memory/$proj — every machine drops it on its next pull."
     echo "  The ai-memory-sync parent commits and pushes this private-hub change; direct inner-tool use leaves it for explicit private-hub review."
+    ;;
+  replace)
+    # ai-sync-memory replace <project> <name.md> <new-text-file> [--dry-run]
+    # Puts corrected text into the hub and records the replacement, so every
+    # machine's older copy is overwritten on its next pull instead of forking.
+    proj="${2:-}"; name="${3:-}"; newfile="${4:-}"; DRY_RUN="${5:-}"
+    [[ -n "$proj" && -n "$name" && -n "$newfile" ]] || usage
+    [[ -z "$DRY_RUN" || "$DRY_RUN" == "--dry-run" ]] || usage
+    [[ "$proj" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$proj" != *..* ]] ||
+      { echo "Invalid project name: $proj" >&2; exit 2; }
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.md$ && "$name" != "MEMORY.md" && "$name" != *--*.md ]] ||
+      { echo "Invalid note name: $name (a plain <name>.md; not MEMORY.md or a machine copy)" >&2; exit 2; }
+    [[ -f "$newfile" ]] || { echo "No such file: $newfile" >&2; exit 2; }
+    dest="$MEM_REPO/$proj"
+    [[ -d "$dest" ]] || { echo "No such project in the hub: memory/$proj" >&2; exit 1; }
+    if tombstoned_names "$dest/$FORGET_NAME" | grep -Fxq -- "$name"; then
+      echo "memory/$proj/$name was forgotten; refusing to bring it back by replace" >&2; exit 1
+    fi
+    new_hash="$(text_hash "$newfile")"
+    old_hash=""
+    [[ -f "$dest/$name" ]] && old_hash="$(text_hash "$dest/$name")"
+    if [[ "$new_hash" == "$old_hash" ]]; then
+      echo "  memory/$proj/$name already holds this text; nothing to replace"
+      exit 0
+    fi
+    if [[ "$DRY_RUN" == "--dry-run" ]]; then
+      echo "[dry-run] replace memory/$proj/$name (${old_hash:0:12} -> ${new_hash:0:12}); nothing changed"
+      exit 0
+    fi
+    cp "$newfile" "$dest/$name"
+    printf '%s\t%s\t%s\t%s\n' "$name" "$new_hash" "$old_hash" "$(date +%Y-%m-%d)" >> "$dest/$REPLACE_NAME"
+    ensure_index_coverage "$dest" "$proj"
+    echo "  replaced memory/$proj/$name; every machine's older copy is overwritten on its next pull."
+    echo "  The ai-memory-sync parent commits and pushes this private-hub change."
     ;;
   *) usage ;;
 esac

@@ -514,6 +514,7 @@ python3 tests/test-ai-doc-reachability.py
 python3 tests/test-ai-doc-health.py
 bash tests/test-ai-install-skills.sh
 bash tests/test-ai-memory-sync.sh
+bash tests/test-ai-sync-memory-replace.sh
 AI_TEST_PART=all bash tests/test-ai-qwen.sh
 bash tests/test-codex-trigger-eval.sh
 bash tests/test-installer-parity.sh
