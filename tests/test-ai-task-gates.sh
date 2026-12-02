@@ -924,6 +924,8 @@ check 'owner authorization opens the production path without a reviewer' \
   "rc 0 '$TMP/noreview' check --before production --acknowledge 'Albert: apply the change'"
 check 'the owner authorization is recorded in task state' \
   "jq -e '.overrides | any(.kind==\"owner-authorization\" and .action==\"production\")' \"\$(state_file_for '$TMP/noreview')\""
+check 'a bounded stdin manifest cannot ride the generic production owner authorization (#2738)' \
+  "printf '{}' | rc 3 '$TMP/noreview' check --before production --acknowledge 'Albert: apply the change' --action-manifest-stdin"
 # Regression case: u2giants/ansible, production class, no authorization.
 newrepo "$TMP/ansible" u2giants/ansible
 ( cd "$TMP/ansible" && "$GATES" start --class production ) >/dev/null
