@@ -527,8 +527,11 @@ def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
         if repo in UNIT_TEST_STEPS:
             unit = steps.get("Run unit tests", {})
             image, command = UNIT_TEST_STEPS[repo]
+            unit_commands = [command]
+            if repo == DATA_SYNCING:
+                unit_commands.append("npm install --global npm@11.19.1 && " + command)
             require(unit.get("status") == "SUCCESS" and unit.get("name") == image and unit.get("entrypoint") == "sh"
-                    and unit.get("args") == ["-c", command],
+                    and unit.get("args") in [["-c", allowed] for allowed in unit_commands],
                     "database contract or unit test step unavailable")
         branch = "develop" if use_develop else "sandbox"
         return {"sandbox_trigger": sandbox_trigger, f"tested_{branch}_build": build_id,
