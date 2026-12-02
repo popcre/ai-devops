@@ -40,6 +40,7 @@ cat > "$tmp/bin/codex" <<'CX'
 out=""; dir=""
 while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; -C) dir="$2"; shift ;; esac; shift; done
 echo "agent called" >> "$STUB_LOG"
+cat > "$STUB_LOG.prompt"
 case "$STUB_DECISION" in
   FIXED-NOTESTS) echo x > "$dir/safe.py"; printf 'summary\nDECISION: FIXED\n' > "$out"; exit 0 ;;
   FIXED-WORKFLOW) mkdir -p "$dir/.github/workflows"; echo x > "$dir/.github/workflows/a.yml"; d=FIXED ;;
@@ -57,11 +58,16 @@ case "$STUB_DECISION" in
 esac
 printf 'summary\nTESTS: bash tests/x.sh PASSED\nDECISION: %s\n' "$d" > "$out"
 CX
+cat > "$tmp/bin/timeout" <<'TO'
+#!/usr/bin/env bash
+echo "timeout $1" >> "$STUB_LOG"
+shift; exec "$@"
+TO
 chmod +x "$tmp/bin/"*
 fail=0
 run() {
   : > "$tmp/log"
-  rm -f "$tmp/log.moved"
+  rm -f "$tmp/log.moved" "$tmp/log.prompt"
   STUB_LOG="$tmp/log" STUB_DECISION="$1" PATH="$tmp/bin:$PATH" GITHUB_REPOSITORY=o/r GH_TOKEN=x \
     AI_GH_STATE_DIR="$tmp/throttle" AI_GH_MIN_SPACING_SECONDS=0 AI_GH_QUOTA_PROBE_SECONDS=off \
     WORK_ROOT="$tmp/w" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t \
@@ -121,13 +127,13 @@ check "merged fix touching a workflow is still refused" '[ $rc = 1 ] && grep -q 
 STUB_MERGED=1 run FIXED; rc=$?
 check "merged finding is fixed forward on moved main as its own queued PR" '[ $rc = 0 ] && grep -q "pr create.*--base main --head review-fix/7" "$tmp/log" && grep -q "\"fix_forward\": true" "$tmp/log" && grep -q "pr merge 9 --repo o/r --auto" "$tmp/log" && grep -q "add-label fixer-done" "$tmp/log" && ! grep -q "add-label fixer-deferred" "$tmp/log"'
 check "the fix-forward commit sits on current main" '[ "$(git -C "$tmp/source" rev-parse review-fix/7~1)" = "$(git -C "$tmp/source" rev-parse main)" ]'
-check "the agent is told the source merged and to judge current main" 'grep -q "agent called" "$tmp/log"'
+check "the agent is told the source merged and to judge current main" 'grep -q "agent called" "$tmp/log" && grep -q "MERGED SOURCE: FIX FORWARD" "$tmp/log.prompt"'
 earlier="$(git -C "$tmp/source" rev-parse review-fix/7)"
 STUB_MERGED=1 run FIXED; rc=$?
 check "an earlier branch tip is kept before the branch is reused" '[ $rc = 0 ] && [ "$(git -C "$tmp/source" rev-parse "refs/heads/review-fix-retired/7-${earlier:0:12}")" = "$earlier" ] && [ "$(git -C "$tmp/source" rev-parse review-fix/7)" != "$earlier" ] && grep -q "pr create" "$tmp/log"'
 STUB_MERGED=1 STUB_NO_AUTOMERGE=1 run FIXED; rc=$?
 check "a refused queue request leaves the fix PR open for the next sweep" '[ $rc = 0 ] && grep -q "pr create" "$tmp/log" && grep -q "not queued to merge yet" "$tmp/out" && grep -q "add-label fixer-done" "$tmp/log"'
 STUB_MERGED=1 REVIEW_FIXER_TIMEOUT_MINUTES=999 run PROTECTED; rc=$?
-check "an out-of-range agent time limit falls back to the 40-minute maximum" '[ $rc = 0 ] && grep -q "refused by design" "$tmp/log"'
+check "an out-of-range agent time limit falls back to the 40-minute maximum" '[ $rc = 0 ] && grep -q "refused by design" "$tmp/log" && grep -qx "timeout 40m" "$tmp/log" && ! grep -q "timeout 999m" "$tmp/log"'
 PYTHONDONTWRITEBYTECODE=1 python3 "$root/tests/test_review_fixer_state.py" || fail=1
 [ "$fail" = 0 ] && echo "PASS: review-fixer decisions" || exit 1

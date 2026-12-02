@@ -462,10 +462,11 @@ class State:
                 return "fix PR conflicts with its base"
             if in_queue:
                 return None
+            # Queue first: an unqueued PR is waiting on us, not idle.
+            if not queued and self.automerge(pr["number"]):
+                return None
             if now() - timestamp(detail.get("updated_at")) >= IDLE_LIMIT:
                 return "fix PR idle since " + detail["updated_at"]
-            if not queued:
-                self.automerge(pr["number"])
             return None
         if now() - timestamp(detail.get("updated_at")) >= IDLE_LIMIT:
             return "fix PR idle since " + detail["updated_at"]
@@ -485,10 +486,14 @@ class State:
         return data if data.get("fix_forward") is True else None
 
     def revive(self, number):
-        data = self.revivable(self.issue(number))
+        issue = self.issue(number)
+        data = self.revivable(issue)
         if not data:
             return False
+        names = labels(issue)
         for outcome in ("fixer-done", DEFERRED):
+            if outcome not in names:
+                continue  # removing a label the repo lacks fails and strands the finding
             gh("issue", "edit", number, "--repo", self.repo, "--remove-label", outcome)
         gh("label", "create", REDISPATCHED, "--repo", self.repo, "--color", "FBCA04", "--force")
         gh("issue", "edit", number, "--repo", self.repo, "--add-label", REDISPATCHED)
@@ -705,7 +710,10 @@ def main():
         data["run_id"] = os.environ.get("GITHUB_RUN_ID", "")
         data["run_url"] = f"https://github.com/{state.repo}/actions/runs/{data['run_id']}"
         data["run_attempt"] = os.environ.get("GITHUB_RUN_ATTEMPT", "")
-        data["job_name"] = "review-fixer-" + hashlib.sha256(data["target_branch"].encode()).hexdigest()
+        # Fix-forward chunks run under their own matrix key; fall back to the
+        # single-job key for callers that do not pass one.
+        key = os.environ.get("REVIEW_FIXER_JOB_KEY") or hashlib.sha256(data["target_branch"].encode()).hexdigest()
+        data["job_name"] = "review-fixer-" + key
         gh("issue", "comment", data["issue"], "--repo", state.repo, "--body", report + "\n\n" + encoded_marker(data, INVALID) + "\n\n" + state.sig)
         gh("label", "create", "fixer-invalid", "--repo", state.repo, "--color", "0E8A16", "--force")
         gh("issue", "edit", data["issue"], "--repo", state.repo, "--add-label", "fixer-invalid")
