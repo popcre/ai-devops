@@ -1800,10 +1800,13 @@ sys.stdout.buffer.write(("\n".join(names) + "\n").encode("utf-8", "surrogateesca
   # The authorized HTS reader release remains shared-db, so compare its
   # verified exact source against the default deploy prohibition here.
   # Repository-specific prohibitions and all other actions still apply.
+  # A failed repository lookup refuses the exemption (fail closed).
+  local hts_repository_gate=""
   if [ "$application_release_ready" -eq 1 ] && [ "$ITEM_MASTER_HTS_SANDBOX" -eq 1 ] \
     && [ "$action" = deploy ] && [ "$effective" = shared-db ] \
     && [ "$IDENTITY" = popcre/designflow-item-master ] && [ -n "$APP_RELEASE_PROOF" ] \
-    && ! merged_gate "$IDENTITY" "$effective" repository | grep -qx $'forbidden\tdeploy'; then
+    && hts_repository_gate="$(merged_gate "$IDENTITY" "$effective" repository)" \
+    && ! grep -Fxq $'forbidden\tdeploy' <<<"$hts_repository_gate"; then
     forbidden="$(printf '%s\n' "$forbidden" | sed '/^deploy$/d')"
   fi
   local required_full="" unchecked_required=""
