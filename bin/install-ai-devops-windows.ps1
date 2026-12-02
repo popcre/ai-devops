@@ -962,17 +962,20 @@ function Install-SkillFolder {
 function Add-RepoSkillGitExclude {
     param([string]$Root, [string[]]$Patterns)
 
-    if ($SkillsDryRun) { return }
     if (-not (Test-Path -LiteralPath (Join-Path $Root ".git"))) { return }
     $commonOut = Invoke-GitCommand @("-C", $Root, "rev-parse", "--path-format=absolute", "--git-common-dir")
     if ($script:LastGitExitCode -ne 0 -or -not $commonOut) { return }
     $common = ([string]($commonOut | Select-Object -Last 1)).Trim()
     if (-not $common) { return }
     $exclude = Join-Path $common "info\exclude"
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $exclude) | Out-Null
     $existing = if (Test-Path -LiteralPath $exclude) { @(Get-Content -LiteralPath $exclude) } else { @() }
     foreach ($pat in $Patterns) {
         if ($existing -notcontains $pat) {
+            if ($SkillsDryRun) {
+                Write-Note "[skills-dry-run] exclude $pat in $exclude"
+                continue
+            }
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $exclude) | Out-Null
             Add-Content -LiteralPath $exclude -Value $pat
             $existing += $pat
         }
@@ -1049,10 +1052,12 @@ function Invoke-OrphanSkillPruning {
     if (-not (Test-Path -LiteralPath $destRoot)) { return }
 
     $expected = @()
+    $foundCount = 0
     foreach ($src in $SourceRoots) {
         if (-not (Test-Path -LiteralPath $src)) { continue }
         Get-ChildItem -LiteralPath $src -Directory | ForEach-Object {
             if (Test-Path -LiteralPath (Join-Path $_.FullName "SKILL.md")) {
+                $foundCount += 1
                 if (-not ($script:SkillScope -and $script:SkillScope.ContainsKey($_.Name))) {
                     $expected += $_.Name
                 }
@@ -1060,7 +1065,8 @@ function Invoke-OrphanSkillPruning {
         }
     }
     # An empty repo set means a broken checkout, not that everything retired.
-    if ($expected.Count -eq 0) {
+    # Checked before scope narrowing: all-scoped sources still prune.
+    if ($foundCount -eq 0) {
         Write-Warning "No $Label skills found in the repo - skipping orphan pruning."
         return
     }

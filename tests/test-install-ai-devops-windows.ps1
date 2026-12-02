@@ -498,6 +498,13 @@ printf ready > "$(dirname "$0")/muse-store-called"
     try {
         $env:AI_REPO_IDENTITY_FILE = $idFile
         $env:AI_REPO_CLONE_ROOTS = $scanRoot
+        $childExclude = Join-Path $childRepo ".git\info\exclude"
+        $excludeBefore = if (Test-Path -LiteralPath $childExclude) { Get-Content -Raw -LiteralPath $childExclude } else { "" }
+        $dryOutput = Invoke-Installer $fixture $scopedClaude $scopedCodex -SkillsDryRun
+        $excludeAfter = if (Test-Path -LiteralPath $childExclude) { Get-Content -Raw -LiteralPath $childExclude } else { "" }
+        Assert-True ($excludeBefore -eq $excludeAfter) "skills dry-run wrote the clone git exclude"
+        Assert-True ($dryOutput -match "\[skills-dry-run\] exclude \.claude/skills/") "skills dry-run did not report the planned git exclude"
+        Assert-True (-not (Test-Path (Join-Path $parentDir ".claude"))) "skills dry-run wrote the parent folder"
         $output = Invoke-Installer $fixture $scopedClaude $scopedCodex
     } finally {
         if ($null -ne $oldIdEnv) { $env:AI_REPO_IDENTITY_FILE = $oldIdEnv } else { Remove-Item Env:\AI_REPO_IDENTITY_FILE -ErrorAction SilentlyContinue }
@@ -512,6 +519,7 @@ printf ready > "$(dirname "$0")/muse-store-called"
     Assert-True ((Get-Content -Raw -LiteralPath (Join-Path $childRepo ".agents\skills\repo-only-skill\SKILL.md")) -match "tracked-upstream") "git-tracked skill was overwritten"
     Assert-True (-not (git -C $childRepo status --porcelain)) "child repo working tree dirty after scoped skill install"
     Assert-True (-not (Test-Path (Join-Path $scanRoot ".claude\skills\repo-only-skill"))) "scan root received scoped skill"
+    Assert-True ((Get-Content -LiteralPath (Join-Path $childRepo ".git\info\exclude")) -contains ".claude/skills/") "clone git exclude missing .claude/skills/"
 
     '{"schema_version":1,"skills":{"protected-skill":["demo-app"]}}' | Set-Content -LiteralPath (Join-Path $fixture "config\skill-scope.json")
     git -C $fixture add config/skill-scope.json
