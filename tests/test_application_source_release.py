@@ -429,8 +429,19 @@ else:
             proof = release.prove_refresh(self.root, repo, refs["sandbox-albert"], self.env)
         self.assertEqual(proof["head"], refs["develop"])
 
-    def test_mirror_refresh_preserves_sandbox_only_application(self):
-        repo = release.TRACKING
+    def test_mirror_refresh_preserves_sandbox_app_and_refuses_dropped_develop_changes(self):
+        self.verify_mirror_refresh_tree(release.TRACKING)
+
+    def test_backend_refresh_refuses_dropped_develop_changes(self):
+        self.verify_mirror_refresh_tree(release.BACKEND)
+
+    def test_bff_refresh_refuses_dropped_develop_changes(self):
+        self.verify_mirror_refresh_tree(release.BFF)
+
+    def test_item_master_refresh_refuses_dropped_develop_changes(self):
+        self.verify_mirror_refresh_tree(release.ITEM_MASTER)
+
+    def verify_mirror_refresh_tree(self, repo):
         refs = self.prepare_refresh(repo, preserve_sandbox=True)
         with self.refresh_api(refs):
             proof = release.prove_refresh(self.root, repo, refs["sandbox-albert"], self.env)
@@ -441,6 +452,19 @@ else:
         self.g("commit", "-q", "--amend", "--no-edit")
         with self.assertRaisesRegex(ValueError, "read-only source-release proof command failed"):
             release.refresh_context(self.root, repo, refs["sandbox-albert"], self.env)
+
+        self.g("checkout", "-q", "develop")
+        (self.root / "published.js").write_text("// published develop fix\n")
+        self.g("add", "published.js")
+        self.g("commit", "-qm", "published develop fix")
+        develop = self.g("rev-parse", "HEAD")
+        self.g("update-ref", "refs/remotes/origin/develop", develop)
+        sandbox = refs["sandbox-albert"]
+        dropping_fix = self.g("commit-tree", f"{proof['head']}^{{tree}}", "-p", sandbox,
+                              "-p", develop, "-m", "mirror merge that omits develop fix")
+        self.g("checkout", "-q", "--detach", dropping_fix)
+        with self.assertRaisesRegex(ValueError, "discard published develop changes"):
+            release.refresh_context(self.root, repo, sandbox, self.env)
 
     def prepare_handoff_refresh(self, repo, note="HANDOFF.d/published.md"):
         self.g("checkout", "-q", "develop")
@@ -724,9 +748,24 @@ else:
             supplied = {**self.env, "HTTPS_PROXY": "fixture.invalid", "CLOUDSDK_CONFIG": "/foreign",
                         "SSL_CERT_DIR": "/foreign", "GOOGLE_APPLICATION_CREDENTIALS": "/foreign"}
             branch = "develop" if use_develop else "sandbox"
-            self.assertEqual(release.cloud_refresh_proof(self.root, repo, develop, supplied),
-                             {"sandbox_trigger": sandbox_trigger, f"tested_{branch}_build": build_id,
-                              f"tested_{branch}_source": develop})
+            expected = {"sandbox_trigger": sandbox_trigger, f"tested_{branch}_build": build_id,
+                        f"tested_{branch}_source": develop}
+            for ignored in ([], ["shared-db/**"]):
+                sandbox["ignoredFiles"] = ignored
+                self.assertEqual(release.cloud_refresh_proof(self.root, repo, develop, supplied), expected)
+            sandbox["ignoredFiles"] = ["shared-db/**", "app/**"]
+            with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
+                release.cloud_refresh_proof(self.root, repo, develop, self.env)
+            sandbox["ignoredFiles"] = ["shared-db/**"]
+            responses[("builds", "triggers")].append({**sandbox, "id": "d" * 36, "ignoredFiles": []})
+            with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
+                release.cloud_refresh_proof(self.root, repo, develop, self.env)
+            responses[("builds", "triggers")].pop()
+            if repo in {release.FRONTEND, release.DATA_SYNCING}:
+                development["disabled"] = True
+                with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
+                    release.cloud_refresh_proof(self.root, repo, develop, self.env)
+                development["disabled"] = False
             build["steps"][0]["status"] = "FAILURE"
             with self.assertRaisesRegex(ValueError, "test-and-build step unavailable"):
                 release.cloud_refresh_proof(self.root, repo, develop, self.env)
@@ -742,7 +781,6 @@ else:
                     release.cloud_refresh_proof(self.root, repo, develop, self.env)
                 sandbox["substitutions"]["_DB_SCHEMA"] = "dflow"
             if repo == release.ITEM_MASTER:
-                sandbox["ignoredFiles"] = ["shared-db/**"]
                 with patch.object(release, "verify_item_hts_column", return_value={"type": "text"}) as verify:
                     self.assertEqual(release.cloud_refresh_proof(self.root, repo, develop, supplied, item_hts=True),
                                      {"sandbox_trigger": sandbox_trigger, "hts_column": {"type": "text"}})

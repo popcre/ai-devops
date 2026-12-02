@@ -49,6 +49,7 @@ REFRESH_TARGETS = {
     TRACKING: ("pop-dflow-tracking", "popcre-albert-tracking-sandbox", "popcre-tracking-dev"),
 }
 REFRESH_BRANCHES = ("sandbox-albert", "develop")
+MIRROR_TRIGGER_IGNORE = ["shared-db/**"]
 UNIT_TEST_STEPS = {
     BACKEND: ("node:24-bookworm", 'test "$(yarn --version)" = "1.22.22" && yarn install --cache-folder .yarn-cache --production=false --frozen-lockfile --non-interactive && npm test'),
     BFF: ("node:24-alpine", "yarn install --frozen-lockfile --cache-folder .yarn-cache --production=false && npm test"),
@@ -333,6 +334,18 @@ def refresh_context(root, repo, base, env, item_hts=False):
                     "published handoff notes must be regular files")
         require(item_hts or git(root, env, "diff", "--name-only", sandbox, source_head, "--", "shared-db").strip(),
                 "published mirror did not change")
+        if not item_hts:
+            merge_base = git(root, env, "merge-base", "--all", sandbox, develop)
+            require(SHA.fullmatch(merge_base), "unique published merge base unavailable")
+            changed = run([GIT, "-C", str(root), "diff", "--name-only", "-z", "--no-renames",
+                           "--ignore-submodules=none", merge_base, develop, "--",
+                           ".", ":(exclude)shared-db"], root, env)
+            if changed:
+                paths = [os.fsdecode(path) for path in changed.rstrip(b"\0").split(b"\0")]
+                dropped = run([GIT, "--literal-pathspecs", "-C", str(root), "diff", "--name-only", "-z",
+                               "--no-renames", "--ignore-submodules=none", develop, source_head,
+                               "--", *paths], root, env)
+                require(not dropped, "refresh would discard published develop changes outside the mirror")
         paths = {}
     config = run([GIT, "-C", str(root), "config", "--null", "--list", "--show-origin"], root, env)
     return {"repository": repo, "head": head, "sandbox-albert": sandbox, "develop": develop,
@@ -435,12 +448,12 @@ def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
                      "substitutions._DB_PROVIDER,substitutions._DB_NETWORK_PATH,substitutions._DB_SCHEMA,"
                      f"substitutions._DB_EXPECTED_PORT,substitutions._DB_SSL{db_secret_fields})")
 
-    def trigger_id(branch, service, ignored, extra=None):
+    def trigger_id(branch, service, allowed_ignored_files, extra=None):
         substitutions = {"_SERVICE_NAME": service, "_APP_ENV": branch, "_REGION": region, **(extra or {})}
         matches = [entry["id"] for entry in triggers if not entry.get("disabled")
                    and entry.get("name") == service and entry.get("filename") == "cloudbuild.yaml"
                    and not entry.get("filter") and not entry.get("includedFiles")
-                   and entry.get("ignoredFiles", []) == ignored
+                   and entry.get("ignoredFiles", []) in allowed_ignored_files
                    and entry.get("repositoryEventConfig") == {"repository": cloud_repo,
                        "repositoryType": "GITHUB", "push": {"branch": f"^{branch}$"}}
                    and all(entry.get("substitutions", {}).get(key) == value for key, value in substitutions.items())]
@@ -453,7 +466,8 @@ def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
     if repo in database_apps:
         sandbox_db = {"_DB_PROVIDER": "supabase", "_DB_NETWORK_PATH": "public-pooler",
                       "_DB_SCHEMA": "dflow", "_DB_EXPECTED_PORT": "6543", "_DB_SSL": "true"}
-    sandbox_trigger = trigger_id("sandbox-albert", sandbox_service, ["shared-db/**"] if item_hts else [], sandbox_db)
+    sandbox_filters = (MIRROR_TRIGGER_IGNORE,) if item_hts else ([], MIRROR_TRIGGER_IGNORE)
+    sandbox_trigger = trigger_id("sandbox-albert", sandbox_service, sandbox_filters, sandbox_db)
     if item_hts:
         trigger = next(entry for entry in triggers if entry.get("id") == sandbox_trigger)
 
@@ -464,7 +478,11 @@ def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
         return {"sandbox_trigger": sandbox_trigger,
                 "hts_column": verify_item_hts_column(root, home, trigger["substitutions"], secret, env)}
     use_develop = repo == DATA_SYNCING
-    tested_trigger = trigger_id("develop", develop_service, ["shared-db/**"]) if use_develop else sandbox_trigger
+    tested_trigger = sandbox_trigger
+    if repo in {FRONTEND, DATA_SYNCING}:
+        develop_trigger = trigger_id("develop", develop_service, (MIRROR_TRIGGER_IGNORE,))
+        if use_develop:
+            tested_trigger = develop_trigger
     if repo == FRONTEND:
         docker_ignore = git(root, env, "show", f"{source_head}:.dockerignore").splitlines()
         require(docker_ignore.count("shared-db") == 1 and not any(line.lstrip().startswith("!") for line in docker_ignore),
@@ -487,7 +505,8 @@ def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
             continue
         try:
             git(root, env, "merge-base", "--is-ancestor", revision, source_head)
-            git(root, env, "diff", "--quiet", revision, source_head, "--", ".", ":(exclude)shared-db")
+            git(root, env, "diff", "--ignore-submodules=none", "--quiet", revision, source_head,
+                "--", ".", ":(exclude)shared-db")
         except ValueError:
             continue
         build = cloud("builds", "describe", build_id, "--format=json(id,status,buildTriggerId,steps)")
