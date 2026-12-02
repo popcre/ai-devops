@@ -46,7 +46,8 @@ def fixture_directory():
         )
         if result.returncode:
             directory.cleanup()
-            raise AssertionError(result.stderr or result.stdout)
+            raise AssertionError("could not make the test folder private with powershell.exe/icacls.exe: "
+                                 + (result.stderr or result.stdout))
     return directory
 
 
@@ -359,7 +360,8 @@ class AccessContext(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
         self.bash, _ = resolve_bash()
-        self.assertIsNotNone(self.bash, "the GitHub access fixture needs Bash")
+        if self.bash is None:
+            self.skipTest("the GitHub access fixture needs Bash, which was not found")
         self.state = self.base / "state"
         if os.name == "nt":
             secure_windows_directory(self.state)
