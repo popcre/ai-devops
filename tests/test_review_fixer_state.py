@@ -672,7 +672,7 @@ class MergedFixForward(unittest.TestCase):
 
     def api(self, endpoint):
         if endpoint == "repos/o/r/pulls/2": return copy.deepcopy(self.pr)
-        if endpoint == "repos/o/r/pulls/9": return {"number": 9, **self.fix_detail}
+        if endpoint in ("repos/o/r/pulls/9", "repos/o/r/pulls/10"): return {"number": int(endpoint.rsplit("/", 1)[1]), **self.fix_detail}
         if endpoint == "repos/o/r": return copy.deepcopy(self.repository)
         if endpoint == f"repos/o/r/compare/{NEXT}...main": return copy.deepcopy(self.comparison)
         if endpoint == "repos/o/r/issues/7": return copy.deepcopy(self.issue)
@@ -880,6 +880,29 @@ class MergedFixForward(unittest.TestCase):
         self.state.retire("main")
         self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
         self.assertTrue(self.labelled("fixer-deferred"), "the second stale attempt goes to its owner")
+
+    def test_one_unretirable_fix_pr_does_not_stop_the_sweep(self):
+        self.fix_detail["mergeable"] = False
+        second = {**self.fix_pr(), "number": 10}
+        self.open_pulls = [self.fix_pr(), second]
+        calls = []
+        def close(pr, issue, comment):
+            calls.append(pr["number"])
+            if pr["number"] == 9:
+                raise m.AdapterRefused("claim #1 has no readable branch ownership")
+        with patch.object(self.state, "close_fix_pr", side_effect=close):
+            self.state.retire("main")
+        self.assertEqual(calls, [9, 10], "the second fix PR is still handled after the first one fails")
+
+    def test_the_adapter_refusal_is_raised_as_its_own_kind(self):
+        with tempfile.TemporaryDirectory() as trusted:
+            (Path(trusted) / "scripts").mkdir()
+            (Path(trusted) / "scripts/review-fixer-lifecycle.mjs").write_text("")
+            refused = subprocess.CompletedProcess([], 1, "", "review-fixer lifecycle: claim #7406 has no readable branch ownership\n")
+            with patch.dict(os.environ, REVIEW_FIXER_TRUSTED_ROOT=trusted), patch.object(m.subprocess, "run", return_value=refused):
+                with self.assertRaisesRegex(m.AdapterRefused, "claim #7406"):
+                    self.state.close_fix_pr(self.fix_pr(), 7, "x")
+        self.assertFalse(any(c[:2] == ("pr", "close") for c in self.commands), "a refused retirement never closes the PR")
 
     def test_unreadable_fix_forward_state_is_never_guessed_stale(self):
         self.fix_detail["updated_at"] = (m.now() - m.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")

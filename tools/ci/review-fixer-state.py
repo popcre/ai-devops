@@ -36,6 +36,10 @@ FINDER_LABELS = frozenset({"review-finding", "ci-red"})
 FORWARD_CHUNKS = 3
 
 
+class AdapterRefused(Exception):
+    """The caller's trusted adapter would not let one fix PR be retired."""
+
+
 def now():
     return datetime.now(timezone.utc)
 
@@ -438,8 +442,11 @@ class State:
         adapter = Path(trusted) / "scripts/review-fixer-lifecycle.mjs" if trusted else None
         if adapter and adapter.is_file():
             # Same trusted default-branch adapter; preserve its GitHub auth.
-            subprocess.run(["node", str(adapter), "retire", "--fix-pr", str(pr["number"]),
-                            "--issue", str(issue)], check=True, cwd=trusted)
+            result = subprocess.run(["node", str(adapter), "retire", "--fix-pr", str(pr["number"]),
+                                     "--issue", str(issue)], capture_output=True, text=True, cwd=trusted)
+            if result.returncode:
+                lines = (result.stderr + result.stdout).strip().splitlines()
+                raise AdapterRefused(lines[-1] if lines else f"adapter exit {result.returncode}")
         gh("pr", "close", pr["number"], "--repo", self.repo, "--comment", comment + f"\n\n{self.sig}")
 
     def fix_pr_stale(self, pr, data=None):
@@ -520,12 +527,26 @@ class State:
         print(f"REDISPATCHED: PR #{pr['number']} -> finding #{data['issue']}")
 
     def retire(self, target):
+        # One fix PR that cannot be retired (for example, the caller's claim
+        # check refuses it) must not stop the sweep: before #2367 that left
+        # every pending finding in the job untouched.
+        stuck = []
         for pr in self.pulls(base=target):
+            try:
+                self.retire_one(pr, target)
+            except AdapterRefused as error:
+                print(f"WARNING: fix PR #{pr['number']} could not be retired: {error}", file=sys.stderr)
+                stuck.append(pr["number"])
+        if stuck:
+            print("NOT RETIRED: " + ", ".join(f"#{n}" for n in stuck))
+
+    def retire_one(self, pr, target):
+        if True:
             if pr["base"]["ref"] != target or not pr["head"]["ref"].startswith("review-fix/"):
-                continue
+                return
             if (pr["head"].get("repo") or {}).get("full_name") != self.repo:
                 print(f"WARNING: PR #{pr['number']} is not a same-repository fixer; skipped", file=sys.stderr)
-                continue
+                return
             try:
                 data = marker(pr.get("body"))
                 if not data:
@@ -564,28 +585,28 @@ class State:
                 validate(data, self.repo, pr)
             except (ValueError, TypeError) as error:
                 print(f"WARNING: PR #{pr['number']} retirement skipped: {error}", file=sys.stderr)
-                continue
+                return
             if finding["state"] == "closed":
                 self.close_fix_pr(pr, data["issue"],
                                   f"Automatic fix retired: finding #{data['issue']} is closed. The branch is kept for recovery.")
                 print(f"RETIRED: PR #{pr['number']} (finding closed)")
-                continue
+                return
             reason = self.current(data)
             if reason:
                 self.defer(data, reason)
                 self.close_fix_pr(pr, data["issue"],
                                   f"Stale automatic fix: {reason}. Finding https://github.com/{self.repo}/issues/{data['issue']} remains with @{data['owner']}.")
                 print(f"RETIRED: PR #{pr['number']}")
-                continue
+                return
             stale = self.fix_pr_stale(pr, data)
             if not stale:
-                continue
+                return
             if REDISPATCHED in labels(finding):
                 self.defer(data, f"{stale}, after its one re-dispatch")
                 self.close_fix_pr(pr, data["issue"],
                                   f"Stale automatic fix: {stale}, after its one re-dispatch. Finding https://github.com/{self.repo}/issues/{data['issue']} remains with @{data['owner']}.")
                 print(f"RETIRED: PR #{pr['number']} (re-dispatch spent)")
-                continue
+                return
             self.redispatch(data, pr, stale)
 
     def plan(self, number=None):
