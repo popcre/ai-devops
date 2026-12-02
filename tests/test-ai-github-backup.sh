@@ -87,9 +87,19 @@ check "alert comments on the open issue" 'grep -q "^issue comment 7" "$work/aler
 check "LFS fetch is called with options git-lfs accepts" '! grep -E "lfs fetch[^\n]*--quiet" "$tool"'
 
 # Files added with an old mtime (as cp -a does for LFS objects) still reach the NAS.
+bash "$tool" run >/dev/null 2>&1
+check "a NAS stamp exists before the old-mtime check" '[ -f "$work/root/.nas-stamp" ]'
 mkdir -p "$work/root/lfs/acme/app"; echo x > "$work/root/lfs/acme/app/obj"; touch -d '2 years ago' "$work/root/lfs/acme/app/obj"
 bash "$tool" run >/dev/null 2>&1
 check "old-mtime files still reach the NAS" '[ -f "$work/nas/lfs/acme/app/obj" ]'
+
+# A scan that cannot read part of the tree fails the NAS copy and keeps the stamp.
+if [ "$(id -u)" != 0 ]; then
+  mkdir -p "$work/root/lfs/locked"; chmod 000 "$work/root/lfs/locked"; before=$(stat -c %Y "$work/root/.nas-stamp")
+  bash "$tool" run >/dev/null 2>&1; rc=$?; chmod 755 "$work/root/lfs/locked"
+  check "unreadable tree fails the run" '[ $rc -ne 0 ]'
+  check "unreadable tree keeps the NAS stamp" '[ "$(stat -c %Y "$work/root/.nas-stamp")" = "$before" ]'
+fi
 
 check "install skips on another host" 'GITHUB_BACKUP_HOST=not-this-host bash "$tool" --install | grep -q "^SKIP"'
 

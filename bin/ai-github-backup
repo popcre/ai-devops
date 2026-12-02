@@ -160,13 +160,19 @@ do_run() {
   # NAS: Synology refuses rsync for non-privileged accounts, so changed bundle
   # and metadata files are streamed with tar over ssh. A stamp marks the last
   # successful copy; only files changed since (ctime, so copies that keep an
-  # old mtime, such as LFS objects, still count) are sent.
+  # old mtime, such as LFS objects, still count) are sent. ctime also moves on
+  # permission or ownership changes, so the set can be larger than strictly
+  # needed. The stamp is backdated one second so a file changed in the same
+  # second as the scan is never skipped, and a failed scan fails the copy so
+  # the stamp never moves past files it could not see.
   local nas_err="$ROOT/.nas.err" stamp="$ROOT/.nas-stamp" started="$ROOT/.nas-stamp.new" files="$ROOT/.nas-files"
-  : > "$started"
-  ( cd "$ROOT" && if [ -f "$stamp" ]; then find bundles meta lfs repos.tsv -type f -cnewer "$stamp" 2>/dev/null; else find bundles meta lfs repos.tsv -type f 2>/dev/null; fi ) > "$files"
+  : > "$nas_err"; mkdir -p "$ROOT/bundles" "$ROOT/meta" "$ROOT/lfs"
+  touch -d "@$(( $(date +%s) - 1 ))" "$started"
+  local scan_ok=1
+  ( cd "$ROOT" && if [ -f "$stamp" ]; then find bundles meta lfs repos.tsv -type f -cnewer "$stamp"; else find bundles meta lfs repos.tsv -type f; fi ) > "$files" 2>>"$nas_err" || scan_ok=0
   local dest="${NAS#*:}" sink=(sh -c)
   case "$NAS" in *:*) sink=(ssh -o BatchMode=yes -o ConnectTimeout=20 "${NAS%%:*}") ;; esac
-  if { [ ! -s "$files" ] || tar -C "$ROOT" -cf - -T "$files" | "${sink[@]}" "mkdir -p '$dest' && tar -xf - -C '$dest'"; } 2>"$nas_err"; then
+  if [ "$scan_ok" = 1 ] && { [ ! -s "$files" ] || tar -C "$ROOT" -cf - -T "$files" | "${sink[@]}" "mkdir -p '$dest' && tar -xf - -C '$dest'"; } 2>>"$nas_err"; then
     mv -f "$started" "$stamp"; log "NAS copy: ok ($(wc -l < "$files") changed files)"
   else
     rm -f "$started"; log "ERROR NAS copy failed: $(grep -v -i -E 'post-quantum|store now|pq.html|server may' "$nas_err" | tail -2)"; copies_ok=0
