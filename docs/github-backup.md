@@ -17,7 +17,7 @@ the `popcre` organization.
 | Copy | Location | Contents |
 |---|---|---|
 | Local drive | `/mnt/secondary-hdd/github-backup` | git mirrors (+ wikis, open-PR refs), bundles, wiki bundles, Git LFS objects, metadata JSON |
-| Synology NAS | `edgesynology1:/volume1/homes/ai/github-backup` | bundles, wiki bundles, Git LFS objects, metadata JSON (sent with tar over ssh; the NAS refuses rsync for this account) |
+| Synology NAS | `edgesynology1:/volume1/homes/ai/github-backup` | bundles, wiki bundles, Git LFS objects, metadata JSON (sent with tar over ssh; the NAS refuses rsync for this account; files whose ctime is newer than the last good copy are sent, and an unreadable tree fails the copy) |
 | Dropbox | `~/Dropbox/backups/github` | bundles, wiki bundles, Git LFS objects, metadata JSON (Dropbox keeps version history) |
 
 Metadata per repository (`meta/<owner>/<repo>/`): issues, issue comments,
