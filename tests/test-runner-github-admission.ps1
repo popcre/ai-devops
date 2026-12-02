@@ -1,4 +1,7 @@
 $ErrorActionPreference = 'Stop'
+# The fake transport is a Windows .cmd file. Elsewhere the OS hands it to the
+# desktop to "open", which pops error dialogs, so run this suite on Windows only.
+if (-not ($IsWindows -or $env:OS -eq 'Windows_NT')) { Write-Output 'SKIP runner GitHub admission suite: Windows only'; exit 0 }
 $repo = Split-Path -Parent $PSScriptRoot
 $source = Join-Path $repo 'bin\runner-github-admission.ps1'
 $promoter = Get-Content -Raw -LiteralPath (Join-Path $repo 'bin\promote-windows-runner-to-service.ps1')
