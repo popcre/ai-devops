@@ -841,9 +841,36 @@ class MergedFixForward(unittest.TestCase):
         self.state.retire("main")
         self.assertFalse(self.commands)
 
+    def test_old_unqueued_fix_forward_pr_is_queued_not_retired(self):
+        self.fix_detail["updated_at"] = (m.now() - m.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.open_pulls = [self.fix_pr()]
+        self.state.retire("main")
+        self.assertEqual(self.user_commands, [("pr", "merge", 9, "--repo", "o/r", "--auto")])
+        self.assertFalse(any(c[:2] == ("pr", "close") for c in self.commands))
+
+    def test_old_fix_forward_pr_that_cannot_be_queued_is_retired(self):
+        self.fix_detail["updated_at"] = (m.now() - m.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.open_pulls, self.merge_refusals = [self.fix_pr()], 2
+        self.state.retire("main")
+        self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
+
+    def test_invalid_evidence_names_the_matrix_job_that_ran(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            receipt, report = Path(tmp, "r.json"), Path(tmp, "report.txt")
+            receipt.write_text(json.dumps(self.data))
+            report.write_text("evidence")
+            recorded = []
+            real = m.encoded_marker
+            with patch.object(m, "encoded_marker", side_effect=lambda d, *a: recorded.append(dict(d)) or real(d, *a)), \
+                    patch.object(m.State, "check", return_value=True), patch.dict(
+                    os.environ, REVIEW_FIXER_JOB_KEY="chunkkey"), patch.object(
+                    m.sys, "argv", ["x", "invalid", str(receipt), str(report)]):
+                m.main()
+        self.assertEqual(recorded[0]["job_name"], "review-fixer-chunkkey")
+
     def test_idle_or_conflicting_fix_forward_pr_is_retired_and_re_dispatched_once(self):
         self.fix_detail["updated_at"] = (m.now() - m.timedelta(minutes=31)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        self.open_pulls = [self.fix_pr()]
+        self.open_pulls, self.forward = [self.fix_pr()], (False, True, False)
         self.state.retire("main")
         self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
         self.assertTrue(self.labelled("fixer-redispatched"))
@@ -911,6 +938,12 @@ class MergedFixForward(unittest.TestCase):
         self.assertEqual(removed, {"fixer-deferred", "fixer-done"})
         self.assertTrue(any(c[:2] == ("issue", "comment") for c in self.commands))
 
+    def test_revival_skips_a_label_the_finding_does_not_carry(self):
+        self.issue["labels"] += [{"name": "fixer-deferred"}]
+        self.assertTrue(self.state.revive(7))
+        removed = {c[c.index("--remove-label") + 1] for c in self.commands if "--remove-label" in c}
+        self.assertEqual(removed, {"fixer-deferred"})
+
     def test_revival_is_spent_failed_or_open_source_findings_stay_parked(self):
         base = self.issue["labels"] + [{"name": "fixer-deferred"}]
         for extra in ("fixer-redispatched", "fixer-failed"):
@@ -932,6 +965,42 @@ class MergedFixForward(unittest.TestCase):
         self.assertIn('if [ "$RETIRE" != false ]; then', workflow)
         self.assertIn("REVIEW_FIXER_TIMEOUT_MINUTES", workflow)
         self.assertLess(workflow.index("review-fixer-state.py revive"), workflow.index("issue view \"$n\""))
+
+
+class GraphqlReads(unittest.TestCase):
+    """graphql, closing_prs and forward_pr_state run for real against a fake gh."""
+
+    def setUp(self):
+        env = patch.dict(os.environ, GITHUB_REPOSITORY="o/r", AI_GH_SIGNATURE="Posted by test")
+        env.start(); self.addCleanup(env.stop)
+        self.state = m.State()
+
+    def reply(self, payload):
+        def gh(*args):
+            sent = json.loads(Path(args[args.index("--input") + 1]).read_text())
+            self.assertEqual(sent["variables"], {"owner": "o", "name": "r"})
+            return json.dumps(payload)
+        return patch.object(m, "gh", side_effect=gh)
+
+    def test_closing_prs_keeps_open_prs_other_than_the_fix_branch(self):
+        nodes = [{"number": 4, "state": "OPEN", "headRefName": "feature"},
+                 {"number": 5, "state": "OPEN", "headRefName": "review-fix/7"},
+                 {"number": 6, "state": "MERGED", "headRefName": "x"}]
+        payload = {"data": {"repository": {"issue": {"closedByPullRequestsReferences": {"nodes": nodes}}}}}
+        with self.reply(payload):
+            self.assertEqual(self.state.closing_prs(7), [4])
+        with self.reply({"errors": ["no"]}):
+            self.assertEqual(self.state.closing_prs(7), [])
+
+    def test_forward_pr_state_reads_conflict_auto_merge_and_queue(self):
+        pr = {"mergeable": "CONFLICTING", "isInMergeQueue": False, "autoMergeRequest": {"enabledAt": "t"}}
+        with self.reply({"data": {"repository": {"pullRequest": pr}}}):
+            self.assertEqual(self.state.forward_pr_state(9), (True, True, False))
+        pr = {"mergeable": "MERGEABLE", "isInMergeQueue": True, "autoMergeRequest": None}
+        with self.reply({"data": {"repository": {"pullRequest": pr}}}):
+            self.assertEqual(self.state.forward_pr_state(9), (False, True, True))
+        with self.reply({"data": {"repository": None}}):
+            self.assertIsNone(self.state.forward_pr_state(9))
 
 
 if __name__ == "__main__":
