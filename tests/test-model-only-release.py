@@ -369,6 +369,17 @@ class Promote(unittest.TestCase):
         with self.assertRaisesRegex(mor.Refused, "surviving file imports an excluded file: tests/unit/writer.test.js"):
             self.run_promote(d, sb)
 
+    def test_unparseable_file_without_require_skipped(self):
+        d, sb = self.setup(["scripts/seed-writer.js", "scripts/spike/a.sql", "tests/unit/writer.test.js"],
+                           sandbox_extra={"esc.js": "const SQ = /'/g;\n"})
+        self.assertEqual(self.run_promote(d, sb)["sandbox_head"], sb)
+
+    def test_unparseable_file_refusal_names_file(self):
+        d, sb = self.setup(["scripts/seed-writer.js", "tests/unit/writer.test.js"],
+                           sandbox_extra={"esc.js": "const SQ = /'/g; require('./lib');\n"})
+        with self.assertRaisesRegex(mor.Refused, "^esc.js: unterminated string"):
+            self.run_promote(d, sb)
+
     def test_template_expression_require_seen(self):
         self.assertEqual(mor.code_requires("const a = `x ${require('./seed')} y`;"), ["./seed"])
         self.assertEqual(mor.code_requires("const a = `require('./no')`;"), [])

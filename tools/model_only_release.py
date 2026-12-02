@@ -511,6 +511,15 @@ def relative_targets(path, src):
             for t in code_requires(src) if t.startswith(".")]
 
 
+def file_targets(root, rev, path):
+    """relative_targets for one committed file; any parse refusal names the file."""
+    try:
+        src = git(root, "show", f"{rev}:{path}")
+        return relative_targets(path, src) if "require" in src else []
+    except (Refused, UnicodeDecodeError) as exc:
+        raise Refused(f"{path}: {exc}") from None
+
+
 def excluded_dependents_ok(root, sandbox, excluded):
     """Each excluded path is lane-forbidden, or a tests/ or scripts/ JS file that
     imports at least one excluded file and whose every relative require points
@@ -521,7 +530,7 @@ def excluded_dependents_ok(root, sandbox, excluded):
     for path in sorted(set(excluded) - forbidden_set):
         require(path.endswith(".js") and path.startswith(("tests/", "scripts/")),
                 f"excluded path is neither lane-forbidden nor a dependent test/script: {path}")
-        targets = relative_targets(path, git(root, "show", f"{sandbox}:{path}"))
+        targets = file_targets(root, sandbox, path)
         require(any(t in excluded_modules for t in targets),
                 f"excluded dependent imports no excluded file: {path}")
         surviving = sorted(t for t in targets if t not in excluded_modules)
@@ -534,7 +543,7 @@ def no_dangling_imports(root, head, excluded):
     excluded_modules = {module_of(e) for e in excluded}
     listing = git(root, "ls-tree", "-r", "-z", "--name-only", head)
     for path in sorted(p for p in listing.split("\0") if p.endswith(".js")):
-        dangling = sorted(t for t in relative_targets(path, git(root, "show", f"{head}:{path}"))
+        dangling = sorted(t for t in file_targets(root, head, path)
                           if t in excluded_modules)
         require(not dangling, f"surviving file imports an excluded file: {path} -> {', '.join(dangling)}")
 
