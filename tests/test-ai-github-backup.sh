@@ -84,7 +84,23 @@ check "alert creates an issue when none is open" 'grep -q "^issue create" "$work
 GH_ISSUES='[{"number":7}]' bash "$tool" --alert >/dev/null 2>&1
 check "alert comments on the open issue" 'grep -q "^issue comment 7" "$work/alert.log"'
 
-check "LFS fetch is called with options git-lfs accepts" '! grep -E "lfs fetch[^\n]*--quiet" "$tool"'
+# Git LFS: a stub git-lfs records its arguments and rejects options the real
+# one does not accept, so the backup's real invocation is exercised.
+cat > "$work/stub/git-lfs" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$LFS_ARGS"
+[ "$1" = fetch ] || exit 2
+shift; for a in "$@"; do case "$a" in --all) ;; -*) echo "unknown flag: $a" >&2; exit 2 ;; esac; done
+[ -n "${LFS_STUB_FAIL:-}" ] && { echo "noise"; echo "lfs: server said no" >&2; exit 2; }
+mkdir -p lfs/objects/ab && echo obj > lfs/objects/ab/obj
+EOF
+chmod +x "$work/stub/git-lfs"; export LFS_ARGS="$work/lfs.args"
+( cd "$work/src" && echo '*.bin filter=lfs diff=lfs merge=lfs -text' > .gitattributes && git add .gitattributes && git commit -qm lfs && git push -q origin HEAD ) 2>/dev/null
+LFS_STUB_FAIL=1 bash "$tool" run >"$work/lfsfail" 2>&1
+check "LFS fetch failure is logged with its last error line" 'grep -q "WARN acme/app: Git LFS fetch failed: lfs: server said no" "$work/lfsfail"'
+: > "$LFS_ARGS"; bash "$tool" run >"$work/lfsok" 2>&1; lrc=$?
+check "LFS fetch is called with options git-lfs accepts" '[ "$lrc" -eq 0 ] && grep -q "^fetch --all " "$LFS_ARGS" && ! grep -q "WARN" "$work/lfsok"'
+check "LFS objects are copied under lfs/" '[ -f "$work/root/lfs/acme/app/objects/ab/obj" ]'
 
 # Files added with an old mtime (as cp -a does for LFS objects) still reach the NAS.
 mkdir -p "$work/root/lfs/acme/app"; echo x > "$work/root/lfs/acme/app/obj"; touch -d '2 years ago' "$work/root/lfs/acme/app/obj"
