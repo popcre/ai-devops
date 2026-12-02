@@ -20,6 +20,7 @@ CLAUDE_GLOBAL="$REPO_ROOT/templates/system/CLAUDE-global.md"
 CODEX_GLOBAL="$REPO_ROOT/templates/system/AGENTS-global-codex.md"
 ZCODE_GLOBAL="$REPO_ROOT/templates/system/AGENTS-global-zcode.md"
 MIMO_GLOBAL="$REPO_ROOT/templates/system/AGENTS-global-mimo.md"
+ANTIGRAVITY_GLOBAL="$REPO_ROOT/templates/system/AGENTS-global-antigravity.md"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -42,9 +43,12 @@ required_phrases=(
   "Live proof is required before an outcome is closed"
   "One issue per application need"
   "Quote every time in EST"
+  "excluded from the 120-word cap"
+  "Process rules never override this** (except the wrap-up prompt above)."
+  "Skills and procedures govern the work and what goes into files"
 )
 
-for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL"; do
+for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL"; do
   [[ -f "$client_file" ]] || fail "missing global file: $client_file"
   for phrase in "${required_phrases[@]}"; do
     grep -qzF "$phrase" "$client_file" \
@@ -62,7 +66,7 @@ done
 
 # The Entire trial ended November 4, 2026 (#2022, not adopted). Every client
 # global must carry the same short "ended" notice and no live trial policy.
-for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL"; do
+for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL"; do
   grep -qF '## Entire trial ended (#2022)' "$client_file" \
     || fail "$(basename "$client_file") lacks the Entire trial ended notice"
   grep -qF 'Use GitHub only for source, checks and delivery' "$client_file" \
@@ -74,7 +78,7 @@ done
 # Each global lists the valid task-gate classes; the list must match
 # config/task-gates.json change_classes exactly so it cannot go stale (#1881).
 expected_classes="$(jq -r '.change_classes|keys[]' "$REPO_ROOT/config/task-gates.json" | tr -d '\r' | sort | tr '\n' ' ')"
-for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL"; do
+for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL"; do
   listed_classes="$(tr -d '\r' < "$client_file" | tr '\n' ' '  | grep -oP 'Classes: \K[^.]*' | head -n1 \
     | sed 's/([^)]*)//g' | tr ',' '\n' | tr -d ' ' | grep -v '^$' | sort | tr '\n' ' ')"
   [[ "$listed_classes" == "$expected_classes" ]] \
@@ -120,7 +124,7 @@ for never_ask in \
   "$REPO_ROOT"/docs/shared-db-structural-safety/README.md \
   "$REPO_ROOT"/plan_ast-grep-multi-machine-management.md "$REPO_ROOT"/plan_shared-db-finish-first-delivery.md \
   "$REPO_ROOT"/plan_shared-db-complete-throughput-repair.md "$REPO_ROOT"/plan_ai-muse-native-engine-parity.md \
-  "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$AGENTS_MD"; do
+  "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL" "$AGENTS_MD"; do
   ! tr -d '\r' < "$never_ask" | tr '\n' ' ' | tr -s ' ' | grep -qiP "(?<!never )(?<!not )(asks? Albert to approve|asking Albert to approve)|needs a human ruling|WHOLE list to (him|the owner)|material scope/authority decisions|(?<!never )(?<!not )(ask (me|Albert) to approve|asking Albert to approve|ask (me|Albert)( once)? for|ask Albert(\.| to run)|asking Albert to run)|stop and ask Albert|ask for one\.|Please provide as many|Albert's current-chat (authorization|response)|decided by Albert|current-chat (ruling|resource|authority)|to Albert once|Owner authorization is consumed|If Albert's authority is required|needs an owner decision|specifically authorized request|stops for Albert|explicit owner approval|separate explicit authorization gate|Present Albert|Albert names the exact|current-chat authorization|owner authorization required|Albert's explicit repository|let him choose|is his call|specific approved action|required owner authorization|stops for an owner decision|must tell Albert immediately|needs Albert's action|is Albert's decision|Albert's explicit decision|Albert (must )?explicitly authoriz|Albert decides it|ask Albert (once|whether)|asks Albert once|Albert explicitly clears|Albert must explicitly|tell Albert the token|let Albert decide|offer to register|explicit human approval|do not need Albert unless|Albert (explicitly )?approves|Albert's (explicit )?approval for|needs Albert's approval|once he says yes|Albert authorization|without Albert naming|wait for a quick approval|when he must run" \
     || fail "$(basename "$never_ask") returned to asking Albert for access or approval"
 done
@@ -129,7 +133,7 @@ for addon in "$REPO_ROOT/templates/repo-docs/AGENTS.addon.md" "$REPO_ROOT/templa
   grep -qF "AI review is advice only" "$addon" || fail "$(basename "$addon") lost the advisory-review rule"
 done
 
-for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL"; do
+for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL"; do
   ! grep -qiEz "assigned[[:space:]]+AI[[:space:]]+reviewer|exact-head[[:space:]]+APPROVE|reviewer-rotation-rules" "$client_file" \
     || fail "$(basename "$client_file") brought back a reviewer gate (owner ruling 2026-10-29)"
 done
@@ -139,4 +143,12 @@ for sync_skill in "$REPO_ROOT/skills/shared/sync-dotfiles/SKILL.md"; do
     || fail "$(basename "$(dirname "$sync_skill")") lost the private-file rule for the token file"
 done
 
-echo "PASS: Claude, Codex, ZCode, and MiMo globals carry the required autonomy phrases, unwrapped"
+# The Response Style section must read the same in every client global (#2758).
+section() { tr -d '\r' < "$1" | awk '/^# Response Style/{f=1} f&&/^## /{exit} f'; }
+reference_style="$(section "$CLAUDE_GLOBAL")"
+for client_file in "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL"; do
+  [[ "$(section "$client_file")" == "$reference_style" ]] \
+    || fail "$(basename "$client_file") Response Style section differs from CLAUDE-global.md"
+done
+
+echo "PASS: Claude, Codex, ZCode, MiMo, and Antigravity globals carry the required autonomy phrases, unwrapped"
