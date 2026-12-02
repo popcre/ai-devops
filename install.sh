@@ -670,6 +670,13 @@ run_user_stage required "Claude closeout hook" "$REPO_ROOT/bin/ai-install-comple
 run_user_stage required "Claude PR-poll guard hook" "$REPO_ROOT/bin/ai-install-pr-poll-guard-hook"
 
 # --------------------------------------------------------------------------
+# 4.8a Claude command. On a Linux desktop the `claude` command is a launcher
+#     that runs the newest Claude Code bundled with the Claude desktop app, so
+#     an app update never leaves it dangling (#2796). SKIP without the app.
+# --------------------------------------------------------------------------
+run_user_stage required "Claude command launcher" "$REPO_ROOT/bin/ai-install-claude-launcher"
+
+# --------------------------------------------------------------------------
 # 4.8b Claude plugins. Claude Code plugins are per-machine state, so the list
 #     lives in config/claude-plugins.tsv and the missing ones are installed at
 #     USER scope here. A plugin reaches Claude Code only: a skill every client

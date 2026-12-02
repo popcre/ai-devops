@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# ai-install-claude-launcher — own ~/.local/bin/claude on Linux desktops (#2796).
+# The Claude desktop app bundles Claude Code under
+# ~/.config/Claude/claude-code/<version>/<hash>/claude and deletes the old
+# folder at each update, so a fixed link there breaks. This installs a small
+# launcher that picks the newest bundled program each time it runs.
+# It replaces only: nothing, our own launcher, or a link into that folder
+# (dangling or not). Any other claude (e.g. a native install) is left alone.
+# Linux only, and only where the desktop app's folder exists; SKIP elsewhere.
+#
+# usage: ai-install-claude-launcher [--check]
+set -u
+check_only=0
+case "${1:-}" in
+  --check) check_only=1 ;;
+  "") ;;
+  -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+  *) echo "Unknown option: $1" >&2; exit 2 ;;
+esac
+
+cc_dir="${AI_CLAUDE_DESKTOP_CC_DIR:-$HOME/.config/Claude/claude-code}"
+target="${AI_CLAUDE_LAUNCHER_PATH:-$HOME/.local/bin/claude}"
+marker='ai-devops-claude-launcher'
+
+if [ "$(uname -s)" != Linux ]; then echo "SKIP claude launcher is Linux-only"; exit 0; fi
+if [ ! -d "$cc_dir" ]; then echo "SKIP no Claude desktop bundled Claude Code at $cc_dir"; exit 0; fi
+
+ours() { [ -f "$1" ] && [ ! -L "$1" ] && grep -q "$marker" "$1" 2>/dev/null; }
+if [ -e "$target" ] || [ -L "$target" ]; then
+  if ! ours "$target"; then
+    link="$(readlink "$target" 2>/dev/null || true)"
+    case "$link" in
+      "$cc_dir"/*) ;;
+      *) echo "SKIP $target is not ours and not a link into $cc_dir; leaving it"; exit 0 ;;
+    esac
+  fi
+fi
+
+body="#!/usr/bin/env bash
+# $marker: installed by ai-devops bin/ai-install-claude-launcher (#2796).
+# Runs the newest Claude Code bundled with the Claude desktop app.
+shopt -s nullglob
+bins=( \"$cc_dir\"/*/*/claude )
+newest=\"\$(printf '%s\\n' \"\${bins[@]}\" | sort -V | tail -n 1)\"
+if [ -z \"\$newest\" ] || [ ! -x \"\$newest\" ]; then
+  echo \"claude: no bundled Claude Code program under $cc_dir\" >&2; exit 127
+fi
+exec \"\$newest\" \"\$@\""
+
+if ours "$target" && [ -x "$target" ] && [ "$(cat "$target")" = "$body" ]; then
+  echo "OK claude launcher current at $target"; exit 0
+fi
+if (( check_only )); then echo "FAIL claude launcher missing or stale at $target"; exit 1; fi
+mkdir -p "$(dirname "$target")"
+tmp="$target.tmp.$$"
+if printf '%s\n' "$body" > "$tmp" && chmod 755 "$tmp" && mv -f "$tmp" "$target"; then
+  echo "INSTALLED claude launcher at $target"
+else
+  rm -f "$tmp"; echo "FAIL could not write $target" >&2; exit 1
+fi

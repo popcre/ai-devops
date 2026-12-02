@@ -328,6 +328,13 @@ without stopping to ask. The entries the toolkit requires live in
 only — it never removes an entry and never touches the rest of the file, so
 per-machine hand additions survive.
 
+On a Linux desktop with the Claude desktop app, `~/.local/bin/claude` is a
+small launcher owned by `bin/ai-install-claude-launcher` (run by `install.sh`).
+Each time it runs, it starts the newest Claude Code the app bundles under
+`~/.config/Claude/claude-code/<version>/<hash>/`, so an app update never breaks
+the command (#2796). It replaces only its own launcher or an old link into that
+folder; any other `claude` is left alone.
+
 Claude Code plugins (third-party skill bundles) are a separate per-machine
 install owned by the plugin manager under `~/.claude/plugins/`. The toolkit's
 list is `config/claude-plugins.tsv`; `install.sh` runs
