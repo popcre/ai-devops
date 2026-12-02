@@ -56,17 +56,28 @@ run_stage() {
 # write into the invoking user's home. Under `sudo ./update.sh` HOME is /root,
 # so they used to land under /root and miss the user's saved GitHub sign-in,
 # 1Password token and memory hub. Run them as SUDO_USER instead.
-AS_USER=()
-INVOKING_HOME="$HOME"
-if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
-  INVOKING_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)"
+# A caller that set AI_DEVOPS_CONFIG or AI_PRIVATE_CONFIG_HOME chose an
+# isolated directory; the wrapped tools then skip their own SUDO_USER switch,
+# so the installer does too instead of letting sudo drop the override (#2937).
+init_user_switch() {
+  AS_USER=()
+  INVOKING_HOME="$HOME"
+  [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] || return 0
+  [ -z "${AI_DEVOPS_CONFIG:-}" ] && [ -z "${AI_PRIVATE_CONFIG_HOME:-}" ] || return 0
+  INVOKING_HOME="$(getent passwd "$SUDO_USER" | cut -d: -f6)" || INVOKING_HOME=""
+  local invoking_uid
+  invoking_uid="$(id -u "$SUDO_USER" 2>/dev/null)" || invoking_uid=""
+  if [ -z "$INVOKING_HOME" ] || [ ! -d "$INVOKING_HOME" ] || [ -z "$invoking_uid" ]; then
+    printf 'Cannot find the home folder or user id of SUDO_USER %s; refusing to install into the wrong home.\n' "$SUDO_USER" >&2
+    return 1
+  fi
   # systemd --user stages (GitHub backup, transcript upload timers) need the
   # user's session bus, which sudo does not pass along.
-  invoking_uid="$(id -u "$SUDO_USER")"
   AS_USER=(sudo -u "$SUDO_USER" -H --preserve-env=OP_SERVICE_ACCOUNT_TOKEN --
     env XDG_RUNTIME_DIR="/run/user/$invoking_uid"
     DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$invoking_uid/bus")
-fi
+}
+init_user_switch || exit 1
 run_user_stage() {
   local classification="$1" name="$2"
   shift 2
@@ -798,7 +809,7 @@ publish_install_manifest() {
   staged="$(mktemp)" || return 1
   owner="$(id -un)"; group="$(id -gn)"
   "$REPO_ROOT/bin/ai-install-manifest" --repo-root "$REPO_ROOT" --config-dir "$ETC_DIR" \
-    --bin-target "$BIN_TARGET" --home "$HOME" --source-sha "$source_sha" --output "$staged" || {
+    --bin-target "$BIN_TARGET" --home "$INVOKING_HOME" --source-sha "$source_sha" --output "$staged" || {
       rm -f "$staged"; return 1;
     }
   $SUDO install -o "$owner" -g "$group" -m 600 "$staged" "$ETC_DIR/install-manifest.tsv" || {

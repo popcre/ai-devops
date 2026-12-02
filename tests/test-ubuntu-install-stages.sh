@@ -43,7 +43,7 @@ grep -Fq -- '--source-sha "$source_sha"' "$ROOT/install.sh" ||
   fail 'privileged configuration tools do not retain the unprivileged source identity'
 grep -Fq '$SUDO install -o "$owner" -g "$group" -m 600' "$ROOT/install.sh" ||
   fail 'managed manifest is not published owner-readably through the privilege boundary'
-grep -Fq -- '--home "$HOME" --source-sha "$source_sha" --output "$staged"' "$ROOT/install.sh" ||
+grep -Fq -- '--home "$INVOKING_HOME" --source-sha "$source_sha" --output "$staged"' "$ROOT/install.sh" ||
   fail 'staged manifest does not retain the installing user home and source identity'
 grep -Fq 'run_stage required "Protected Muse review profile"' "$ROOT/install.sh" ||
   fail 'Ubuntu install does not provision the protected Muse profile as a required stage'
