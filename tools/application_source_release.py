@@ -56,6 +56,7 @@ UNIT_TEST_STEPS = {
     ITEM_MASTER: ("node:24-alpine", 'test "$(yarn --version)" = "1.22.22" && yarn install --frozen-lockfile --non-interactive --cache-folder .yarn-cache --production=false && npm test'),
     DATA_SYNCING: ("node:24-alpine", 'test "$(npm --version)" = "11.19.1" && npm ci --include=dev && npm test'),
 }
+DATA_SYNCING_PINNED_NPM = "npm install --global npm@11.19.1 && "
 MANIFEST = ".ai-devops/application-release-target.json"
 GIT = "/usr/bin/git"
 GH = "/usr/bin/gh"
@@ -313,16 +314,19 @@ def refresh_context(root, repo, base, env, item_hts=False):
     else:
         parents = git(root, env, "show", "-s", "--format=%P", source_head).split()
         require(parents == [sandbox, develop], "refresh must merge only the two published heads")
-    if repo == DATA_SYNCING:
-        require(git(root, env, "rev-parse", f"{head}^{{tree}}") == git(root, env, "rev-parse", f"{develop}^{{tree}}"),
-                "refresh tree differs from the exact published develop tree")
+    data_syncing_mirror = repo == DATA_SYNCING and (
+        git(root, env, "rev-parse", f"{head}^{{tree}}") != git(root, env, "rev-parse", f"{develop}^{{tree}}")
+    )
+    if repo == DATA_SYNCING and not data_syncing_mirror:
         paths = {"changed_paths": data_syncing_refresh_paths(root, sandbox, develop, env)}
     else:
         # Preserve sandbox-only application files and take the published mirror
         # byte for byte. A merge cannot author its own change in either half.
         handoffs = ":(glob)HANDOFF.d/*.md"
-        git(root, env, "diff", "--ignore-submodules=none", "--quiet", sandbox, source_head, "--", ".", ":(exclude)shared-db",
-            ":(exclude,glob)HANDOFF.d/*.md")
+        outside_mirror = [".", ":(exclude)shared-db"]
+        if not data_syncing_mirror:
+            outside_mirror.append(":(exclude,glob)HANDOFF.d/*.md")
+        git(root, env, "diff", "--ignore-submodules=none", "--quiet", sandbox, source_head, "--", *outside_mirror)
         git(root, env, "diff", "--ignore-submodules=none", "--quiet", develop, source_head, "--", "shared-db")
         # Handoff notes may only arrive as exact published develop files.
         notes = [n for n in git(root, env, "diff", "--no-renames", "--name-only", sandbox, source_head,
@@ -346,7 +350,8 @@ def refresh_context(root, repo, base, env, item_hts=False):
                                "--no-renames", "--ignore-submodules=none", develop, source_head,
                                "--", *paths], root, env)
                 require(not dropped, "refresh would discard published develop changes outside the mirror")
-        paths = {}
+        paths = {"changed_paths": data_syncing_refresh_paths(root, sandbox, head, env),
+                 "data_syncing_mirror_only": True} if data_syncing_mirror else {}
     config = run([GIT, "-C", str(root), "config", "--null", "--list", "--show-origin"], root, env)
     return {"repository": repo, "head": head, "sandbox-albert": sandbox, "develop": develop,
             "config_sha256": digest(config), **paths}
@@ -407,7 +412,7 @@ def data_syncing_refresh_paths(root, sandbox, develop, env):
     return len(fields) // 2
 
 
-def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
+def cloud_refresh_proof(root, repo, source_head, env, item_hts=False, *, data_syncing_mirror=False):
     import grp
     import pwd  # The maintained exact GitHub ref verifier is Linux-only.
 
@@ -477,7 +482,7 @@ def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
 
         return {"sandbox_trigger": sandbox_trigger,
                 "hts_column": verify_item_hts_column(root, home, trigger["substitutions"], secret, env)}
-    use_develop = repo == DATA_SYNCING
+    use_develop = repo == DATA_SYNCING and not data_syncing_mirror
     tested_trigger = sandbox_trigger
     if repo in {FRONTEND, DATA_SYNCING}:
         develop_trigger = trigger_id("develop", develop_service, (MIRROR_TRIGGER_IGNORE,))
@@ -527,8 +532,11 @@ def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
         if repo in UNIT_TEST_STEPS:
             unit = steps.get("Run unit tests", {})
             image, command = UNIT_TEST_STEPS[repo]
+            commands = [["-c", command]]
+            if repo == DATA_SYNCING:
+                commands.append(["-c", DATA_SYNCING_PINNED_NPM + command])
             require(unit.get("status") == "SUCCESS" and unit.get("name") == image and unit.get("entrypoint") == "sh"
-                    and unit.get("args") == ["-c", command],
+                    and unit.get("args") in commands,
                     "database contract or unit test step unavailable")
         branch = "develop" if use_develop else "sandbox"
         return {"sandbox_trigger": sandbox_trigger, f"tested_{branch}_build": build_id,
@@ -618,8 +626,10 @@ def prove_refresh(root, repo, base, env, item_hts=False):
     for branch in REFRESH_BRANCHES:
         require(remote_ref(root, repo, helper, env, branch) == before[branch],
                 "local refresh parent differs from fresh canonical remote")
-    tested_source = before["develop"] if repo == DATA_SYNCING else before["sandbox-albert"]
-    cloud = cloud_refresh_proof(root, repo, tested_source, env, item_hts)
+    data_syncing_mirror = before.get("data_syncing_mirror_only", False)
+    tested_source = before["develop"] if repo == DATA_SYNCING and not data_syncing_mirror else before["sandbox-albert"]
+    cloud = cloud_refresh_proof(root, repo, tested_source, env, item_hts,
+                                data_syncing_mirror=data_syncing_mirror)
     after = refresh_context(root, repo, base, env, item_hts)
     _, closure_after = installed_helper(root, env)
     require(before == after and closure == closure_after, "refresh source or helper moved during proof")

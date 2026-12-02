@@ -212,12 +212,16 @@ Frontend also requires its exact enabled develop trigger and must exclude the
 mirror from its image build. Backend, BFF, Item Master, and Tracking use their
 sandbox triggers for this proof. For apps with a release target
 manifest, the manifest must be committed and match that sandbox.
-Data Syncing still requires the exact published `develop` tree and allows
-published application and documentation updates, including
-Markdown handoffs, and the published mirror. It requires unchanged build
-inputs, preserves sandbox changes, and verifies the existing sandbox database
-deployment contract and passing develop unit-test and image-build steps.
-Its prior build proof remains tied to a successful develop build.
+Data Syncing can take the exact published `develop` tree, including published
+application and documentation updates, when build inputs are unchanged and
+sandbox changes are preserved. This route requires a prior successful develop
+build. When the two branches have different files outside the mirror, Data
+Syncing can instead preserve the entire published sandbox tree outside
+`shared-db/` and take the exact published mirror. This route refuses to drop
+published develop changes and requires a prior successful build of the exact
+sandbox application files. Both routes require the existing database contract,
+image build, and pinned npm unit-test checks. The verified unit-test command
+can explicitly install npm 11.19.1 before confirming the version and testing.
 This is a source-only admission for the normal `sandbox-albert` push. When a
 build is triggered, the deployed revision still needs live proof. For a
 mirror-only push with an exact ignore rule, verify the published sandbox ref

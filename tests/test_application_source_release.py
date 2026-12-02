@@ -540,6 +540,23 @@ else:
         with self.assertRaisesRegex(ValueError, "merge only the two published heads"):
             release.refresh_context(self.root, repo, refs["sandbox-albert"], self.env)
 
+    def test_data_syncing_mirror_preserves_sandbox_files_and_uses_sandbox_build(self):
+        repo = release.DATA_SYNCING
+        refs = self.prepare_refresh(repo, preserve_sandbox=True)
+        with self.refresh_api(refs), patch.object(release, "cloud_refresh_proof", return_value={}) as cloud:
+            proof = release.prove_refresh(self.root, repo, refs["sandbox-albert"], self.env)
+        cloud.assert_called_once_with(self.root, repo, refs["sandbox-albert"], self.env, False,
+                                      data_syncing_mirror=True)
+        self.assertTrue(proof["data_syncing_mirror_only"])
+        self.assertEqual(proof["changed_paths"], 1)
+        self.assertTrue((self.root / "app.js").exists())
+
+        (self.root / "app.js").write_text("// Unpublished application change\n")
+        self.g("add", "app.js")
+        self.g("commit", "-q", "--amend", "--no-edit")
+        with self.assertRaises(ValueError):
+            release.refresh_context(self.root, repo, refs["sandbox-albert"], self.env)
+
     def test_data_syncing_refresh_refuses_to_drop_sandbox_changes(self):
         repo = release.DATA_SYNCING
         refs = self.prepare_refresh(repo)
@@ -690,6 +707,9 @@ else:
     def test_data_syncing_requires_the_exact_cloud_trigger_and_both_prior_checks(self):
         self.verify_refresh_cloud(release.DATA_SYNCING)
 
+    def test_data_syncing_mirror_checks_the_pinned_npm_sandbox_build(self):
+        self.verify_refresh_cloud(release.DATA_SYNCING, data_syncing_mirror=True)
+
     def test_other_mirror_targets_require_their_sandbox_trigger_and_build_checks(self):
         for repo in (release.BACKEND, release.BFF, release.ITEM_MASTER, release.TRACKING):
             with self.subTest(repo=repo), tempfile.TemporaryDirectory() as fixture:
@@ -704,7 +724,7 @@ else:
                 finally:
                     self.root = old_root
 
-    def verify_refresh_cloud(self, repo, prepared=False):
+    def verify_refresh_cloud(self, repo, prepared=False, data_syncing_mirror=False):
         if not prepared:
             self.prepare_refresh(repo, fast_forward=True)
         (self.root / ".dockerignore").write_text("shared-db\n")
@@ -727,7 +747,7 @@ else:
                         "_REGION": region, "_APP_ENV": branch, "_SERVICE_NAME": service}}
         sandbox = trigger(sandbox_trigger, "sandbox-albert", sandbox_service, [])
         development = trigger(develop_trigger, "develop", develop_service, ["shared-db/**"])
-        use_develop = repo == release.DATA_SYNCING
+        use_develop = repo == release.DATA_SYNCING and not data_syncing_mirror
         tested_trigger = develop_trigger if use_develop else sandbox_trigger
         build = {"id": build_id, "status": "SUCCESS", "buildTriggerId": tested_trigger,
                  "sourceProvenance": {"resolvedGitSource": {"url": github, "revision": develop}},
@@ -763,6 +783,10 @@ else:
                 return original_run(argv, root, env, **kwargs)
             self.assertEqual(env, {"HOME": str(cloud_home), "PATH": "/usr/bin:/bin"})
             return json.dumps(responses[tuple(argv[2:4])]).encode()
+        def cloud_proof(env):
+            return release.cloud_refresh_proof(self.root, repo, develop, env,
+                                               data_syncing_mirror=data_syncing_mirror)
+
         with patch.object(release, "public_binary", return_value="/fixture/gcloud"), \
                 patch("pwd.getpwuid", return_value=SimpleNamespace(pw_dir=str(cloud_home))), \
                 patch.object(release, "run", side_effect=boundary):
@@ -773,33 +797,45 @@ else:
                         f"tested_{branch}_source": develop}
             for ignored in ([], ["shared-db/**"]):
                 sandbox["ignoredFiles"] = ignored
-                self.assertEqual(release.cloud_refresh_proof(self.root, repo, develop, supplied), expected)
+                self.assertEqual(cloud_proof(supplied), expected)
+            if repo == release.DATA_SYNCING:
+                unit = build["steps"][-1]
+                unit["args"] = ["-c", "npm install --global npm@11.20.0 && " + command]
+                with self.assertRaisesRegex(ValueError, "database contract or unit test step unavailable"):
+                    cloud_proof(self.env)
+                unit["args"] = ["-c", "npm install --global npm@11.19.1 && " + command]
+                self.assertEqual(cloud_proof(supplied), expected)
+                if data_syncing_mirror:
+                    build["buildTriggerId"] = develop_trigger
+                    with self.assertRaisesRegex(ValueError, "no successful Cloud Build"):
+                        cloud_proof(self.env)
+                    build["buildTriggerId"] = sandbox_trigger
             sandbox["ignoredFiles"] = ["shared-db/**", "app/**"]
             with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
-                release.cloud_refresh_proof(self.root, repo, develop, self.env)
+                cloud_proof(self.env)
             sandbox["ignoredFiles"] = ["shared-db/**"]
             responses[("builds", "triggers")].append({**sandbox, "id": "d" * 36, "ignoredFiles": []})
             with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
-                release.cloud_refresh_proof(self.root, repo, develop, self.env)
+                cloud_proof(self.env)
             responses[("builds", "triggers")].pop()
             if repo in {release.FRONTEND, release.DATA_SYNCING}:
                 development["disabled"] = True
                 with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
-                    release.cloud_refresh_proof(self.root, repo, develop, self.env)
+                    cloud_proof(self.env)
                 development["disabled"] = False
             build["steps"][0]["status"] = "FAILURE"
             with self.assertRaisesRegex(ValueError, "test-and-build step unavailable"):
-                release.cloud_refresh_proof(self.root, repo, develop, self.env)
+                cloud_proof(self.env)
             build["steps"][0]["status"] = "SUCCESS"
             for step in build["steps"][1:]:
                 step["status"] = "FAILURE"
                 with self.assertRaisesRegex(ValueError, "database contract or unit test step unavailable"):
-                    release.cloud_refresh_proof(self.root, repo, develop, self.env)
+                    cloud_proof(self.env)
                 step["status"] = "SUCCESS"
             if database_app:
                 sandbox["substitutions"]["_DB_SCHEMA"] = "dflow_prod"
                 with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
-                    release.cloud_refresh_proof(self.root, repo, develop, self.env)
+                    cloud_proof(self.env)
                 sandbox["substitutions"]["_DB_SCHEMA"] = "dflow"
             if repo == release.ITEM_MASTER:
                 with patch.object(release, "verify_item_hts_column", return_value={"type": "text"}) as verify:
@@ -813,10 +849,10 @@ else:
                 sandbox["ignoredFiles"] = []
             sandbox["disabled"] = True
             with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
-                release.cloud_refresh_proof(self.root, repo, develop, self.env)
+                cloud_proof(self.env)
             responses[("config", "list")] = {"proxy": {"address": "fixture.invalid"}}
             with self.assertRaisesRegex(ValueError, "alternate Cloud Build endpoint, proxy"):
-                release.cloud_refresh_proof(self.root, repo, develop, self.env)
+                cloud_proof(self.env)
 
     def test_native_additive_contributor_proofs_include_ui_and_code(self):
         source = (Path(__file__).resolve().parents[1] / "bin/ai-task-gates").read_text()
