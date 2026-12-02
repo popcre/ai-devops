@@ -296,6 +296,9 @@ class ReleaseProof(unittest.TestCase):
             self.assertEqual(release.item_hts_ca(self.root, self.env), b"test cert")
 
     def test_item_hts_correction_only_removes_the_hardcoded_schema_assertion(self):
+        # Pin the deleted bytes independently of the constant (#2958).
+        self.assertEqual(release.ITEM_HTS_SCHEMA_ASSERTION,
+                         b"    expect(statement).toContain('FROM \"plm\".\"itemHeader\" AS \"itemHeader\"');\n")
         model = self.root / release.ITEM_HTS_MODEL
         model.parent.mkdir(parents=True)
         model.write_text("published model fixture\n")
@@ -428,6 +431,16 @@ else:
         result, receipts = check("repository-ban", "stable", ["deploy", *exact])
         self.assertEqual(result.returncode, 3, result.stderr.decode())
         self.assertIn(b"forbidden for the protected class", result.stderr)
+        self.assertEqual(receipts, [])
+
+        # A malformed repository declaration must refuse, never admit (#2955).
+        gates["gates"]["shared-db"] = ["deploy"]
+        consumer.write_text(json.dumps(gates))
+        self.g("add", str(consumer))
+        self.g("commit", "-qm", "malformed repository declaration")
+        result, receipts = check("malformed-declaration", "stable", ["deploy", *exact])
+        self.assertNotEqual(result.returncode, 0, result.stderr.decode())
+        self.assertNotIn(b"recorded exact application source-release override", result.stdout)
         self.assertEqual(receipts, [])
 
     def test_published_frontend_mirror_fast_forward(self):
