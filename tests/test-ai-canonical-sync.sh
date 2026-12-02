@@ -21,13 +21,21 @@ git clone -q "$work/up" "$work/repos/lookalike"; mkdir -p "$work/repos/lookalike
 git clone -q "$work/up" "$work/repos/aid"; g "$work/repos/aid" remote set-url --push origin x
 git clone -q "$work/up" "$work/repos/badfetch"; g "$work/repos/badfetch" remote set-url origin "$work/missing"
 g "$work/repos/badfetch" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
-ln -s "$work/repos/clean" "$work/repos/link"
+# Git Bash's default `ln -s` silently copies the directory (#2975). Ask for a
+# real link: native symlink first, then an NTFS junction (no admin needed).
+MSYS=winsymlinks:nativestrict ln -s "$work/repos/clean" "$work/repos/link" 2>/dev/null
+if [ ! -L "$work/repos/link" ] && command -v cygpath >/dev/null; then
+  rm -rf "$work/repos/link"
+  cmd //c mklink //J "$(cygpath -w "$work/repos/link")" "$(cygpath -w "$work/repos/clean")" >/dev/null 2>&1
+fi
+[ -L "$work/repos/link" ] || { rm -rf "$work/repos/link"; nolink=1; }
 printf '%s\n' "$work/repos/tk" > "$work/tkfile"; export AI_CANONICAL_SYNC_TOOLKIT_FILE="$work/tkfile"
 out="$(bash "$sync" "$work/repos")"; rc=$?
 check "clean default checkout fast-forwarded" '[ "$(g "$work/repos/clean" rev-parse HEAD)" = "$new" ]'
 check "dirty checkout left alone" '[ "$(g "$work/repos/dirty" rev-parse HEAD)" != "$new" ] && grep -q "SKIP dirty has local changes" <<<"$out"'
 check "feature-branch checkout left alone" 'grep -q "SKIP branch on feature" <<<"$out"'
-check "symlinked checkout not visited" '! grep -q "^OK link" <<<"$out"'
+if [ -n "${nolink:-}" ]; then echo "SKIP symlinked checkout not visited: this host cannot create a symlink or junction"
+else check "symlinked checkout not visited" '[ -L "$work/repos/link" ] && ! grep -q "^OK link" <<<"$out"'; fi
 check "toolkit checkout left alone" 'grep -q "SKIP tk is the protected toolkit" <<<"$out" && [ "$(g "$work/repos/tk" rev-parse HEAD)" != "$new" ]'
 check "toolkit-shaped unrelated repo still syncs" '[ "$(g "$work/repos/lookalike" rev-parse HEAD)" = "$new" ] && ! grep -q "SKIP lookalike" <<<"$out"'
 check "failed fetch is visible with reason and exit 1" 'grep -q "WARN badfetch fetch failed: ." <<<"$out" && [ "$rc" = 1 ]'
