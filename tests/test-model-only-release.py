@@ -377,6 +377,29 @@ class Promote(unittest.TestCase):
         with self.assertRaisesRegex(mor.Refused, "escaped"):
             mor.code_requires("require('./a\\'b')")
 
+    def test_unparseable_unrelated_file_ignored(self):
+        regex = "const SQ = /'/g;\nmodule.exports = SQ;\n"
+        d, sb = self.setup(["scripts/seed-writer.js", "scripts/spike/a.sql", "tests/unit/writer.test.js"],
+                           sandbox_extra={"esc.js": regex})
+        self.assertEqual(self.run_promote(d, sb)["excluded_dependents"], ["tests/unit/writer.test.js"])
+
+    def test_parse_refusal_names_file(self):
+        bad = "require('../../scripts/seed-writer'); const SQ = /'/g;\n"
+        d, sb = self.setup(["scripts/seed-writer.js", "tests/unit/writer.test.js"],
+                           sandbox_extra={"tests/unit/esc.test.js": bad})
+        with self.assertRaisesRegex(mor.Refused, "tests/unit/esc.test.js: unterminated"):
+            self.run_promote(d, sb)
+
+    def test_dependent_loading_json_fixture_passes(self):
+        dep = "require('../../scripts/seed-writer');\nrequire('./fixtures/x.json');\n"
+        d, sb = self.setup(["scripts/seed-writer.js", "tests/unit/writer.test.js", "tests/unit/fx.test.js"],
+                           sandbox_extra={"tests/unit/fx.test.js": dep, "tests/unit/fixtures/x.json": "{}\n"})
+        self.assertIn("tests/unit/fx.test.js", self.run_promote(d, sb)["excluded_dependents"])
+
+    def test_non_utf8_output_refused(self):
+        with self.assertRaisesRegex(mor.Refused, "not UTF-8"):
+            mor.run([sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'\\xff')"])
+
 
 if __name__ == "__main__":
     unittest.main()
