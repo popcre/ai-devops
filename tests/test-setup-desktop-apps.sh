@@ -165,6 +165,14 @@ for d in (parent, child):
     mm = json.load(open(os.path.join(d, ".mimocode", "mimocode.json")))
     assert mm["mcp"]["ag-grid"]["type"] == "local" and mm["mcp"]["ag-grid"]["command"] == ["/usr/bin/node", "/l/guard.mjs", "npx", "-y", "ag-mcp"]
 PY
+# #2918: rewriting a parent .mcp.json keeps its other top-level settings
+"$PY3" - "$clone_roots/dflow_plm/.mcp.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d["keepMe"] = {"x": 1}; json.dump(d, open(sys.argv[1], "w"))
+PY
+AI_REPO_CLONE_ROOTS="$clone_roots" "$PY3" "$ROOT/bin/mcp_policy.py" deliver --catalog "$T/cfg/state/mcp-catalog.json" --claude-json "$T/claude.json" >/dev/null
+"$PY3" -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["keepMe"]=={"x":1} and "ag-grid" in d["mcpServers"]' "$clone_roots/dflow_plm/.mcp.json" \
+  && ok "parent .mcp.json rewrite keeps other top-level keys" || bad "parent .mcp.json rewrite dropped top-level keys"
 
 rm "$T/cfg/state/mcp-catalog.json"
 "$ROOT/bin/setup-desktop-apps.sh" | grep -q "run bin/setup-secrets.sh first" && ok "missing catalog is a no-op" || bad "missing catalog not reported"
