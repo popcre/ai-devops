@@ -62,16 +62,20 @@ grep -q 'CANNOT write' "$tmp/out"
 cat >"$fake/codex" <<'FAKE'
 #!/usr/bin/env bash
 test -z "${GIT_DIR+x}" || exit 1
+test -z "${GIT_PROBE_LEAK+x}" || exit 1
 test "$GIT_CONFIG_NOSYSTEM" = 1 || exit 1
+test "$GIT_CONFIG_GLOBAL" = "$PWD/.git/probe-global-config" || exit 1
 git rev-parse --verify HEAD >/dev/null || exit 1
 test -d .git || exit 1
 printf 'OK' > probe.txt
 FAKE
 chmod +x "$fake/codex"
 FAILED=0
-set +e; GIT_DIR="$tmp/caller-git-dir" check_codex_sandbox >"$tmp/out" 2>&1; set -e
+set +e; GIT_DIR="$tmp/caller-git-dir" GIT_PROBE_LEAK=1 GIT_CONFIG_GLOBAL="$tmp/caller-global" GIT_CONFIG_NOSYSTEM=0 check_codex_sandbox >"$tmp/out" 2>&1; set -e
 grep -q 'can write' "$tmp/out"
 [ "$FAILED" = "0" ]
+# The 180 s timeout wrapper itself must run inside the isolated environment.
+grep -q 'codex_scratch_command timeout 180 codex exec' "$repo/bin/ai-devops"
 
 # A fixture failure leaves Codex untested, without clearing another failure.
 REAL_PROBE_GIT="$(command -v git)"
