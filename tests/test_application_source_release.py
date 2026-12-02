@@ -791,6 +791,15 @@ else:
             with self.assertRaisesRegex(ValueError, "test-and-build step unavailable"):
                 release.cloud_refresh_proof(self.root, repo, develop, self.env)
             build["steps"][0]["status"] = "SUCCESS"
+            if repo == release.DATA_SYNCING:
+                unit_step = build["steps"][-1]
+                legacy_args = unit_step["args"]
+                unit_step["args"] = ["-c", 'npm install --global npm@11.19.1 && test "$(npm --version)" = "11.19.1" && npm ci --include=dev && npm test']
+                self.assertEqual(release.cloud_refresh_proof(self.root, repo, develop, self.env), expected)
+                unit_step["args"] = ["-c", unit_step["args"][1].replace("npm@11.19.1", "npm@latest")]
+                with self.assertRaisesRegex(ValueError, "database contract or unit test step unavailable"):
+                    release.cloud_refresh_proof(self.root, repo, develop, self.env)
+                unit_step["args"] = legacy_args
             for step in build["steps"][1:]:
                 step["status"] = "FAILURE"
                 with self.assertRaisesRegex(ValueError, "database contract or unit test step unavailable"):

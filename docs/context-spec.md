@@ -218,6 +218,9 @@ Markdown handoffs, and the published mirror. It requires unchanged build
 inputs, preserves sandbox changes, and verifies the existing sandbox database
 deployment contract and passing develop unit-test and image-build steps.
 Its prior build proof remains tied to a successful develop build.
+The Data Syncing unit-test step may install the exact npm 11.19.1 package
+first. Both accepted forms must check that same version before installing
+dependencies and running the unit tests.
 This is a source-only admission for the normal `sandbox-albert` push. When a
 build is triggered, the deployed revision still needs live proof. For a
 mirror-only push with an exact ignore rule, verify the published sandbox ref
