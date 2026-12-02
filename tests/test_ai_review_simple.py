@@ -2,6 +2,7 @@
 """Tests for bin/ai-review-simple review mode (plan_simple-reviewer-rebuild.md section 10)."""
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -9,6 +10,8 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "bin", "ai-review-simple")
@@ -276,7 +279,7 @@ FAKE_AGY = textwrap.dedent("""\
         a = sys.argv[1:]
         settings = open(a[a.index("--settings") + 1]).read() if "--settings" in a else None
         json.dump({"args": a, "cwd": os.getcwd(), "prompt_len": len(prompt),
-                   "prompt_head": prompt[:40], "settings": settings}, fh)
+                   "prompt_head": prompt[:512], "settings": settings}, fh)
     mode = open(state + ".mode").read().strip()
     if mode == "approve":
         print(json.dumps({"conversation_id": "cid-1", "status": "SUCCESS",
@@ -294,6 +297,38 @@ FAKE_AGY = textwrap.dedent("""\
                           "error": "status 429 quota exceeded"}))
         sys.exit(1)
 """)
+
+
+class AntigravitySandboxTests(unittest.TestCase):
+    def test_windows_build_threshold(self):
+        with mock.patch.object(ars, "os", SimpleNamespace(name="nt", environ={})):
+            for build, expected in ((26099, False), (26100, True)):
+                with self.subTest(build=build), mock.patch.object(
+                    ars.sys, "getwindowsversion", return_value=SimpleNamespace(build=build),
+                    create=True,
+                ):
+                    self.assertEqual(ars.agy_sandbox_available(), expected)
+
+    def test_linux_namespace_limits(self):
+        enabled = {
+            "/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "0",
+            "/proc/sys/kernel/unprivileged_userns_clone": "1",
+            "/proc/sys/user/max_user_namespaces": "1024",
+        }
+        cases = [({}, True), (enabled, True)]
+        for path, disabled in zip(enabled, ("1", "0", "0")):
+            cases.append(({**enabled, path: disabled}, False))
+
+        for sysctls, expected in cases:
+            def read_sysctl(path, **kwargs):
+                if path not in sysctls:
+                    raise FileNotFoundError(path)
+                return io.StringIO(sysctls[path] + "\n")
+
+            with self.subTest(sysctls=sysctls), mock.patch.object(
+                ars, "os", SimpleNamespace(name="posix", environ={}),
+            ), mock.patch.object(ars, "open", side_effect=read_sysctl, create=True):
+                self.assertEqual(ars.agy_sandbox_available(), expected)
 
 
 class AntigravityReviewTests(unittest.TestCase):
@@ -341,10 +376,13 @@ class AntigravityReviewTests(unittest.TestCase):
         self.env["AI_AGY_SANDBOX"] = "0"
         rc, res = self.run_review("approve")
         self.assertEqual(rc, 0)
-        args = json.load(open(self.state + ".args"))["args"]
+        with open(self.state + ".args") as fh:
+            recorded = json.load(fh)
+        args = recorded["args"]
         self.assertNotIn("--settings", args)
         self.assertNotIn("--sandbox", args)
         self.assertFalse({"--dangerously-skip-permissions", "--yolo"} & set(args))
+        self.assertTrue(recorded["prompt_head"].startswith(ars.AGY_NOSHELL_RULE))
 
     def test_approve_and_revise_verdicts(self):
         rc, res = self.run_review("approve")
