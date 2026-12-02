@@ -172,6 +172,9 @@ ns = {"os": os, "json": json}
 exec(src[start:end], ns)
 home = sys.argv[2]
 os.environ["HOME"] = home
+os.environ["USERPROFILE"] = home  # Windows expanduser reads USERPROFILE, not HOME
+for _var in ("HOMEDRIVE", "HOMEPATH"):
+    os.environ.pop(_var, None)
 shutil.which = lambda name: None
 exe = os.path.join(home, ".npm-global", "bin", "railway")
 cfg = os.path.join(home, ".railway", "config.json")
