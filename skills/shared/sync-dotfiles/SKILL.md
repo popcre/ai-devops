@@ -412,6 +412,8 @@ If the user wants a dry run first: `bin/ai-memory-sync --dry-run` and
   preserves the exact rejected commit and retries it on the next run.
 
 ## Related
+For work on simplifying this workflow, start with the [cleanup plan STATUS](../../../plan_skill-dotfiles-cleanup.md).
+
 `ai-devops/docs/config-inventory.md` (the full config map),
 `ai-devops/docs/config-consolidation-proposal.md` (all three phases complete),
 `ai-devops/plan_phase3-config-consolidation.md` (**the completed Phase 3 decision

@@ -11,6 +11,8 @@ One-page reference. Say the trigger phrase naturally, or force a skill with
 `/skill-name`. Skills marked ⚙ install automatically via `bin/ai-install-skills`;
 the others live where noted.
 
+For retirement and dotfiles sync maintenance, read the [cleanup plan STATUS](../plan_skill-dotfiles-cleanup.md) first.
+
 ## Session rituals (the everyday ones)
 
 | Skill | What it does | Say this |
