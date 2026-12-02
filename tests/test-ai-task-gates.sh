@@ -1522,6 +1522,14 @@ else
   bad 'new source-release proof module passes offline real-graph and mocked API tests'
 fi
 
+model_only_log="$TMP/model-only-release-tests.log"
+if "$PY_BIN" "$ROOT/tests/test-model-only-release.py" >"$model_only_log" 2>&1; then
+  ok 'model-only develop lane proof module passes offline tests'
+else
+  cat "$model_only_log"
+  bad 'model-only develop lane proof module passes offline tests'
+fi
+
 for new_repo in designflow-tracking designflow-frontend designflow-item-master; do
   NEW_APP="$TMP/$new_repo-release"
   newrepo "$NEW_APP" "popcre/$new_repo"

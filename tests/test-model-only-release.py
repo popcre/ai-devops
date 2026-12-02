@@ -233,6 +233,11 @@ class Lane(unittest.TestCase):
                 self.verify(d, branch=branch)
         self.assertNotIn("main", mor.DEVELOP_SERVICES.values())
 
+    def test_duplicate_schema_map_key_refused(self):
+        with self.assertRaisesRegex(mor.Refused, "duplicated: users"):
+            mor.parse_schema_map("const TABLE_SCHEMA = {\n  users: 'dflow',\n  users: 'auth',\n};\n")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "runs the extension-less bash gate directly")
     def test_gate_refuses_flag_without_release_target(self):
         out = subprocess.run([str(ROOT / "bin/ai-task-gates"), "check", "--before", "deploy", "--model-only-develop"],
                              cwd=self.repo({}), capture_output=True, text=True)

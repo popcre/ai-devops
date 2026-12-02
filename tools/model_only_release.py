@@ -260,6 +260,7 @@ def parse_schema_map(src):
     for key, value in entries:
         schema = string_value(value)
         require(schema and SQL_IDENT.fullmatch(schema), f"TABLE_SCHEMA value is not a plain schema: {key}")
+        require(key not in out, f"TABLE_SCHEMA key is duplicated: {key}")
         out[key] = schema
     return out
 
