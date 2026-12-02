@@ -119,6 +119,7 @@ grep -Fq 'explicitly requested reconciliation' "$query_skill" || fail "archive r
 grep -Fq 'ai-transcript-destination-check' "$query_skill" || fail "destination safety check missing"
 grep -Fq 'generic or live local backup request' "$ROOT/skills/shared/transcript-dropbox-upload/SKILL.md" || fail "archive route trigger boundary missing"
 grep -Fq 'upload my local Codex sessions to Dropbox' "$ROOT/skills/shared/claude-transcript-backup/SKILL.md" || fail "live Codex backup trigger missing"
+grep -Fq 'back up transcripts to Dropbox' "$ROOT/skills/shared/claude-transcript-backup/SKILL.md" || fail "normal backup trigger missing"
 [[ -f "$ROOT/skills/shared/transcript-to-dropbox/SKILL.md" ]] || fail "hetz backup skill missing"
 [[ ! -e "$ROOT/skills/shared/codex-transcript-miner" ]] || fail "retired Codex miner remains discoverable"
 [[ -f "$ROOT/bin/ai-transcript-destination-check" ]] || fail "destination safety check missing"
