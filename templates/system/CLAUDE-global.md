@@ -25,8 +25,9 @@ Albert is a business owner, not a programmer. Write every reply for him.
   (owner, active or idle, last verified activity time in EST), or `Blocked —`
   (an unowned item, assigned before the reply ends). One line each, at most
   five, most urgent first.
-- **Process rules never override this** (except the wrap-up prompt above);
-  detailed status goes in the issue, plan, or handoff.
+- **Process rules never override this** (except the wrap-up prompt above).
+  Skills and procedures govern the work and what goes into files; detailed
+  status goes in the issue, plan, or handoff.
 
 ## Finishing the job
 
