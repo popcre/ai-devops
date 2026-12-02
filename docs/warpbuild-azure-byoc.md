@@ -1,7 +1,7 @@
 ---
 summary: HISTORICAL. Retired WarpBuild Azure BYOC Windows CI runner runbook; owner ruling 2026-11-24 ended WarpBuild and Blacksmith.
-kind: living
-status: historical
+kind: archive
+status: done
 read-when: Working on WarpBuild Azure Windows CI runners
 ---
 
@@ -9,7 +9,8 @@ read-when: Working on WarpBuild Azure Windows CI runners
 
 > **Historical.** Owner ruling 2026-11-24 (docs/owner-rulings.md): neither
 > WarpBuild nor Blacksmith is used. CI runs only on the self-hosted runners
-> (edge-runn-envy, edge-runn-xps, edge-dev3) and GitHub-hosted runners. The canary
+> (edge-runn-envy, edge-runn-xps, edge-dev3, and EDGE-ALIEN for
+> section-only work) and GitHub-hosted runners. The canary
 > workflow was deleted. Kept only as a record.
 
 WarpBuild BYOC creates a fresh Windows Server 2022 VM in POP Creations' dedicated

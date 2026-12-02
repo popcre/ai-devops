@@ -1,10 +1,9 @@
 {
-  "_comment": "Where verify.yml runs its Windows sections (tools/ci/runner-router.cjs). Sections run on free GitHub-hosted runners (hosted_windows, hosted_linux; public repository, no minute charge) with idle qualified self-hosted hosts (ai-devops-windows-qualified) as extra capacity. Blacksmith was removed from the pool by owner request 2026-11-03. WarpBuild Azure BYOC (warpbuild_windows) is not a routing target; it is proven only by warpbuild-win2022-canary.yml. Manual full-suite lane lives in windows-offline-hosted.yml.",
+  "_comment": "Where verify.yml runs its Windows sections (tools/ci/runner-router.cjs). Sections run on free GitHub-hosted runners (hosted_windows, hosted_linux; public repository, no minute charge) with idle qualified self-hosted hosts (ai-devops-windows-qualified) as extra capacity. Blacksmith was removed from the pool by owner request 2026-11-03. WarpBuild Azure BYOC was retired (owner ruling 2026-11-24) and has no label here. Manual full-suite lane lives in windows-offline-hosted.yml.",
   "schema_version": 2,
   "max_active_runs_sampled": 15,
   "windows_sections": 12,
   "hosted_windows": "windows-2025",
-  "warpbuild_windows": "warp-custom-warpbuild-win2022-canary",
   "candidate_label": "ai-devops-windows",
   "qualified_windows": [
     "self-hosted",

@@ -42,10 +42,10 @@ jobs:
         section: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     runs-on: windows-2025
     # The free hosted lane bounds the same work at 40 minutes (verify.yml).
-    # GitHub-hosted measured roughly 2x faster per suite on 2026-09-10 evidence
-    # (issue #210 baseline evidence under tests/verification/repo-throughput/),
-    # so this keeps headroom without paying for a much longer ceiling.
-    timeout-minutes: 20
+    # The issue #210 baseline (tests/verification/repo-throughput/, 2026-09-10)
+    # measured Blacksmith roughly 2x faster than windows-2025, so this lane on
+    # windows-2025 uses the same 40-minute bound.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

@@ -152,13 +152,12 @@ read_jobs() {
   gh_call run view "$1" ${REPO_ARGS[@]+"${REPO_ARGS[@]}"} --json jobs --jq '.jobs[] | [.name, (if .conclusion==null or .conclusion=="" then "pending" else .conclusion end), .status] | @tsv' 2>/dev/null
 }
 
-# Advisory lanes run with continue-on-error and sit outside verification-closure
-# (verify.yml windows-offline-warpbuild-proof, capacity-capped BYOC pool). While
-# one is still queued the whole run reads "queued", which used to stall every
+# The advisory Grok reviewer lane runs with continue-on-error and sits outside
+# verification-closure. While it is still queued the whole run reads "queued", which used to stall every
 # merge for hours. Such a run is evidence only when verification-closure has
 # already succeeded and every NON-advisory job is complete and clean; anything
 # else stays fail-closed.
-ADVISORY_JOB_PREFIX='windows-offline-warpbuild-proof ('
+ADVISORY_JOB=windows-reviewer-fallback-grok
 advisory_only_pending() {
   local jobs job conclusion status
   jobs="$(printf '%s\n' "$1" | sed 's/\r$//')"
@@ -169,8 +168,7 @@ advisory_only_pending() {
   done
   while IFS="$(printf '\t')" read -r job conclusion status; do
     [ -n "$job" ] || continue
-    [ "$job" = windows-reviewer-fallback-grok ] && continue
-    case "$job" in "$ADVISORY_JOB_PREFIX"*) continue ;; esac
+    [ "$job" = "$ADVISORY_JOB" ] && continue
     [ "$status" = completed ] || return 1
     case "$conclusion" in success|skipped) ;; *) return 1 ;; esac
   done <<EOF
@@ -269,7 +267,7 @@ while IFS="$(printf '\t')" read -r id status conclusion; do
       fi
       if [ "$status" != completed ] && advisory_only_pending "$candidate_jobs"; then
         [ "$(read_queue_state)" = "$QUEUE_STATE" ] || reject 'the queued source or base changed during advisory-lane verification'
-        printf 'ai-merge-group-evidence: run %s complete except advisory %s* jobs\n' "$id" "$ADVISORY_JOB_PREFIX"
+        printf 'ai-merge-group-evidence: run %s complete except advisory %s job\n' "$id" "$ADVISORY_JOB"
         ADVISORY_RUNS="$ADVISORY_RUNS$id "
         RUN_ID="$id"
         continue

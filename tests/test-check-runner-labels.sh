@@ -16,7 +16,6 @@ cat > "$TMP/config.json" <<'JSON'
   "qualified_label": "ai-devops-windows-qualified",
   "qualified_windows": ["self-hosted", "Windows", "X64", "ai-devops-windows-qualified"],
   "section_label": "ai-devops-windows-section",
-  "warpbuild_windows": "warp-custom-warpbuild-win2022-canary",
   "reserve_qualified_for_reviewer_events": ["workflow_dispatch"],
   "linux_unfit_suites": ["test-ai-lock-doctor.sh"],
   "hosted_linux": "ubuntu-24.04",
@@ -42,9 +41,6 @@ jobs:
     steps: [{run: echo hi}]
   dynamic:
     runs-on: [self-hosted, ${{ format('{0}-{1}', matrix.os, matrix.job) }}]
-    steps: [{run: echo hi}]
-  warpbuild:
-    runs-on: warp-custom-warpbuild-win2022-canary
     steps: [{run: echo hi}]
 YAML
 

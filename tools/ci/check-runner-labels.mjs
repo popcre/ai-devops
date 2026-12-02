@@ -33,7 +33,7 @@ const DYNAMIC = '${{'
 const TOOLKIT_REPO = 'popcre/ai-devops'
 const ROUTING_SCALARS = [
   'candidate_label', 'qualified_label', 'section_label', 'paused_label',
-  'linux_label', 'hosted_windows', 'hosted_linux', 'warpbuild_windows',
+  'linux_label', 'hosted_windows', 'hosted_linux',
 ]
 const ROUTING_ARRAYS = ['qualified_windows', 'section_windows', 'linux_self_hosted']
 

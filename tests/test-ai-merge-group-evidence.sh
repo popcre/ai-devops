@@ -241,20 +241,21 @@ for changed_state in "$GOOD_HEAD|deadbeef|$BASE_SHA" "$PROSE_HEAD|deadbeef|$GOOD
   check "head, base or queue movement invalidates path classification" "test '$RC' -eq 1 && printf '%s' \"\$OUT\" | grep -q 'changed during path classification'"
 done
 
-ADV_JOBS="$(printf 'windows-offline\tsuccess\tcompleted\nlinux-offline\tsuccess\tcompleted\nfast-classifier / select\tsuccess\tcompleted\nfast-classifier / validate\tsuccess\tcompleted\nverification-closure\tsuccess\tcompleted\nwindows-offline-warpbuild-proof (3)\tpending\tqueued\nwindows-offline-warpbuild-proof (4)\tpending\tqueued\n')"
-set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tqueued\t\n')" "$ADV_JOBS"
+ADV_JOBS="$(printf 'windows-offline\tsuccess\tcompleted\nlinux-offline\tsuccess\tcompleted\nfast-classifier / select\tsuccess\tcompleted\nfast-classifier / validate\tsuccess\tcompleted\nverification-closure\tsuccess\tcompleted\n')"
+STALE_WARP_JOBS="$(printf '%s' "$ADV_JOBS" | sed '/verification-closure/a windows-offline-warpbuild-proof (3)\tpending\tqueued')"
+set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tqueued\t\n')" "$STALE_WARP_JOBS"
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
-check "queued advisory WarpBuild proof does not stall complete evidence" "test '$RC' -eq 0 && printf '%s' \"\$OUT\" | grep -q 'advisory'"
-GROK_PENDING_JOBS="$(printf '%s' "$ADV_JOBS" | sed '/windows-offline-warpbuild-proof (3)/a windows-reviewer-fallback-grok\tpending\tqueued')"
+check "queued job from the retired WarpBuild lane fails closed" "test '$RC' -eq 1"
+GROK_PENDING_JOBS="$(printf '%s' "$ADV_JOBS" | sed '/verification-closure/a windows-reviewer-fallback-grok\tpending\tqueued')"
 set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tqueued\t\n')" "$GROK_PENDING_JOBS"
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
 check "queued advisory Grok review does not stall complete evidence" "test '$RC' -eq 0 && printf '%s' \"\$OUT\" | grep -q 'advisory'"
-GROK_IN_PROGRESS_JOBS="$(printf '%s' "$ADV_JOBS" | sed '/windows-offline-warpbuild-proof (3)/a windows-reviewer-fallback-grok\tpending\tin_progress')"
+GROK_IN_PROGRESS_JOBS="$(printf '%s' "$ADV_JOBS" | sed '/verification-closure/a windows-reviewer-fallback-grok\tpending\tin_progress')"
 set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tin_progress\t\n')" "$GROK_IN_PROGRESS_JOBS"
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
 check "in-progress advisory Grok review does not stall complete evidence" "test '$RC' -eq 0 && printf '%s' \"\$OUT\" | grep -q 'advisory'"
 for mutation in closure-pending closure-missing required-pending required-failed core-missing; do
-  jobs="$ADV_JOBS"
+  jobs="$GROK_PENDING_JOBS"
   case "$mutation" in
     closure-pending) jobs="$(printf '%s' "$jobs" | sed 's/verification-closure\tsuccess\tcompleted/verification-closure\tpending\tqueued/')" ;;
     closure-missing) jobs="$(printf '%s' "$jobs" | sed '/verification-closure/d')" ;;
@@ -282,12 +283,12 @@ export AI_PR_WAIT_TEST_CONTEXT_KEY=merge-group-policy-test
 export AI_PR_WAIT_SNAPSHOT_DIR="$TMP/pr-cache"
 set_cancel_world() {
   local jobs
-  jobs="$(printf 'verification-closure\tsuccess\tcompleted\nlinux-offline\tsuccess\tcompleted\nfast-classifier / select\tsuccess\tcompleted\nfast-classifier / validate\tsuccess\tcompleted\nwindows-offline\tsuccess\tcompleted\ndoc-safety\tsuccess\tcompleted\nwindows-offline-warpbuild-proof (1)\tcancelled\tcompleted\n')"
+  jobs="$(printf 'verification-closure\tsuccess\tcompleted\nlinux-offline\tsuccess\tcompleted\nfast-classifier / select\tsuccess\tcompleted\nfast-classifier / validate\tsuccess\tcompleted\nwindows-offline\tsuccess\tcompleted\ndoc-safety\tsuccess\tcompleted\nwindows-reviewer-fallback-grok\tcancelled\tcompleted\n')"
   set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tcompleted\tcancelled\n')" "$jobs"
   jq -nc --arg head "$GOOD_HEAD" '{id:9001,head_sha:$head,head_repository:{full_name:"popcre/ai-devops"},repository:{full_name:"popcre/ai-devops"},event:"pull_request",status:"completed",conclusion:"cancelled",run_attempt:1,workflow_id:90}' > "$TMP/cancel-run"
   jq -nc '{id:90,path:".github/workflows/verify.yml"}' > "$TMP/cancel-workflow"
   printf '%s' "$jobs" | jq -Rsc --arg head "$GOOD_HEAD" 'split("\n")|map(select(length>0)|split("\t"))|to_entries|map({id:(.key+100),name:.value[0],conclusion:.value[1],status:.value[2],run_id:9001,run_attempt:1,head_sha:$head})|[{total_count:length,jobs:.}]' > "$TMP/cancel-jobs"
-  jq -nc --arg head "$GOOD_HEAD" '{data:{repository:{pullRequest:{state:"OPEN",isInMergeQueue:true,headRefOid:$head,commits:{nodes:[{commit:{oid:$head,statusCheckRollup:{state:"FAILURE",contexts:{totalCount:1,pageInfo:{hasPreviousPage:false,startCursor:null},nodes:[{name:"windows-offline-warpbuild-proof (1)",conclusion:"CANCELLED",status:"COMPLETED",detailsUrl:"https://github.com/popcre/ai-devops/actions/runs/9001/job/106",isRequired:false}]}}}}]}}}}}' > "$TMP/cancel-policy"
+  jq -nc --arg head "$GOOD_HEAD" '{data:{repository:{pullRequest:{state:"OPEN",isInMergeQueue:true,headRefOid:$head,commits:{nodes:[{commit:{oid:$head,statusCheckRollup:{state:"FAILURE",contexts:{totalCount:1,pageInfo:{hasPreviousPage:false,startCursor:null},nodes:[{name:"windows-reviewer-fallback-grok",conclusion:"CANCELLED",status:"COMPLETED",detailsUrl:"https://github.com/popcre/ai-devops/actions/runs/9001/job/106",isRequired:false}]}}}}]}}}}}' > "$TMP/cancel-policy"
 }
 set_cancel_world
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
