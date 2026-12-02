@@ -156,7 +156,7 @@ grep -qx 'DEAD-LABEL popcre/ai-devops/live.yml: custom-fixture' <<< "$OUT"
 CODE=0
 OUT="$(INVENTORY_FIXTURE=denied scan_fixture)" || CODE=$?
 [ "$CODE" -eq 2 ]
-grep -q 'UNVERIFIED popcre/ai-devops: runner inventory unavailable' <<< "$OUT"
+grep -qxF 'UNVERIFIED popcre/ai-devops: runner inventory unavailable (GitHub returned HTTP 403)' <<< "$OUT"
 if grep -q '^DEAD-LABEL ' <<< "$OUT"; then
   echo "FAIL: unverified label reported dead: $OUT" >&2; exit 1
 fi
