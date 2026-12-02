@@ -26,6 +26,8 @@ case "$1 $2" in
   "api repos/o/r/compare/"*) printf '{"status":"ahead","base_commit":{"sha":"%s"},"merge_base_commit":{"sha":"%s"}}\n' "$STUB_HEAD" "$STUB_HEAD" ;;
   "api repos/o/r/git/ref/heads/main") printf '{"object":{"sha":"%s"}}\n' "$STUB_HEAD" ;;
   "api --paginate") echo '[[]]' ;;
+  "api graphql") echo '{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  "pr merge") [ "${STUB_NO_AUTOMERGE:-0}" != 1 ] || exit 1 ;;
   "issue view") printf 'PR: https://github.com/o/r/pull/2\nHead SHA: `%s`\n' "$STUB_HEAD" ;;
   "repo clone") git clone -q "$STUB_SOURCE" "$4" ;;
   "auth token") exit 1 ;;
@@ -104,15 +106,28 @@ check "retention comment names exact pushed tip owner and deliberate deferral" '
 run BAD-EXIT; rc=$?
 check "failed model cannot publish an invalid disposition" '[ $rc = 1 ] && ! grep -q "issue close" "$tmp/log" && ! grep -q "add-label fixer-invalid" "$tmp/log"'
 
+# Fix forward (#2367): the source PR merged, so the fix lands on the default
+# branch as its own PR and is queued to merge. Main has moved past the merge.
+git -C "$tmp/source" branch -D review-fix/7 >/dev/null
+git -C "$tmp/source" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "later main commit"
 STUB_MERGED=1 run INVALID; rc=$?
-check "merged clean analysis emits trusted invalid evidence without a PR" '[ $rc = 0 ] && grep -q "issue close" "$tmp/log" && grep -q "review-fixer-invalid:v1" "$tmp/log" && ! grep -q "pr create" "$tmp/log"'
-STUB_MERGED=1 run INVALID-DIRTY; rc=$?
-check "merged dirty INVALID stays unresolved without evidence" '[ $rc = 0 ] && grep -q "add-label fixer-deferred" "$tmp/log" && ! grep -q "issue close" "$tmp/log" && ! grep -q "review-fixer-invalid:v1" "$tmp/log"'
-STUB_MERGED=1 run FIXED; rc=$?
-check "merged FIXED never publishes or closes" '[ $rc = 0 ] && grep -q "add-label fixer-deferred" "$tmp/log" && ! grep -q "pr create" "$tmp/log" && ! grep -q "issue close" "$tmp/log"'
-STUB_MERGED=1 run FIXED-CLEAN; rc=$?
-check "even a clean merged FIXED decision cannot publish" '[ $rc = 0 ] && grep -q "source owner must address" "$tmp/log" && ! grep -q "pr create" "$tmp/log" && ! grep -q "issue close" "$tmp/log"'
+check "merged finding judged wrong on current main closes with trusted evidence and no PR" '[ $rc = 0 ] && grep -q "issue close" "$tmp/log" && grep -q "review-fixer-invalid:v1" "$tmp/log" && ! grep -q "pr create" "$tmp/log"'
 STUB_MERGED=1 run PROTECTED; rc=$?
-check "merged real finding retains owner and open issue" '[ $rc = 0 ] && grep -q "source owner must address" "$tmp/log" && grep -q "add-label fixer-deferred" "$tmp/log" && ! grep -q "issue close" "$tmp/log"'
+check "merged real finding in a protected path stays open, undeferred" '[ $rc = 0 ] && grep -q "refused by design" "$tmp/log" && ! grep -q "add-label fixer-deferred" "$tmp/log" && ! grep -q "issue close" "$tmp/log"'
+STUB_MERGED=1 run FIXED-CLEAN; rc=$?
+check "merged FIXED that changed nothing never publishes" '[ $rc = 1 ] && grep -q "changed no files" "$tmp/out" && ! grep -q "pr create" "$tmp/log"'
+STUB_MERGED=1 run FIXED-WORKFLOW; rc=$?
+check "merged fix touching a workflow is still refused" '[ $rc = 1 ] && grep -q "touched protected files" "$tmp/out" && ! grep -q "pr create" "$tmp/log"'
+STUB_MERGED=1 run FIXED; rc=$?
+check "merged finding is fixed forward on moved main as its own queued PR" '[ $rc = 0 ] && grep -q "pr create.*--base main --head review-fix/7" "$tmp/log" && grep -q "\"fix_forward\": true" "$tmp/log" && grep -q "pr merge 9 --repo o/r --auto" "$tmp/log" && grep -q "add-label fixer-done" "$tmp/log" && ! grep -q "add-label fixer-deferred" "$tmp/log"'
+check "the fix-forward commit sits on current main" '[ "$(git -C "$tmp/source" rev-parse review-fix/7~1)" = "$(git -C "$tmp/source" rev-parse main)" ]'
+check "the agent is told the source merged and to judge current main" 'grep -q "agent called" "$tmp/log"'
+earlier="$(git -C "$tmp/source" rev-parse review-fix/7)"
+STUB_MERGED=1 run FIXED; rc=$?
+check "an earlier branch tip is kept before the branch is reused" '[ $rc = 0 ] && [ "$(git -C "$tmp/source" rev-parse "refs/heads/review-fix-retired/7-${earlier:0:12}")" = "$earlier" ] && [ "$(git -C "$tmp/source" rev-parse review-fix/7)" != "$earlier" ] && grep -q "pr create" "$tmp/log"'
+STUB_MERGED=1 STUB_NO_AUTOMERGE=1 run FIXED; rc=$?
+check "a refused queue request leaves the fix PR open for the next sweep" '[ $rc = 0 ] && grep -q "pr create" "$tmp/log" && grep -q "not queued to merge yet" "$tmp/out" && grep -q "add-label fixer-done" "$tmp/log"'
+STUB_MERGED=1 REVIEW_FIXER_TIMEOUT_MINUTES=999 run PROTECTED; rc=$?
+check "an out-of-range agent time limit falls back to the 40-minute maximum" '[ $rc = 0 ] && grep -q "refused by design" "$tmp/log"'
 PYTHONDONTWRITEBYTECODE=1 python3 "$root/tests/test_review_fixer_state.py" || fail=1
 [ "$fail" = 0 ] && echo "PASS: review-fixer decisions" || exit 1

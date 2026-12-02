@@ -5,11 +5,14 @@
 # pushes `review-fix/<issue>` and opens a PR, or closes the issue as not
 # planned with explicit evidence. Stale/competing attempts defer to the owner
 # without another model call on subsequent sweeps (#2171).
+# A finding whose source PR already merged is fixed forward (#2367): the fix
+# is made on the default branch, opened as its own PR and queued to merge.
 #
 #   review-fixer.sh ISSUE_NUMBER
 #
 # Env: GITHUB_REPOSITORY, GH_TOKEN (workflow token for issue edits),
-# AI_GH_SIGNATURE, REVIEW_FIXER_AGENT (default "codex"), WORK_ROOT.
+# AI_GH_SIGNATURE, REVIEW_FIXER_AGENT (default "codex"), WORK_ROOT,
+# REVIEW_FIXER_TIMEOUT_MINUTES (agent time limit, default and maximum 40).
 set -uo pipefail
 issue="${1:?issue number}"
 [[ "$issue" =~ ^[0-9]+$ ]] || { echo "bad issue number" >&2; exit 2; }
@@ -53,20 +56,16 @@ else
 fi
 
 base="$(jq -r .target_branch "$receipt")"
-analysis_only="$(jq -r '.analysis_only // false' "$receipt")"
+fix_forward="$(jq -r '.fix_forward // false' "$receipt")"
+limit="${REVIEW_FIXER_TIMEOUT_MINUTES:-40}"
+{ [[ "$limit" =~ ^[0-9]+$ ]] && [ "$limit" -ge 1 ] && [ "$limit" -le 40 ]; } || limit=40
 body="$(gh issue view "$issue" --repo "$repo" --json body --jq .body)" || fail "could not read the issue"
 work="$root/repo"
-if [ "$analysis_only" = true ]; then
-  # The source branch may have been deleted after merge. Fetch its immutable
-  # reviewed PR head, never fall back to checking out current main.
-  pgh repo clone "$repo" "$work" -- --quiet --no-checkout || fail "could not clone analysis source"
-  source_pr="$(jq -r .source_pr "$receipt")"
-  pgit -C "$work" fetch -q origin "refs/pull/$source_pr/head" || fail "could not fetch reviewed PR head"
-  git -C "$work" checkout -q --detach FETCH_HEAD || fail "could not check out reviewed PR head"
-else
-  pgh repo clone "$repo" "$work" -- --quiet --branch "$base" || fail "could not clone $repo at $base"
-fi
-[ "$(git -C "$work" rev-parse HEAD)" = "$(jq -r .target_head "$receipt")" ] || {
+pgh repo clone "$repo" "$work" -- --quiet --branch "$base" || fail "could not clone $repo at $base"
+# A source branch must still be the reviewed commit. The default branch moves
+# all day, so a fix-forward run takes it as it stands (the preflight proved the
+# merged source is in it).
+[ "$fix_forward" = true ] || [ "$(git -C "$work" rev-parse HEAD)" = "$(jq -r .target_head "$receipt")" ] || {
   python3 "$lifecycle" check "$receipt"; rc=$?; [ "$rc" = 3 ] && exit 0; exit 1;
 }
 git -C "$work" checkout -q -b "$branch" || fail "could not create $branch"
@@ -115,17 +114,16 @@ Above the decision line, write a short plain summary of each finding and what
 you did, suitable for a PR body.
 EOF
 
-if [ "$analysis_only" = true ]; then
-  cat >> "$prompt" <<'EOF'
+if [ "$fix_forward" = true ]; then
+  cat >> "$prompt" <<EOF
 
-MERGED SOURCE: ANALYSIS ONLY. This mode supersedes all instructions above to
-edit or fix files. Inspect the exact reviewed source without changing it.
-Do not run commands that write generated files, caches or build output.
-Only DECISION: INVALID may close a finding, and only when every finding is
-wrong with concrete source evidence. If any finding is real or uncertain,
-explain it and use DECISION: PROTECTED. It stays open for the source owner to
-deliver a new corrective PR. This route never publishes changes to main or
-to the original source branch. Any changed/untracked file rejects disposition.
+MERGED SOURCE: FIX FORWARD. The reviewed pull request (#$(jq -r .source_pr "$receipt"))
+has already merged, so you are on $base as it stands now, which may be newer
+than the code the review read. Judge each finding against the code in front of
+you. A finding that is already fixed here is no longer real: say which code
+fixes it. If every finding is wrong or already fixed, use DECISION: INVALID
+with that evidence. Fix what is still real with the smallest correct change;
+it becomes its own pull request against $base.
 EOF
 fi
 
@@ -138,10 +136,10 @@ scrub=(env -u GH_TOKEN -u GITHUB_TOKEN -u MODEL_API_KEY -u AI_MUSE_KEY
   -u ZAI_API_KEY -u AI_REVIEW_SIMPLE_SECRETS_DIR -u OP_SERVICE_ACCOUNT_TOKEN)
 case "$agent" in
   codex)
-    timeout 40m "${scrub[@]}" codex exec -C "$work" -s workspace-write --skip-git-repo-check \
+    timeout "${limit}m" "${scrub[@]}" codex exec -C "$work" -s workspace-write --skip-git-repo-check \
       -o "$last" - < "$prompt" > "$root/agent.log" 2>&1 ;;
   claude)
-    (cd "$work" && timeout 40m "${scrub[@]}" claude -p --permission-mode acceptEdits < "$prompt" > "$last" 2> "$root/agent.log") ;;
+    (cd "$work" && timeout "${limit}m" "${scrub[@]}" claude -p --permission-mode acceptEdits < "$prompt" > "$last" 2> "$root/agent.log") ;;
   *) fail "unknown REVIEW_FIXER_AGENT '$agent'" ;;
 esac
 rc=$?
@@ -151,15 +149,6 @@ tail -40 "$root/agent.log" || true
 decision="$(grep -oE '^DECISION: (FIXED|INVALID|PROTECTED|FAILED)' "$last" | tail -1 | awk '{print $2}')"
 report="$(grep -vE '^DECISION:' "$last" | head -c 50000)"
 echo "decision: ${decision:-none} (agent exit $rc)"
-
-if [ "$analysis_only" = true ]; then
-  python3 "$lifecycle" check "$receipt" "$work"
-  rc=$?; [ "$rc" = 3 ] && exit 0; [ "$rc" = 0 ] || fail "merged analysis final source check failed"
-  if [ "$decision" != INVALID ]; then
-    python3 "$lifecycle" defer "$receipt" "Merged-source analysis cannot publish a correction; source owner must address the unresolved finding. ${report:0:12000}" || fail "could not preserve unresolved merged finding"
-    exit 0
-  fi
-fi
 
 case "$decision" in
   FIXED)
@@ -181,8 +170,26 @@ case "$decision" in
     # A re-dispatched finding publishes over the retired attempt's branch: that
     # tip stays reachable through its closed fix PR. --force-with-lease refuses
     # the push if the tip moved after the fetch.
+    # A fix-forward run can also meet a branch an earlier attempt left behind
+    # (the preflight proved no open fix PR uses it). That tip is kept under
+    # review-fix-retired/ before the branch is reused, so nothing is lost.
+    replace=false
     if [ "$(gh issue view "$issue" --repo "$repo" --json labels \
         --jq '[.labels[].name] | map(select(. == "fixer-redispatched")) | length')" = "1" ]; then
+      replace=true
+    fi
+    if [ "$fix_forward" = true ]; then
+      old="$(pgit -C "$work" -c credential.helper= -c credential.helper='!gh auth git-credential' \
+        ls-remote origin "refs/heads/$branch" | awk '{print $1}')" || fail "could not read $branch on the remote"
+      if [ -n "$old" ]; then
+        pgit -C "$work" -c credential.helper= -c credential.helper='!gh auth git-credential' \
+          fetch -q origin "refs/heads/$branch" || fail "could not fetch the earlier $branch"
+        pgit -C "$work" -c credential.helper= -c credential.helper='!gh auth git-credential' \
+          push -q origin "$old:refs/heads/review-fix-retired/$issue-${old:0:12}" || fail "could not keep the earlier $branch tip"
+        replace=true
+      fi
+    fi
+    if [ "$replace" = true ]; then
       pgit -C "$work" -c credential.helper= -c credential.helper='!gh auth git-credential' \
         fetch -q origin "refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null || true
       pgit -C "$work" -c credential.helper= -c credential.helper='!gh auth git-credential' \
@@ -213,7 +220,12 @@ case "$decision" in
       --body "$(printf 'Closes #%s\n\n%s\n\n%s\n\n%s\n' "$issue" "$report" "$metadata" "$sig")")" \
       || fail "could not open the fix PR"
     gh issue comment "$issue" --repo "$repo" --body "$(printf 'Fix PR: %s\n\n%s\n' "$url" "$sig")" >/dev/null || true
-    label fixer-done; echo "opened $url" ;;
+    label fixer-done; echo "opened $url"
+    # Nobody is waiting to merge a fix for code that already landed: queue it.
+    # Required checks still decide. A refusal is repaired by the next sweep.
+    if [ "$fix_forward" = true ]; then
+      python3 "$lifecycle" automerge "${url##*/}" || echo "::warning::fix PR $url is open but not queued to merge yet"
+    fi ;;
   PROTECTED)
     # Designed refusal: the fixer never edits workflows or installers. The
     # finding stays open for an engineer; it is not closed as not planned.
@@ -221,11 +233,7 @@ case "$decision" in
     label fixer-done; echo "protected: left open" ;;
   INVALID)
     printf '%s\n' "$report" > "$root/report.txt"
-    if [ "$analysis_only" = true ]; then
-      python3 "$lifecycle" invalid "$receipt" "$root/report.txt" "$work"
-    else
-      python3 "$lifecycle" invalid "$receipt" "$root/report.txt"
-    fi
+    python3 "$lifecycle" invalid "$receipt" "$root/report.txt"
     rc=$?; [ "$rc" = 3 ] && exit 0; [ "$rc" = 0 ] || fail "could not record invalid-finding evidence"
     label fixer-done
     gh issue close "$issue" --repo "$repo" --reason "not planned" >/dev/null || true ;;

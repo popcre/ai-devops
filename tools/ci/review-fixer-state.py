@@ -2,8 +2,14 @@
 """Cheap GitHub lifecycle checks for review-fixer; never invokes a model.
 
 Commands: plan [ISSUE], prepare ISSUE FILE, check FILE [WORKTREE],
-retire TARGET_BRANCH, metadata FILE, invalid FILE REPORT.
+retire TARGET_BRANCH, metadata FILE, invalid FILE REPORT, automerge PR,
+revive ISSUE.
 Workflow jobs serialize all commands for one repository/target branch.
+
+A finding whose source PR has merged is fixed forward (#2367): the fix is
+made on the default branch, opened as its own PR and queued to merge. A
+condition that clears by itself leaves the finding pending for the next
+sweep; it is never handed to a person.
 """
 from __future__ import annotations
 
@@ -25,6 +31,9 @@ DEFERRED = "fixer-deferred"
 REDISPATCHED = "fixer-redispatched"
 IDLE_LIMIT = timedelta(minutes=30)
 FINDER_LABELS = frozenset({"review-finding", "ci-red"})
+# Fix-forward findings share one target (the default branch) but each owns its
+# branch, so they may run side by side. Chunk 0 also retires stale fix PRs.
+FORWARD_CHUNKS = 3
 
 
 def now():
@@ -43,6 +52,20 @@ def gh(*args):
     environment["AI_GH_CALLER"] = "review-fixer"
     # Resolve bash through PATH: on Windows a bare "bash" makes CreateProcess
     # search System32 first and launch WSL bash, which loses Git Bash's PATH.
+    bash = shutil.which("bash") or "bash"
+    result = subprocess.run([bash, str(wrapper), *map(str, args)], text=True,
+                            capture_output=True, env=environment)
+    if result.returncode:
+        raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+    return result.stdout.strip()
+
+
+def gh_user(*args):
+    """Run gh as the runner's own login. The workflow token cannot merge
+    (contents: read) and a merge it performed would start no workflows."""
+    wrapper = Path(__file__).resolve().parents[2] / "bin/ai-gh"
+    environment = {k: v for k, v in os.environ.items() if k not in {"GH_TOKEN", "GITHUB_TOKEN"}}
+    environment["AI_GH_CALLER"] = "review-fixer"
     bash = shutil.which("bash") or "bash"
     result = subprocess.run([bash, str(wrapper), *map(str, args)], text=True,
                             capture_output=True, env=environment)
@@ -91,13 +114,13 @@ def encoded_marker(data, kind=MARKER):
 def validate(data, repo, pr=None):
     if not isinstance(data, dict) or data.get("repository") != repo:
         raise ValueError("receipt repository mismatch")
-    if "analysis_only" in data and data["analysis_only"] is not True:
-        raise ValueError("receipt analysis-only mode is invalid")
+    if "fix_forward" in data and data["fix_forward"] is not True:
+        raise ValueError("receipt fix-forward mode is invalid")
     if any(type(data.get(key)) is not int or data[key] < 1 for key in ("issue", "source_pr")):
         raise ValueError("receipt issue/source PR is invalid")
     if any(not re.fullmatch(r"[0-9a-f]{40}", data.get(key, "")) for key in ("reviewed_head", "target_head")):
         raise ValueError("receipt commit is invalid")
-    if pr and data["target_head"] != data["reviewed_head"]:
+    if pr and data.get("fix_forward") is not True and data["target_head"] != data["reviewed_head"]:
         raise ValueError("receipt target commit differs from reviewed commit")
     if not isinstance(data.get("target_branch"), str) or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\[bot\])?", data.get("owner", "")):
         raise ValueError("receipt target/owner is invalid")
@@ -131,8 +154,12 @@ class State:
                 "target_head": current["head"]["sha"],
                 "owner": current["user"]["login"]}
         if current.get("merged") is True:
-            data.update(analysis_only=True, merge_commit=current.get("merge_commit_sha"),
-                        default_branch=current.get("base", {}).get("ref"))
+            # Fix forward: the reviewed branch is gone, so the fix targets the
+            # branch the source merged into. target_head is the merge commit,
+            # the last point where that branch is known to hold the source.
+            merge, default = current.get("merge_commit_sha"), current.get("base", {}).get("ref")
+            data.update(fix_forward=True, merge_commit=merge, default_branch=default,
+                        target_branch=default, target_head=merge)
         return data, current
 
     def issue(self, number):
@@ -230,25 +257,29 @@ class State:
             return "source branch is not in this repository"
         if pr["user"]["login"] != data["owner"]:
             raise ValueError("receipt owner does not match source PR")
-        if head.get("ref") != data["target_branch"] or head.get("sha") != data["reviewed_head"]:
-            return "source moved to " + head.get("sha", "unknown")
-        if data.get("analysis_only") is True:
+        if data.get("fix_forward") is True:
+            # Commits pushed after the review merged with the rest; the agent
+            # judges the finding against the default branch as it stands now,
+            # so neither a moved source head nor a moving target stops it.
             if (pr["state"] != "closed" or pr.get("merged") is not True
-                    or data["target_head"] != data["reviewed_head"]
                     or not re.fullmatch(r"[0-9a-f]{40}", str(data.get("merge_commit", "")))
-                    or pr.get("merge_commit_sha") != data["merge_commit"]):
-                return "merged analysis source identity changed"
+                    or pr.get("merge_commit_sha") != data["merge_commit"]
+                    or data["target_head"] != data["merge_commit"]):
+                return "merged source identity changed"
             repository = api(self.prefix)
             default = repository.get("default_branch")
             if (repository.get("full_name") != self.repo or not default
-                    or default != data.get("default_branch") or pr.get("base", {}).get("ref") != default):
-                return "merged analysis source is not in the current default branch"
+                    or default != data.get("default_branch") or default != data["target_branch"]
+                    or pr.get("base", {}).get("ref") != default):
+                return "merged source is not in the current default branch"
             comparison = api(f"{self.prefix}/compare/{data['merge_commit']}...{quote(default, safe='')}")
             if (comparison.get("base_commit", {}).get("sha") != data["merge_commit"]
                     or comparison.get("merge_base_commit", {}).get("sha") != data["merge_commit"]
                     or comparison.get("status") not in {"ahead", "identical"}):
-                return "merged analysis source is not an ancestor of the default branch"
+                return "merged source is not an ancestor of the default branch"
             return None
+        if head.get("ref") != data["target_branch"] or head.get("sha") != data["reviewed_head"]:
+            return "source moved to " + head.get("sha", "unknown")
         if pr["state"] != "open":
             return "source PR is closed"
         try:
@@ -270,14 +301,20 @@ class State:
         if reason:
             self.defer(data, reason)
             return False
-        if data.get("analysis_only") is True:
-            if work:
-                checked = subprocess.check_output(["git", "-C", work, "rev-parse", "HEAD"], text=True).strip()
-                dirty = subprocess.check_output(["git", "-C", work, "status", "--porcelain", "--untracked-files=all", "--ignored=matching"], text=True)
-                if checked != data["reviewed_head"] or dirty:
-                    self.defer(data, "merged analysis checkout changed; no disposition is permitted")
+        if data.get("fix_forward") is True:
+            # Every fix-forward finding has its own branch and PR on the shared
+            # default branch; the merge queue settles overlap between them. Two
+            # conditions clear by themselves, so they leave the finding pending
+            # for the next sweep instead of parking it on a person.
+            for pr in self.pulls(base=data["target_branch"]):
+                if pr["head"]["ref"] == f"review-fix/{data['issue']}":
+                    print("SKIPPED: fix PR already exists")
                     return False
-            return True
+            closing = self.closing_prs(data["issue"])
+            if closing:
+                print(f"SKIPPED: open PR #{closing[0]} already closes this finding; left pending")
+                return False
+            return self.trusted_object_check(data, work) if work else True
         pulls = self.pulls()
         for pr in pulls:
             if pr["base"]["ref"] == data["target_branch"] and pr["head"]["ref"].startswith("review-fix/"):
@@ -287,27 +324,9 @@ class State:
                     self.defer(data, f"existing automatic fix PR #{pr['number']} owns this target")
                 return False
         if work:
-            changed = set(filter(None, subprocess.check_output(
-                ["git", "-C", work, "diff", "--name-only", "-z", data["target_head"], "--"], text=True).split("\0")))
-            trusted = os.environ.get("REVIEW_FIXER_TRUSTED_ROOT")
-            adapter = Path(trusted) / "scripts/review-fixer-lifecycle.mjs" if trusted else None
-            if adapter and adapter.is_file():
-                # This is same-repository DEFAULT-branch code, never PR-head
-                # code. Preserve GitHub auth/HOME: its existing ownership
-                # checks require authenticated reads, not a tokenless sandbox.
-                with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as paths:
-                    json.dump(sorted(changed), paths)
-                try:
-                    result = subprocess.run(["node", str(adapter), "check", "--source-pr", str(data["source_pr"]),
-                                             "--issue", str(data["issue"]), "--paths-file", paths.name,
-                                             "--worktree", work], capture_output=True, text=True, cwd=trusted)
-                finally:
-                    Path(paths.name).unlink()
-                if result.returncode == 3:
-                    self.defer(data, result.stdout.strip() or result.stderr.strip() or "object ownership collision")
-                    return False
-                if result.returncode:
-                    raise ValueError("trusted object check failed: " + result.stdout + result.stderr)
+            changed = self.changed_paths(data, work)
+            if not self.trusted_object_check(data, work, changed):
+                return False
             source_base = api(f"{self.prefix}/pulls/{data['source_pr']}")["base"]["ref"]
             candidates = [pr for pr in pulls if pr["number"] != data["source_pr"]
                           and not pr["head"]["ref"].startswith("review-fix/")
@@ -319,6 +338,96 @@ class State:
                     return False
         return True
 
+    def changed_paths(self, data, work):
+        # Fix forward compares against the checkout's own starting commit: the
+        # default branch moves on while the agent works.
+        base = "HEAD" if data.get("fix_forward") is True else data["target_head"]
+        return set(filter(None, subprocess.check_output(
+            ["git", "-C", work, "diff", "--name-only", "-z", base, "--"], text=True).split("\0")))
+
+    def trusted_object_check(self, data, work, changed=None):
+        """Run the caller's default-branch adapter (shared-db: database object
+        claims). True when clear; a named collision defers to its owner."""
+        trusted = os.environ.get("REVIEW_FIXER_TRUSTED_ROOT")
+        adapter = Path(trusted) / "scripts/review-fixer-lifecycle.mjs" if trusted else None
+        if not (adapter and adapter.is_file()):
+            return True
+        if changed is None:
+            changed = self.changed_paths(data, work)
+        # This is same-repository DEFAULT-branch code, never PR-head
+        # code. Preserve GitHub auth/HOME: its existing ownership
+        # checks require authenticated reads, not a tokenless sandbox.
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as paths:
+            json.dump(sorted(changed), paths)
+        try:
+            result = subprocess.run(["node", str(adapter), "check", "--source-pr", str(data["source_pr"]),
+                                     "--issue", str(data["issue"]), "--paths-file", paths.name,
+                                     "--worktree", work], capture_output=True, text=True, cwd=trusted)
+        finally:
+            Path(paths.name).unlink()
+        if result.returncode == 3:
+            self.defer(data, result.stdout.strip() or result.stderr.strip() or "object ownership collision")
+            return False
+        if result.returncode:
+            raise ValueError("trusted object check failed: " + result.stdout + result.stderr)
+        return True
+
+    def graphql(self, query):
+        owner, name = self.repo.split("/", 1)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json", delete=False) as request:
+            json.dump({"query": query, "variables": {"owner": owner, "name": name}}, request)
+        try:
+            response = json.loads(gh("api", "graphql", "--input", request.name))
+        finally:
+            Path(request.name).unlink()
+        repo = (response.get("data") or {}).get("repository") if isinstance(response, dict) else None
+        if not isinstance(repo, dict) or response.get("errors"):
+            raise ValueError("GraphQL read returned errors or no repository")
+        return repo
+
+    def closing_prs(self, issue):
+        """Open PRs, other than this finding's own fix PR, that close it when
+        they merge. Unreadable means none: the cost is one duplicate attempt,
+        which the closed finding then retires."""
+        try:
+            repo = self.graphql(
+                "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){"
+                f"issue(number:{int(issue)}){{closedByPullRequestsReferences(first:20,includeClosedPrs:false)"
+                "{nodes{number state headRefName}}}}}")
+            nodes = repo["issue"]["closedByPullRequestsReferences"]["nodes"]
+            return [n["number"] for n in nodes
+                    if n.get("state") == "OPEN" and n.get("headRefName") != f"review-fix/{int(issue)}"]
+        except (ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+            print(f"WARNING: could not read PRs closing #{issue} ({error}); continuing", file=sys.stderr)
+            return []
+
+    def forward_pr_state(self, number):
+        """(conflicting, queued_or_auto, in_queue) for a fix-forward PR, or
+        None when unreadable (never guess a PR stale)."""
+        try:
+            repo = self.graphql(
+                "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){"
+                f"pullRequest(number:{int(number)}){{mergeable isInMergeQueue autoMergeRequest{{enabledAt}}}}}}}}")
+            pr = repo["pullRequest"]
+            return (pr["mergeable"] == "CONFLICTING",
+                    bool(pr["isInMergeQueue"] or pr["autoMergeRequest"]), bool(pr["isInMergeQueue"]))
+        except (ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+            print(f"WARNING: could not read fix PR #{number} state ({error}); left as is", file=sys.stderr)
+            return None
+
+    def automerge(self, number):
+        """Queue a fix-forward PR to merge once its required checks pass. A
+        repository with a merge queue takes no strategy; others need one."""
+        for extra in ((), ("--squash",)):
+            try:
+                gh_user("pr", "merge", number, "--repo", self.repo, "--auto", *extra)
+                print(f"QUEUED: fix PR #{number} merges when its required checks pass")
+                return True
+            except subprocess.CalledProcessError as error:
+                last = (error.stderr or "").strip().splitlines()[-1:] or ["no detail"]
+        print(f"WARNING: could not queue fix PR #{number} to merge: {last[0]}", file=sys.stderr)
+        return False
+
     def close_fix_pr(self, pr, issue, comment):
         trusted = os.environ.get("REVIEW_FIXER_TRUSTED_ROOT")
         adapter = Path(trusted) / "scripts/review-fixer-lifecycle.mjs" if trusted else None
@@ -328,18 +437,61 @@ class State:
                             "--issue", str(issue)], check=True, cwd=trusted)
         gh("pr", "close", pr["number"], "--repo", self.repo, "--comment", comment + f"\n\n{self.sig}")
 
-    def fix_pr_stale(self, pr):
+    def fix_pr_stale(self, pr, data=None):
         """Return why a current fix PR can no longer land, or None if it may.
 
         A conflicted PR cannot merge as-is. An idle PR has seen no activity for
         over 30 minutes. Both are retired and the finding is re-dispatched once.
+        A fix-forward PR waiting in the merge queue is landing, not idle; one
+        that is neither queued nor set to merge is queued here.
         """
         detail = api(f"{self.prefix}/pulls/{pr['number']}")
         if detail.get("mergeable") is False:
             return "fix PR conflicts with its base"
+        if data and data.get("fix_forward") is True:
+            state = self.forward_pr_state(pr["number"])
+            if state is None:
+                return None
+            conflicting, queued, in_queue = state
+            if conflicting:
+                return "fix PR conflicts with its base"
+            if in_queue:
+                return None
+            if now() - timestamp(detail.get("updated_at")) >= IDLE_LIMIT:
+                return "fix PR idle since " + detail["updated_at"]
+            if not queued:
+                self.automerge(pr["number"])
+            return None
         if now() - timestamp(detail.get("updated_at")) >= IDLE_LIMIT:
             return "fix PR idle since " + detail["updated_at"]
         return None
+
+    def revivable(self, issue):
+        """A finding parked on its owner while its source PR was open gets one
+        fix-forward attempt once that source has merged."""
+        names = labels(issue)
+        if (issue["state"] != "open" or not (names & FINDER_LABELS) or DEFERRED not in names
+                or names & {REDISPATCHED, "fixer-failed"}):
+            return None
+        try:
+            data, _ = self.source(issue)
+        except ValueError:
+            return None
+        return data if data.get("fix_forward") is True else None
+
+    def revive(self, number):
+        data = self.revivable(self.issue(number))
+        if not data:
+            return False
+        for outcome in ("fixer-done", DEFERRED):
+            gh("issue", "edit", number, "--repo", self.repo, "--remove-label", outcome)
+        gh("label", "create", REDISPATCHED, "--repo", self.repo, "--color", "FBCA04", "--force")
+        gh("issue", "edit", number, "--repo", self.repo, "--add-label", REDISPATCHED)
+        gh("issue", "comment", number, "--repo", self.repo, "--body",
+           f"Source PR #{data['source_pr']} has merged. Re-dispatching one fix-forward attempt on "
+           f"`{data['target_branch']}`; the fix lands as its own PR.\n\n{self.sig}")
+        print(f"REVIVED: finding #{number} for one fix-forward attempt")
+        return True
 
     def redispatch(self, data, pr, stale):
         # One fresh attempt on the same review-fix/<issue> branch: the sweep
@@ -374,18 +526,31 @@ class State:
                         raise ValueError("no trusted retirement receipt")
                     finding = self.issue(int(number[1]))
                     data, _ = self.source(finding)
-                    data["target_head"] = data["reviewed_head"]
+                    if data.get("fix_forward") is not True:
+                        data["target_head"] = data["reviewed_head"]
+                    retargeted = False
                 else:
-                    validate(data, self.repo, pr)
+                    # GitHub moves a fix PR onto the source's base when the
+                    # merged source branch is deleted. Its receipt still names
+                    # the old branch; the live finding decides what it is now.
+                    retargeted = (isinstance(data, dict) and data.get("fix_forward") is not True
+                                  and pr["base"]["ref"] != data.get("target_branch"))
+                    validate(data, self.repo, None if retargeted else pr)
+                    if pr["head"]["ref"] != f"review-fix/{data['issue']}":
+                        raise ValueError("receipt does not belong to this fix PR")
                     finding = self.issue(data["issue"])
                 if finding["state"] == "open" and not (labels(finding) & FINDER_LABELS):
                     raise ValueError("associated issue is not a review finding")
                 actual, source = self.source(finding)
                 if (source["head"].get("repo") or {}).get("full_name") != self.repo:
                     raise ValueError("finding source is not in the same repository")
-                bound = ("issue", "source_pr", "reviewed_head", "target_branch", "owner")
+                bound = ("issue", "source_pr", "reviewed_head", "owner") + (() if retargeted else ("target_branch",))
                 if any(data.get(key) != actual.get(key) for key in bound):
                     raise ValueError("receipt does not match the actual finding source")
+                if retargeted:
+                    if actual.get("fix_forward") is not True or actual["target_branch"] != pr["base"]["ref"]:
+                        raise ValueError("retargeted fix PR does not sit on its merged source's base")
+                    data = actual
                 validate(data, self.repo, pr)
             except (ValueError, TypeError) as error:
                 print(f"WARNING: PR #{pr['number']} retirement skipped: {error}", file=sys.stderr)
@@ -402,7 +567,7 @@ class State:
                                   f"Stale automatic fix: {reason}. Finding https://github.com/{self.repo}/issues/{data['issue']} remains with @{data['owner']}.")
                 print(f"RETIRED: PR #{pr['number']}")
                 continue
-            stale = self.fix_pr_stale(pr)
+            stale = self.fix_pr_stale(pr, data)
             if not stale:
                 continue
             if REDISPATCHED in labels(finding):
@@ -467,16 +632,34 @@ class State:
             issues += paged(f"{self.prefix}/issues?state=open&labels=ci-red&per_page=100")
             seen = set()
             issues = [i for i in issues if not (i["number"] in seen or seen.add(i["number"]))]
-        for issue in issues:
-            if issue["state"] != "open" or not (labels(issue) & FINDER_LABELS) or labels(issue) & {DEFERRED, "fixer-done", "fixer-failed"}:
+        forward = set()
+        for issue in sorted(issues, key=lambda i: i["number"]):
+            if issue["state"] != "open" or not (labels(issue) & FINDER_LABELS):
                 continue
-            try:
-                data, _ = self.source(issue)
-            except ValueError:
-                continue
+            if labels(issue) & {DEFERRED, "fixer-done", "fixer-failed"}:
+                data = self.revivable(issue)
+                if not data:
+                    continue
+            else:
+                try:
+                    data, _ = self.source(issue)
+                except ValueError:
+                    continue
             groups.setdefault(data["target_branch"], []).append(issue["number"])
-        return {"include": [{"target": target, "key": hashlib.sha256(target.encode()).hexdigest(), "issues": nums}
-                            for target, nums in sorted(groups.items())]}
+            if data.get("fix_forward") is True:
+                forward.add(data["target_branch"])
+        include = []
+        for target, nums in sorted(groups.items()):
+            # Oldest first. Only fix-forward work is split: a source branch has
+            # one publisher, while each fix-forward finding owns its branch.
+            chunks = [nums[i::FORWARD_CHUNKS] for i in range(FORWARD_CHUNKS)] if target in forward else [nums]
+            for index, chunk in enumerate(chunks):
+                if index and not chunk:
+                    continue
+                name = target if index == 0 else f"{target}#{index}"
+                include.append({"target": target, "key": hashlib.sha256(name.encode()).hexdigest(),
+                                "issues": chunk, "retire": index == 0})
+        return {"include": include}
 
 
 def main():
@@ -499,6 +682,11 @@ def main():
         state.defer(json.loads(Path(args[0]).read_text()), args[1])
     elif command == "retire":
         state.retire(args[0])
+    elif command == "revive":
+        state.revive(int(args[0]))
+    elif command == "automerge":
+        if not state.automerge(int(args[0])):
+            return 3
     elif command == "metadata":
         print(encoded_marker(json.loads(Path(args[0]).read_text())))
     elif command == "invalid":
@@ -506,8 +694,6 @@ def main():
         report = Path(args[1]).read_text().strip()
         if not report:
             raise ValueError("invalid disposition needs evidence")
-        if data.get("analysis_only") is True and len(args) < 3:
-            raise ValueError("merged analysis disposition requires its clean exact-source checkout")
         if not state.check(data, args[2] if len(args) > 2 else None):
             return 3
         data["evidence"] = report
