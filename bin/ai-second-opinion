@@ -1074,6 +1074,8 @@ def main(argv):
                         try:
                             probe()
                             stopped = False
+                        except PermissionError:
+                            stopped = False  # alive, just not ours to signal
                         except OSError:
                             pass
             if stopped:

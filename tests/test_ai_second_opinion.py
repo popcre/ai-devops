@@ -670,6 +670,29 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertEqual(json.load(open(os.path.join(sdir, "meta.json")))["state"], "running")
 
+    @unittest.skipUnless(hasattr(os, "killpg"), "survivor detection uses POSIX process groups")
+    def test_abort_counts_permission_denied_probe_as_survivor(self):
+        """#2853: a process we may not signal is still running, not stopped."""
+        self.assertEqual(self.run_tool("codex", "new", "ab", "q").returncode, 0)
+        sdir = os.path.join(self.env["AI_SECOND_OPINION_HOME"], "codex", "ab")
+        meta = json.load(open(os.path.join(sdir, "meta.json")))
+        meta.update(state="running", child_pid=999999, pid=None)
+        json.dump(meta, open(os.path.join(sdir, "meta.json"), "w"))
+        driver = textwrap.dedent("""\
+            import os, runpy, sys, time
+            def killpg(pid, sig):
+                raise PermissionError(1, "Operation not permitted")
+            os.killpg = killpg
+            time.sleep = lambda s: None
+            sys.argv = sys.argv[1:]
+            runpy.run_path(sys.argv[0], run_name="__main__")
+            """)
+        r = subprocess.run([sys.executable, "-c", driver, TOOL, "codex", "abort", "ab"],
+                           cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("still running", r.stdout)
+        self.assertEqual(json.load(open(os.path.join(sdir, "meta.json")))["state"], "running")
+
     def test_doctor_and_store_key_and_auth_error(self):
         """Codex has no key file; the auth-error path is test_failed_turn_is_unavailable."""
         r = self.run_tool("codex", "store-key")
