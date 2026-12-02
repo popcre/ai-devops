@@ -14,6 +14,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import posixpath
 import re
 import subprocess
 import time
@@ -494,7 +495,7 @@ def module_of(path):
 
 def relative_targets(path, src):
     """Repo-relative modules named by each relative require in one JS file."""
-    return [module_of(os.path.normpath(os.path.join(os.path.dirname(path), t)))
+    return [module_of(posixpath.normpath(posixpath.join(posixpath.dirname(path), t)))
             for t in code_requires(src) if t.startswith(".")]
 
 
