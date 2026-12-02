@@ -15,6 +15,8 @@ Make the skills list easier to use and make “sync my dotfiles” do each setup
 
 Planning date: December 2, 2026. Audit baseline: `63204102`. Planning baseline: [`231c5587`](https://github.com/popcre/ai-devops/commit/231c5587b1bf8981f8ad533c624a9fb9d9dcf610). Work is tracked on [#2977](https://github.com/popcre/ai-devops/issues/2977). Start at step 1. The [planning handoff](HANDOFF.d/2026-12-02T1421Z-edge-dev3-codex-skill-dotfiles-cleanup.md) carries the implementation entry point.
 
+December 2 review: GLM-5.4 High agreed with the removal and retention decisions and recommended revisions to the acceptance criteria. Read the [review handoff](HANDOFF.d/2026-12-02T1516Z-edge-dev3-codex-skill-dotfiles-review.md) before steps 2–6. Incorporate its confirmed findings at step 1. The [planning pull request](https://github.com/popcre/ai-devops/pull/2980) passed its repository checks and merged. The table tracks implementation, which has yet to begin.
+
 | Step | State on December 2, 2026 | Evidence to record |
 |---|---|---|
 | 1. Reconcile routes and fixtures | Open | Current source and ownership inventory |
