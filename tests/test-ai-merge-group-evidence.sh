@@ -293,6 +293,26 @@ set_cancel_world
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
 if [ "$RC" -ne 0 ]; then printf "new cancellation case: %s\n" "$OUT" >&2; fi
 check "completed run with genuine required successes and exact same-run nonrequired cancellation passes" "test '$RC' -eq 0 && printf '%s' \"\$OUT\" | grep -q 'non-required cancellations'"
+# Simulated Windows shell: a python3 shim must only be probed, never handed
+# to singleflight; Python older than 3.10 and a missing cygpath must refuse.
+if [ "$windows_fixture" -eq 0 ]; then
+  real_python="$(command -v python3)"; win="$TMP/fakewin"; mkdir -p "$win"
+  printf '#!/bin/sh\necho MINGW64_NT-10.0\n' > "$win/uname"
+  printf '#!/bin/sh\nfor a; do last="$a"; done; printf "%%s\\n" "$last"\n' > "$win/cygpath"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/shim.log"\nexec "%s" "$@"\n' "$win" "$real_python" > "$win/python3"
+  chmod +x "$win/uname" "$win/cygpath" "$win/python3"
+  set_cancel_world; : > "$win/shim.log"
+  OUT="$(PATH="$win:$PATH" RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
+  check "Windows run passes the native interpreter, not the python3 shim" "test '$RC' -eq 0 && test -s '$win/shim.log' && ! grep -qv version_info '$win/shim.log'"
+  printf '#!/bin/sh\ncase "$*" in *version_info*) exit 1;; esac\nexec "%s" "$@"\n' "$real_python" > "$win/python3"
+  set_cancel_world
+  OUT="$(PATH="$win:$PATH" RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
+  check "Windows run refuses a Python older than 3.10" "test '$RC' -ne 0"
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_python" > "$win/python3"; rm "$win/cygpath"
+  set_cancel_world
+  OUT="$(PATH="$win:$PATH" RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
+  check "Windows run without cygpath says so" "test '$RC' -ne 0 && printf '%s' \"\$OUT\" | grep -q 'cygpath not found'"
+fi
 for mutation in required unknown duplicate wrong-job wrong-head wrong-run wrong-event wrong-workflow wrong-attempt missing-closure cancelled-safety failed-job incomplete-page group-change; do
   set_cancel_world
   case "$mutation" in

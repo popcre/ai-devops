@@ -188,10 +188,12 @@ read_cancel_policy() (
   # Native Windows must launch Git Bash explicitly, as ai-pr-wait does.
   case "$(uname -s 2>/dev/null || true)" in
     MINGW*|MSYS*|CYGWIN*)
+      command -v cygpath >/dev/null 2>&1 || { echo "ai-merge-group-evidence: cygpath not found" >&2; return 1; }
       bash_runner="$(cygpath -w "$bash_runner")" || return 1
       # Singleflight also launches Python through CreateProcess, which cannot
       # execute the shell shim that may have resolved python3 above.
-      python="$("$python" -c 'import sys; print(sys.executable)' | tr -d '\r')" || return 1
+      # Require Python 3.10+, as ai-pr-wait does; a Python 2 must not pass.
+      python="$("$python" -c 'import sys; print(sys.executable) if sys.version_info >= (3, 10) else sys.exit(1)' | tr -d '\r')" || return 1
       [ -n "$python" ] || return 1
       python="$(cygpath -w "$python")" || return 1
       ;;
