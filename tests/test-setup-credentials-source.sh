@@ -159,4 +159,59 @@ else
 fi
 rm -rf "$link_tmp"
 
+# Railway MCP uses the local CLI only when it is executable and signed in;
+# every other case must fall back without crashing the catalog step.
+if [ -n "$PYTHON" ]; then
+  rw_tmp="$(mktemp -d)"
+  if "$PYTHON" - "$SOURCE" "$rw_tmp" <<'PY'
+import json, os, shutil, sys
+src = open(sys.argv[1]).read()
+start = src.index("def _railway_cli_ready():")
+end = src.index("\n_railway_exe =", start)
+ns = {"os": os, "json": json}
+exec(src[start:end], ns)
+home = sys.argv[2]
+os.environ["HOME"] = home
+shutil.which = lambda name: None
+exe = os.path.join(home, ".npm-global", "bin", "railway")
+cfg = os.path.join(home, ".railway", "config.json")
+os.makedirs(os.path.dirname(exe))
+os.makedirs(os.path.dirname(cfg))
+def case(mode, config_text):
+    for path in (exe, cfg):
+        if os.path.exists(path):
+            os.remove(path)
+    if mode is not None:
+        open(exe, "w").close()
+        os.chmod(exe, mode)
+    if config_text is not None:
+        with open(cfg, "w") as fh:
+            fh.write(config_text)
+    return ns["_railway_cli_ready"]()
+def user(value):
+    return json.dumps({"user": value})
+checks = [
+    (case(0o700, user({"token": "t"})) == exe, "signed-in executable CLI is selected"),
+    (case(None, user({"token": "t"})) is None, "missing CLI falls back"),
+    (os.name == "nt" or case(0o600, user({"token": "t"})) is None, "non-executable CLI falls back"),
+    (case(0o700, None) is None, "missing config falls back"),
+    (case(0o700, user({})) is None, "unsigned config falls back"),
+    (case(0o700, user("a-string")) is None, "string user falls back"),
+    (case(0o700, user(["list"])) is None, "list user falls back"),
+    (case(0o700, "{not json") is None, "malformed config falls back"),
+]
+failed = [name for passed, name in checks if not passed]
+print("\n".join(failed))
+sys.exit(1 if failed else 0)
+PY
+  then
+    ok "railway MCP selects the CLI only when executable and signed in"
+  else
+    bad "railway MCP selects the CLI only when executable and signed in"
+  fi
+  rm -rf "$rw_tmp"
+else
+  skip "railway MCP CLI selection (no python)"
+fi
+
 [ "$failures" -eq 0 ]
