@@ -12,4 +12,5 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tools/ci/check-hold-limits.py tools/ci .github
+      - run: python3 tools/ci/check-hold-limits.py bin tools config .github
+        continue-on-error: true

@@ -14,6 +14,7 @@ trailing `# not-a-hold: <reason>` comment.
     check-hold-limits.py [paths...]   exit 0 clean, 1 findings
 """
 from __future__ import annotations
+import os
 import re
 import subprocess
 import sys
@@ -21,20 +22,22 @@ import sys
 LIMIT_MINUTES = 30
 OPT_OUT = re.compile(r"(#|//)\s*not-a-hold:\s*\S")
 PATTERNS = [
-    (re.compile(r"timedelta\(\s*(hours|days)\s*=\s*(\d+(?:\.\d+)?)"), None),
+    (re.compile(r"timedelta\(\s*(hours|days|weeks)\s*=\s*(\d+(?:\.\d+)?)"), None),
     (re.compile(r"timedelta\(\s*minutes\s*=\s*(\d+(?:\.\d+)?)"), "minutes"),
     (re.compile(r"\b(\d+)\s*\*\s*60\s*\*\s*60\s*\*\s*1000\b"), "hours_ms"),
     (re.compile(r"\b(\d+)\s*\*\s*3600\b"), "hours"),
+    (re.compile(r"timedelta\(\s*seconds\s*=\s*(\d+(?:\.\d+)?)"), "seconds"),
+    (re.compile(r"\btimeout-minutes\s*:\s*(\d+)"), "minutes"),
 ]
-EXTENSIONS = (".py", ".mjs", ".js", ".ts", ".sh", ".yml", ".yaml")
+EXTENSIONS = (".py", ".mjs", ".cjs", ".js", ".ts", ".sh", ".ps1", ".yml", ".yaml")
 
 
 def minutes(match: re.Match, kind: str | None) -> float:
     if kind is None:
         unit, value = match.group(1), float(match.group(2))
-        return value * (60 if unit == "hours" else 1440)
+        return value * {"hours": 60, "days": 1440, "weeks": 10080}[unit]
     value = float(match.group(1))
-    return value if kind == "minutes" else value * 60
+    return {"minutes": value, "seconds": value / 60}.get(kind, value * 60)
 
 
 def scan_line(line: str) -> float | None:
@@ -50,8 +53,18 @@ def scan_line(line: str) -> float | None:
 
 
 def tracked(paths: list[str]) -> list[str]:
-    out = subprocess.run(["git", "ls-files", "--", *paths], capture_output=True, text=True, check=True).stdout
-    return [p for p in out.splitlines() if p.endswith(EXTENSIONS) and "/test" not in p and not p.split("/")[-1].startswith("test")]
+    try:
+        out = subprocess.run(["git", "ls-files", "--", *paths], capture_output=True, text=True, check=True).stdout
+        files = out.splitlines()
+    except (OSError, subprocess.CalledProcessError):
+        # Outside a Git checkout: walk the paths instead of crashing.
+        files = []
+        for root in paths:
+            if os.path.isfile(root):
+                files.append(root)
+            for d, _, names in os.walk(root):
+                files.extend(os.path.join(d, n).replace(os.sep, "/") for n in names)
+    return [p for p in files if p.endswith(EXTENSIONS) and "/test" not in p and not p.split("/")[-1].startswith("test")]
 
 
 def main(argv: list[str]) -> int:

@@ -397,6 +397,12 @@ class StateTests(unittest.TestCase):
         self.assertTrue(any(c[:3] == ("issue", "edit", 7) and "--remove-label" in c for c in self.commands))
         self.assertFalse(any(c[:2] == ("issue", "close") for c in self.commands))
 
+    def test_idle_limit_boundary_is_thirty_minutes(self):
+        self.pulls = [self.fixer_pr()]
+        for mins, stale in ((29, False), (31, True)):
+            self.fix_detail = {"updated_at": (m.now() - m.timedelta(minutes=mins)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+            self.assertEqual(self.state.fix_pr_stale(self.pulls[0]) is not None, stale, mins)
+
     def test_conflicting_fix_pr_is_retired_and_finding_re_dispatched_once(self):
         self.fix_detail = {"mergeable": False}
         self.pulls = [self.fixer_pr()]
