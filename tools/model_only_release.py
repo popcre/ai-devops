@@ -52,7 +52,13 @@ DDL_TOKENS = re.compile(
 SYNC_OPTIONS = re.compile(r"(\b(alter|force|sync|drop|truncate|restartIdentity)\s*:)|(\.\s*(sync|drop|truncate|destroy|upsert|update|create)\b)", re.I)
 # Deployed columns a model may leave unmapped, by exact schema.table.column.
 UNMAPPED_ALLOW_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config", "model-only-unmapped-columns.json")
-LANE_LOG = os.path.expanduser("~/.local/state/ai-devops/task-gates/model-only-lane.log")
+LANE_LOG_NAME = "model-only-lane.log"
+
+
+def lane_log_path():
+    """Same state directory as bin/ai-task-gates (honors AI_TASK_GATES_DIR)."""
+    state = os.environ.get("AI_TASK_GATES_DIR") or os.path.expanduser("~/.local/state/ai-devops/task-gates")
+    return os.path.join(state, LANE_LOG_NAME)
 DOC_SUFFIXES = (".md", ".csv", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".xlsx", ".pdf", ".txt", ".json")
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 SQL_IDENT = re.compile(r"[a-z_][a-z0-9_]*\Z")
@@ -533,8 +539,10 @@ def verify_promote(root, repo, target_branch, build_fn=sandbox_build, remote_fn=
 
 def log_use(evidence, path=None):
     """Append one line per lane use naming every table it verified."""
-    path = path or LANE_LOG
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    path = path or lane_log_path()
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     tables = sorted({f"{t['schema']}.{t['table']}" for t in evidence["tables"]} |
                     set(evidence.get("schema_map_tables", [])))
     line = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "repository": evidence["repository"],
@@ -556,10 +564,10 @@ def main(argv=None):
         evidence = verify(args.root, args.repository, args.target_branch)
         if args.promote_branch:
             evidence["promote"] = verify_promote(args.root, args.repository, args.target_branch)
+        log_use(evidence)
     except (Refused, OSError, subprocess.SubprocessError, json.JSONDecodeError, KeyError, IndexError) as exc:
         print(f"model-only lane refused: {exc}", file=sys.stderr)
         return 3
-    log_use(evidence)
     print(json.dumps(evidence, sort_keys=True, separators=(",", ":")))
     return 0
 
