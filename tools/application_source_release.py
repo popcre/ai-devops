@@ -56,7 +56,6 @@ UNIT_TEST_STEPS = {
     ITEM_MASTER: ("node:24-alpine", 'test "$(yarn --version)" = "1.22.22" && yarn install --frozen-lockfile --non-interactive --cache-folder .yarn-cache --production=false && npm test'),
     DATA_SYNCING: ("node:24-alpine", 'test "$(npm --version)" = "11.19.1" && npm ci --include=dev && npm test'),
 }
-DATA_SYNCING_PINNED_NPM = "npm install --global npm@11.19.1 && "
 MANIFEST = ".ai-devops/application-release-target.json"
 GIT = "/usr/bin/git"
 GH = "/usr/bin/gh"
@@ -532,11 +531,11 @@ def cloud_refresh_proof(root, repo, source_head, env, item_hts=False, *, data_sy
         if repo in UNIT_TEST_STEPS:
             unit = steps.get("Run unit tests", {})
             image, command = UNIT_TEST_STEPS[repo]
-            commands = [["-c", command]]
+            unit_commands = [command]
             if repo == DATA_SYNCING:
-                commands.append(["-c", DATA_SYNCING_PINNED_NPM + command])
+                unit_commands.append("npm install --global npm@11.19.1 && " + command)
             require(unit.get("status") == "SUCCESS" and unit.get("name") == image and unit.get("entrypoint") == "sh"
-                    and unit.get("args") in commands,
+                    and unit.get("args") in [["-c", allowed] for allowed in unit_commands],
                     "database contract or unit test step unavailable")
         branch = "develop" if use_develop else "sandbox"
         return {"sandbox_trigger": sandbox_trigger, f"tested_{branch}_build": build_id,

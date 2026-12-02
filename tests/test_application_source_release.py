@@ -798,18 +798,17 @@ else:
             for ignored in ([], ["shared-db/**"]):
                 sandbox["ignoredFiles"] = ignored
                 self.assertEqual(cloud_proof(supplied), expected)
-            if repo == release.DATA_SYNCING:
+            if data_syncing_mirror:
                 unit = build["steps"][-1]
                 unit["args"] = ["-c", "npm install --global npm@11.20.0 && " + command]
                 with self.assertRaisesRegex(ValueError, "database contract or unit test step unavailable"):
                     cloud_proof(self.env)
                 unit["args"] = ["-c", "npm install --global npm@11.19.1 && " + command]
                 self.assertEqual(cloud_proof(supplied), expected)
-                if data_syncing_mirror:
-                    build["buildTriggerId"] = develop_trigger
-                    with self.assertRaisesRegex(ValueError, "no successful Cloud Build"):
-                        cloud_proof(self.env)
-                    build["buildTriggerId"] = sandbox_trigger
+                build["buildTriggerId"] = develop_trigger
+                with self.assertRaisesRegex(ValueError, "no successful Cloud Build"):
+                    cloud_proof(self.env)
+                build["buildTriggerId"] = sandbox_trigger
             sandbox["ignoredFiles"] = ["shared-db/**", "app/**"]
             with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
                 cloud_proof(self.env)
@@ -827,6 +826,15 @@ else:
             with self.assertRaisesRegex(ValueError, "test-and-build step unavailable"):
                 cloud_proof(self.env)
             build["steps"][0]["status"] = "SUCCESS"
+            if use_develop:
+                unit_step = build["steps"][-1]
+                legacy_args = unit_step["args"]
+                unit_step["args"] = ["-c", 'npm install --global npm@11.19.1 && test "$(npm --version)" = "11.19.1" && npm ci --include=dev && npm test']
+                self.assertEqual(release.cloud_refresh_proof(self.root, repo, develop, self.env), expected)
+                unit_step["args"] = ["-c", unit_step["args"][1].replace("npm@11.19.1", "npm@latest")]
+                with self.assertRaisesRegex(ValueError, "database contract or unit test step unavailable"):
+                    release.cloud_refresh_proof(self.root, repo, develop, self.env)
+                unit_step["args"] = legacy_args
             for step in build["steps"][1:]:
                 step["status"] = "FAILURE"
                 with self.assertRaisesRegex(ValueError, "database contract or unit test step unavailable"):
