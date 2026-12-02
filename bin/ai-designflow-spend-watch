@@ -84,14 +84,32 @@ read_error=0
 # --- 1. stuck checks: start the hosted fallback once per stuck run ----------
 for r in $REPOS; do
   repo="popcre/designflow-$r"
-  if ! runs="$("$GH" api "repos/$repo/actions/workflows/designflow-checks.yml/runs?status=queued&per_page=50" 2>/dev/null)"; then
+  # --paginate so the oldest (most stuck) runs are never off the first page.
+  if ! runs="$("$GH" api --paginate "repos/$repo/actions/workflows/designflow-checks.yml/runs?status=queued&per_page=100" 2>/dev/null)" \
+     || [ -z "$runs" ] \
+     || ! rows="$(jq -r 'if type=="object" and has("workflow_runs") then .workflow_runs[] | [.id, .head_branch, .created_at] | @tsv else error("bad page") end' <<<"$runs" 2>/dev/null)"; then
     findings+=("could not read the queue of $repo"); read_error=1; continue
   fi
   while IFS=$'\t' read -r id branch created; do
     [ -n "$id" ] || continue
-    age=$(( (NOW - $(date -u -d "$created" +%s)) / 60 ))
+    if ! created_s="$(date -u -d "$created" +%s 2>/dev/null)"; then
+      findings+=("$repo: run $id has an unreadable start time '$created'"); read_error=1; continue
+    fi
+    age=$(( (NOW - created_s) / 60 ))
     [ "$age" -ge "$QUEUE_MINUTES" ] || continue
-    if grep -qx "$repo $id" "$DISPATCHED"; then
+    # The state file is per host and the duty pool moves between hosts, so
+    # also ask GitHub whether a hosted fallback was already started for this
+    # branch after the stuck run appeared (by any host).
+    already=0
+    grep -qxF "$repo $id" "$DISPATCHED" && already=1
+    if [ "$already" -eq 0 ]; then
+      if ! prior="$("$GH" api "repos/$repo/actions/workflows/designflow-checks.yml/runs?event=workflow_dispatch&branch=$branch&created=%3E%3D$created&per_page=1" 2>/dev/null)" \
+         || ! n="$(jq -er '.total_count' <<<"$prior" 2>/dev/null)"; then
+        findings+=("$repo: run $id on $branch queued ${age} min; could not check for an earlier fallback, not starting one"); read_error=1; continue
+      fi
+      [ "$n" -gt 0 ] && { already=1; printf '%s %s\n' "$repo" "$id" >> "$DISPATCHED"; }
+    fi
+    if [ "$already" -eq 1 ]; then
       findings+=("$repo: run $id on $branch still queued after ${age} min; hosted fallback already started")
       continue
     fi
@@ -103,15 +121,17 @@ for r in $REPOS; do
     else
       findings+=("$repo: run $id on $branch queued ${age} min; starting the hosted fallback FAILED")
     fi
-  done < <(jq -r '.workflow_runs[] | [.id, .head_branch, .created_at] | @tsv' <<<"$runs")
+  done <<<"$rows"
 done
 
 # --- 2. paid minutes: yesterday's net charge ---------------------------------
 day="$(date -u -d "@$((NOW - 86400))" +%Y-%m-%d)"
 y=${day%%-*}; m=$((10#$(cut -d- -f2 <<<"$day"))); d=$((10#${day##*-}))
 if usage="$("$GH" api "organizations/popcre/settings/billing/usage?year=$y&month=$m&day=$d" 2>/dev/null)"; then
-  net="$(jq -r '[.usageItems[]? | select((.product|ascii_downcase)=="actions") | select((.repositoryName // "")|startswith("designflow-")) | .netAmount] | add // 0 | . * 100 | round / 100' <<<"$usage")"
-  if awk -v n="$net" -v l="$LIMIT_USD" 'BEGIN{exit !(n>l)}'; then
+  if ! net="$(jq -er '[.usageItems[] | select((.product // "")|ascii_downcase=="actions") | select((.repositoryName // "")|ascii_downcase|sub("^[^/]*/";"")|startswith("designflow-")) | (.netAmount // 0)] | add // 0 | . * 100 | round / 100' <<<"$usage" 2>/dev/null)" \
+     || ! [[ "$net" =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; then
+    findings+=("could not read the billing usage for $day"); read_error=1
+  elif awk -v n="$net" -v l="$LIMIT_USD" 'BEGIN{exit !(n>l)}'; then
     findings+=("paid GitHub minutes for DesignFlow on $day: \$$net (limit \$$LIMIT_USD); something is running on GitHub machines again")
   else
     echo "ai-designflow-spend-watch: $day DesignFlow net \$$net (limit \$$LIMIT_USD)"
@@ -124,7 +144,10 @@ fi
 for f in "${findings[@]}"; do echo "ai-designflow-spend-watch: $f"; done
 [ "$DRY" = true ] && { [ "${#findings[@]}" -eq 0 ] && exit 0; [ "$read_error" -eq 1 ] && exit 2; exit 1; }
 
-open="$("$GH" issue list -R "$ISSUE_REPO" --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[]|select(.title==\"$TITLE\")][0].number // empty" 2>/dev/null)"
+if ! open="$("$GH" issue list -R "$ISSUE_REPO" --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[]|select(.title==\"$TITLE\")][0].number // empty" 2>/dev/null)"; then
+  echo "ai-designflow-spend-watch: could not read the standing issue in $ISSUE_REPO; not writing it" >&2
+  exit 2
+fi
 if [ "${#findings[@]}" -gt 0 ]; then
   body="$(printf '%s\nKept by ai-designflow-spend-watch on the watchdog duty pool; replaced on every alarm. Last alarm: %s.\n\n' "$MARKER" "$(TZ=America/New_York date -d "@$NOW" '+%B %-d, %Y %-I:%M %p %Z')"; for f in "${findings[@]}"; do printf -- '- %s\n' "$f"; done; printf '\nWhat to do: if edge-dev3 is off, turn it back on (checks fall back to GitHub machines meanwhile). If paid minutes rose with edge-dev3 up, find the workflow that left the self-hosted runner. Background: popcre/designflow-backend#590. This issue closes itself after a clean check.\n')"
   if [ -n "$open" ]; then "$GH" issue edit "$open" -R "$ISSUE_REPO" --body "$body" >/dev/null 2>&1

@@ -12,14 +12,19 @@ bad(){ fail=$((fail+1)); printf 'FAIL: %s\n' "$1" >&2; }
 cat > "$TMP/gh" <<'E'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB/calls"
+[ "$2" = --paginate ] && set -- "$1" "${@:3}"
 case "$1 $2" in
+  "api repos/"*event=workflow_dispatch*)
+    [ -f "$STUB/fail-prior" ] && exit 1
+    echo "{\"total_count\":$(cat "$STUB/prior" 2>/dev/null || echo 0)}" ;;
   "api repos/"*)
     r="${2#repos/popcre/designflow-}"; r="${r%%/*}"
     [ -f "$STUB/fail-queue" ] && exit 1
+    [ -f "$STUB/bad-queue" ] && { echo '<html>rate limited'; exit 0; }
     if [ -f "$STUB/queue-$r.json" ]; then cat "$STUB/queue-$r.json"; else echo '{"workflow_runs":[]}'; fi ;;
   "api organizations/"*) [ -f "$STUB/fail-billing" ] && exit 1; cat "$STUB/billing.json" ;;
   "workflow run") [ -f "$STUB/fail-dispatch" ] && exit 1; exit 0 ;;
-  "issue list") cat "$STUB/open-issue" 2>/dev/null ;;
+  "issue list") [ -f "$STUB/fail-list" ] && exit 1; cat "$STUB/open-issue" 2>/dev/null; exit 0 ;;
   "issue create"|"issue edit"|"issue close") exit 0 ;;
   *) echo "stub: unexpected $*" >&2; exit 9 ;;
 esac
@@ -75,6 +80,24 @@ queue dry bff 60; run dry --dry-run
 # 8. failed dispatch is reported and retried next time
 queue dfail item-master 40; touch "$TMP/dfail/fail-dispatch"; run dfail
 grep -q "FAILED" <<<"$OUT" && [ ! -s "$TMP/dfail/home/dispatched-runs" ] && ok "a failed fallback start is reported and left for retry" || bad "dispatch failure (rc=$RC): $OUT"
+
+# 9. failover: a new leader with empty state sees the earlier fallback on GitHub
+queue failover tracking 45; echo 1 > "$TMP/failover/prior"; run failover
+! grep -q "workflow run" "$TMP/failover/calls" && grep -q "already started" <<<"$OUT" && ok "a new leader does not re-dispatch a fallback another host started" || bad "failover (rc=$RC): $OUT"
+
+# 10. malformed queue, billing, and issue-list reads are errors, never clean
+mkdir -p "$TMP/badq"; touch "$TMP/badq/bad-queue"; run badq
+[ "$RC" -eq 2 ] && grep -q "could not read the queue" <<<"$OUT" && ok "a malformed queue page is an error" || bad "bad queue (rc=$RC): $OUT"
+mkdir -p "$TMP/badb"; echo 'not json' > "$TMP/badb/billing.json"; run badb
+[ "$RC" -eq 2 ] && grep -q "could not read the billing" <<<"$OUT" && ok "a malformed bill is an error" || bad "bad billing (rc=$RC): $OUT"
+billing listfail 3.20; touch "$TMP/listfail/fail-list"; run listfail
+[ "$RC" -eq 2 ] && ! grep -q "issue create\|issue close" "$TMP/listfail/calls" && ok "an unreadable issue list writes no issue" || bad "issue list failure (rc=$RC): $OUT"
+
+# 11. bad timestamps and org-prefixed / null billing rows
+mkdir -p "$TMP/badts"; echo '{"workflow_runs":[{"id":5,"head_branch":"develop","created_at":"garbage"}]}' > "$TMP/badts/queue-bff.json"; run badts
+[ "$RC" -eq 2 ] && ! grep -q "workflow run" "$TMP/badts/calls" && ok "an unreadable start time is an error, not a dispatch" || bad "bad timestamp (rc=$RC): $OUT"
+mkdir -p "$TMP/prefix"; echo '{"usageItems":[{"product":"Actions","repositoryName":"popcre/DesignFlow-bff","netAmount":2.5},{"product":"actions","repositoryName":"designflow-bff","netAmount":null}]}' > "$TMP/prefix/billing.json"; run prefix
+[ "$RC" -eq 1 ] && grep -q '\$2.5' <<<"$OUT" && ok "org-prefixed, mixed-case and null billing rows are counted" || bad "billing shapes (rc=$RC): $OUT"
 
 printf '%s passed, %s failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
