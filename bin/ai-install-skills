@@ -876,6 +876,7 @@ prune_orphan_skills() {
 
   for root in "${src_roots[@]}"; do
     while IFS= read -r name; do
+      found=$((found + 1))
       # Repo-scoped skills are not expected globally; leave them out so an old
       # global copy is quarantined (not deleted) like any other orphan.
       if is_repo_scoped_skill "$name"; then continue; fi
@@ -883,8 +884,10 @@ prune_orphan_skills() {
     done < <(skill_names "$root")
   done
   # Safety net: an empty repo set means a broken/partial checkout, not that
-  # every skill was retired. Refuse to quarantine the whole tree.
-  if ((${#expected[@]} == 0)); then
+  # every skill was retired. Refuse to quarantine the whole tree. Counted
+  # before scope narrowing (same as the Windows installer): a source whose
+  # skills are all repo-scoped still prunes their old global copies.
+  if ((found == 0)); then
     echo "WARNING: no $label skills found in the repo — skipping orphan pruning." >&2
     return 0
   fi
