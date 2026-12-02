@@ -378,7 +378,8 @@ def agy_sandbox_available():
         except Exception:
             return False
     for path, bad in (("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "1"),
-                      ("/proc/sys/kernel/unprivileged_userns_clone", "0")):
+                      ("/proc/sys/kernel/unprivileged_userns_clone", "0"),
+                      ("/proc/sys/user/max_user_namespaces", "0")):
         try:
             with open(path, encoding="utf-8") as fh:
                 if fh.read().strip() == bad:
