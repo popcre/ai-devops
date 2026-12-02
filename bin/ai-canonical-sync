@@ -11,13 +11,13 @@
 # The installed ai-devops toolkit checkout is never merged into (AGENTS.md: it
 # moves only through its protected updater). The installer records its real
 # path in $AI_CANONICAL_SYNC_TOOLKIT_FILE (default
-# ~/.config/ai-devops/canonical-sync.toolkit); with no record, any checkout
+# ~/.config/ai-devops/canonical-sync.toolkit); with no usable record, any checkout
 # whose origin is popcre/ai-devops is treated as the toolkit.
 set -u
 tk_file="${AI_CANONICAL_SYNC_TOOLKIT_FILE:-$HOME/.config/ai-devops/canonical-sync.toolkit}"
 tk_path=""; [ -s "$tk_file" ] && tk_path="$(cd "$(head -n1 "$tk_file" | tr -d '\r')" 2>/dev/null && pwd -P)"
 is_toolkit() {
-  if [ -s "$tk_file" ]; then [ -n "$tk_path" ] && [ "$(cd "$1" && pwd -P)" = "$tk_path" ]; return; fi
+  if [ -n "$tk_path" ]; then [ "$(cd "$1" && pwd -P)" = "$tk_path" ]; return; fi
   git -C "$1" remote get-url origin 2>/dev/null | grep -Eiq '[/:]popcre/ai-devops(\.git)?/?$'
 }
 explicit=$#

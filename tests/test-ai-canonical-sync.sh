@@ -35,6 +35,8 @@ check "missing explicit root warns" 'o2="$(bash "$sync" "$work/nope")"; [ $? = 1
 # With no toolkit record, a popcre/ai-devops origin identifies the toolkit.
 rm -f "$work/tkfile"; g "$work/repos/aid" remote set-url origin https://github.com/popcre/ai-devops.git
 check "no record: popcre/ai-devops origin skipped" 'grep -q "SKIP aid is the protected toolkit" <<<"$(bash "$sync" "$work/repos")"'
+echo "$work/gone" > "$work/tkfile"
+check "stale record: popcre/ai-devops origin still skipped" 'grep -q "SKIP aid is the protected toolkit" <<<"$(bash "$sync" "$work/repos")"'
 export AI_CANONICAL_SYNC_TOOLKIT_FILE="$work/tkfile"; printf '%s\n' "$work/repos/tk" > "$work/tkfile"
 # Windows scheduled task (#2956): launcher must create ~/.cache before redirecting into it.
 ps="$here/../bin/setup-machine.ps1"
