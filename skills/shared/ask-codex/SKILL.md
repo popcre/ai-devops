@@ -31,7 +31,7 @@ ai-codex doctor [--live]                         # codex CLI present; --live mak
 ai-codex ask "Is this retry loop bounded?"       # one-shot read-only question about the current repo
 ai-codex new <name> --prompt-file "$brief"       # start a named read-only session
 ai-codex ask <name> --prompt-file "$next"        # continue that same thread
-ai-codex review --repo . --base origin/main      # review the diff; exit 3 if no VERDICT line
+ai-codex review --repo . --base origin/main      # review the diff; exit 4 if no VERDICT line
 ai-codex implement <name> --prompt-file "$task"  # edits in a private writable copy; prints the diff
 ai-codex diff <name> | git apply                 # take the implementation into your checkout
 ai-codex list | show <name> | transcript <name> | abort <name> | delete <name>   # abort exits 1 if a process survives
