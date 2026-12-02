@@ -57,12 +57,23 @@ STUB="$TMP/stub"; mkdir -p "$STUB"
 printf '#!/bin/sh\necho 0\n' > "$STUB/id"
 printf '#!/bin/sh\necho "SUDO $*" > "%s/sudo.log"\n' "$TMP" > "$STUB/sudo"
 chmod +x "$STUB/id" "$STUB/sudo"
-env -u AI_PRIVATE_CONFIG_HOME PATH="$STUB:$PATH" SUDO_USER=albert "$TOOL" sync >/dev/null 2>&1
+# Each guard is tested alone: every no-restart case changes exactly one input
+# from the positive case, and every case clears an ambient loop flag.
+asroot(){ env -u AI_PRIVATE_CONFIG_HOME -u AI_PRIVATE_CONFIG_AS_USER_DONE PATH="$STUB:$PATH" "$@" >/dev/null 2>&1; }
+rm -f "$TMP/sudo.log"
+asroot SUDO_USER=albert "$TOOL" sync
 grep -q '^SUDO -u albert -H env AI_PRIVATE_CONFIG_AS_USER_DONE=1 .*ai-private-config sync$' "$TMP/sudo.log" 2>/dev/null &&
   ok 'sudo run re-executes as the invoking user' || bad 'sudo run re-executes as the invoking user'
 rm -f "$TMP/sudo.log"
-env -u AI_PRIVATE_CONFIG_HOME PATH="$STUB:$PATH" SUDO_USER=root AI_PRIVATE_CONFIG_HOME="$FIXTURE" AI_PRIVATE_CONFIG_ALLOW_FIXTURE=1 "$TOOL" doctor >/dev/null 2>&1
-[ ! -e "$TMP/sudo.log" ] && ok 'explicit home or root user does not re-execute' || bad 'explicit home or root user does not re-execute'
+asroot SUDO_USER=root "$TOOL" doctor
+[ ! -e "$TMP/sudo.log" ] && ok 'SUDO_USER=root alone does not re-execute' || bad 'SUDO_USER=root alone does not re-execute'
+rm -f "$TMP/sudo.log"
+asroot SUDO_USER=albert AI_PRIVATE_CONFIG_HOME="$FIXTURE" AI_PRIVATE_CONFIG_ALLOW_FIXTURE=1 "$TOOL" doctor
+[ ! -e "$TMP/sudo.log" ] && ok 'explicit home alone does not re-execute' || bad 'explicit home alone does not re-execute'
+rm -f "$TMP/sudo.log"
+asroot SUDO_USER=albert AI_PRIVATE_CONFIG_AS_USER_DONE=1 "$TOOL" doctor
+[ ! -e "$TMP/sudo.log" ] && ok 'loop guard stops a second re-execute' || bad 'loop guard stops a second re-execute'
+rm -f "$TMP/sudo.log"
 
 printf '%s\n' "Passed: $PASS" "Failed: $FAIL"
 [ "$FAIL" -eq 0 ]
