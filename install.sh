@@ -744,7 +744,9 @@ seed_memory() {
   fi
 }
 if [ -x "$BIN_TARGET/ai-memory-sync" ]; then memory_sync="$BIN_TARGET/ai-memory-sync"; else memory_sync="$REPO_ROOT/bin/ai-memory-sync"; fi
-run_user_stage required "Private memory seed" "$memory_sync"
+# The installer is not a quick status read: give GitHub 30 s, not the 3 s
+# default, so a normal slow answer is not a false "deferred" failure (#2887).
+run_user_stage required "Private memory seed" env AI_GH_TOOL_DEADLINE_SECONDS=30 "$memory_sync"
 
 # --------------------------------------------------------------------------
 # 4c-b. Blocker watch scheduling (#549). A waiting session is only woken by a

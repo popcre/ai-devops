@@ -151,10 +151,14 @@ class OutageDrillTests(unittest.TestCase):
             for ws in ("a", "b"):
                 self.assertEqual(rows[(ws, "task_gates")]["exit"], 0)
                 self.assertFalse(rows[(ws, "memory_sync")]["pushed"], mode)
-                if mode != "delay":
-                    self.assertEqual(rows[(ws, "collision_check")]["exit"], 4, mode)
-                    self.assertNotEqual(rows[(ws, "memory_sync")]["exit"], 0, mode)
-                    self.assertTrue(rows[(ws, "collision_check")]["within_target"], mode)
+                self.assertEqual(rows[(ws, "collision_check")]["exit"], 4, mode)
+                self.assertNotEqual(rows[(ws, "memory_sync")]["exit"], 0, mode)
+                self.assertTrue(rows[(ws, "collision_check")]["within_target"], mode)
+                if mode == "delay":
+                    # A slow GitHub must give a quick deferred answer (#2887).
+                    self.assertEqual(rows[(ws, "memory_sync")]["exit"], 75, mode)
+                    for entry in ("memory_sync", "workspace_status"):
+                        self.assertTrue(rows[(ws, entry)]["within_target"], (mode, entry))
         for ws in ("a", "b"):
             self.assertEqual(self.result["checks"]["offline_work_" + ws]["test_exit"], 0)
 

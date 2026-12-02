@@ -224,6 +224,48 @@ fi
 [ "$(wc -l < "$TMP/gh.log")" -eq 2 ] || fail 'private hub visibility proof reused stale response'
 [[ "$(git --git-dir="$REMOTE" rev-parse main)" == "$converged_head" ]] ||
   fail 'private hub proof altered the repository'
+# A slow GitHub defers the sync (exit 75) quickly: nothing changed, no push,
+# no clone (#2887).
+cat > "$TMP/slow-gh" <<'GH'
+#!/usr/bin/env bash
+sleep 30
+GH
+chmod +x "$TMP/slow-gh"
+set +e
+s=$SECONDS
+HOME="$HOME_A" CLAUDE_HOME="$CLAUDE_A" AI_MEMORY_TEST_MODE=1 AI_MEMORY_TEST_PRIVATE=0 \
+  AI_MEMORY_TOOL_ROOT="$ROOT" AI_MEMORY_REMOTE="$REMOTE" \
+  AI_MEMORY_HUB="$TMP/slow-hub" AI_MEMORY_LOG="$TMP/slow.log" \
+  AI_GH_REAL_GH="$TMP/slow-gh" AI_GH_STATE_DIR="$TMP/slow-gh-state" \
+  AI_GH_MIN_SPACING_SECONDS=0 AI_GH_QUOTA_PROBE_SECONDS=off AI_GH_TOOL_DEADLINE_SECONDS=2 \
+  bash "$ROOT/bin/ai-memory-sync" sync > "$TMP/slow.out" 2>&1
+slow_rc=$?; took=$(( SECONDS - s ))
+set -e
+[[ "$slow_rc" -eq 75 ]] || fail "slow GitHub did not defer with 75 (got $slow_rc)"
+(( took < 15 )) || fail "slow GitHub deferral took ${took}s"
+grep -Fq 'DEFERRED' "$TMP/slow.out" || fail 'slow GitHub deferral did not say DEFERRED'
+[[ ! -e "$TMP/slow-hub" ]] || fail 'slow GitHub deferral cloned the hub'
+[[ "$(git --git-dir="$REMOTE" rev-parse main)" == "$converged_head" ]] ||
+  fail 'slow GitHub deferral changed the hub'
+# The plain-git path (no ai-gh, probes under timeout) defers the same way.
+mkdir -p "$TMP/slowbin"
+cat > "$TMP/slowbin/git" <<'GIT'
+#!/usr/bin/env bash
+for a in "$@"; do [ "$a" = ls-remote ] && exec sleep 30; done
+exec "$REAL_GIT" "$@"
+GIT
+chmod +x "$TMP/slowbin/git"
+set +e
+s=$SECONDS
+REAL_GIT="$(command -v git)" PATH="$TMP/slowbin:$PATH" HOME="$HOME_A" CLAUDE_HOME="$CLAUDE_A" \
+  AI_MEMORY_TOOL_ROOT="$ROOT" AI_MEMORY_REMOTE="git@github.com:u2giants/ai-devops-memory.git" \
+  AI_MEMORY_HUB="$TMP/slow-hub" AI_MEMORY_LOG="$TMP/slow.log" AI_GH_TOOL_DEADLINE_SECONDS=2 \
+  bash "$ROOT/bin/ai-memory-sync" sync > "$TMP/slow2.out" 2>&1
+slow_rc=$?; took=$(( SECONDS - s ))
+set -e
+[[ "$slow_rc" -eq 75 ]] || fail "slow git probe did not defer with 75 (got $slow_rc): $(tail -2 "$TMP/slow2.out")"
+(( took < 15 )) || fail "slow git probe deferral took ${took}s"
+[[ ! -e "$TMP/slow-hub" ]] || fail 'slow git probe deferral cloned the hub'
 sync_a sync >/dev/null
 [[ "$(git --git-dir="$REMOTE" rev-parse main)" == "$converged_head" ]] ||
   fail "second CRLF sync created another commit"
@@ -519,7 +561,10 @@ cat > "$L2_HOME/.gitconfig" <<EOF
 	insteadOf = git@github.com:
 EOF
 set +e
+# A long visibility limit: this fixture is about the insteadOf diagnosis, not
+# timing, so a slow real github.com must not turn it into a deferral (#2887).
 timeout 90 env HOME="$L2_HOME" USERPROFILE="$L2_HOME" CLAUDE_HOME="$L2_HOME/.claude" \
+  AI_GH_TOOL_DEADLINE_SECONDS=60 \
   AI_MEMORY_REMOTE="git@github.com:u2giants/ai-devops-memory.git" \
   AI_MEMORY_TOOL_ROOT="$ROOT" AI_MEMORY_HUB="$TMP/l2-hub" AI_MEMORY_LOG="$TMP/l2.log" \
   bash "$ROOT/bin/ai-memory-sync" sync > "$TMP/l2.out" 2>&1

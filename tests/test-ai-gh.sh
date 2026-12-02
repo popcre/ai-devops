@@ -138,6 +138,11 @@ AI_GH_STATE_DIR="$TMP/dl-state" FAKE_MODE=probe-timeout FAKE_TOKEN=deadline-toke
   AI_GH_QUOTA_PROBE_SECONDS=300 AI_GH_DEADLINE_SECONDS=1 "$GH" api repos/o/dl > /dev/null 2> "$TMP/dl-err"; rc=$?; took=$(( SECONDS - s ))
 check 'a quota probe cut short by the deadline defers and makes no call' "[ $rc -eq 124 ] && [ $took -lt 10 ] && ! grep -q 'repos/o/dl' '$FAKE_LOG' && grep -q 'deferred' '$TMP/dl-err'"
 check 'a probe cut short by the deadline records no quota rows' "[ ! -e '$TMP/dl-state/quota' ] && [ ! -e '$TMP/dl-state/quota-resources' ]"
+# Waiting behind another local caller is not blamed on GitHub (#2887).
+mkdir -p "$TMP/dl-lock/lock.d"; echo "99999 $(date +%s) other-token" > "$TMP/dl-lock/lock.d/owner"
+AI_GH_STATE_DIR="$TMP/dl-lock" AI_GH_DEADLINE_SECONDS=1 "$GH" api behind-lock >/dev/null 2> "$TMP/dl-err"; rc=$?
+check 'a deadline spent waiting on the local lock says so, not "GitHub did not answer"' \
+  "[ $rc -eq 124 ] && grep -q 'held the throttle lock' '$TMP/dl-err' && ! grep -q 'GitHub did not answer' '$TMP/dl-err'"
 mkdir -p "$TMP/dl-backoff"; echo $(( $(date +%s) + 600 )) > "$TMP/dl-backoff/backoff_until"
 : > "$FAKE_LOG"
 AI_GH_STATE_DIR="$TMP/dl-backoff" AI_GH_DEADLINE_SECONDS=2 "$GH" api during-backoff >/dev/null 2>&1; rc=$?
