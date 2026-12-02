@@ -65,7 +65,7 @@ case "$(uname -s 2>/dev/null || true)" in
     # other users. Prepare the disposable root before opening any fixture cache.
     FIXTURE_ACL_ROOT="$(cygpath -w "$TMP")" powershell.exe -NoProfile -NonInteractive \
       -Command '$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; & icacls.exe "$env:FIXTURE_ACL_ROOT" /inheritance:r /grant:r ("*" + $sid + ":(OI)(CI)(F)") | Out-Null; exit $LASTEXITCODE' \
-      || exit 1
+      || { echo "setup: could not make $TMP private (needs cygpath, powershell.exe and icacls.exe)" >&2; exit 1; }
     AI_TEST_BASH="$(cygpath -w "$BASH")"
     export AI_TEST_BASH
     ;;
