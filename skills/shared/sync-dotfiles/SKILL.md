@@ -422,6 +422,15 @@ If the user wants a dry run first: `bin/ai-memory-sync --dry-run` and
   (without it the fact just gets re-learned later). The command removes the
   file's index line and commits/pushes the private hub in the same transaction;
   do not edit an index or public repository by hand.
+- **Correcting a memory needs `replace`, not a plain edit.** An edit that
+  changes or removes a line forks a `name--<host>.md` copy instead of reaching
+  other machines. Write the corrected text to a file, preview with
+  `bin/ai-memory-sync replace <project> <name.md> <file> --dry-run`, then run
+  it without `--dry-run`. It puts the text in the hub and records the new and
+  previous text hashes in `memory/<project>/.replaced`. On every later sync, a
+  copy holding any older recorded text is overwritten; a copy edited separately
+  (matching no recorded text) still forks, so no text is lost. File times are
+  never used. `replace` refuses a forgotten note.
 - `push` prints `note ...is in the hub but not on this machine`. That is NOT
   automatically a deletion — it is equally "memory from another machine you have
   never pulled". Never delete on that basis; use `forget` only when you know the

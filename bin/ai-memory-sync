@@ -5,12 +5,26 @@ set -uo pipefail
 MODE="${1:-sync}"
 shift || true
 [[ "$MODE" == "sync" || "$MODE" == "pull" || "$MODE" == "forget" ||
-   "$MODE" == "sync-if-stale" || "$MODE" == "compact-index" || "$MODE" == "--dry-run" ]] || {
+   "$MODE" == "sync-if-stale" || "$MODE" == "compact-index" || "$MODE" == "--dry-run" ||
+   "$MODE" == "replace" ]] || {
   echo "usage: ai-memory-sync [sync|sync-if-stale|pull|--dry-run]" >&2
   echo "       ai-memory-sync compact-index <project>" >&2
   echo "       ai-memory-sync forget <project> <file.md> \"<reason>\"" >&2
+  echo "       ai-memory-sync replace <project> <name.md> <new-text-file> [--dry-run]" >&2
   exit 2
 }
+REPLACE_DRY=""
+if [[ "$MODE" == "replace" ]]; then
+  [[ "${4:-}" == "--dry-run" ]] && REPLACE_DRY="--dry-run"
+  if [[ "$#" -lt 3 || "$#" -gt 4 || ( "$#" -eq 4 && -z "$REPLACE_DRY" ) ]] ||
+     [[ ! "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
+    echo "usage: ai-memory-sync replace <project> <name.md> <new-text-file> [--dry-run]" >&2
+    exit 2
+  fi
+  [[ -f "$3" ]] || { echo "No such file: $3" >&2; exit 2; }
+  # Use a full path for the new text so it is found from any folder.
+  set -- "$1" "$2" "$(cd "$(dirname "$3")" && pwd)/$(basename "$3")" ${4:+"$4"}
+fi
 if [[ "$MODE" == "compact-index" ]] &&
    { [[ "$#" -ne 1 ]] || [[ ! "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; }; then
   echo "usage: ai-memory-sync compact-index <project>" >&2
@@ -249,6 +263,15 @@ else
   if [[ "$MODE" == "forget" ]]; then
     AI_MEMORY_HUB_ROOT="$HUB" bash "$SYNC" forget "$@" || fail "tombstone creation failed"
   fi
+  if [[ "$MODE" == "replace" ]]; then
+    if [[ "$REPLACE_DRY" == "--dry-run" ]]; then
+      AI_MEMORY_HUB_ROOT="$HUB" bash "$SYNC" replace "$1" "$2" "$3" --dry-run ||
+        fail "replacement preview failed"
+      log "dry run complete; nothing changed"
+      exit 0
+    fi
+    AI_MEMORY_HUB_ROOT="$HUB" bash "$SYNC" replace "$1" "$2" "$3" || fail "replacement failed"
+  fi
 
   log "union private hub into machine"
   AI_MEMORY_HUB_ROOT="$HUB" bash "$SYNC" pull $DRY || fail "incoming union failed"
@@ -261,7 +284,7 @@ else
     machine_memory_found=1
     break
   done
-  if [[ "$machine_memory_found" -eq 0 && "$MODE" != "forget" ]]; then
+  if [[ "$machine_memory_found" -eq 0 && "$MODE" != "forget" && "$MODE" != "replace" ]]; then
     [[ -d "$MACHINE_CLAUDE_HOME/skills" ]] ||
       fail "no local project memory exists and $MACHINE_CLAUDE_HOME is not a toolkit-managed Claude home"
     bash "$HEALTH" --repo-root "$HUB" --hub-only --coverage-only --ignore-sync-state >/dev/null ||
@@ -272,7 +295,7 @@ else
 
   # A forget run with local memory still includes the machine's recovered
   # index; without it the health gate can reject an already repaired index.
-  if [[ "$MODE" != "forget" || "$machine_memory_found" -eq 1 ]]; then
+  if [[ ( "$MODE" != "forget" && "$MODE" != "replace" ) || "$machine_memory_found" -eq 1 ]]; then
     log "union machine into private hub"
     AI_MEMORY_HUB_ROOT="$HUB" bash "$SYNC" push $DRY || fail "outgoing union failed"
   fi
