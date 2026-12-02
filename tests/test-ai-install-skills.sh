@@ -513,6 +513,28 @@ for home in "$claude" "$codex"; do
 done
 assert_file "$clones/demo-app/.claude/skills/repo-only-skill/SKILL.md"
 
+echo "12b/13 all-scoped source still quarantines old global copies (Windows parity)"
+fixture="$TMP_ROOT/allscoped/repo"; claude="$TMP_ROOT/allscoped/claude"; codex="$TMP_ROOT/allscoped/codex"
+clones="$TMP_ROOT/allscoped/clones"
+make_fixture "$fixture"
+make_demo_clone "$clones"
+for home in "$claude" "$codex"; do
+  mkdir -p "$home/skills/shared-one"
+  echo 'old global copy' > "$home/skills/shared-one/SKILL.md"
+  : > "$home/skills/shared-one/.ai-devops-managed"
+done
+printf '%s\n' '{' '  "schema_version": 1,' '  "skills": {' \
+  '    "client-claude": ["demo-app"],' '    "client-codex": ["demo-app"],' \
+  '    "shared-one": ["demo-app"],' '    "synology-sharesync-triage": ["demo-app"]' \
+  '  }' '}' > "$fixture/config/skill-scope.json"
+AI_SKILL_CLONE_ROOTS="$clones" run_installer "$fixture" "$claude" "$codex" >"$TMP_ROOT/allscoped.out" 2>&1 \
+  || { cat "$TMP_ROOT/allscoped.out"; fail "all-scoped install failed"; }
+grep -Fq 'skipping orphan pruning' "$TMP_ROOT/allscoped.out" && fail "all-scoped source skipped pruning"
+for home in "$claude" "$codex"; do
+  assert_absent "$home/skills/shared-one"
+  assert_file "$home/skills-quarantine/shared-one/SKILL.md"
+done
+
 echo "13/13 repo-scoped dry-run writes nothing and reports the planned move"
 fixture="$TMP_ROOT/repodry/repo"; claude="$TMP_ROOT/repodry/claude"; codex="$TMP_ROOT/repodry/codex"
 clones="$TMP_ROOT/repodry/clones"
