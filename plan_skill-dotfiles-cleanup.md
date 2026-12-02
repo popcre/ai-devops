@@ -15,7 +15,7 @@ Make the skills list easier to use and make “sync my dotfiles” do each setup
 
 Planning date: December 2, 2026. Audit baseline: `63204102`. Planning baseline: [`231c5587`](https://github.com/popcre/ai-devops/commit/231c5587b1bf8981f8ad533c624a9fb9d9dcf610). Work was tracked on [#2977](https://github.com/popcre/ai-devops/issues/2977). The [planning handoff](https://github.com/popcre/ai-devops/blob/ea08a63b5c38e5747bd245cf451c062e5b788d1a/HANDOFF.d/2026-12-02T1421Z-edge-dev3-codex-skill-dotfiles-cleanup.md) records the implementation entry point.
 
-December 2 review: GLM-5.4 High agreed with the removal and retention decisions and recommended revisions to the acceptance criteria. The [review handoff](https://github.com/popcre/ai-devops/blob/7f1d7a6b509eff9720a103d64736f1a923841abd/HANDOFF.d/2026-12-02T1516Z-edge-dev3-codex-skill-dotfiles-review.md) records the findings incorporated below. The [planning pull request](https://github.com/popcre/ai-devops/pull/2980) passed its repository checks and merged. Implementation began from `7f1d7a6b` on December 2.
+December 2 review: GLM-5.4 High agreed with the removal and retention decisions and recommended revisions to the acceptance criteria. The [review handoff](https://github.com/popcre/ai-devops/blob/7f1d7a6b509eff9720a103d64736f1a923841abd/HANDOFF.d/2026-12-02T1516Z-edge-dev3-codex-skill-dotfiles-review.md) records the findings incorporated below. The [planning pull request](https://github.com/popcre/ai-devops/pull/2980) merged at `ea08a63b` with its pull request checks green. Implementation began from `7f1d7a6b` on December 2.
 
 ### Acceptance checks from the review
 
