@@ -173,6 +173,12 @@ deferred(){
   say "GitHub did not answer within ${AI_GH_DEADLINE_SECONDS}s; deferred with no answer either way (AI_GH_DEADLINE_SECONDS)."
   exit 124
 }
+# Waiting behind another local caller is not GitHub being slow: say so, so a
+# deferral on a busy machine is not blamed on GitHub (#2887). Still exit 124.
+deferred_by_lock(){
+  say "another GitHub call on this machine held the throttle lock past ${AI_GH_DEADLINE_SECONDS}s; deferred before asking GitHub, no answer either way (AI_GH_DEADLINE_SECONDS)."
+  exit 124
+}
 fmt_ms(){ printf '%d.%03d' $(( $1 / 1000 )) $(( $1 % 1000 )); }
 # Each probe keeps its own limit, cut to the time the caller has left.
 probe_limit(){
@@ -353,7 +359,7 @@ acquire(){
     # Checked before any reclaim, so a reclaim that keeps failing (Windows refusing
     # to remove an open file) can never keep a NO_WAIT caller spinning.
     if no_wait_expired "$started"; then
-      deadline_passed && deferred
+      deadline_passed && deferred_by_lock
       say "another GitHub call holds the throttle lock; not waiting (AI_GH_NO_WAIT=1)."; exit 75
     fi
     info="$(cat "$LOCK/owner" 2>/dev/null)"; ts="$(echo "$info" | awk '{print $2}')"

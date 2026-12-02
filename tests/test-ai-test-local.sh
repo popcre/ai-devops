@@ -227,6 +227,20 @@ unknown_out="$(guard_run --check-collision)"; unknown_rc=$?
 check 'the explicit collision probe never reports clear without runner status' \
   '[ "$unknown_rc" -eq 4 ] && printf "%s" "$unknown_out" | grep -q unknown'
 
+# A slow GitHub: the explicit collision probe says "deferred" and exits 4
+# quickly; a normal run fails open (#2887).
+cat > "$GHBIN/gh" <<'GH'
+#!/usr/bin/env bash
+[ "${1:-}" = api ] || exit 0
+sleep 30
+GH
+chmod +x "$GHBIN/gh"
+s=$SECONDS; slow_out="$(AI_GH_TOOL_DEADLINE_SECONDS=2 guard_run --check-collision)"; slow_rc=$?; took=$(( SECONDS - s ))
+check 'slow GitHub: collision probe defers with exit 4 quickly' \
+  '[ "$slow_rc" -eq 4 ] && [ "$took" -lt 15 ] && printf "%s" "$slow_out" | grep -q "check deferred"'
+AI_GH_TOOL_DEADLINE_SECONDS=2 guard_run >/dev/null 2>&1; slow_rc=$?
+check 'slow GitHub: a normal run fails open' '[ "$slow_rc" -ne 3 ] && [ "$slow_rc" -ne 4 ]'
+
 # A physical host can register runners against several repositories. Busy
 # names must be compared within their registration scope, not one global pool.
 RDIR_TWO="$WORK/runners/actions-runner-two"; mkdir -p "$RDIR_TWO"

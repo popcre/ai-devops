@@ -1227,7 +1227,9 @@ if (Test-Path $gitBash) {
   $posix = "/" + ($RepoPath.Substring(0,1).ToLower()) + ($RepoPath.Substring(2) -replace '\\','/')
   $syncScript = "$posix/bin/ai-memory-sync"
   # Seed once now and fail visibly if the private hub cannot be verified.
-  & $gitBash -lc "'$syncScript' pull"
+  # Setup is not a quick status read: give GitHub 30 s, not the 3 s default,
+  # so a normal slow answer is not a false "deferred" failure (#2887).
+  & $gitBash -lc "AI_GH_TOOL_DEADLINE_SECONDS=30 '$syncScript' pull"
   if ($LASTEXITCODE -ne 0) { throw "Private memory pull failed; schedule remains disabled." }
 
   # Task Scheduler launching bash.exe directly opens Windows Terminal whenever
