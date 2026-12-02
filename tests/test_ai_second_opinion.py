@@ -431,7 +431,7 @@ class AntigravitySecondOpinion(unittest.TestCase):
         g = ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@l"]
         subprocess.run(g[:3] + ["add", "a.txt"], check=True)
         subprocess.run(g + ["commit", "-qm", "base"], check=True)
-        self.env = dict(os.environ, AI_REVIEW_SIMPLE_AGY=fake, AI_REVIEW_SIMPLE_FAKE_STATE=self.state,
+        self.env = dict(os.environ, AI_REVIEW_SIMPLE_AGY=fake, AI_REVIEW_SIMPLE_FAKE_STATE=self.state, AI_AGY_SANDBOX="1",
                         PYTHONDONTWRITEBYTECODE="1", AI_SECOND_OPINION_HOME=os.path.join(t, "so"))
 
     def tearDown(self):
@@ -472,6 +472,17 @@ class AntigravitySecondOpinion(unittest.TestCase):
             self.assertIn("--sandbox", args)
             self.assertFalse({"--dangerously-skip-permissions", "--yolo"} & set(args))
             self.assertTrue(call["prompt"].startswith("Read-only session:"))
+
+    def test_no_sandbox_disables_shell_never_falls_back(self):
+        self.env["AI_AGY_SANDBOX"] = "0"
+        r = self.run_tool("antigravity", "new", "ns", "q")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("sandbox unavailable", r.stderr)
+        with open(os.path.join(self.state, "agy-calls.jsonl")) as fh:
+            call = json.loads(fh.readline())
+        self.assertNotIn("--settings", call["args"])
+        self.assertNotIn("--sandbox", call["args"])
+        self.assertIn("Shell commands are disabled", call["prompt"])
 
     def test_implement_uses_accept_edits_and_returns_diff(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:

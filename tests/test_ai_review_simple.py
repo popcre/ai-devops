@@ -321,7 +321,7 @@ class AntigravityReviewTests(unittest.TestCase):
             fake += ".cmd"
         self.state = os.path.join(self.tmp, "state")
         self.out = os.path.join(self.tmp, "result.json")
-        self.env = dict(os.environ, AI_REVIEW_SIMPLE_AGY=fake, AI_REVIEW_SIMPLE_FAKE_STATE=self.state,
+        self.env = dict(os.environ, AI_REVIEW_SIMPLE_AGY=fake, AI_REVIEW_SIMPLE_FAKE_STATE=self.state, AI_AGY_SANDBOX="1",
                         PYTHONDONTWRITEBYTECODE="1")
 
     def tearDown(self):
@@ -336,6 +336,15 @@ class AntigravityReviewTests(unittest.TestCase):
             env=self.env, capture_output=True, text=True)
         with open(self.out) as fh:
             return proc.returncode, json.load(fh)
+
+    def test_no_sandbox_disables_shell_never_falls_back(self):
+        self.env["AI_AGY_SANDBOX"] = "0"
+        rc, res = self.run_review("approve")
+        self.assertEqual(rc, 0)
+        args = json.load(open(self.state + ".args"))["args"]
+        self.assertNotIn("--settings", args)
+        self.assertNotIn("--sandbox", args)
+        self.assertFalse({"--dangerously-skip-permissions", "--yolo"} & set(args))
 
     def test_approve_and_revise_verdicts(self):
         rc, res = self.run_review("approve")
