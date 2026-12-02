@@ -134,6 +134,48 @@ class Lane(unittest.TestCase):
         self.assertEqual(lines[0]["head"], ev["head"])
         self.assertEqual(ev["db"]["read_only"], "on")
 
+    def test_log_honors_task_gates_dir(self):
+        ev = self.verify(self.repo({"models/db/productType.js": MODEL}))
+        state = tempfile.mkdtemp()
+        old = os.environ.get("AI_TASK_GATES_DIR")
+        os.environ["AI_TASK_GATES_DIR"] = state
+        try:
+            self.assertEqual(mor.lane_log_path(), os.path.join(state, "model-only-lane.log"))
+            mor.log_use(ev)
+        finally:
+            if old is None:
+                os.environ.pop("AI_TASK_GATES_DIR")
+            else:
+                os.environ["AI_TASK_GATES_DIR"] = old
+        self.assertTrue(pathlib.Path(state, "model-only-lane.log").is_file())
+
+    def test_log_relative_filename(self):
+        ev = self.verify(self.repo({"models/db/productType.js": MODEL}))
+        cwd = os.getcwd()
+        os.chdir(tempfile.mkdtemp())
+        try:
+            mor.log_use(ev, "lane.log")
+            self.assertTrue(pathlib.Path("lane.log").is_file())
+        finally:
+            os.chdir(cwd)
+
+    def test_unwritable_log_refuses_cleanly(self):
+        ev = self.verify(self.repo({"models/db/productType.js": MODEL}))
+        blocker = pathlib.Path(tempfile.mkdtemp(), "not-a-dir")
+        blocker.write_text("x")
+        old_verify, old_env = mor.verify, os.environ.get("AI_TASK_GATES_DIR")
+        mor.verify = lambda *a, **k: ev
+        os.environ["AI_TASK_GATES_DIR"] = str(blocker)
+        try:
+            rc = mor.main(["verify", "/nonexistent", REPO, "--target-branch", "develop"])
+        finally:
+            mor.verify = old_verify
+            if old_env is None:
+                os.environ.pop("AI_TASK_GATES_DIR")
+            else:
+                os.environ["AI_TASK_GATES_DIR"] = old_env
+        self.assertEqual(rc, 3)
+
     def test_migration_present_fails(self):
         for extra in ({"migrations/001.js": "x"}, {"scripts/a.sql": "select 1"},
                       {"scripts/seed-things.js": "x"}, {"supabase/x.json": "{}"}):
