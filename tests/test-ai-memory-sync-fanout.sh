@@ -10,9 +10,12 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 # Load the sync functions without running the CLI.
-eval "$(sed -n '/^copy_fact_union() {$/,/^}$/p' "$ROOT/bin/ai-sync-memory")"
+for fn in copy_fact_union superset_lines text_hash replacement_known replacement_verdict; do
+  eval "$(sed -n "/^$fn() {\$/,/^}\$/p" "$ROOT/bin/ai-sync-memory")"
+done
 DRY_RUN=""
 FORGET_NAME=".forgotten"
+REPLACE_NAME=".replaced"
 run() { "$@"; }
 
 mkdir -p "$work/src" "$work/dst"
