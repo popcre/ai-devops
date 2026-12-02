@@ -44,8 +44,9 @@ jobs:
     # The free hosted lane bounds the same work at 40 minutes (verify.yml).
     # The issue #210 baseline (tests/verification/repo-throughput/, 2026-09-10)
     # measured Blacksmith roughly 2x faster than windows-2025, so this lane on
-    # windows-2025 uses the same 40-minute bound.
-    timeout-minutes: 40
+    # windows-2025 gets more headroom, capped at the owner's 30-minute limit
+    # on any automated timeout.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
