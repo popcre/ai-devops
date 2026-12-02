@@ -50,13 +50,21 @@ disposition. The shared-db hold may exempt only that verified disposition;
 branch movement, overlap, failures and skipped findings remain unresolved.
 Do not add per-push AI reassessment or another review gate.
 
-Merged-source findings use an analysis-only route (#2390): the trusted fixer
-checks out the exact reviewed PR head, verifies its recorded merge remains
-in the repository's current default branch, and repeats those checks before
-disposition. A clean, unchanged checkout may emit the existing trusted INVALID
-evidence. A real or uncertain finding remains open with its source owner for
-a new corrective PR. This route never publishes a FIXED result, silently
-targets main, or changes any consumer's production hold policy.
+Merged-source findings are fixed forward (#2367, replacing the analysis-only
+route of #2390). Measured 2026-12-02 in `popcre/shared-db`: 44 of 53 open
+findings were parked on their source owner because the source PR had merged
+before the fixer ran (median open-to-merge is 33 minutes), and 15 finished
+fix PRs sat open because nothing merged them. The trusted fixer now verifies
+the recorded merge is in the repository's current default branch, makes the
+fix on that branch as it stands, opens `review-fix/<issue>` as its own PR
+(`Closes #<issue>`) and queues it to merge with the runner's own login;
+required checks still decide. Up to three fix-forward jobs run side by side.
+A condition that clears by itself (the finding's own fix PR exists, another
+open PR already closes it) leaves the finding pending for the next sweep. A
+finding parked while its source was open gets one fix-forward attempt after
+the merge, and a fix PR GitHub retargeted onto the default branch is adopted
+or retired the same way. A closed, unmerged source still never falls back to
+the default branch.
 
 Acceptance requires an actual current finding to produce a usable fix, safe
 stale retirement and retained findings, duplicate and overlap prevention,

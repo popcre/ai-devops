@@ -307,7 +307,8 @@ def deliver(catalog_path, claude_json, dry):
                 existing = json.load(open(mcp_path)) if os.path.exists(mcp_path) else {}
                 new_servers = {k: v for k, v in (existing.get("mcpServers") or {}).items() if k not in managed}
                 new_servers.update(wanted)
-                _write_if_changed(mcp_path, json.dumps({"mcpServers": new_servers}, indent=2) + "\n", dry)
+                existing["mcpServers"] = new_servers  # keep other top-level keys (#2918)
+                _write_if_changed(mcp_path, json.dumps(existing, indent=2) + "\n", dry)
             entry = projects.setdefault(_project_key(projects, root), {})
             servers = entry.setdefault("mcpServers", {})
             before = dict(servers)

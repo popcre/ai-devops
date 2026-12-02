@@ -247,7 +247,7 @@ class Lane(unittest.TestCase):
 
 class Promote(unittest.TestCase):
     """promote/* branch: one commit on develop, sandbox tree minus forbidden deletions."""
-    def setup(self, deletions, extra=None, branch="promote/im-x", two_commits=False):
+    def setup(self, deletions, extra=None, branch="promote/im-x", two_commits=False, sandbox_extra=None):
         d = tempfile.mkdtemp()
         sh(d, "init", "-q", "-b", "develop")
         w = lambda p, c: (pathlib.Path(d, p).parent.mkdir(parents=True, exist_ok=True), pathlib.Path(d, p).write_text(c))
@@ -258,6 +258,7 @@ class Promote(unittest.TestCase):
                  "tests/unit/writer.test.js": "require('../../scripts/seed-writer');\n",
                  "tests/unit/other.test.js": "require('../../app');\n", "lib.js": "2\n",
                  "tests/unit/commented.test.js": "// require('../../scripts/seed-writer');\nit(\"require('../../scripts/seed-writer')\", () => require('../../app'));\n"}
+        files.update(sandbox_extra or {})
         for p, c in files.items():
             w(p, c)
         sh(d, "add", "-A"); sh(d, "commit", "-qm", "sandbox")
@@ -320,7 +321,7 @@ class Promote(unittest.TestCase):
             self.run_promote(d, sb)
 
     def test_no_sandbox_build_refused(self):
-        d, sb = self.setup(["scripts/seed-writer.js"])
+        d, sb = self.setup(["scripts/seed-writer.js", "tests/unit/writer.test.js"])
         with self.assertRaisesRegex(mor.Refused, "Cloud Build"):
             self.run_promote(d, sb, build=False)
 
@@ -342,6 +343,25 @@ class Promote(unittest.TestCase):
         d, sb = self.setup(["scripts/seed-writer.js", "tests/unit/commented.test.js"])
         with self.assertRaisesRegex(mor.Refused, "imports no excluded file"):
             self.run_promote(d, sb)
+
+    def test_dependent_importing_surviving_code_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js", "tests/unit/writer.test.js", "tests/unit/mixed.test.js"],
+                           sandbox_extra={"tests/unit/mixed.test.js": "require('../../scripts/seed-writer');\nrequire('../../lib');\n"})
+        with self.assertRaisesRegex(mor.Refused, "also imports surviving code: tests/unit/mixed.test.js -> lib"):
+            self.run_promote(d, sb)
+
+    def test_surviving_file_importing_excluded_refused(self):
+        d, sb = self.setup(["scripts/seed-writer.js"])
+        with self.assertRaisesRegex(mor.Refused, "surviving file imports an excluded file: tests/unit/writer.test.js"):
+            self.run_promote(d, sb)
+
+    def test_template_expression_require_seen(self):
+        self.assertEqual(mor.code_requires("const a = `x ${require('./seed')} y`;"), ["./seed"])
+        self.assertEqual(mor.code_requires("const a = `require('./no')`;"), [])
+
+    def test_escaped_quote_in_require_refused(self):
+        with self.assertRaisesRegex(mor.Refused, "escaped"):
+            mor.code_requires("require('./a\\'b')")
 
 
 if __name__ == "__main__":

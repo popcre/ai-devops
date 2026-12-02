@@ -340,7 +340,10 @@ def resolve_opencode():
 # and a denied command ends the turn with no answer. Read-only turns therefore
 # get a session-only allow-list of commands that only read and cannot write
 # files or launch other programs (agy refuses output redirection on its own),
-# plus a prompt rule naming that list. Never yolo / skip-permissions.
+# plus a prompt rule naming that list. `--sandbox` also runs those commands in
+# agy's terminal sandbox, which blocks ~/.config, AppData and credential files,
+# so an allowed `cat` cannot read host secrets (#2767). Never yolo /
+# skip-permissions.
 AGY_READONLY_COMMANDS = ("grep", "ls", "cat", "head", "wc")
 AGY_READONLY_SETTINGS = json.dumps(
     {"permissions": {"allow": [f"command({c})" for c in AGY_READONLY_COMMANDS]}},
@@ -359,6 +362,46 @@ def agy_readonly_settings_file():
             os.unlink(path)
         except OSError:
             pass
+
+
+def agy_sandbox_available():
+    """True when agy's terminal sandbox can really run here. agy silently turns
+    `--sandbox` off on Windows before 11 24H2 (build 26100) and on Linux that
+    blocks unprivileged user namespaces, so the allow-list must not be trusted
+    there (#2767). AI_AGY_SANDBOX=0/1 overrides for tests."""
+    forced = os.environ.get("AI_AGY_SANDBOX")
+    if forced in ("0", "1"):
+        return forced == "1"
+    if os.name == "nt":
+        try:
+            return sys.getwindowsversion().build >= 26100
+        except Exception:
+            return False
+    for path, bad in (("/proc/sys/kernel/apparmor_restrict_unprivileged_userns", "1"),
+                      ("/proc/sys/kernel/unprivileged_userns_clone", "0")):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                if fh.read().strip() == bad:
+                    return False
+        except OSError:
+            pass
+    return True
+
+
+# Without a working sandbox, read-only turns get no shell allow-list at all:
+# agy then refuses every shell command, so secrets stay unreadable.
+AGY_NOSHELL_RULE = (
+    "Read-only session: use only your file reading and file search tools. Shell "
+    "commands are disabled here because this machine has no command sandbox; any "
+    "shell command is refused and ends your turn with no answer.\n\n"
+)
+AGY_NOSHELL_NOTICE = ("antigravity: command sandbox unavailable on this machine "
+                      "(needs Windows 11 24H2+ or Linux user namespaces); shell "
+                      "commands disabled for this read-only turn.")
+
+
+def agy_readonly_rule():
+    return AGY_READONLY_RULE if agy_sandbox_available() else AGY_NOSHELL_RULE
 
 
 AGY_READONLY_RULE = (
@@ -728,8 +771,11 @@ def run_antigravity_once(spec, prompt, work, timeout, observe=None):
             env[n] = os.environ[n]
     cmd = [agy, "--mode", "plan", "--model", spec["model"], "--output-format", "json",
            "--print-timeout", f"{timeout}s"]
+    if not agy_sandbox_available():
+        print(AGY_NOSHELL_NOTICE, file=sys.stderr)
+        return _run_antigravity_proc(cmd, AGY_NOSHELL_RULE + prompt, work, env, timeout, observe)
     with agy_readonly_settings_file() as settings:
-        return _run_antigravity_proc(cmd + ["--settings", settings],
+        return _run_antigravity_proc(cmd + ["--settings", settings, "--sandbox"],
                                      AGY_READONLY_RULE + prompt, work, env, timeout, observe)
 
 

@@ -10,6 +10,9 @@ name: review-fixer
 # model. Stale retirement uses pull_request_target, finding-closed events and
 # the two-hourly schedule; push and delete triggers were removed (step 1.5).
 # Each repository/target branch has one publisher across all entrypoints.
+# A finding whose source PR already merged is fixed forward on the default
+# branch in its own PR and queued to merge (#2367); those run in up to three
+# jobs side by side, and only the first also retires stale fix PRs.
 
 on:
   issues:
@@ -94,6 +97,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TARGET: ${{ matrix.target }}
       ISSUES: ${{ toJSON(matrix.issues) }}
+      RETIRE: ${{ matrix.retire }}
       PYTHONDONTWRITEBYTECODE: '1'
       AI_GH_SIGNATURE: Posted by review-fixer workflow run ${{ github.run_id }}
       REVIEW_FIXER_TRUSTED_ROOT: ${{ github.workspace }}/caller-trusted
@@ -115,10 +119,20 @@ jobs:
         run: |
           set -uo pipefail
           export PATH="$HOME/.local/bin:$PATH"
-          python3 toolkit/tools/ci/review-fixer-state.py retire "$TARGET" || exit 1
+          if [ "$RETIRE" != false ]; then
+            python3 toolkit/tools/ci/review-fixer-state.py retire "$TARGET" || exit 1
+          fi
           todo="$(jq -r '.[]' <<< "$ISSUES")"
           status=0
           for n in $todo; do
+            # The job has 45 minutes. Give each agent run what is left and stop
+            # starting new ones near the end; the next sweep takes the rest.
+            left=$(( 42 - SECONDS / 60 ))
+            if [ "$left" -lt 10 ]; then echo "#$n: left for the next sweep (job time nearly used)"; continue; fi
+            export REVIEW_FIXER_TIMEOUT_MINUTES=$(( left < 40 ? left : 40 ))
+            # A finding parked while its source was open gets one fix-forward
+            # attempt once that source has merged.
+            python3 toolkit/tools/ci/review-fixer-state.py revive "$n" || true
             labels="$(bash toolkit/bin/ai-gh issue view "$n" --repo "$GITHUB_REPOSITORY" --json state,labels \
               --jq '.state + " " + ([.labels[].name] | join(","))')"
             case "$labels" in

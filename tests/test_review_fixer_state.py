@@ -397,6 +397,12 @@ class StateTests(unittest.TestCase):
         self.assertTrue(any(c[:3] == ("issue", "edit", 7) and "--remove-label" in c for c in self.commands))
         self.assertFalse(any(c[:2] == ("issue", "close") for c in self.commands))
 
+    def test_idle_limit_boundary_is_thirty_minutes(self):
+        self.pulls = [self.fixer_pr()]
+        for mins, stale in ((29, False), (31, True)):
+            self.fix_detail = {"updated_at": (m.now() - m.timedelta(minutes=mins)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+            self.assertEqual(self.state.fix_pr_stale(self.pulls[0]) is not None, stale, mins)
+
     def test_conflicting_fix_pr_is_retired_and_finding_re_dispatched_once(self):
         self.fix_detail = {"mergeable": False}
         self.pulls = [self.fixer_pr()]
@@ -637,64 +643,269 @@ class StateTests(unittest.TestCase):
             self.assertEqual(runners, [expected])
 
 
-class MergedAnalysis(unittest.TestCase):
+class MergedFixForward(unittest.TestCase):
+    """#2367: a finding whose source PR merged is fixed forward on the default
+    branch, lands as its own queued PR, and is never parked on a person for a
+    condition that clears by itself."""
+
     def setUp(self):
-        env = patch.dict(os.environ, GITHUB_REPOSITORY="o/r")
+        env = patch.dict(os.environ, GITHUB_REPOSITORY="o/r", GITHUB_EVENT_NAME="schedule", AI_GH_SIGNATURE="Posted by test")
         env.start(); self.addCleanup(env.stop)
         self.pr = source()
         self.pr.update(state="closed", merged=True, merge_commit_sha=NEXT)
         self.comparison = {"status": "ahead", "base_commit": {"sha": NEXT}, "merge_base_commit": {"sha": NEXT}}
         self.repository = {"full_name": "o/r", "default_branch": "main"}
-        api = patch.object(m, "api", side_effect=self.api)
-        api.start(); self.addCleanup(api.stop)
+        self.issue = finding()
+        self.open_pulls, self.commands, self.user_commands = [], [], []
+        self.fix_detail = {"mergeable": True, "updated_at": m.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
+        self.closing, self.forward = [], (False, False, False)
+        self.merge_refusals = 0
+        for name, effect in (("api", self.api), ("gh", self.gh), ("gh_user", self.gh_user), ("paged", self.paged)):
+            patcher = patch.object(m, name, side_effect=effect)
+            patcher.start(); self.addCleanup(patcher.stop)
         self.state = m.State()
-        self.data, _ = self.state.source(finding())
+        for name, effect in (("closing_prs", lambda issue: list(self.closing)),
+                             ("forward_pr_state", lambda number: self.forward)):
+            patcher = patch.object(self.state, name, side_effect=effect)
+            patcher.start(); self.addCleanup(patcher.stop)
+        self.data, _ = self.state.source(self.issue)
 
     def api(self, endpoint):
         if endpoint == "repos/o/r/pulls/2": return copy.deepcopy(self.pr)
+        if endpoint == "repos/o/r/pulls/9": return {"number": 9, **self.fix_detail}
         if endpoint == "repos/o/r": return copy.deepcopy(self.repository)
         if endpoint == f"repos/o/r/compare/{NEXT}...main": return copy.deepcopy(self.comparison)
-        if endpoint == "repos/o/r/issues/7": return finding()
+        if endpoint == "repos/o/r/issues/7": return copy.deepcopy(self.issue)
         raise AssertionError(endpoint)
 
-    def test_verified_merged_source_does_not_need_deleted_branch(self):
-        self.assertTrue(self.data["analysis_only"])
-        self.assertEqual(self.data["target_head"], HEAD)
+    def gh(self, *args):
+        self.commands.append(args)
+        return ""
+
+    def gh_user(self, *args):
+        self.user_commands.append(args)
+        if self.merge_refusals:
+            self.merge_refusals -= 1
+            raise subprocess.CalledProcessError(1, args, "", "refused")
+        return ""
+
+    def paged(self, endpoint):
+        if "/pulls?" in endpoint: return copy.deepcopy(self.open_pulls)
+        if "labels=review-finding" in endpoint: return [copy.deepcopy(self.issue)]
+        if "/issues?" in endpoint: return []
+        raise AssertionError(endpoint)
+
+    def labelled(self, name):
+        return any("--add-label" in c and name in c for c in self.commands)
+
+    def fix_pr(self, data=None, base="main"):
+        return {"number": 9, "base": {"ref": base}, "head": {"ref": "review-fix/7", "repo": {"full_name": "o/r"}},
+                "body": m.encoded_marker(data or self.data)}
+
+    def test_merged_source_targets_the_default_branch_at_its_merge(self):
+        self.assertIs(self.data["fix_forward"], True)
+        self.assertEqual((self.data["target_branch"], self.data["target_head"]), ("main", NEXT))
+        self.assertNotIn("analysis_only", self.data)
         self.assertIsNone(self.state.current(self.data))
 
-    def test_moved_reviewed_head_refuses_analysis(self):
-        self.pr["head"]["sha"] = NEXT
-        self.assertIn("source moved", self.state.current(self.data))
+    def test_commits_pushed_after_the_review_do_not_stop_a_merged_finding(self):
+        self.pr["head"]["sha"] = "c" * 40
+        self.assertIsNone(self.state.current(self.data))
+        self.assertTrue(self.state.check(self.data))
+        self.assertFalse(self.labelled("fixer-deferred"))
 
-    def test_closed_unmerged_source_remains_refused(self):
+    def test_closed_unmerged_source_never_falls_back_to_the_default_branch(self):
         self.pr["merged"] = False
         self.assertIn("identity changed", self.state.current(self.data))
-        del self.data["analysis_only"]
-        self.assertEqual(self.state.current(self.data), "source PR is closed")
+        data, _ = self.state.source(self.issue)
+        self.assertNotIn("fix_forward", data)
+        self.assertEqual(self.state.current(data), "source PR is closed")
 
-    def test_changed_merge_and_default_branch_refuse_analysis(self):
+    def test_changed_merge_and_default_branch_refuse(self):
         self.pr["merge_commit_sha"] = HEAD
         self.assertIn("identity changed", self.state.current(self.data))
         self.pr["merge_commit_sha"] = NEXT
         self.repository["default_branch"] = "changed"
         self.assertIn("current default branch", self.state.current(self.data))
 
-    def test_nonancestor_or_incomplete_comparison_refuses_analysis(self):
+    def test_source_merged_into_another_branch_is_not_fixed_on_the_default_branch(self):
+        self.pr["base"]["ref"] = "release"
+        data, _ = self.state.source(self.issue)
+        self.assertIn("current default branch", self.state.current(data))
+
+    def test_nonancestor_or_incomplete_comparison_refuses(self):
         for value in ({"status": "diverged", "base_commit": {"sha": NEXT}, "merge_base_commit": {"sha": HEAD}},
                       {"status": "ahead"}, {"status": "behind", "base_commit": {"sha": NEXT}, "merge_base_commit": {"sha": NEXT}}):
             self.comparison = value
             self.assertIn("not an ancestor", self.state.current(self.data))
 
-    def test_clean_exact_checkout_may_be_dispositioned(self):
-        with patch.object(m.subprocess, "check_output", side_effect=[HEAD + "\n", ""]), patch.object(
-                self.state, "pulls", side_effect=AssertionError("analysis never reserves a publication target")):
-            self.assertTrue(self.state.check(self.data, "/private/analysis"))
+    def test_forged_receipt_cannot_claim_fix_forward_for_an_unmerged_source(self):
+        self.pr.update(state="open", merged=False)
+        self.assertIn("identity changed", self.state.current(self.data))
+        with self.assertRaises(ValueError):
+            m.validate({**self.data, "fix_forward": "yes"}, "o/r")
 
-    def test_dirty_or_changed_checkout_cannot_be_dispositioned(self):
-        for checked, dirty in ((HEAD, "?? injected.py\n"), (NEXT, "")):
-            with patch.object(m.subprocess, "check_output", side_effect=[checked + "\n", dirty]), patch.object(self.state, "defer") as defer:
-                self.assertFalse(self.state.check(self.data, "/private/analysis"))
-                defer.assert_called_once()
+    def test_other_findings_fix_prs_do_not_block_or_park_this_one(self):
+        self.open_pulls = [{"number": 11, "base": {"ref": "main"}, "head": {"ref": "review-fix/8"}},
+                           {"number": 12, "base": {"ref": "main"}, "head": {"ref": "someone/work"}}]
+        self.assertTrue(self.state.check(self.data))
+        self.assertFalse(self.commands)
+
+    def test_existing_own_fix_pr_and_a_pr_already_closing_the_finding_leave_it_pending(self):
+        self.open_pulls = [self.fix_pr()]
+        self.assertFalse(self.state.check(self.data))
+        self.open_pulls, self.closing = [], [41]
+        self.assertFalse(self.state.check(self.data))
+        self.assertFalse(self.commands, "a self-clearing condition must not label, comment or assign")
+
+    def test_changed_paths_compare_against_the_checkout_start_not_the_merge(self):
+        with patch.object(m.subprocess, "check_output", return_value="a.py\0") as output:
+            self.assertEqual(self.state.changed_paths(self.data, "/work"), {"a.py"})
+            self.assertIn("HEAD", output.call_args[0][0])
+            self.assertNotIn(NEXT, output.call_args[0][0])
+
+    def test_trusted_adapter_collision_still_defers_a_fix_forward_change(self):
+        with tempfile.TemporaryDirectory() as trusted:
+            (Path(trusted) / "scripts").mkdir()
+            (Path(trusted) / "scripts/review-fixer-lifecycle.mjs").write_text("")
+            refused = subprocess.CompletedProcess([], 3, '{"state":"defer","reason":"claim #5"}', "")
+            with patch.dict(os.environ, REVIEW_FIXER_TRUSTED_ROOT=trusted), patch.object(
+                    m.subprocess, "check_output", return_value="supabase/migrations/1.sql\0"), patch.object(
+                    m.subprocess, "run", return_value=refused):
+                self.assertFalse(self.state.check(self.data, "/work"))
+        self.assertTrue(self.labelled("fixer-deferred"))
+
+    def test_automerge_uses_the_runner_login_and_falls_back_to_a_strategy(self):
+        self.assertTrue(self.state.automerge(9))
+        self.assertEqual(self.user_commands, [("pr", "merge", 9, "--repo", "o/r", "--auto")])
+        self.user_commands, self.merge_refusals = [], 1
+        self.assertTrue(self.state.automerge(9))
+        self.assertEqual(self.user_commands[-1], ("pr", "merge", 9, "--repo", "o/r", "--auto", "--squash"))
+        self.merge_refusals = 2
+        self.assertFalse(self.state.automerge(9))
+        self.assertFalse(self.commands, "the read-only workflow token never merges")
+
+    def test_gh_user_drops_the_workflow_token(self):
+        fresh = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fresh)
+        done = subprocess.CompletedProcess([], 0, "ok\n", "")
+        with patch.dict(os.environ, GH_TOKEN="workflow", GITHUB_TOKEN="workflow"), patch.object(
+                fresh.subprocess, "run", return_value=done) as run:
+            self.assertEqual(fresh.gh_user("pr", "merge", 9), "ok")
+            environment = run.call_args[1]["env"]
+            self.assertNotIn("GH_TOKEN", environment)
+            self.assertNotIn("GITHUB_TOKEN", environment)
+            self.assertEqual(environment["AI_GH_CALLER"], "review-fixer")
+
+    def test_fresh_fix_forward_pr_is_queued_to_merge_and_left_open(self):
+        self.open_pulls = [self.fix_pr()]
+        self.state.retire("main")
+        self.assertEqual(self.user_commands, [("pr", "merge", 9, "--repo", "o/r", "--auto")])
+        self.assertFalse(any(c[:2] == ("pr", "close") for c in self.commands))
+
+    def test_fix_forward_pr_already_set_to_merge_is_not_queued_twice(self):
+        self.open_pulls, self.forward = [self.fix_pr()], (False, True, False)
+        self.state.retire("main")
+        self.assertFalse(self.user_commands)
+        self.assertFalse(self.commands)
+
+    def test_fix_forward_pr_waiting_in_the_merge_queue_is_never_idle(self):
+        self.fix_detail["updated_at"] = (m.now() - m.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.open_pulls, self.forward = [self.fix_pr()], (False, True, True)
+        self.state.retire("main")
+        self.assertFalse(self.commands)
+
+    def test_idle_or_conflicting_fix_forward_pr_is_retired_and_re_dispatched_once(self):
+        self.fix_detail["updated_at"] = (m.now() - m.timedelta(minutes=31)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.open_pulls = [self.fix_pr()]
+        self.state.retire("main")
+        self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
+        self.assertTrue(self.labelled("fixer-redispatched"))
+        self.commands, self.forward = [], (True, True, False)
+        self.fix_detail["updated_at"] = m.now().strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.issue["labels"].append({"name": "fixer-redispatched"})
+        self.state.retire("main")
+        self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
+        self.assertTrue(self.labelled("fixer-deferred"), "the second stale attempt goes to its owner")
+
+    def test_unreadable_fix_forward_state_is_never_guessed_stale(self):
+        self.fix_detail["updated_at"] = (m.now() - m.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.open_pulls, self.forward = [self.fix_pr()], None
+        self.state.retire("main")
+        self.assertFalse(self.commands)
+        self.assertFalse(self.user_commands)
+
+    def old_receipt(self):
+        return {"issue": 7, "source_pr": 2, "repository": "o/r", "reviewed_head": HEAD,
+                "target_branch": "owner/work", "target_head": HEAD, "owner": "owner"}
+
+    def test_fix_pr_retargeted_by_github_after_its_source_merged_is_adopted(self):
+        self.open_pulls = [self.fix_pr(self.old_receipt())]
+        self.state.retire("main")
+        self.assertEqual(self.user_commands, [("pr", "merge", 9, "--repo", "o/r", "--auto")])
+        self.assertFalse(any(c[:2] == ("pr", "close") for c in self.commands))
+
+    def test_stale_retargeted_fix_pr_is_retired_for_one_fix_forward_attempt(self):
+        self.fix_detail["mergeable"] = False
+        self.open_pulls = [self.fix_pr(self.old_receipt())]
+        self.state.retire("main")
+        self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
+        self.assertTrue(self.labelled("fixer-redispatched"))
+        self.assertFalse(self.labelled("fixer-deferred"))
+
+    def test_retargeted_receipt_must_still_bind_the_real_finding_and_base(self):
+        for receipt in ({**self.old_receipt(), "reviewed_head": NEXT}, {**self.old_receipt(), "owner": "intruder"}):
+            self.open_pulls = [self.fix_pr(receipt)]
+            self.state.retire("main")
+        self.open_pulls = [self.fix_pr(self.old_receipt(), base="elsewhere")]
+        self.state.retire("elsewhere")
+        self.assertFalse(self.commands)
+        self.assertFalse(self.user_commands)
+
+    def test_sweep_splits_fix_forward_findings_and_only_the_first_job_retires(self):
+        issues = [{**finding(n), "number": n} for n in (15, 9, 12, 7, 20)]
+        with patch.object(m, "paged", side_effect=lambda e: [] if "/pulls?" in e or "ci-red" in e else copy.deepcopy(issues)):
+            plan = self.state.plan()["include"]
+        self.assertEqual([x["issues"] for x in plan], [[7, 15], [9, 20], [12]])
+        self.assertEqual([x["retire"] for x in plan], [True, False, False])
+        self.assertEqual({x["target"] for x in plan}, {"main"})
+        self.assertEqual(len({x["key"] for x in plan}), 3)
+        self.assertEqual(plan[0]["key"], m.hashlib.sha256(b"main").hexdigest())
+
+    def test_one_fix_forward_finding_makes_one_job(self):
+        plan = self.state.plan()["include"]
+        self.assertEqual([(x["issues"], x["retire"]) for x in plan], [([7], True)])
+
+    def test_finding_parked_while_its_source_was_open_is_revived_once_after_merge(self):
+        self.issue["labels"] += [{"name": "fixer-deferred"}, {"name": "fixer-done"}]
+        self.assertEqual(self.state.plan()["include"][0]["issues"], [7])
+        self.assertTrue(self.state.revive(7))
+        self.assertTrue(self.labelled("fixer-redispatched"))
+        removed = {c[c.index("--remove-label") + 1] for c in self.commands if "--remove-label" in c}
+        self.assertEqual(removed, {"fixer-deferred", "fixer-done"})
+        self.assertTrue(any(c[:2] == ("issue", "comment") for c in self.commands))
+
+    def test_revival_is_spent_failed_or_open_source_findings_stay_parked(self):
+        base = self.issue["labels"] + [{"name": "fixer-deferred"}]
+        for extra in ("fixer-redispatched", "fixer-failed"):
+            self.issue["labels"] = base + [{"name": extra}]
+            self.assertFalse(self.state.revive(7))
+            self.assertEqual(self.state.plan(), {"include": []})
+        self.issue["labels"] = base
+        self.pr.update(state="open", merged=False)
+        self.assertFalse(self.state.revive(7))
+        self.assertEqual(self.state.plan(), {"include": []})
+        self.issue["labels"] = [{"name": "review-finding"}, {"name": "fixer-done"}]
+        self.pr.update(state="closed", merged=True)
+        self.assertFalse(self.state.revive(7), "a finding with a live outcome and no deferral is not revived")
+        self.assertFalse(self.commands)
+
+    def test_workflow_hands_each_job_its_retire_flag_time_limit_and_revival(self):
+        workflow = (ROOT / ".github/workflows/review-fixer.yml").read_text()
+        self.assertIn("RETIRE: ${{ matrix.retire }}", workflow)
+        self.assertIn('if [ "$RETIRE" != false ]; then', workflow)
+        self.assertIn("REVIEW_FIXER_TIMEOUT_MINUTES", workflow)
+        self.assertLess(workflow.index("review-fixer-state.py revive"), workflow.index("issue view \"$n\""))
 
 
 if __name__ == "__main__":

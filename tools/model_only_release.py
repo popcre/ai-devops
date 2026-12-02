@@ -432,24 +432,47 @@ REQUIRE_RE = re.compile(r"""require\(\s*['"]([^'"]+)['"]\s*\)""")
 
 
 def mask_strings(code):
-    """Same length as code; string/template contents blanked so text inside them is never code."""
-    out, quote, i = list(code), None, 0
-    while i < len(code):
+    """Same length as code; string/template text blanked so text inside it is never code.
+    Template ${...} expressions stay visible because they are executable code."""
+    out, i, n = list(code), 0, len(code)
+    stack = []  # open contexts: a quote char, or "{" for a code brace (inside ${...} or plain)
+    while i < n:
         c = code[i]
-        if quote:
+        top = stack[-1] if stack else None
+        if top in ("'", '"', "`"):
             if c == "\\":
                 out[i] = " "
-                if i + 1 < len(code):
+                if i + 1 < n:
                     out[i + 1] = " "
                 i += 2; continue
-            if c == quote:
-                quote = None
+            if c == top:
+                stack.pop()
+            elif top == "`" and code.startswith("${", i):
+                stack.append("${"); i += 2; continue
             else:
                 out[i] = " "
         elif c in "'\"`":
-            quote = c
+            stack.append(c)
+        elif c == "{":
+            stack.append("{")
+        elif c == "}" and top in ("{", "${"):
+            stack.pop()
         i += 1
     return "".join(out)
+
+
+def literal_end(code, start, quote):
+    """Index of the closing quote of a plain literal; escapes refuse (never guessed)."""
+    i = start
+    while i < len(code):
+        if code[i] == "\\":
+            raise Refused("escaped character in require literal")
+        if code[i] == quote:
+            return i
+        if code[i] == "\n":
+            break
+        i += 1
+    raise Refused("unterminated require literal")
 
 
 def code_requires(src):
@@ -458,8 +481,7 @@ def code_requires(src):
     found = []
     for m in re.finditer(r"\brequire\s*\(\s*(['\"])", masked):
         start = m.end()
-        end = code.find(m.group(1), start)
-        require(end > start, "unterminated require literal")
+        end = literal_end(code, start, m.group(1))
         # Only a complete single-literal call counts: require('x') — never a computed name.
         if re.match(r"\s*\)", code[end + 1:]):
             found.append(code[start:end])
@@ -470,24 +492,38 @@ def module_of(path):
     return path[:-3] if path.endswith(".js") else path
 
 
+def relative_targets(path, src):
+    """Repo-relative modules named by each relative require in one JS file."""
+    return [module_of(os.path.normpath(os.path.join(os.path.dirname(path), t)))
+            for t in code_requires(src) if t.startswith(".")]
+
+
 def excluded_dependents_ok(root, sandbox, excluded):
-    """Each excluded path is lane-forbidden, or a tests/ or scripts/ JS file whose
-    every relative require of a changed module points only at excluded files."""
+    """Each excluded path is lane-forbidden, or a tests/ or scripts/ JS file that
+    imports at least one excluded file and whose every relative require points
+    only at excluded files (so no surviving code loses its test)."""
     forbidden_set = {p for p in excluded if forbidden(p)}
     require(forbidden_set, "promote branch excludes no lane-forbidden file")
+    excluded_modules = {module_of(e) for e in excluded}
     for path in sorted(set(excluded) - forbidden_set):
         require(path.endswith(".js") and path.startswith(("tests/", "scripts/")),
                 f"excluded path is neither lane-forbidden nor a dependent test/script: {path}")
-        src = git(root, "show", f"{sandbox}:{path}")
-        hits = []
-        for target in code_requires(src):
-            if not target.startswith("."):
-                continue
-            resolved = os.path.normpath(os.path.join(os.path.dirname(path), target))
-            if module_of(resolved) in {module_of(e) for e in excluded}:
-                hits.append(resolved)
-        require(hits, f"excluded dependent imports no excluded file: {path}")
+        targets = relative_targets(path, git(root, "show", f"{sandbox}:{path}"))
+        require(any(t in excluded_modules for t in targets),
+                f"excluded dependent imports no excluded file: {path}")
+        surviving = sorted(t for t in targets if t not in excluded_modules)
+        require(not surviving, f"excluded dependent also imports surviving code: {path} -> {', '.join(surviving)}")
     return sorted(forbidden_set), sorted(set(excluded) - forbidden_set)
+
+
+def no_dangling_imports(root, head, excluded):
+    """No JS file that survives on the promote head may require an excluded file."""
+    excluded_modules = {module_of(e) for e in excluded}
+    listing = git(root, "ls-tree", "-r", "-z", "--name-only", head)
+    for path in sorted(p for p in listing.split("\0") if p.endswith(".js")):
+        dangling = sorted(t for t in relative_targets(path, git(root, "show", f"{head}:{path}"))
+                          if t in excluded_modules)
+        require(not dangling, f"surviving file imports an excluded file: {path} -> {', '.join(dangling)}")
 
 
 def sandbox_build(repo, sandbox):
@@ -532,6 +568,7 @@ def verify_promote(root, repo, target_branch, build_fn=sandbox_build, remote_fn=
             "promote tree adds or changes files relative to the sandbox-albert head")
     excluded = [p for _, p in changes]
     forbidden_paths, dependents = excluded_dependents_ok(root, sandbox, excluded)
+    no_dangling_imports(root, head, excluded)
     build_id = build_fn(repo, sandbox)
     return {"branch": branch, "head": head, "develop": develop, "sandbox_head": sandbox,
             "sandbox_build": build_id, "excluded_forbidden": forbidden_paths,

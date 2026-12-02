@@ -241,20 +241,21 @@ for changed_state in "$GOOD_HEAD|deadbeef|$BASE_SHA" "$PROSE_HEAD|deadbeef|$GOOD
   check "head, base or queue movement invalidates path classification" "test '$RC' -eq 1 && printf '%s' \"\$OUT\" | grep -q 'changed during path classification'"
 done
 
-ADV_JOBS="$(printf 'windows-offline\tsuccess\tcompleted\nlinux-offline\tsuccess\tcompleted\nfast-classifier / select\tsuccess\tcompleted\nfast-classifier / validate\tsuccess\tcompleted\nverification-closure\tsuccess\tcompleted\nwindows-offline-warpbuild-proof (3)\tpending\tqueued\nwindows-offline-warpbuild-proof (4)\tpending\tqueued\n')"
-set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tqueued\t\n')" "$ADV_JOBS"
+ADV_JOBS="$(printf 'windows-offline\tsuccess\tcompleted\nlinux-offline\tsuccess\tcompleted\nfast-classifier / select\tsuccess\tcompleted\nfast-classifier / validate\tsuccess\tcompleted\nverification-closure\tsuccess\tcompleted\n')"
+STALE_WARP_JOBS="$(printf '%s' "$ADV_JOBS" | sed '/verification-closure/a windows-offline-warpbuild-proof (3)\tpending\tqueued')"
+set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tqueued\t\n')" "$STALE_WARP_JOBS"
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
-check "queued advisory WarpBuild proof does not stall complete evidence" "test '$RC' -eq 0 && printf '%s' \"\$OUT\" | grep -q 'advisory'"
-GROK_PENDING_JOBS="$(printf '%s' "$ADV_JOBS" | sed '/windows-offline-warpbuild-proof (3)/a windows-reviewer-fallback-grok\tpending\tqueued')"
+check "queued job from the retired WarpBuild lane fails closed" "test '$RC' -eq 1"
+GROK_PENDING_JOBS="$(printf '%s' "$ADV_JOBS" | sed '/verification-closure/a windows-reviewer-fallback-grok\tpending\tqueued')"
 set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tqueued\t\n')" "$GROK_PENDING_JOBS"
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
 check "queued advisory Grok review does not stall complete evidence" "test '$RC' -eq 0 && printf '%s' \"\$OUT\" | grep -q 'advisory'"
-GROK_IN_PROGRESS_JOBS="$(printf '%s' "$ADV_JOBS" | sed '/windows-offline-warpbuild-proof (3)/a windows-reviewer-fallback-grok\tpending\tin_progress')"
+GROK_IN_PROGRESS_JOBS="$(printf '%s' "$ADV_JOBS" | sed '/verification-closure/a windows-reviewer-fallback-grok\tpending\tin_progress')"
 set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tin_progress\t\n')" "$GROK_IN_PROGRESS_JOBS"
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
 check "in-progress advisory Grok review does not stall complete evidence" "test '$RC' -eq 0 && printf '%s' \"\$OUT\" | grep -q 'advisory'"
 for mutation in closure-pending closure-missing required-pending required-failed core-missing; do
-  jobs="$ADV_JOBS"
+  jobs="$GROK_PENDING_JOBS"
   case "$mutation" in
     closure-pending) jobs="$(printf '%s' "$jobs" | sed 's/verification-closure\tsuccess\tcompleted/verification-closure\tpending\tqueued/')" ;;
     closure-missing) jobs="$(printf '%s' "$jobs" | sed '/verification-closure/d')" ;;
@@ -282,17 +283,37 @@ export AI_PR_WAIT_TEST_CONTEXT_KEY=merge-group-policy-test
 export AI_PR_WAIT_SNAPSHOT_DIR="$TMP/pr-cache"
 set_cancel_world() {
   local jobs
-  jobs="$(printf 'verification-closure\tsuccess\tcompleted\nlinux-offline\tsuccess\tcompleted\nfast-classifier / select\tsuccess\tcompleted\nfast-classifier / validate\tsuccess\tcompleted\nwindows-offline\tsuccess\tcompleted\ndoc-safety\tsuccess\tcompleted\nwindows-offline-warpbuild-proof (1)\tcancelled\tcompleted\n')"
+  jobs="$(printf 'verification-closure\tsuccess\tcompleted\nlinux-offline\tsuccess\tcompleted\nfast-classifier / select\tsuccess\tcompleted\nfast-classifier / validate\tsuccess\tcompleted\nwindows-offline\tsuccess\tcompleted\ndoc-safety\tsuccess\tcompleted\nwindows-reviewer-fallback-grok\tcancelled\tcompleted\n')"
   set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tcompleted\tcancelled\n')" "$jobs"
   jq -nc --arg head "$GOOD_HEAD" '{id:9001,head_sha:$head,head_repository:{full_name:"popcre/ai-devops"},repository:{full_name:"popcre/ai-devops"},event:"pull_request",status:"completed",conclusion:"cancelled",run_attempt:1,workflow_id:90}' > "$TMP/cancel-run"
   jq -nc '{id:90,path:".github/workflows/verify.yml"}' > "$TMP/cancel-workflow"
   printf '%s' "$jobs" | jq -Rsc --arg head "$GOOD_HEAD" 'split("\n")|map(select(length>0)|split("\t"))|to_entries|map({id:(.key+100),name:.value[0],conclusion:.value[1],status:.value[2],run_id:9001,run_attempt:1,head_sha:$head})|[{total_count:length,jobs:.}]' > "$TMP/cancel-jobs"
-  jq -nc --arg head "$GOOD_HEAD" '{data:{repository:{pullRequest:{state:"OPEN",isInMergeQueue:true,headRefOid:$head,commits:{nodes:[{commit:{oid:$head,statusCheckRollup:{state:"FAILURE",contexts:{totalCount:1,pageInfo:{hasPreviousPage:false,startCursor:null},nodes:[{name:"windows-offline-warpbuild-proof (1)",conclusion:"CANCELLED",status:"COMPLETED",detailsUrl:"https://github.com/popcre/ai-devops/actions/runs/9001/job/106",isRequired:false}]}}}}]}}}}}' > "$TMP/cancel-policy"
+  jq -nc --arg head "$GOOD_HEAD" '{data:{repository:{pullRequest:{state:"OPEN",isInMergeQueue:true,headRefOid:$head,commits:{nodes:[{commit:{oid:$head,statusCheckRollup:{state:"FAILURE",contexts:{totalCount:1,pageInfo:{hasPreviousPage:false,startCursor:null},nodes:[{name:"windows-reviewer-fallback-grok",conclusion:"CANCELLED",status:"COMPLETED",detailsUrl:"https://github.com/popcre/ai-devops/actions/runs/9001/job/106",isRequired:false}]}}}}]}}}}}' > "$TMP/cancel-policy"
 }
 set_cancel_world
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
 if [ "$RC" -ne 0 ]; then printf "new cancellation case: %s\n" "$OUT" >&2; fi
 check "completed run with genuine required successes and exact same-run nonrequired cancellation passes" "test '$RC' -eq 0 && printf '%s' \"\$OUT\" | grep -q 'non-required cancellations'"
+# Simulated Windows shell: a python3 shim must only be probed, never handed
+# to singleflight; Python older than 3.10 and a missing cygpath must refuse.
+if [ "$windows_fixture" -eq 0 ]; then
+  real_python="$(command -v python3)"; win="$TMP/fakewin"; mkdir -p "$win"
+  printf '#!/bin/sh\necho MINGW64_NT-10.0\n' > "$win/uname"
+  printf '#!/bin/sh\nfor a; do last="$a"; done; printf "%%s\\n" "$last"\n' > "$win/cygpath"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/shim.log"\nexec "%s" "$@"\n' "$win" "$real_python" > "$win/python3"
+  chmod +x "$win/uname" "$win/cygpath" "$win/python3"
+  set_cancel_world; : > "$win/shim.log"
+  OUT="$(PATH="$win:$PATH" RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
+  check "Windows run passes the native interpreter, not the python3 shim" "test '$RC' -eq 0 && test -s '$win/shim.log' && ! grep -qv version_info '$win/shim.log'"
+  printf '#!/bin/sh\ncase "$*" in *version_info*) exit 1;; esac\nexec "%s" "$@"\n' "$real_python" > "$win/python3"
+  set_cancel_world
+  OUT="$(PATH="$win:$PATH" RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
+  check "Windows run refuses a Python older than 3.10" "test '$RC' -ne 0"
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_python" > "$win/python3"; rm "$win/cygpath"
+  set_cancel_world
+  OUT="$(PATH="$win:$PATH" RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline)"; RC=$?
+  check "Windows run without cygpath says so" "test '$RC' -ne 0 && printf '%s' \"\$OUT\" | grep -q 'cygpath not found'"
+fi
 for mutation in required unknown duplicate wrong-job wrong-head wrong-run wrong-event wrong-workflow wrong-attempt missing-closure cancelled-safety failed-job incomplete-page group-change; do
   set_cancel_world
   case "$mutation" in

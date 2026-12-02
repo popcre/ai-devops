@@ -1,8 +1,8 @@
 ---
 summary: Implementation plan to retire superseded skills and remove repeated work from dotfiles sync while preserving recovery and installation
 kind: plan
-status: open
-read-when: implementing skill retirement, transcript workflow consolidation, or dotfiles sync cleanup
+status: done
+read-when: reviewing decisions and verified acceptance for the skills and dotfiles cleanup
 ---
 
 # Plan to simplify skills and dotfiles sync
@@ -11,11 +11,11 @@ read-when: implementing skill retirement, transcript workflow consolidation, or 
 
 Make the skills list easier to use and make “sync my dotfiles” do each setup job once. People must still be able to ask for Gemini reviews, search past chats, recover a local transcript, and get a fully working machine after a full sync. If a step conflicts with this goal, the goal wins — stop and flag it.
 
-## STATUS — read first
+## STATUS — completed December 2, 2026
 
-Planning date: December 2, 2026. Audit baseline: `63204102`. Planning baseline: [`231c5587`](https://github.com/popcre/ai-devops/commit/231c5587b1bf8981f8ad533c624a9fb9d9dcf610). Work is tracked on [#2977](https://github.com/popcre/ai-devops/issues/2977). Start at step 1. The [planning handoff](HANDOFF.d/2026-12-02T1421Z-edge-dev3-codex-skill-dotfiles-cleanup.md) carries the implementation entry point.
+Planning date: December 2, 2026. Audit baseline: `63204102`. Planning baseline: [`231c5587`](https://github.com/popcre/ai-devops/commit/231c5587b1bf8981f8ad533c624a9fb9d9dcf610). Work was tracked on [#2977](https://github.com/popcre/ai-devops/issues/2977). The [planning handoff](https://github.com/popcre/ai-devops/blob/ea08a63b5c38e5747bd245cf451c062e5b788d1a/HANDOFF.d/2026-12-02T1421Z-edge-dev3-codex-skill-dotfiles-cleanup.md) records the implementation entry point.
 
-December 2 review: GLM-5.4 High agreed with the removal and retention decisions and recommended revisions to the acceptance criteria. The [review handoff](HANDOFF.d/2026-12-02T1516Z-edge-dev3-codex-skill-dotfiles-review.md) records the findings, incorporated below. The [planning pull request](https://github.com/popcre/ai-devops/pull/2980) passed its repository checks and merged. Implementation began from `7f1d7a6b` on December 2. Continue at the first open row.
+December 2 review: GLM-5.4 High agreed with the removal and retention decisions and recommended revisions to the acceptance criteria. The [review handoff](https://github.com/popcre/ai-devops/blob/7f1d7a6b509eff9720a103d64736f1a923841abd/HANDOFF.d/2026-12-02T1516Z-edge-dev3-codex-skill-dotfiles-review.md) records the findings incorporated below. The [planning pull request](https://github.com/popcre/ai-devops/pull/2980) passed its repository checks and merged. Implementation began from `7f1d7a6b` on December 2.
 
 ### Acceptance checks from the review
 
@@ -25,14 +25,14 @@ December 2 review: GLM-5.4 High agreed with the removal and retention decisions 
 - Fault and repair tests stub scheduler commands on both platforms. Require zero registration writes when healthy, one supported repair and a recheck when stale or absent, and a visible error when verification or repair fails. Use supported installed environments only for live proof.
 - The empty plugin catalog must avoid a separate full-sync pass. Preserve populated-catalog reconciliation where the installer does not already cover it, including Windows. Verify full sync and explicit named-skill refresh independently.
 
-| Step | State on December 2, 2026 | Evidence to record |
-|---|---|---|
-| 1. Reconcile routes and fixtures | Done December 2, 2026 | [Current source and ownership inventory](https://github.com/popcre/ai-devops/issues/2977#issuecomment-7350852175) |
-| 2. Retire legacy Gemini | Implemented December 2, 2026 | Full-install fixture verified managed quarantine and preserved the unmanaged copy. Antigravity remains the active Gemini route. |
-| 3. Consolidate transcript routing | Implemented December 2, 2026 | Routing, transcript-query, and MCP launch-lock fixtures passed. The current topic store returned verified aggregate results. |
-| 4. Gate empty plugin work and clarify skills-only updates | Implemented December 2, 2026 | Claude plugin and exact-name installer suites passed. Full sync retains machine setup and memory. |
-| 5. Verify scheduled jobs after installation | Implemented December 2, 2026 | Ubuntu scheduler fixtures and Windows command stubs passed. Native Windows fixture and release scheduler checks are part of step 6. |
-| 6. Land and prove the release | Open | Start here after source checks. Record the merged commit, both installation receipts, and sanitized live evidence on #2977. |
+| Step | Work | Status | Evidence |
+|---|---|---|---|
+| 1 | Reconcile routes and fixtures | done | [Current source and ownership inventory](https://github.com/popcre/ai-devops/issues/2977#issuecomment-7350852175) |
+| 2 | Retire legacy Gemini | done | Ubuntu and Windows full-install checks passed. The managed legacy Gemini copies were quarantined, the fixture preserved the unmanaged copy, and Antigravity remains current. |
+| 3 | Consolidate transcript routing | done | Transcript-query and MCP launch-lock checks passed. The backup suite passed 59 uploader cases, two hetz cases, and the destination guard. Normal backup, explicit archive reconciliation, hetz backup, and local Codex recovery each keep their own route. |
+| 4 | Gate empty plugin work and clarify skills-only updates | done | Empty and populated plugin fixtures and exact-name scoped-install checks passed. Full sync retains machine setup and memory. |
+| 5 | Verify scheduled jobs after installation | done | Ubuntu passed 191 BlockerWatch assertions, 31 receipt checks, and 69 memory-health checks. Windows passed 172 Bash assertions, all 31 receipt cases on the clean rerun, 42 memory-health checks, and the native scheduler fixture. Live Ubuntu checks left crontab unchanged. The Windows BlockerWatch export was unchanged. The Windows weekly memory-health task passed native readback after registration. |
+| 6 | Land and prove the release | done | Both systems installed the exact merged release `b021264dbaf254a2c1438e11fd0463fbea59ab8d`. The installed source, launchers, globals, skills, private configuration, and memory checks passed. [Ubuntu live proof](https://github.com/popcre/ai-devops/issues/2977#issuecomment-7351818891) and [Windows live proof](https://github.com/popcre/ai-devops/issues/2977#issuecomment-7353003408). |
 
 ## 2. Application and users
 
@@ -81,7 +81,7 @@ No implementation attempt was made during the audit.
 
 ### 1. Reconcile current source — lead-only
 
-Read this STATUS, [the handoff](HANDOFF.d/2026-12-02T1421Z-edge-dev3-codex-skill-dotfiles-cleanup.md), the task router, and deployment instructions. Check current `origin/main` in a dedicated worktree and claim the linked issue. In `skills/shared/`, trigger policy and scope config, `install.sh`, and `bin/install-ai-devops-windows.ps1`, trace the affected entries and record what is already implemented. Inspect `HANDOFF.d/` names for overlapping work. Verify the two installer timers and Windows schedule difference using the existing test harnesses before editing. **Gate:** lead records the current source refs, owner, platform matrix, and safe fixture commands on the issue. This step owns scope and drift judgment.
+Read this STATUS, the [immutable planning handoff](https://github.com/popcre/ai-devops/blob/ea08a63b5c38e5747bd245cf451c062e5b788d1a/HANDOFF.d/2026-12-02T1421Z-edge-dev3-codex-skill-dotfiles-cleanup.md), the task router, and deployment instructions. The lead reconciled current source, ownership, and platform scope before implementation; see the linked inventory above.
 
 ### 2. Retire the old Gemini skill — helper-ok after step 1
 
@@ -141,22 +141,6 @@ The planning checkout can fetch the public origin. Use the repository's GitHub w
 2. Does this preserve the findings and reasoning? Yes. Sections 3 and 5–8 state the source of evidence, its limits, the existing capabilities, rejected paths, and the decisions. Sections 9 and 13 carry failure handling and rollback.
 3. Does the goal guide a correction if a step drifts? Yes. Section 1 states the user outcome, sections 4 and 8 bound the choice, and section 13 proves that the supported capabilities still work. The optional fresh-reader pilot was closed, so the plan uses the mandatory self-audit.
 
-## Lead launch prompt
+## Original lead launch prompt
 
-```text
-Open the current popcre/ai-devops plan_skill-dotfiles-cleanup.md and read STATUS
-first. Read its handoff, AGENTS.md and deployment route. Take the work on the
-same issue, https://github.com/popcre/ai-devops/issues/2977, then execute steps
-1 through 6. You own steps 1, 3, 5 and 6.
-After step 1, send steps 2 and 4 to your helper, with their named files, test
-gates and stop-and-ask triggers. Read downstream steps against current main
-before editing. Your helper is your own tool's smaller model — Haiku (high
-effort) for Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash
-for Mimo Pro. Never a full-strength model.
-https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
-The helper returns finished work or the exact evidence of a blocker. It
-makes no design or merge decisions and posts nothing externally. Take the
-work back after 30 minutes stuck. Personally run and verify the privacy,
-scheduler, source, merge and live installation checks in sections 9–13.
-Record only sanitized evidence and leave the issue open until live proof.
-```
+Retired after the implementation and both platform verifications completed. The execution sequence and acceptance gates above remain as the decision record.

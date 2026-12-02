@@ -5,7 +5,7 @@
 # extra capacity and keeps every other section on GitHub-hosted (owner ruling
 # 2026-10-01: KEEP GitHub-hosted in the pool; USE GitHub-hosted for runs that would
 # otherwise get stuck; 2026-10-02: use blacksmith to run your tests; superseded 2026-11-03). WarpBuild
-# Azure BYOC is NOT routed here; only warpbuild-win2022-canary.yml uses it.
+# Azure BYOC (WarpBuild) is retired and never routed here.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if ! command -v node >/dev/null 2>&1; then
@@ -30,7 +30,7 @@ check('no idle host keeps every section on GitHub-hosted', () => {
   assert.strictEqual(lanes(decide(cfg, { event: 'pull_request', idleQualified: 0 }).windows_matrix), allHosted);
 });
 check('the config names GitHub-hosted labels only as the fallback lanes', () => {
-  assert.ok(!/windows-20\d\d"|ubuntu-\d\d\.\d\d/.test(JSON.stringify(cfg).replace(cfg.hosted_windows, '').replace(cfg.hosted_linux, '').replace(cfg.warpbuild_windows, '')));
+  assert.ok(!/windows-20\d\d"|ubuntu-\d\d\.\d\d/.test(JSON.stringify(cfg).replace(cfg.hosted_windows, '').replace(cfg.hosted_linux, '')));
 });
 check('every section is planned exactly once', () => {
   for (const i of [0, 2, 99]) {

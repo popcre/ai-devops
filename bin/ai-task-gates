@@ -930,6 +930,16 @@ application_release_validate_target(){ # SUPPLIED_PATH EFFECTIVE_CLASS
     fi
     proof="$(application_release_supplement prove "$TOPLEVEL" "$IDENTITY" "$(state_field base)" "${promote_arg[@]}")" \
       || blocked 'ai-task-gates: STOP. New application source-release proof refused.'
+    if [ -n "$MODEL_ONLY_EVIDENCE" ]; then
+      # The model-only evidence (and any promote tree check) must describe the exact commit just proven.
+      local proof_head
+      proof_head="$(jq -r '.head // empty' <<<"$proof" 2>/dev/null)"
+      [ -n "$proof_head" ] \
+        && [ "$(jq -r '.head // empty' <<<"$MODEL_ONLY_EVIDENCE" 2>/dev/null)" = "$proof_head" ] \
+        && { [ "${#promote_arg[@]}" -eq 0 ] \
+             || [ "$(jq -r '.promote.head // empty' <<<"$MODEL_ONLY_EVIDENCE" 2>/dev/null)" = "$proof_head" ]; } \
+        || blocked 'ai-task-gates: STOP. Model-only evidence head differs from the source-release proof head.'
+    fi
     [ -z "$APP_RELEASE_PROOF" ] || [ "$APP_RELEASE_PROOF" = "$proof" ] \
       || blocked 'ai-task-gates: STOP. Application context or fresh remote proof moved during admission.'
     APP_RELEASE_PROOF="$proof"
