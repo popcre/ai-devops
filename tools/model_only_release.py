@@ -48,6 +48,12 @@ DDL_TOKENS = re.compile(
     r"CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|CREATE\s+INDEX|TRUNCATE|INSERT\s+INTO|"
     r"UPDATE\s+\w+\s+SET|DELETE\s+FROM|bulkInsert|bulkCreate|child_process|require\(\s*['\"](?:fs|child_process|pg)['\"])",
     re.I)
+# The only shape a model file may have around its single sequelize.define.
+MODEL_PREFIX = re.compile(
+    r"\s*(?:(['\"])use strict\1\s*;?\s*)?module\s*\.\s*exports\s*=\s*"
+    r"(?:function\s*(?:[A-Za-z_]\w*\s*)?\(\s*sequelize\s*(?:,\s*DataTypes\s*)?\)|"
+    r"\(\s*sequelize\s*(?:,\s*DataTypes\s*)?\)\s*=>)\s*(?:\{\s*return\s+)?\(?\s*")
+MODEL_SUFFIX = re.compile(r"\s*\)\s*\)?\s*;?\s*(?:\}\s*)?;?\s*")
 # Sync-style behaviour in any form (options, method calls, property access).
 SYNC_OPTIONS = re.compile(r"(\b(alter|force|sync|drop|truncate|restartIdentity)\s*:)|(\.\s*(sync|drop|truncate|destroy|upsert|update|create)\b)", re.I)
 # Deployed columns a model may leave unmapped, by exact schema.table.column.
@@ -214,6 +220,10 @@ def parse_model(src):
     require(m_opt, "model options object is required")
     o_start = m_opt.end() - 1
     o_end = match_brace(code, o_start)
+    # Nothing may run outside the one define call (#2928): the file must be
+    # exactly the canonical module.exports wrapper around it.
+    require(MODEL_PREFIX.fullmatch(code[:defines[0].start()]) and MODEL_SUFFIX.fullmatch(code[o_end + 1:]),
+            "model file has statements outside its sequelize.define wrapper")
     columns, has_pk = [], False
     for key, value in top_level_entries(code[a_start + 1:a_end]):
         column = key
@@ -245,6 +255,8 @@ def parse_model(src):
     if "paranoid" in options and options["paranoid"].strip() != "false":
         raise Refused("model option paranoid must be false")
     if not has_pk:
+        # A declared id without primaryKey would collide with the implicit one.
+        require("id" not in columns, "model declares id without primaryKey")
         columns.append("id")  # Sequelize adds an implicit id primary key
     require("underscored" not in options, "underscored option is refused (implicit column names)")
     return {"model": model, "table": table, "schema": schema, "columns": sorted(set(columns))}

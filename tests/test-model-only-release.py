@@ -122,6 +122,20 @@ class Lane(unittest.TestCase):
                 with self.assertRaises(mor.Refused):
                     self.verify(self.repo({"models/db/productType.js": MODEL + bad + "\n"}))
 
+    def test_issue_2928_code_outside_define_refused(self):
+        for bad in ("const p = require('node:fs');\n" + MODEL, MODEL + "process.exit(1);\n",
+                    MODEL.replace("  return sequelize", "  require('net');\n  return sequelize")):
+            with self.subTest(bad=bad[:40]):
+                with self.assertRaisesRegex(mor.Refused, "outside its sequelize.define"):
+                    mor.parse_model(bad)
+        self.assertEqual(mor.parse_model("'use strict';\n" + MODEL)["table"], "product_type")
+        arrow = MODEL.replace("function (sequelize, DataTypes) {\n  return", "(sequelize, DataTypes) =>").replace("});\n};", "});\n")
+        self.assertEqual(mor.parse_model(arrow)["table"], "product_type")
+
+    def test_issue_2928_id_without_primary_key_refused(self):
+        with self.assertRaisesRegex(mor.Refused, "id without primaryKey"):
+            mor.parse_model(MODEL.replace(", primaryKey: true", ""))
+
     # (4) every use logs the tables it verified.
     def test_use_is_logged_with_tables(self):
         ev = self.verify(self.repo({"models/db/productType.js": MODEL}))
