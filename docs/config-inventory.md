@@ -330,10 +330,14 @@ per-machine hand additions survive.
 
 Claude Code plugins (third-party skill bundles) are a separate per-machine
 install owned by the plugin manager under `~/.claude/plugins/`. The toolkit's
-list is `config/claude-plugins.tsv`; `bin/ai-claude-plugins` (run by `install.sh` and
-by every `sync my dotfiles`) installs the missing ones at user scope and never
-removes one. The list is currently empty, because a plugin reaches Claude Code
-only. ScaleDown's `slm-agent` was the last entry: its two skills are now the
+list is `config/claude-plugins.tsv`; `install.sh` runs
+`bin/ai-claude-plugins` on Ubuntu, and a full dotfiles sync uses that installer
+result instead of repeating the plugin pass. The sync skill invokes the helper
+separately on Windows only when this list has an active entry, because the
+Windows installer does not cover plugins. The helper installs missing entries
+at user scope and never removes one. The list is currently empty, because a
+plugin reaches Claude Code only; there is no separate plugin pass for an empty
+list. ScaleDown's `slm-agent` was the last entry: its two skills are now the
 shared skills `slm-agent-evaluate` and `slm-agent-optimize`, and the helper
 they need is the MCP catalog server `scaledown-migration-agent` (#2791).
 Everything else in the file stays

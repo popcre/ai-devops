@@ -605,27 +605,105 @@ BW tick >"$TMP/tick-after.out" 2>&1
 check 'a tick after catch-up can take the lock' \
   "! grep -q 'another tick is running' '$TMP/tick-after.out'"
 
-# schedule_windows_reliability must re-point the Windows task away from the
-# schtasks defaults that drop fires (IgnoreNew, no StartWhenAvailable, battery).
-sed -n '/^schedule_windows_reliability()/,/^}/p' "$SCRIPT" > "$FAKE/schedule_windows_reliability.sh"
-check 'Windows schedule reliability sets StartWhenAvailable' \
-  "grep -qF 'StartWhenAvailable=\\\$true' '$FAKE/schedule_windows_reliability.sh'"
-check 'Windows schedule reliability allows start on batteries' \
-  "grep -qF 'DisallowStartIfOnBatteries=\\\$false' '$FAKE/schedule_windows_reliability.sh'"
-check 'Windows schedule reliability does not stop on batteries' \
-  "grep -qF 'StopIfGoingOnBatteries=\\\$false' '$FAKE/schedule_windows_reliability.sh'"
-check 'Windows schedule reliability queues a fire instead of dropping it' \
-  "grep -qF \"MultipleInstances='Queue'\" '$FAKE/schedule_windows_reliability.sh'"
-case "$(uname -s)" in
-  MINGW*|MSYS*|CYGWIN*)
-    # Name the policy, not a number: prove the real Task Scheduler settings
-    # object maps 'Queue' to the Queue policy (#1698).
-    check 'Task Scheduler maps the Queue policy name to Queue' \
-      "[ \"\$(powershell.exe -NoProfile -Command '\$s=New-ScheduledTaskSettingsSet; \$s.MultipleInstances=\"Queue\"; [string]\$s.MultipleInstances' | tr -d '\\r')\" = Queue ]"
+# Scheduler commands are always stubbed. A repair can register once, and the
+# following read has to observe the change before ensure succeeds.
+SCHED="$TMP/scheduler"
+mkdir -p "$SCHED/windows" "$SCHED/unix"
+
+cat > "$SCHED/windows/schtasks.exe" <<'STUB'
+#!/bin/sh
+echo 'unexpected real scheduler fallback' >&2
+exit 2
+STUB
+cat > "$SCHED/windows/cygpath" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$2"
+STUB
+cat > "$SCHED/windows/powershell.exe" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$@" > "$SCHED/native-args"
+for arg do
+  if [ "$arg" = -Check ]; then
+    printf 'read\n' >> "$SCHED/calls"
+    case "$(cat "$SCHED/task")" in
+      current) exit 0 ;;
+      absent|stale) exit 3 ;;
+      inaccessible) echo 'Access denied by scheduler' >&2; exit 2 ;;
+    esac
+  fi
+done
+printf 'write\n' >> "$SCHED/calls"
+case "$SCHED_WRITE" in
+  refused) echo 'Registration refused' >&2; exit 2 ;;
+  ignored) exit 0 ;;
+  *) printf current > "$SCHED/task" ;;
+esac
+STUB
+cat > "$SCHED/unix/crontab" <<'STUB'
+#!/bin/sh
+if [ "$1" = -l ]; then
+  printf 'read\n' >> "$SCHED/calls"
+  [ "$SCHED_READ" != refused ] || { echo 'crontab: permission denied' >&2; exit 1; }
+  [ -f "$SCHED/crontab" ] || { echo 'no crontab for tester' >&2; exit 1; }
+  cat "$SCHED/crontab"
+  exit 0
+fi
+printf 'write\n' >> "$SCHED/calls"
+cat "$1" > "$SCHED/crontab"
+STUB
+chmod +x "$SCHED/windows/"* "$SCHED/unix/crontab"
+bw_timer() {
+  local platform="$1"
+  shift
+  PATH="$SCHED/$platform:$PATH" SCHED="$SCHED" AI_BLOCKER_WATCH_HOME="$SCHED/watcher" "$SCRIPT" "$@"
+}
+schedule_result() {
+  local expected_rc="$1" expected_calls="$2"
+  shift 2
+  local rc=0
+  bw_timer "$@" > "$SCHED/output" 2>&1 || rc=$?
+  [ "$rc" -eq "$expected_rc" ] && [ "$(paste -sd ' ' "$SCHED/calls")" = "$expected_calls" ]
+}
+for state in current absent stale inaccessible; do
+  printf '%s' "$state" > "$SCHED/task"
+  : > "$SCHED/calls"
+  case "$state" in
+    current) check 'Windows current BlockerWatch only reads' "schedule_result 0 'read' windows schedule-ensure" ;;
+    absent|stale) check "Windows $state BlockerWatch registers once and verifies" "schedule_result 0 'read write read' windows schedule-ensure" ;;
+    inaccessible) check 'Windows access failure stays visible without a write' "schedule_result 2 'read' windows schedule-ensure && grep -q 'Access denied' '$SCHED/output'" ;;
+  esac
+done
+for outcome in refused ignored; do
+  printf stale > "$SCHED/task"
+  : > "$SCHED/calls"
+  case "$outcome" in
+    refused) check 'Windows registration refusal is visible without a retry' "SCHED_WRITE=refused schedule_result 2 'read write' windows schedule-ensure && grep -q 'Registration refused' '$SCHED/output'" ;;
+    ignored) check 'Windows healthy write response cannot replace a recheck' "SCHED_WRITE=ignored schedule_result 2 'read write read' windows schedule-ensure && grep -q 'could not be verified' '$SCHED/output'" ;;
+  esac
+done
+check 'Windows checker invokes native read-only mode for this launcher' \
+  "grep -qFx -- '-Check' '$SCHED/native-args' && grep -qFx '$SCRIPT' '$SCHED/native-args' && [ ! -d '$SCHED/watcher' ]"
+
+case "$OSTYPE" in
+  msys*|cygwin*|win*) ;;
+  *)
+    : > "$SCHED/calls"
+    check 'Unix absent BlockerWatch gets one repair and a recheck' "schedule_result 0 'read read write read' unix schedule-ensure"
+    job="$(tail -n 1 "$SCHED/crontab")"
+    foreign="3 4 * * * echo \"$job\""
+    printf '%s\n' "$foreign" >> "$SCHED/crontab"
+    : > "$SCHED/calls"
+    check 'Unix correct BlockerWatch and unrelated mention only read' "schedule_result 0 'read' unix schedule-ensure"
+    sed -i 's@/bin/ai-blocker-watch@/standalone/bin/ai-blocker-watch@' "$SCHED/crontab"
+    foreign="$(tail -n 1 "$SCHED/crontab")"
+    : > "$SCHED/calls"
+    check 'Unix stale launcher is replaced without changing other entries' \
+      "schedule_result 0 'read read write read' unix schedule-ensure && grep -qFx \"\$job\" '$SCHED/crontab' && grep -qFx \"\$foreign\" '$SCHED/crontab'"
+    : > "$SCHED/calls"
+    check 'Unix inaccessible crontab is visible without a write' \
+      "SCHED_READ=refused schedule_result 2 'read' unix schedule-ensure && grep -q 'permission denied' '$SCHED/output'"
     ;;
 esac
-check 'cmd_schedule applies the reliability settings after schtasks create' \
-  "grep -q 'schedule_windows_reliability' '$SCRIPT'"
 
 rmdir "$TMP/home/tick.lock" 2>/dev/null || true
 

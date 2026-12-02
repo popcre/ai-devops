@@ -25,7 +25,7 @@ if(!(Get-Command git -EA SilentlyContinue)){winget install --id Git.Git -e --sou
    - `$HOME\.codex\skills\codex-github-ship\SKILL.md`
    - `$HOME\.codex\skills\wrap-up\SKILL.md`
    - `$HOME\.codex\skills\codex-context-optimizer\SKILL.md`
-   - `$HOME\.codex\skills\codex-transcript-miner\SKILL.md`
+   - `$HOME\.codex\skills\transcript-query\SKILL.md`
    - `$HOME\.codex\AGENTS.md`
 5. Report in plain English:
    - where the repo lives,

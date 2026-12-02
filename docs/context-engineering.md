@@ -743,23 +743,22 @@ re-score, and keep the change only if should-fire improves and should-not-fire
 stays at 0.** The runner tests the INSTALLED skill, so an edit that was not
 reinstalled measures nothing.
 
-### Two duplicate paragraphs are kept on purpose
+### Historical audit note: two duplicate paragraphs were kept on purpose
 
 The audit reported 12 duplicate paragraph groups. Merging the Qwen pair into
 `skills/shared/qwen-code` on 2026-08-12 removed 10 of them and 5.5 KB of
-task-triggered text. The remaining **2 are deliberate and must not be
-"fixed"**:
+task-triggered text. At the time, the remaining **2 were considered deliberate**:
 
 - The transcripts-moved-to-a-private-repo STOP banner, in both
   `claude-transcript-backup` and `codex-transcript-miner`. Live credentials were
-  once committed to a public repo; the two skills do different jobs and a reader
-  of either one needs the warning in front of them, not behind a pointer.
+  once committed to a public repo; the old Codex miner has since been retired
+  and its explicit-only local recovery route lives in `transcript-query`.
 - The handoff self-audit gate, in both `session-docs-update` and
   `codex-docs-update`. Its owner is `templates/system/handoff-standard.md`, but a
   gate that is pointed at rather than stated is a gate that gets skipped.
 
-Both are task-triggered, which is unbudgeted, so the trade is a few hundred bytes
-against a safety rule being missed. **Safety outranks token reduction.**
+This records the August 2026 audit's tradeoff and is historical context; it is
+not an instruction to retain the retired miner.
 
 The later closeout consolidation moved `wrap-up`, `dflow-session-start`, and
 `dflow-ship` to shared sources after their client differences were reconciled.

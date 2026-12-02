@@ -3,12 +3,12 @@ set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source_file="$repo/bin/setup-secrets.sh"
-skill_file="$repo/skills/shared/codex-transcript-miner/SKILL.md"
+skill_file="$repo/skills/shared/transcript-query/SKILL.md"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 first_line="$(sed -n '1p' "$skill_file")"
-[[ "$first_line" == '---' ]] || fail "Codex transcript skill frontmatter is not first"
+[[ "$first_line" == '---' ]] || fail "transcript-query skill frontmatter is not first"
 
 if grep -Fq 'exec flock -w 90 "$CFG_DIR/op-refresh.lock" op run' "$source_file"; then
   fail "MCP launcher still holds the refresh lock around the long-running server"

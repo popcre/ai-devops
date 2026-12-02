@@ -1,6 +1,6 @@
 ---
 name: sync-dotfiles
-description: Sync this machine's public ai-devops configuration and its separate private portable-memory hub. Use when the user says "sync my dotfiles", "sync my config", "pull the latest skills/instructions", or "push my dotfiles". Installs current skills and globals, verifies machine wiring, and transactionally unions private memory without publishing facts.
+description: Sync this machine's public ai-devops configuration and its separate private portable-memory hub. Use when the user asks to sync dotfiles/config, pull the latest skills or instructions, or push dotfiles. This is a full machine sync. For an explicit request to refresh only one named skill, use the supported exact-name installer route instead. Installs current skills and globals, verifies machine wiring, and transactionally unions private memory without publishing facts.
 ---
 
 # sync-dotfiles
@@ -21,7 +21,8 @@ defaults, **and the secret/MCP/SSH plumbing** (Phase 2 of
 
 ## Trigger phrases
 - "sync my dotfiles" / "sync my config"
-- "pull the latest skills" / "push my dotfiles"
+- "pull the latest skills" / "push my dotfiles" (full sync)
+- "refresh only the <exact skill name> skill" (scoped route below; no full sync)
 
 ## What is (and isn't) synced
 
@@ -30,8 +31,8 @@ defaults, **and the secret/MCP/SSH plumbing** (Phase 2 of
 | Claude/Codex skills | repo → machine (repo is source of truth) | `bin/ai-adopt-globals` → `bin/ai-install-skills` |
 | Global instructions (`CLAUDE.md`, Codex `AGENTS.md`) | repo → machine; shared body replaced, machine section preserved and verified | `bin/ai-adopt-globals` |
 | Claude tool permissions (`~/.claude/settings.json` allow list) | repo → machine, **checked every run (step 5b)**; merged in when missing, never removed | `bin/ai-claude-permissions` (list: `config/claude-permissions.allow`) |
-| Claude plugins (none today: a plugin reaches Claude Code only) | repo → machine, **checked every run (step 5c)**; installed when missing, never removed | `bin/ai-claude-plugins` (list: `config/claude-plugins.tsv`) |
-| Blocker-watch timer (re-surfaces stuck state; registration is OUT) | repo → machine, **checked every run (step 1c)** | `bin/ai-blocker-watch schedule` |
+| Claude plugins (none today: a plugin reaches Claude Code only) | repo → machine; separate plugin pass only when the catalog has an active row; installed when missing, never removed | `bin/ai-claude-plugins` (list: `config/claude-plugins.tsv`; see step 5c) |
+| Blocker-watch timer (re-surfaces stuck state; registration is OUT) | repo → machine, exact schedule checked and repaired only when needed (step 1c) | `bin/ai-blocker-watch schedule-ensure` |
 | Auto-memory | machine ↔ private memory hub (lossless transaction) | `bin/ai-memory-sync` |
 | gcloud dflow defaults | apply on machine | `bin/ai-gcloud-dflow` |
 | Local AI commands (Grok, Kimi, DeepSeek, GLM launcher) | repo → machine, checked every run | `bin/ai-machine-tools-doctor` + narrow platform installer |
@@ -39,7 +40,7 @@ defaults, **and the secret/MCP/SSH plumbing** (Phase 2 of
 | Memory-index hook (blocks a memory from going unindexed) | installed on machine, **checked every run (step 6c2)** | `bin/ai-install-memory-hook` |
 | Claude closeout hook (keeps a turn from closing while work is still named) | installed on machine, **checked every run (step 6c2b)** | `bin/ai-install-completion-check-hook` |
 | ZCode skills, globals, and completion-check hook | repo → machine (Windows only), **checked every run (step 6c3)** | `bin/install-ai-devops-windows.ps1` (skills/globals), `bin/ai-install-completion-check-hook --client zcode` |
-| Weekly read-only memory-health report | per-machine timer, **checked every run (step 6d)** | `bin/ai-memory-health schedule` (Scheduled Task on Windows through `bin/install-memory-health-task.ps1`, one user-crontab line on Ubuntu/macOS) → `bin/ai-memory-health` |
+| Weekly read-only memory-health report | per-machine timer; exact schedule checked every run, repaired only when needed (step 6d) | Unix: `bin/ai-memory-health schedule-ensure`; Windows: existing `bin/ai-memory-health schedule` registration followed by native `schedule-check` through `bin/install-memory-health-task.ps1` → `bin/ai-memory-health` |
 | Secret plumbing (1Password token file, `mcp.env`), MCP launchers + token-free MCP wiring, SSH aliases, 916-alien key, Codex PATH | repo → machine, **checked every run (step 2)**; installed by the per-OS script when missing | `bin/setup-machine.ps1` (Windows) / `bin/setup-secrets.sh` (Ubuntu) |
 | GLM server (pinned OpenCode, agents, service, `ai-glm` on PATH) | repo → machine, **checked every run (step 2b)** via `ai-glm doctor`; installed/repaired when it fails | `bin/setup-opencode-glm.ps1` (Windows) / `bin/setup-opencode-glm.sh` (Ubuntu) |
 | Dropbox scripts | **retired — not a config source.** Never send anyone there | — |
@@ -89,6 +90,19 @@ via git-bash (the Bash tool is git-bash). If no checkout exists, this machine
 hasn't been onboarded — run `bin/install-ai-devops-windows.ps1` (Windows) or
 clone + `./install.sh` (Ubuntu) first.
 
+## Exact named-skill refresh
+Use this only when the user explicitly asks to install or refresh one or more
+named skills and says the request is skills-only. From the exact, current
+ai-devops checkout selected for this machine, run
+`<repo>/bin/ai-install-skills --only NAME` once per exact skill name (or repeat
+`--only NAME` for each requested name). The supported scoped route checks its
+committed source and admission rules before writing. Keep its checks enabled;
+do not copy skill files by hand or substitute this for the ordinary full sync.
+This route updates only the named skills. It does not refresh globals, remove
+retired skills, update machine wiring, register timers, or sync private memory.
+If the user's words are simply “sync my dotfiles/config” or “pull the latest
+skills,” run the full procedure below.
+
 ## Procedure
 
 1. **Complete the supported toolkit update first.** Follow the pinned installation
@@ -131,18 +145,19 @@ clone + `./install.sh` (Ubuntu) first.
    "Local AI commands already current" or name what was installed. On Windows,
    update this process PATH and run `hash -r` in Git Bash after repair. Never
    use the broad machine setup for this repair.
-1c. **Schedule the blocker watch, because a pull cannot start a timer.** Run
-   `bin/ai-blocker-watch schedule`. It is idempotent on both platforms (Windows
-   `schtasks /F` re-points the existing task; Linux/macOS rewrites one marked
-   user-crontab line), so run it every sync rather than probing first. This is
-   NOT cosmetic: the globals tell every Claude, Codex and ZCode session to
+1c. **Verify the blocker-watch schedule, because a pull cannot start a timer.**
+   From the exact repo used by step 1, run
+   `<repo>/bin/ai-blocker-watch schedule-ensure`. It checks the owned task or
+   marked user-crontab entry and its expected launcher; a healthy entry causes
+   no registration write, while a missing or stale entry gets at most one
+   supported repair and a verification. This is NOT cosmetic: the globals tell
+   every Claude, Codex and ZCode session to
    leave the cross-issue state on the issue/PR as the card and end the turn
    (registration is not required). The scheduled `tick` re-surfaces stuck state.
-   The command and the rule text
-   arrive with a plain `git pull`; the timer does not, so a machine onboarded
-   before the blocker watch existed would park work that nothing resumes. Report
-   the verdict out loud. If it dies because neither `schtasks` nor `crontab` is
-   available, say so plainly — do not leave background waits on that machine.
+   The tool and rule text arrive with an update; the timer does not. Report the
+   verified verdict. Any check, repair, or final verification error must remain
+   visible and makes this step incomplete; do not leave background waits on a
+   machine with an unverified timer.
 2. **Check the Phase 2 wiring (secrets, MCP, SSH) — never skip this.** Report each
    item as present or missing:
    - `~/.config/ai-devops/op-service-account` (the vault-locked 1Password
@@ -278,17 +293,20 @@ clone + `./install.sh` (Ubuntu) first.
    `config/claude-permissions.allow` in the repo and commit; never hand-edit one
    machine's settings file.
 
-   **5c. Ensure the required Claude plugins:** `bin/ai-claude-plugins`.
-   Installs every plugin in `config/claude-plugins.tsv` that this machine is
-   missing (user scope, so its skills appear in every project as
-   `/<plugin>:<skill>`); it never removes or updates one. Say its verdict out
-   loud: `OK all N required Claude plugin(s) already present`, `ADDED N`
-   (new sessions pick them up), or `SKIP` when the machine has no `claude`
-   command. A `FAIL` line is a network or plugin-manager error — rerun once,
-   then report it `Blocked —` with the line. To add a plugin for every
-   machine, add its line to `config/claude-plugins.tsv` and commit — but only
-   for Claude Code's sake: a skill the other clients also need belongs under
-   `skills/shared/` (#2791).
+   **5c. Reconcile Claude plugins only when the catalog has an active row.**
+   The current `config/claude-plugins.tsv` has comments only, so skip the
+   separate step 5c plugin pass. Ubuntu's supported installer may still report
+   its built-in empty-list result during step 1. If a future catalog has a
+   non-comment, nonblank row, Ubuntu's supported toolkit installer already runs
+   `<repo>/bin/ai-claude-plugins`; use that result and do not repeat the pass.
+   On Windows, where the toolkit installer does not cover plugins, run that
+   helper from the same `<repo>` used by step 1. It installs missing entries at
+   user scope and never removes or updates plugins. Report `ADDED N` or
+   `OK all N required Claude plugin(s) already present`; `SKIP` for a machine
+   without the `claude` command is explicit. A `FAIL` line is an error: retry
+   once, then report `Blocked —` with the failure line. A skill needed by
+   other clients belongs under `skills/shared/`, not in the Claude-only list
+   (#2791).
 6. **Set gcloud defaults** (when this machine uses gcloud): `bin/ai-gcloud-dflow`.
    Skips cleanly if gcloud isn't installed.
 6b. **Pin the Git commit identity:** `bin/ai-git-identity`. Idempotent; prints
@@ -352,13 +370,19 @@ clone + `./install.sh` (Ubuntu) first.
    fire in headless `-p` runs at all, so verification is structural
    (`--check`), not a firing proof. Skip with a spoken note on a machine
    without ZCode.
-6d. **Register the weekly memory-health report:** `bin/ai-memory-health schedule`.
-   It is idempotent on both platforms (Windows re-points the existing
-   `ai-memory-health` Scheduled Task through
-   `bin/install-memory-health-task.ps1`, which needs pwsh 7; Ubuntu/macOS
-   rewrite one marked user-crontab line), so run it every sync rather than
-   probing first — a pull cannot start a timer, and until #2799 an Ubuntu host
-   had no route at all. Say its verdict out loud. Then relay what the latest
+6d. **Verify the weekly memory-health report schedule.** From the exact repo
+   used by step 1, on Ubuntu/macOS run
+   `<repo>/bin/ai-memory-health schedule-ensure`; it checks the owned marked
+   user-crontab entry and repairs only a missing or stale one, with one final
+   verification. On Windows, retain the existing registration owner and
+   cadence: run `<repo>/bin/ai-memory-health schedule` every full sync (it
+   uses `bin/install-memory-health-task.ps1` and requires pwsh 7), then run
+   `<repo>/bin/ai-memory-health schedule-check` to read the native Scheduled
+   Task. Do not add another repair write after this existing registration;
+   missing, stale, inaccessible, registration, or verification failures must be
+   reported visibly, never treated as success. A pull cannot start a timer, and
+   until #2799 an Ubuntu host had no route at all. Say the verified verdict out
+   loud. Then relay what the latest
    report says: `~/.config/ai-devops/memory-health-latest.md` is the last
    scheduled run (summary at the end); when it lists findings, name the count
    and the projects. Never register an unattended job that EDITS

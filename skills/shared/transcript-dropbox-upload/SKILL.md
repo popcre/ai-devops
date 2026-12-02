@@ -1,6 +1,6 @@
 ---
 name: transcript-dropbox-upload
-description: One-way delta backup of the private ai-devops-transcripts archive to Albert's Dropbox folder. Use when the user says "upload the transcripts to Dropbox", "back up transcripts to Dropbox", "sync transcripts to Dropbox", "upload new transcripts", "what transcripts still need uploading to Dropbox", or asks whether the Dropbox transcript backup is complete. Refreshes the archive, copies only what Dropbox is missing or older, decompresses the repo's .jsonl.xz collections on the way, verifies the result, and reports counts and relative paths only — never opens, quotes, searches, or transmits transcript content.
+description: Reconcile the frozen historical private ai-devops-transcripts Git archive with Albert's Dropbox folder. Use only when explicitly asked to reconcile or audit that archived source, for example "reconcile the historical transcript archive with Dropbox" or "what archived transcript files are missing from Dropbox". Never use for a generic or live local backup request. Copies only what Dropbox is missing or older, decompresses archived .jsonl.xz collections on the way, verifies the result, and reports counts and relative paths only — never opens, quotes, searches, or transmits transcript content.
 ---
 
 # transcript-dropbox-upload
