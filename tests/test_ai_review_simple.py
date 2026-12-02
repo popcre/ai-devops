@@ -378,5 +378,28 @@ class AntigravityReviewTests(unittest.TestCase):
         self.assertIn("not found", res["error"])
 
 
+class AgySandboxProbeTests(unittest.TestCase):
+    def _probe(self, values):
+        import builtins, io
+        from unittest import mock
+        real_open = builtins.open
+        def fake_open(path, *a, **k):
+            if path in values:
+                return io.StringIO(values[path])
+            if str(path).startswith("/proc/sys/"):
+                raise OSError("absent")
+            return real_open(path, *a, **k)
+        env = {k: v for k, v in os.environ.items() if k != "AI_AGY_SANDBOX"}
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(ars.os, "name", "posix"), \
+                mock.patch("builtins.open", fake_open):
+            return ars.agy_sandbox_available()
+
+    def test_zero_max_user_namespaces_is_unavailable(self):
+        self.assertFalse(self._probe({"/proc/sys/user/max_user_namespaces": "0\n"}))
+
+    def test_nonzero_max_user_namespaces_is_available(self):
+        self.assertTrue(self._probe({"/proc/sys/user/max_user_namespaces": "63000\n"}))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
