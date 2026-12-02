@@ -562,12 +562,14 @@ servers = {
 def _railway_cli_ready():
     import shutil
     exe = shutil.which("railway") or os.path.expanduser("~/.npm-global/bin/railway")
-    if not os.path.isfile(exe):
+    if not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
         return None
     try:
         with open(os.path.expanduser("~/.railway/config.json")) as fh:
-            user = (json.load(fh).get("user") or {})
+            user = json.load(fh).get("user")
     except Exception:
+        return None
+    if not isinstance(user, dict):
         return None
     return exe if (user.get("refreshToken") or user.get("token") or user.get("accessToken")) else None
 
