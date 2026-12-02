@@ -761,8 +761,34 @@ class MergedFixForward(unittest.TestCase):
     def test_changed_paths_compare_against_the_checkout_start_not_the_merge(self):
         with patch.object(m.subprocess, "check_output", return_value="a.py\0") as output:
             self.assertEqual(self.state.changed_paths(self.data, "/work"), {"a.py"})
-            self.assertIn("HEAD", output.call_args[0][0])
+            self.assertIn("refs/remotes/origin/" + self.data["target_branch"], output.call_args[0][0])
             self.assertNotIn(NEXT, output.call_args[0][0])
+
+    def test_changed_paths_still_see_the_fix_after_it_is_committed(self):
+        branch = self.data["target_branch"]
+        with tempfile.TemporaryDirectory() as tmp:
+            origin, work = os.path.join(tmp, "origin"), os.path.join(tmp, "work")
+
+            def run(*a, cwd=None):
+                subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
+
+            def ident(cwd):
+                run("config", "user.email", "t@example.invalid", cwd=cwd)
+                run("config", "user.name", "t", cwd=cwd)
+
+            run("init", "-q", "-b", branch, origin)
+            ident(origin)
+            Path(origin, "base.txt").write_text("x")
+            run("add", ".", cwd=origin)
+            run("commit", "-qm", "base", cwd=origin)
+            run("clone", "-q", "--branch", branch, origin, work)
+            ident(work)
+            run("checkout", "-qb", "fix", cwd=work)
+            Path(work, "fix.py").write_text("y")
+            run("add", "fix.py", cwd=work)
+            self.assertEqual(self.state.changed_paths(self.data, work), {"fix.py"})
+            run("commit", "-qm", "fix", cwd=work)
+            self.assertEqual(self.state.changed_paths(self.data, work), {"fix.py"})
 
     def test_trusted_adapter_collision_still_defers_a_fix_forward_change(self):
         with tempfile.TemporaryDirectory() as trusted:

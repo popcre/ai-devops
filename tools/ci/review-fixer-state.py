@@ -339,11 +339,16 @@ class State:
         return True
 
     def changed_paths(self, data, work):
-        # Fix forward compares against the checkout's own starting commit: the
-        # default branch moves on while the agent works.
-        base = "HEAD" if data.get("fix_forward") is True else data["target_head"]
+        # Fix forward compares with the commit the clone started from: the
+        # default branch moves on while the agent works, and HEAD moves once
+        # the fix is committed, which would hide the fix from the post-push
+        # check. The clone's own origin/<default> ref never moves (only the
+        # fix branch is ever fetched), so it stays the starting commit.
+        base = (f"refs/remotes/origin/{data['target_branch']}"
+                if data.get("fix_forward") is True else data["target_head"])
         return set(filter(None, subprocess.check_output(
             ["git", "-C", work, "diff", "--name-only", "-z", base, "--"], text=True).split("\0")))
+
 
     def trusted_object_check(self, data, work, changed=None):
         """Run the caller's default-branch adapter (shared-db: database object
