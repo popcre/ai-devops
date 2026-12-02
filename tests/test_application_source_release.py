@@ -433,6 +433,22 @@ else:
         self.assertIn(b"forbidden for the protected class", result.stderr)
         self.assertEqual(receipts, [])
 
+        # A deploy ban in a matching central rule (not the default) must still
+        # block the HTS exemption (#2974).
+        gates["gates"]["shared-db"]["forbidden_actions"].remove("deploy")
+        consumer.write_text(json.dumps(gates))
+        self.g("add", str(consumer))
+        self.g("commit", "-qm", "repository ban lifted")
+        central = json.loads((toolkit / "config/task-gates.json").read_text())
+        central["rules"].append({"match": release.ITEM_MASTER, "paths": [],
+                                 "gates": {"shared-db": {"forbidden_actions": ["deploy"]}}})
+        (toolkit / "config/task-gates.json").write_text(json.dumps(central))
+        result, receipts = check("central-rule-ban", "stable", ["deploy", *exact])
+        self.assertEqual(result.returncode, 3, result.stderr.decode())
+        self.assertIn(b"forbidden for the protected class", result.stderr)
+        self.assertEqual(receipts, [])
+        (toolkit / "config/task-gates.json").write_text(json.dumps(policy))
+
         # A malformed repository declaration must refuse, never admit (#2955).
         gates["gates"]["shared-db"] = ["deploy"]
         consumer.write_text(json.dumps(gates))
