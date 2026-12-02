@@ -234,6 +234,22 @@ class ReachabilityTests(unittest.TestCase):
         self.repo.commit()
         self.assert_passes()
 
+    def test_vendored_web_guides_exclusion_is_path_scoped(self) -> None:
+        real = json.loads((CHECKER.parents[1] / ".doc-reachability.json").read_text())
+        self.assertIn("skills/shared/modern-web-guidance/guides/**", real["exclude"])
+        config = self.repo.path / ".doc-reachability.json"
+        data = json.loads(config.read_text())
+        data["exclude"] = real["exclude"]
+        config.write_text(json.dumps(data))
+        self.repo.commit("real excludes")
+        self.repo.base = self.repo.git("rev-parse", "HEAD").strip()
+        self.add_doc("skills/shared/modern-web-guidance/guides/css/a.md")
+        self.repo.commit()
+        self.assert_passes()
+        self.add_doc("skills/shared/other-skill/guides/b.md")
+        self.repo.commit()
+        self.assertIn("other-skill/guides/b.md", self.assert_fails())
+
     def test_missing_config_fails_closed(self) -> None:
         (self.repo.path / ".doc-reachability.json").unlink()
         self.repo.commit()
