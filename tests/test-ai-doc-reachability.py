@@ -250,6 +250,20 @@ class ReachabilityTests(unittest.TestCase):
         self.repo.commit()
         self.assertIn("other-skill/guides/b.md", self.assert_fails())
 
+    def test_vendored_web_guides_never_run_latest(self) -> None:
+        # #2971: every npx/pnpx runner line in the vendored skill must use the pin.
+        skill = CHECKER.parents[1] / "skills/shared/modern-web-guidance"
+        offenders = [
+            str(path.relative_to(skill))
+            for path in sorted(skill.rglob("*.md"))
+            if "modern-web-guidance@latest" in path.read_text(encoding="utf-8")
+        ]
+        self.assertEqual(offenders, [])
+        self.assertIn(
+            "never run `@latest`",
+            (skill / "SKILL.md").read_text(encoding="utf-8"),
+        )
+
     def test_missing_config_fails_closed(self) -> None:
         (self.repo.path / ".doc-reachability.json").unlink()
         self.repo.commit()
