@@ -55,7 +55,8 @@ machine where the sync is run; distribution is not a broadcast.
 | "is HANDOFF.md comprehensive enough for a fresh developer?" | "use `handoff-writer`" |
 | "read all docs and handoff, then keep only useful context" | "use `codex-context-optimizer`" |
 | "reduce my token usage / stop making me paste the same prompt" | "use `codex-context-optimizer`" |
-| "find all local Codex transcripts / analyze repeated prompts" | "use `codex-transcript-miner`" |
+| "search past sessions / find repeated prompts" | "use `transcript-query`" |
+| "recover or inspect local Codex transcript files" | "use `transcript-query`" (only when explicitly requested) |
 | "branch is already used by worktree" / "clean up stale Codex and Claude worktrees" | "use `cleanup-worktree`" |
 | "write the plan for this — but the session implementing it won't have any of this context" | "use `implementation-plan-writer`" |
 
@@ -76,8 +77,8 @@ machine where the sync is run; distribution is not a broadcast.
   handoff quality gate, secret hygiene, project-aware shipping, and final proof.
 - `codex-context-optimizer`: minimal context loading, prompt compression, and
   lower-cost model guidance.
-- `codex-transcript-miner`: transcript discovery, safe analysis, repeated prompt
-  mining, and skill recommendations.
+- `transcript-query`: searches the shared topic store for historical questions
+  and repeated prompts; provides explicit-only local Codex transcript recovery.
 - `ai-reviewer`: existing read-only Codex second-opinion review skill.
 - `synology-sharesync-triage`: proves and narrowly repairs Synology Drive
   ShareSync stalls using NAS state, logs, and SQLite evidence.

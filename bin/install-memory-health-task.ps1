@@ -16,15 +16,18 @@ param(
   [ValidateSet('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday')]
   [string]$DayOfWeek = 'Monday',
   [string]$At = '09:00',
-  [switch]$Remove
+  [switch]$Remove,
+  [switch]$Check
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path -Parent $PSScriptRoot) 'tools/lib/scheduled-task.ps1')
 function Ok($m)   { Write-Host "[ OK ] $m"   -ForegroundColor Green }
 function Warn($m) { Write-Host "[WARN] $m"   -ForegroundColor Yellow }
-function Die($m)  { Write-Host "[FAIL] $m"   -ForegroundColor Red; exit 1 }
+function Die($m)  { Write-Host "[FAIL] $m"   -ForegroundColor Red; exit 2 }
 
 $taskName = 'ai-memory-health'
+$taskPath = '\'
 
 if ($Remove) {
   if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {
@@ -46,7 +49,6 @@ $gitBash = @(
 if (-not $gitBash) { Die 'Git bash not found. Install Git for Windows first.' }
 
 $cfgDir = Join-Path $env:USERPROFILE '.config\ai-devops'
-New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
 $reportPath = Join-Path $cfgDir 'memory-health-latest.md'
 
 # Runner: produce the report, then notify only when there is something to review.
@@ -90,21 +92,47 @@ $runnerBody = $runnerBody.
   Replace('__SCRIPT__', $healthScript).
   Replace('__REPORT__', $reportPath).
   Replace('__REPO__',   $RepoPath)
-Set-Content -LiteralPath $runner -Value $runnerBody -Encoding utf8
-
 $pwsh = (Get-Command pwsh -ErrorAction SilentlyContinue).Source
 if (-not $pwsh) { $pwsh = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" }
 
+$arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`""
 try {
-  $action  = New-ScheduledTaskAction -Execute $pwsh `
-    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`""
+  if ($Check) {
+    $task = Get-ManagedScheduledTask $taskName $taskPath
+    if (-not $task) { Warn "Scheduled task '$taskName' is missing."; exit 1 }
+    $action = $task.Actions | Select-Object -First 1
+    $trigger = $task.Triggers | Select-Object -First 1
+    $settings = $task.Settings
+    $dayMask = 1 -shl [int][DayOfWeek]$DayOfWeek
+    $expectedTime = [DateTime]::ParseExact($At, 'H:mm', [Globalization.CultureInfo]::InvariantCulture).TimeOfDay
+    $current = $task.TaskName -eq $taskName -and $task.TaskPath -eq $taskPath -and
+      $task.State -in 'Ready', 'Running', 'Queued' -and (Test-InteractiveScheduleOwner $task.Principal) -and
+      @($task.Actions).Count -eq 1 -and $action.Execute -eq $pwsh -and
+      $action.Arguments -eq $arguments -and -not $action.WorkingDirectory -and
+      @($task.Triggers).Count -eq 1 -and $trigger.CimClass.CimClassName -eq 'MSFT_TaskWeeklyTrigger' -and
+      $trigger.Enabled -and $trigger.WeeksInterval -eq 1 -and $trigger.DaysOfWeek -eq $dayMask -and
+      $trigger.StartBoundary -and -not $trigger.EndBoundary -and -not $trigger.Repetition.Interval -and
+      -not $trigger.RandomDelay -and
+      ([DateTimeOffset]::Parse($trigger.StartBoundary)).TimeOfDay -eq $expectedTime -and
+      $settings.MultipleInstances -eq 'IgnoreNew' -and $settings.StartWhenAvailable -and
+      $settings.ExecutionTimeLimit -and
+      [System.Xml.XmlConvert]::ToTimeSpan($settings.ExecutionTimeLimit) -eq (New-TimeSpan -Minutes 10) -and
+      (Test-Path -LiteralPath $runner -PathType Leaf) -and
+      (Get-Content -Raw -LiteralPath $runner).TrimEnd() -ceq $runnerBody.TrimEnd()
+    if (-not $current) { Warn "Scheduled task '$taskName' or its report launcher is stale."; exit 1 }
+    Ok "Scheduled task '$taskName' is current."
+    exit 0
+  }
+  New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+  Set-Content -LiteralPath $runner -Value $runnerBody -Encoding utf8
+  $action  = New-ScheduledTaskAction -Execute $pwsh -Argument $arguments
   $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $DayOfWeek -At $At
   $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -StartWhenAvailable
   $principal = New-ScheduledTaskPrincipal `
     -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) `
     -LogonType Interactive -RunLevel Limited
-  Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger `
+  Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Action $action -Trigger $trigger `
     -Settings $settings -Principal $principal `
     -Description 'Weekly read-only AI memory health report. Never edits or deletes a memory.' `
     -Force -ErrorAction Stop | Out-Null

@@ -1489,8 +1489,8 @@ if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
 Install-PostMergeHook -Root $RepoPath -Bash $installBash
 
 # Blocker notices and session wake-ups only happen on a machine that runs the
-# tick, so every machine installs the task. `schedule` uses schtasks /F, so
-# rerunning the installer re-points an existing task instead of failing.
+# tick, so every machine installs the task. `schedule` replaces the existing
+# task with the expected launcher, cadence, and reliability settings.
 Write-Step "Scheduling the blocker watch"
 # Prefer Git for Windows' bundled bash: on WSL-equipped machines (916-alien,
 # 2026-09-17) a bare `bash` resolves to WSL bash, which cannot run the Windows

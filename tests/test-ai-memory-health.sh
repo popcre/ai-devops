@@ -281,12 +281,20 @@ else
   cat > "$CRON/crontab" <<'CRON_STUB'
 #!/bin/sh
 # -l prints the installed crontab; any other form installs $1.
-[ "$1" = -l ] && { [ -f "$CRONTAB_FILE" ] && cat "$CRONTAB_FILE"; exit 0; }
+if [ "$1" = -l ]; then
+  printf 'read\n' >> "$CRONTAB_CALLS"
+  [ -z "${CRONTAB_READ_REFUSE:-}" ] || { echo 'crontab: permission denied' >&2; exit 1; }
+  [ -f "$CRONTAB_FILE" ] || { echo 'no crontab for tester' >&2; exit 1; }
+  cat "$CRONTAB_FILE"
+  exit 0
+fi
+printf 'write\n' >> "$CRONTAB_CALLS"
 [ -n "${CRONTAB_REFUSE:-}" ] && { echo "crontab: not allowed" >&2; exit 1; }
 cat "$1" > "$CRONTAB_FILE"; exit 0
 CRON_STUB
   chmod +x "$CRON/crontab"
   export CRONTAB_FILE="$TMP/installed-crontab"
+  export CRONTAB_CALLS="$TMP/crontab-calls"
   timer() { PATH="$CRON:$PATH" HOME="$TMP/timer-home" env LC_ALL=C "$@"; }
   FOREIGN='17 3 * * * /home/ai/bin/keep-me.sh'
   MARKER='# ai-devops memory-health (managed by ai-memory-health schedule; unschedule removes)'
@@ -308,6 +316,28 @@ CRON_STUB
   out="$(timer AI_MEMORY_HEALTH_WEEKDAY=Sunday AI_MEMORY_HEALTH_WEEKLY_AT=18:05 "$SCRIPT" schedule 2>&1)"; rc=$?
   check "day and time come from the environment" \
     "[ $rc -eq 0 ] && tail -n 1 \"$CRONTAB_FILE\" | grep -q '^05 18 \\* \\* 0 ' && printf '%s' \"\$out\" | grep -q 'Sunday at 18:05'"
+
+  # Include another job that mentions the launcher without running it.
+  UNRELATED="30 7 * * * echo \"$JOB\""
+  printf '%s\n' "$UNRELATED" >> "$CRONTAB_FILE"
+  : > "$CRONTAB_CALLS"
+  out="$(timer "$SCRIPT" schedule-ensure 2>&1)"; rc=$?
+  check 'Unix stale weekly timer gets one repair and a recheck' \
+    "[ $rc -eq 0 ] && [ \"\$(grep -c '^write$' '$CRONTAB_CALLS')\" = 1 ] && [ \"\$(tail -n 1 '$CRONTAB_CALLS')\" = read ] && grep -qF \"\$UNRELATED\" '$CRONTAB_FILE'"
+  : > "$CRONTAB_CALLS"
+  out="$(timer "$SCRIPT" schedule-ensure 2>&1)"; rc=$?
+  check 'Unix healthy weekly timer only reads' \
+    "[ $rc -eq 0 ] && [ \"\$(cat '$CRONTAB_CALLS')\" = read ]"
+  rm -f "$CRONTAB_FILE"
+  : > "$CRONTAB_CALLS"
+  out="$(timer "$SCRIPT" schedule-ensure 2>&1)"; rc=$?
+  check 'Unix absent crontab gets one weekly registration and a recheck' \
+    "[ $rc -eq 0 ] && [ \"\$(grep -c '^write$' '$CRONTAB_CALLS')\" = 1 ] && [ \"\$(tail -n 1 '$CRONTAB_CALLS')\" = read ] && grep -qF \"\$JOB\" '$CRONTAB_FILE'"
+  printf '%s\n' "$FOREIGN" >> "$CRONTAB_FILE"
+  : > "$CRONTAB_CALLS"
+  out="$(CRONTAB_READ_REFUSE=1 timer "$SCRIPT" schedule-ensure 2>&1)"; rc=$?
+  check 'Unix inaccessible crontab reports failure with no repair' \
+    "[ $rc -eq 2 ] && [ \"\$(cat '$CRONTAB_CALLS')\" = read ] && printf '%s' \"\$out\" | grep -q 'permission denied'"
 
   before_timer="$(sha256sum < "$CRONTAB_FILE")"
   for bad_env in AI_MEMORY_HEALTH_WEEKDAY=Funday AI_MEMORY_HEALTH_WEEKDAY=1 \
@@ -356,6 +386,10 @@ check "Windows schedule delegates to the task script" \
   "[ $rc -eq 0 ] && [ \"\$(win_args_shape)\" = '-NoProfile -ExecutionPolicy Bypass -File ' ] && sed -n '5p' \"$PWSH_ARGS_FILE\" | grep -q 'install-memory-health-task\.ps1\$'"
 check "Windows schedule passes the default day and time" "[ \"\$(tail -n +6 \"$PWSH_ARGS_FILE\" | tr '\n' ' ')\" = '-DayOfWeek Monday -At 09:00 ' ]"
 check "Windows schedule stays out of the crontab" "[ ! -e \"\${CRONTAB_FILE:-}\" ] || ! grep -qF 'ai-memory-health' \"\$CRONTAB_FILE\""
+
+win schedule-check >/dev/null 2>&1; rc=$?
+check "Windows schedule-check delegates to the owner's read-only mode" \
+  "[ $rc -eq 0 ] && [ \"\$(tail -n +6 \"$PWSH_ARGS_FILE\" | tr '\\n' ' ')\" = '-DayOfWeek Monday -At 09:00 -Check ' ]"
 
 AI_MEMORY_HEALTH_WEEKDAY=Friday AI_MEMORY_HEALTH_WEEKLY_AT=07:41 win schedule >/dev/null 2>&1; rc=$?
 check "Windows schedule passes environment day and time" \

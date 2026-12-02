@@ -13,6 +13,10 @@ assert_file() { [[ -f "$1" ]] || fail "missing file $1"; }
 assert_dir() { [[ -d "$1" ]] || fail "missing directory $1"; }
 assert_absent() { [[ ! -e "$1" ]] || fail "unexpected path $1"; }
 
+[[ -f "$REPO_ROOT/skills/shared/ask-antigravity/SKILL.md" ]] || fail "current Gemini skill is not discoverable"
+[[ ! -e "$REPO_ROOT/skills/shared/gemini-code-delegation" ]] || fail "retired Gemini skill is still shipped"
+[[ ! -e "$REPO_ROOT/skills/shared/codex-transcript-miner" ]] || fail "retired Codex miner is still shipped"
+
 make_fixture() {
   local fixture="$1"
   mkdir -p "$fixture/bin" "$fixture/skills/claude/client-claude" \
@@ -135,7 +139,7 @@ assert_absent "$claude/skills"
 assert_absent "$codex/skills"
 grep -Fq "skills/codex" "$TMP_ROOT/collision-codex.out" || fail "Codex collision error missing"
 
-echo "5/13 orphans quarantine by default, marker-scoped"
+echo "5/13 orphans quarantine by default, marker-scoped, including Gemini retirement"
 fixture="$TMP_ROOT/migrate/repo"; claude="$TMP_ROOT/migrate/claude"; codex="$TMP_ROOT/migrate/codex"
 make_fixture "$fixture"
 # Three kinds of installed skill the repo no longer ships:
@@ -143,12 +147,16 @@ make_fixture "$fixture"
 #   marked      - stamped by an earlier ai-devops run, so ours to retire
 #   vendor      - unmarked and unknown (e.g. Codex's own playwright): never touched
 for home in "$claude" "$codex"; do
-  for skill in synology-sharesync-stuck-triage marked-orphan vendor-skill; do
+  for skill in synology-sharesync-stuck-triage marked-orphan vendor-skill gemini-code-delegation; do
     mkdir -p "$home/skills/$skill"
     echo old > "$home/skills/$skill/SKILL.md"
   done
   : > "$home/skills/marked-orphan/.ai-devops-managed"
 done
+# A managed legacy Gemini copy must be quarantined by a full install. An
+# unmanaged copy with the same name belongs to the user and must stay active.
+: > "$claude/skills/gemini-code-delegation/.ai-devops-managed"
+rm -f "$codex/skills/gemini-code-delegation/.ai-devops-managed"
 
 # --keep-orphans opts out: everything stays active and the warning is loud.
 run_installer "$fixture" "$claude" "$codex" --keep-orphans >"$TMP_ROOT/keep.out" 2>&1
@@ -181,6 +189,10 @@ for home in "$claude" "$codex"; do
   assert_file "$home/skills/synology-sharesync-triage/SKILL.md"
   assert_file "$home/skills/shared-one/SKILL.md"
 done
+assert_absent "$claude/skills/gemini-code-delegation"
+assert_file "$claude/skills-quarantine/gemini-code-delegation/SKILL.md"
+assert_file "$codex/skills/gemini-code-delegation/SKILL.md"
+assert_absent "$codex/skills-quarantine/gemini-code-delegation"
 
 # Re-running must be safe even though the quarantine destinations now exist.
 run_installer "$fixture" "$claude" "$codex" >"$TMP_ROOT/prune2.out" 2>&1

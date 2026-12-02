@@ -1,6 +1,6 @@
 ---
 name: transcript-query
-description: Answer questions about past AI sessions from the shared topic-cut transcript store with ai-transcript-query. Use for "look through transcripts", "what have we learned about X", "how often does Y happen", "search past sessions", or any question whose evidence is in Albert's chat transcripts. Never bulk-reads raw transcripts or pastes transcript text into GitHub.
+description: Answer questions about past AI sessions from the shared topic-cut transcript store with ai-transcript-query. Use for ordinary historical searches, repeated-prompt questions, "look through transcripts", "what have we learned about X", "how often does Y happen", or any question whose evidence is in Albert's chat transcripts. Also use only when explicitly asked to recover or inspect local Codex transcript files. Never bulk-reads raw transcripts or pastes transcript text into GitHub.
 ---
 
 # transcript-query
@@ -41,3 +41,33 @@ For transcript skill consolidation, read the [cleanup plan STATUS](../../../plan
   make that folder available offline in Dropbox, then re-run.
 - `FALLBACK` in `--stats`: the newest version was still syncing; an older
   verified version answered. Re-run later for current data.
+
+## Explicit local Codex recovery
+
+Ordinary historical searches and repeated-prompt questions use the topic store
+above. Search local Codex files only when explicitly asked to recover or inspect
+them. Treat every file as private evidence; start the `private-evidence` task
+gate before opening content. Start with the requested date or session when
+possible, and report paths, counts, or conclusions without quoting transcript
+text. Common local sources are `~/.codex/session_index.jsonl`,
+`~/.codex/sessions/**/rollout-*.jsonl`, and
+`~/.codex/archived_sessions/*.jsonl`; restored copies may be under
+`codex_chats/<machine>/.../.codex/`. Limit inspection to the relevant source
+and requested date instead of searching every home directory.
+
+When an explicit request includes analysis, parse JSONL structurally and limit
+the report to the requested counts or patterns. Filter injected global
+instructions, environment context, aborted turns, and large pasted documents
+before drawing conclusions. Never print passwords, tokens, private keys,
+connection strings, or transcript excerpts. If credential-shaped material is
+found, name only the file or path category; recommend local redaction and
+1Password storage, and recommend rotation only when the value was published
+off this computer. Do not copy local sessions into the frozen Git archive.
+
+For a live local backup, use `claude-transcript-backup`; on hetz use
+`transcript-to-dropbox`. For an explicitly requested reconciliation of the
+frozen historical Git archive with Dropbox, use `transcript-dropbox-upload`.
+That archive route is never the default for a backup request. Before copying
+anything into a transcript checkout, run `ai-transcript-destination-check` on
+that checkout and stop if it fails. Never add new sessions to the frozen Git
+archive or copy transcript files into the public repository.

@@ -10,6 +10,7 @@
 #   ai-memory-health schedule    # register the weekly report (Scheduled Task on
 #                                # Windows, user crontab on Linux/macOS)
 #   ai-memory-health unschedule  # remove that timer
+#   ai-memory-health schedule-check | schedule-ensure
 #
 # Exit status: 0 = nothing to act on, 1 = findings to review, 2 = usage/setup error.
 set -u
@@ -37,6 +38,7 @@ _ai_self="$repo_root/bin/$(basename "$_ai_self")"
 WEEKDAY="${AI_MEMORY_HEALTH_WEEKDAY:-Monday}"
 WEEKLY_AT="${AI_MEMORY_HEALTH_WEEKLY_AT:-09:00}"
 CRON_MARKER='# ai-devops memory-health (managed by ai-memory-health schedule; unschedule removes)'
+CRON_IDENTITY="cd[[:blank:]]+\"[^\"]+\"[[:blank:]]+&&[[:blank:]]+'[^']+/bin/ai-memory-health'[[:blank:]]+--repo-root([[:blank:]]|$)"
 
 timer_fail() { echo "ai-memory-health: $1" >&2; exit 2; }
 
@@ -54,37 +56,27 @@ cron_job_line() {
     "$repo_root" "'$_ai_self'" "$repo_root" "$report_path"
 }
 
-crontab_swap() { # crontab_swap schedule|unschedule — rewrite only this tool's own lines
-  local mode="$1" tmp rc=0 existing read_rc=0 spool
+crontab_swap() { # rewrite only this tool's own lines
+  local mode="$1" existing="$2" tmp rc=0
   tmp="$(mktemp)" || timer_fail 'mktemp failed'
-  # Expand the path now: $tmp is function-local and unbound under set -u by the
-  # time an EXIT trap runs after this function returns.
-  # shellcheck disable=SC2064
-  trap "rm -f -- $(printf '%q' "$tmp")" EXIT
-  existing="$(crontab -l 2>/dev/null)" || read_rc=$?
-  if [ "$read_rc" -ne 0 ] && [ -z "$existing" ]; then
-    # "no crontab for user" is normal. An installed crontab that cannot be read
-    # is not, and must never be replaced with an empty one.
-    for spool in /var/spool/cron/crontabs /var/spool/cron /var/spool/cron/tabs; do
-      if [ -f "$spool/$(id -un 2>/dev/null || whoami)" ]; then
-        echo "ai-memory-health: crontab exists but cannot be read; refusing to replace it" >&2
-        return 2
-      fi
-    done
+  if [ -n "$existing" ]; then
+    managed_cron_strip "$CRON_MARKER" "$CRON_IDENTITY" <<< "$existing" > "$tmp"
   fi
   if [ "$mode" = schedule ]; then
-    { printf '%s\n' "$existing" | grep -vF "$CRON_MARKER" | grep -vF -- "--out \"$report_path\"" || :; } >> "$tmp"
     printf '%s\n%s\n' "$CRON_MARKER" "$(cron_job_line)" >> "$tmp"
-  else
-    { printf '%s\n' "$existing" | grep -vF "$CRON_MARKER" | grep -vF -- "--out \"$report_path\"" || :; } > "$tmp"
   fi
   crontab "$tmp" || rc=$?
   rm -f -- "$tmp"
   [ "$rc" -eq 0 ] || { echo "ai-memory-health: crontab refused the $mode of the weekly entry" >&2; return 2; }
 }
 
-cmd_timer() { # cmd_timer schedule|unschedule
-  local mode="$1" base_home report_dir ps1 ps1_win
+uses_windows_scheduler() {
+  case "${OSTYPE:-}" in msys*|cygwin*|win*) return 0 ;; esac
+  command -v schtasks.exe >/dev/null 2>&1
+}
+
+cmd_timer() {
+  local mode="$1" base_home report_dir report_path ps1 ps1_win existing
   cron_weekday >/dev/null || timer_fail "AI_MEMORY_HEALTH_WEEKDAY must be a day name (Monday..Sunday), got '$WEEKDAY'"
   [[ "$WEEKLY_AT" =~ ^([01]?[0-9]|2[0-3]):[0-5][0-9]$ ]] \
     || timer_fail "AI_MEMORY_HEALTH_WEEKLY_AT must be HH:MM (00:00..23:59), got '$WEEKLY_AT'"
@@ -96,31 +88,53 @@ cmd_timer() { # cmd_timer schedule|unschedule
   fi
   report_dir="$base_home/.config/ai-devops"
   report_path="$report_dir/memory-health-latest.md"
-  if command -v schtasks.exe >/dev/null 2>&1; then
+  if uses_windows_scheduler; then
     ps1="$repo_root/bin/install-memory-health-task.ps1"
     [ -f "$ps1" ] || timer_fail "missing $ps1"
     command -v pwsh >/dev/null 2>&1 || timer_fail 'the Windows task needs PowerShell 7 (pwsh), which was not found on PATH'
     ps1_win="$ps1"
     command -v cygpath >/dev/null 2>&1 && ps1_win="$(cygpath -w "$ps1")"
     if [ "$mode" = unschedule ]; then set -- -File "$ps1_win" -Remove
-    else set -- -File "$ps1_win" -DayOfWeek "$WEEKDAY" -At "$WEEKLY_AT"; fi
+    else
+      set -- -File "$ps1_win" -DayOfWeek "$WEEKDAY" -At "$WEEKLY_AT"
+      if [ "$mode" = schedule-check ]; then set -- "$@" -Check; fi
+    fi
     exec pwsh -NoProfile -ExecutionPolicy Bypass "$@"
   fi
   command -v crontab >/dev/null 2>&1 || timer_fail 'schedule needs schtasks (Windows) or crontab (Linux/macOS); neither is available'
+  source "$repo_root/tools/lib/managed-cron.sh"
+  existing="$(managed_cron_read)" || return 2
+  if [ "$mode" = schedule-check ]; then
+    if managed_cron_check "$CRON_MARKER" "$CRON_IDENTITY" "$(cron_job_line)" <<< "$existing"; then
+      echo 'ai-memory-health: scheduled job is current'
+      return 0
+    fi
+    echo 'ai-memory-health: scheduled job is missing or stale' >&2
+    return 1
+  fi
   if [ "$mode" = schedule ]; then
     mkdir -p "$report_dir" 2>/dev/null || timer_fail "could not create $report_dir"
-    crontab_swap schedule || exit 2
+    crontab_swap schedule "$existing" || return 2
     echo "ai-memory-health: scheduled weekly on $WEEKDAY at $WEEKLY_AT in the user crontab"
     echo "ai-memory-health: report file: $report_path"
   else
-    crontab_swap unschedule || exit 2
+    crontab_swap unschedule "$existing" || return 2
     echo "ai-memory-health: removed the weekly memory-health crontab entry"
   fi
-  exit 0
+}
+
+cmd_schedule_ensure() {
+  local rc=0
+  if uses_windows_scheduler; then timer_fail 'use the existing Windows schedule command, then schedule-check'; fi
+  cmd_timer schedule-check || rc=$?
+  if [ "$rc" -ne 1 ]; then return "$rc"; fi
+  cmd_timer schedule || timer_fail 'could not repair the scheduled job'
+  cmd_timer schedule-check || timer_fail 'scheduled job could not be verified after repair'
 }
 
 case "${1:-}" in
-  schedule|unschedule) cmd_timer "$1" ;;
+  schedule|unschedule|schedule-check) cmd_timer "$1"; exit $? ;;
+  schedule-ensure) cmd_schedule_ensure; exit $? ;;
 esac
 
 claude_home=""
@@ -136,13 +150,16 @@ coverage_only=0
 usage() {
   cat <<'USAGE'
 usage: ai-memory-health [--claude-home DIR] [--repo-root DIR] [--out FILE] [--stale-days N]
-       ai-memory-health schedule | unschedule
+       ai-memory-health schedule | unschedule | schedule-check | schedule-ensure
 
   schedule           Register the weekly read-only report: the Scheduled Task on
                      Windows, one marked user-crontab line on Linux/macOS. Day and
                      time come from AI_MEMORY_HEALTH_WEEKDAY (Monday) and
                      AI_MEMORY_HEALTH_WEEKLY_AT (09:00).
   unschedule         Remove that timer.
+  schedule-check     Check the expected task without writing. Exit 1 for missing
+                     or stale registration and 2 if the check cannot run.
+  schedule-ensure    Repair and verify the timer on Linux/macOS if needed.
 
   --claude-home DIR  Claude home to audit (default: $USERPROFILE/.claude on Windows,
                      $HOME/.claude elsewhere).

@@ -62,6 +62,7 @@
 #       db-work-scope depends_on fences now
 #   ai-blocker-watch schedule | unschedule      (Windows Task Scheduler, or the
 #       user crontab on Linux/macOS; both marked, idempotent, safe to re-run)
+#   ai-blocker-watch schedule-check | schedule-ensure
 #
 # When a wait is released the watcher picks one of three modes and writes the
 # outcome onto the parked issue, swapping its "parked" label for "resumed":
@@ -410,7 +411,10 @@ cfg(){ # cfg <jq path>: prints exactly what `jq -r <path> "$CONFIG"` prints
   if [ "$alt" = 1 ] && { [ "$t" = null ] || { [ "$t" = boolean ] && [ "$v" = false ]; }; }; then v=''; fi
   printf '%s\n' "$v"
 }
-mkdir -p "$WAITS" "$LOGS"; touch "$NOTIFIED"
+case "${1:-}" in
+  schedule|unschedule|schedule-check|schedule-ensure) ;;
+  *) mkdir -p "$WAITS" "$LOGS"; touch "$NOTIFIED" ;;
+esac
 
 # utc_fmt <strftime> [epoch]: what `date -u +<fmt>` (or -d @epoch) prints, from
 # bash's own printf when bash is 5+ (EPOCHSECONDS era), else from date.
@@ -1659,6 +1663,7 @@ run_tick_body(){
 
 TASK_NAME='ai-devops\blocker-watch'
 CRON_MARKER='# ai-devops blocker-watch (managed by ai-blocker-watch schedule; unschedule removes)'
+CRON_IDENTITY="'[^']+/bin/ai-blocker-watch'[[:blank:]]+tick([[:blank:]]|$)"
 # Every machine used to tick on the same wall-clock minute, so their GitHub
 # reads landed in one burst and tripped GitHub's per-user rate limit. Each
 # machine now ticks at its own stable minute offset derived from its hostname.
@@ -1669,56 +1674,72 @@ tick_offset(){ # tick_offset <every>: 0..every-1, stable per machine
   printf '%s' "$(( sum % every ))"
 }
 cron_job_line(){
-  local every off; every="$(cfg .schedule_every_minutes)"; off="$(tick_offset "$every")"
+  local every="$1" off; off="$(tick_offset "$every")"
   printf '%s-59/%s * * * * %s tick >> %s 2>&1' "$off" "$every" "'$TOOL_ROOT/bin/ai-blocker-watch'" "'$HOME_DIR/tick.log'"
 }
-# schtasks defaults drop fires: IgnoreNew never queues a run that lands on a
-# live instance, StartWhenAvailable=false discards a missed run, and the
-# battery flags refuse to start on a laptop. Those defaults produced measured
-# detection gaps over the ten-minute ceiling (#658 section 13 item 7).
-# MultipleInstances='Queue' (enum value 1) makes a fire wait for the live tick instead of
-# vanishing; the tool's tick.misd catch-up covers Linux cron, which cannot queue.
-schedule_windows_reliability(){
-  command -v powershell.exe >/dev/null 2>&1 || { note 'powershell.exe missing; blocker-watch schedule reliability settings not applied'; return 1; }
-  MSYS2_ARG_CONV_EXCL='*' powershell.exe -NoProfile -Command "\$s=Get-ScheduledTask -TaskName 'blocker-watch' -TaskPath '\\ai-devops\\'; \$s.Settings.StartWhenAvailable=\$true; \$s.Settings.DisallowStartIfOnBatteries=\$false; \$s.Settings.StopIfGoingOnBatteries=\$false; \$s.Settings.MultipleInstances='Queue'; Set-ScheduledTask -TaskName 'blocker-watch' -TaskPath '\\ai-devops\\' -Settings \$s.Settings | Out-Null" >/dev/null 2>&1 \
-    || { note 'could not apply blocker-watch schedule reliability settings'; return 1; }
-  return 0
+uses_windows_scheduler(){
+  [ "$BW_CR" -eq 1 ] || command -v schtasks.exe >/dev/null 2>&1
 }
-cmd_schedule(){
-  local every self
+windows_schedule(){
+  local every="$1" tool bash_exe self rc=0
+  shift
+  command -v powershell.exe >/dev/null 2>&1 || die 'Windows scheduling needs powershell.exe'
+  tool="$(cygpath -w "$TOOL_ROOT/tools/lib/blocker-watch-task.ps1")" || return 2
+  bash_exe="$(cygpath -w "$(command -v bash)")" || return 2
+  self="$(cygpath -m "$TOOL_ROOT/bin/ai-blocker-watch")" || return 2
+  MSYS2_ARG_CONV_EXCL='*' powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$tool" \
+    -BashExe "$bash_exe" -ScriptPath "$self" -Every "$every" -Offset "$(tick_offset "$every")" "$@" || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    3) [ "${1:-}" != -Check ] || return 1 ;;
+  esac
+  note 'Windows scheduler command failed'
+  return 2
+}
+cmd_schedule_timer(){
+  local mode="$1" every existing expected tmp rc=0
   every="$(cfg .schedule_every_minutes)"
-  if command -v schtasks.exe >/dev/null 2>&1; then
-    local bash_exe
-    bash_exe="$(cygpath -w "$(command -v bash)")"; self="$(cygpath -m "$TOOL_ROOT/bin/ai-blocker-watch")"
-    # conhost --headless keeps a console window from flashing every run.
-    # /F re-points an existing task, so rerunning the installer stays safe.
-    MSYS2_ARG_CONV_EXCL='*' schtasks.exe /Create /F /SC MINUTE /MO "$every" /ST "$(printf '00:%02d' "$(tick_offset "$every")")" /TN "$TASK_NAME" \
-      /TR "conhost.exe --headless \"$bash_exe\" -lc \"'$self' tick >> ~/.ai-devops/blocker-watch/tick.log 2>&1\"" >/dev/null
-    schedule_windows_reliability
-    note "scheduled every $every minutes as $TASK_NAME"
+  if [ "$mode" != unschedule ]; then
+    [[ "$every" =~ ^([1-9]|[1-5][0-9]|60)$ ]] || die "schedule_every_minutes must be between 1 and 60"
+  fi
+  if uses_windows_scheduler; then
+    case "$mode" in
+      schedule-check) windows_schedule "$every" -Check ;;
+      schedule) windows_schedule "$every" ;;
+      unschedule) MSYS2_ARG_CONV_EXCL='*' schtasks.exe /Delete /F /TN "$TASK_NAME" >/dev/null
+                  note "removed $TASK_NAME" ;;
+    esac
     return
   fi
-  # Linux/macOS: the same command installs a marked, idempotent USER crontab
-  # entry, so the machine install path is one command on every platform.
-  command -v crontab >/dev/null || die "schedule needs schtasks (Windows) or crontab (Linux/macOS); neither is available"
-  local tmp; tmp="$(mktemp)"
-  { crontab -l 2>/dev/null | grep -vF "$CRON_MARKER" | grep -vF "'$TOOL_ROOT/bin/ai-blocker-watch' tick" || :; } >> "$tmp"
-  printf '%s\n%s\n' "$CRON_MARKER" "$(cron_job_line)" >> "$tmp"
-  local rc=0; crontab "$tmp" || rc=$?; rm -f "$tmp"
-  [ "$rc" -eq 0 ] || die "crontab refused the blocker-watch entry"
-  note "scheduled every $every minutes in the user crontab"
+  command -v crontab >/dev/null || die 'could not find crontab'
+  source "$TOOL_ROOT/tools/lib/managed-cron.sh"
+  existing="$(managed_cron_read)" || return 2
+  if [ "$mode" != unschedule ]; then expected="$(cron_job_line "$every")"; fi
+  if [ "$mode" = schedule-check ]; then
+    if managed_cron_check "$CRON_MARKER" "$CRON_IDENTITY" "$expected" <<< "$existing"; then
+      note 'scheduled job is current'
+      return 0
+    fi
+    note 'scheduled job is missing or stale'
+    return 1
+  fi
+  tmp="$(mktemp)" || die 'could not prepare the user crontab'
+  if [ -n "$existing" ]; then
+    managed_cron_strip "$CRON_MARKER" "$CRON_IDENTITY" <<< "$existing" > "$tmp"
+  fi
+  if [ "$mode" = schedule ]; then printf '%s\n%s\n' "$CRON_MARKER" "$expected" >> "$tmp"; fi
+  crontab "$tmp" || rc=$?
+  rm -f "$tmp"
+  [ "$rc" -eq 0 ] || die "crontab refused $mode for the blocker-watch entry"
+  if [ "$mode" = schedule ]; then note "scheduled every $every minutes in the user crontab"
+  else note 'removed the blocker-watch crontab entry'; fi
 }
-cmd_unschedule(){
-  if command -v schtasks.exe >/dev/null 2>&1; then
-    MSYS2_ARG_CONV_EXCL='*' schtasks.exe /Delete /F /TN "$TASK_NAME" >/dev/null; note "removed $TASK_NAME"
-    return
-  fi
-  command -v crontab >/dev/null || die "unschedule needs schtasks (Windows) or crontab"
-  local tmp; tmp="$(mktemp)"
-  { crontab -l 2>/dev/null | grep -vF "$CRON_MARKER" | grep -vF "'$TOOL_ROOT/bin/ai-blocker-watch' tick" || :; } > "$tmp"
-  local rc=0; crontab "$tmp" || rc=$?; rm -f "$tmp"
-  [ "$rc" -eq 0 ] || die "crontab refused the removal"
-  note "removed the blocker-watch crontab entry"
+cmd_schedule_ensure(){
+  local rc=0
+  cmd_schedule_timer schedule-check || rc=$?
+  if [ "$rc" -ne 1 ]; then return "$rc"; fi
+  cmd_schedule_timer schedule || die 'could not repair the scheduled job'
+  cmd_schedule_timer schedule-check || die 'scheduled job could not be verified after repair'
 }
 
 case "${1:-}" in
@@ -1732,7 +1753,7 @@ case "${1:-}" in
   tick) shift; cmd_tick "$@" ;;
   alarm) shift; cmd_alarm "$@" ;;
   links) shift; cmd_links "$@" ;;
-  schedule) cmd_schedule ;;
-  unschedule) cmd_unschedule ;;
+  schedule|unschedule|schedule-check) cmd_schedule_timer "$1" ;;
+  schedule-ensure) cmd_schedule_ensure ;;
   -h|--help|help) sed -n '2,112p' "$_self" | sed 's/^# \{0,1\}//' ;;  *) die "unknown command; see ai-blocker-watch --help" ;;
 esac

@@ -107,4 +107,19 @@ printf '%s\n' '{"question":"review-value","src":"../etc/passwd","prompt_version"
 set +e; out="$(q --add-labels "$work/bad.jsonl" 2>&1)"; rc=$?; set -e
 { [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '^rejected:'; } || fail "traversal label accepted" "$out"
 [ "$(find "$store/inbox" -maxdepth 1 -type f | wc -l)" = 1 ] || fail "rejected file reached the inbox"
+
+# Prompt routing keeps ordinary search, live backup, and historical archive
+# reconciliation on distinct routes. Local Codex recovery is explicit-only.
+query_skill="$ROOT/skills/shared/transcript-query/SKILL.md"
+grep -Fq 'ordinary historical searches' "$query_skill" || fail "ordinary search trigger missing"
+grep -Fq 'only when explicitly asked to recover or inspect' "$query_skill" || fail "local recovery is not explicit-only"
+grep -Fq 'claude-transcript-backup' "$query_skill" || fail "live backup route missing"
+grep -Fq 'transcript-to-dropbox' "$query_skill" || fail "hetz backup route missing"
+grep -Fq 'explicitly requested reconciliation' "$query_skill" || fail "archive reconciliation is not explicit"
+grep -Fq 'ai-transcript-destination-check' "$query_skill" || fail "destination safety check missing"
+grep -Fq 'generic or live local backup request' "$ROOT/skills/shared/transcript-dropbox-upload/SKILL.md" || fail "archive route trigger boundary missing"
+grep -Fq 'upload my local Codex sessions to Dropbox' "$ROOT/skills/shared/claude-transcript-backup/SKILL.md" || fail "live Codex backup trigger missing"
+[[ -f "$ROOT/skills/shared/transcript-to-dropbox/SKILL.md" ]] || fail "hetz backup skill missing"
+[[ ! -e "$ROOT/skills/shared/codex-transcript-miner" ]] || fail "retired Codex miner remains discoverable"
+[[ -f "$ROOT/bin/ai-transcript-destination-check" ]] || fail "destination safety check missing"
 printf 'PASS: ai-transcript-query\n'

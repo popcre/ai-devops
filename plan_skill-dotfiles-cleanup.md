@@ -15,16 +15,24 @@ Make the skills list easier to use and make “sync my dotfiles” do each setup
 
 Planning date: December 2, 2026. Audit baseline: `63204102`. Planning baseline: [`231c5587`](https://github.com/popcre/ai-devops/commit/231c5587b1bf8981f8ad533c624a9fb9d9dcf610). Work is tracked on [#2977](https://github.com/popcre/ai-devops/issues/2977). Start at step 1. The [planning handoff](HANDOFF.d/2026-12-02T1421Z-edge-dev3-codex-skill-dotfiles-cleanup.md) carries the implementation entry point.
 
-December 2 review: GLM-5.4 High agreed with the removal and retention decisions and recommended revisions to the acceptance criteria. Read the [review handoff](HANDOFF.d/2026-12-02T1516Z-edge-dev3-codex-skill-dotfiles-review.md) before steps 2–6. Incorporate its confirmed findings at step 1. The [planning pull request](https://github.com/popcre/ai-devops/pull/2980) passed its repository checks and merged. The table tracks implementation, which has yet to begin.
+December 2 review: GLM-5.4 High agreed with the removal and retention decisions and recommended revisions to the acceptance criteria. The [review handoff](HANDOFF.d/2026-12-02T1516Z-edge-dev3-codex-skill-dotfiles-review.md) records the findings, incorporated below. The [planning pull request](https://github.com/popcre/ai-devops/pull/2980) passed its repository checks and merged. Implementation began from `7f1d7a6b` on December 2. Continue at the first open row.
+
+### Acceptance checks from the review
+
+- Route ordinary historical searches and repeated-prompt searches to the topic store. Route a normal backup request to the current backup, keeping the hetz-specific workflow. Require an explicit historical archive reconciliation request for the frozen archive. Ship manual local Codex recovery with the surviving transcript route.
+- Update active references when retiring a skill. Check the Windows installer prompt, the MCP launch-lock test, skill routing data, and the published guides. Retain historical context and the destination safety check. Prove managed Gemini quarantine in a full install since the named-skill route skips orphan cleanup.
+- Verify timers against the installed source. Use native Windows scheduled-task properties to check BlockerWatch ownership, launcher, cadence, Queue policy, StartWhenAvailable, and both battery flags. A correct launcher with default settings is stale. Keep Windows weekly memory-health registration and verify the task it produces.
+- Fault and repair tests stub scheduler commands on both platforms. Require zero registration writes when healthy, one supported repair and a recheck when stale or absent, and a visible error when verification or repair fails. Use supported installed environments only for live proof.
+- The empty plugin catalog must avoid a separate full-sync pass. Preserve populated-catalog reconciliation where the installer does not already cover it, including Windows. Verify full sync and explicit named-skill refresh independently.
 
 | Step | State on December 2, 2026 | Evidence to record |
 |---|---|---|
-| 1. Reconcile routes and fixtures | Open | Current source and ownership inventory |
-| 2. Retire legacy Gemini | Open | Skill installation and migration test |
-| 3. Consolidate transcript routing | Open | Query, recovery routing and privacy tests |
-| 4. Gate empty plugin work and clarify skills-only updates | Open | Config and scoped installation tests |
-| 5. Verify scheduled jobs after installation | Open | Successful and failed scheduling fixtures for each platform |
-| 6. Land and prove the release | Open | Merged commit, installation receipts and sanitized live evidence |
+| 1. Reconcile routes and fixtures | Done December 2, 2026 | [Current source and ownership inventory](https://github.com/popcre/ai-devops/issues/2977#issuecomment-7350852175) |
+| 2. Retire legacy Gemini | Implemented December 2, 2026 | Full-install fixture verified managed quarantine and preserved the unmanaged copy. Antigravity remains the active Gemini route. |
+| 3. Consolidate transcript routing | Implemented December 2, 2026 | Routing, transcript-query, and MCP launch-lock fixtures passed. The current topic store returned verified aggregate results. |
+| 4. Gate empty plugin work and clarify skills-only updates | Implemented December 2, 2026 | Claude plugin and exact-name installer suites passed. Full sync retains machine setup and memory. |
+| 5. Verify scheduled jobs after installation | Implemented December 2, 2026 | Ubuntu scheduler fixtures and Windows command stubs passed. Native Windows fixture and release scheduler checks are part of step 6. |
+| 6. Land and prove the release | Open | Start here after source checks. Record the merged commit, both installation receipts, and sanitized live evidence on #2977. |
 
 ## 2. Application and users
 
@@ -40,7 +48,7 @@ In scope are legacy Gemini skill retirement, ordinary Codex transcript search co
 
 Outside scope are deleting provider commands, removing Grok or Qwen, resuming Kimi, changing the live transcript upload schedule or historical archive, uninstalling third-party plugins, reducing full-sync coverage, replacing installer architecture, or changing any credential, production system, or database.
 
-## 5. Current state
+## 5. State before implementation
 
 - `skills/shared/gemini-code-delegation/SKILL.md:1` marks legacy Gemini frozen and names `ask-antigravity` as current. `skills/shared/kimi-code-delegation/SKILL.md:1` already keeps suspended Kimi manual. `grok-cli` and `qwen-code` remain best-effort skills the owner can request.
 - `skills/shared/codex-transcript-miner/SKILL.md:1` combines routine mining with older backup guidance. `skills/shared/transcript-query/SKILL.md:1` already queries the topic store first. The private Git archive is frozen. Current live backup routes are described by `claude-transcript-backup` and, for hetz, `transcript-to-dropbox`.
