@@ -83,7 +83,7 @@ For retirement and dotfiles sync maintenance, read the [cleanup plan STATUS](../
 
 | Skill | What it does | Say this |
 |---|---|---|
-| ⚙ [`claude-transcript-backup`](../skills/shared/claude-transcript-backup/SKILL.md) | Manual fallback for explicitly requested live local Claude or Codex backups to Dropbox when daily upload lags. | "back up my Claude transcripts" / "upload my local Codex sessions to Dropbox" |
+| ⚙ [`claude-transcript-backup`](../skills/shared/claude-transcript-backup/SKILL.md) | Manual fallback for live local Claude or Codex backups to Dropbox when daily upload lags. | "back up transcripts to Dropbox" / "back up my Claude transcripts" / "upload my local Codex sessions to Dropbox" |
 | ⚙ [`mimo-transcript-backup`](../skills/shared/mimo-transcript-backup/SKILL.md) | Manual-only: mine a local copy of MiMoCode's SQLite session store by SQL (daily MiMo uploads stopped 2026-11-24; private Git archive frozen). | `/mimo-transcript-backup` |
 | ⚙ [`zcode-transcript-backup`](../skills/shared/zcode-transcript-backup/SKILL.md) | Manual-only: refresh ZCode Dropbox session exports or mine a local copy of ZCode's SQLite + rollout store by SQL (private Git archive frozen). | `/zcode-transcript-backup` |
 | ⚙ [`transcript-to-dropbox`](../skills/shared/transcript-to-dropbox/SKILL.md) | Mirrors hetz Claude, Codex, and ZCode transcripts directly into Dropbox `ai/chat_transcripts/hetz/`. | "mirror hetz transcripts to Dropbox" |

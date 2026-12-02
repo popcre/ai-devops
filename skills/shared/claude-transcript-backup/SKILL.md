@@ -1,6 +1,6 @@
 ---
 name: claude-transcript-backup
-description: Find local Claude Code and Codex session transcripts on this machine and back them up to Albert's private Dropbox folder `Dropbox\ai\chat_transcripts\<machine>`. Use for an explicitly requested live local backup, such as "back up my Claude transcripts" or "upload my local Codex sessions to Dropbox", or when checking the current live backup. Do not use for reconciliation of the frozen historical Git archive.
+description: Find local Claude Code and Codex session transcripts on this machine and back them up to Albert's private Dropbox folder `Dropbox\ai\chat_transcripts\<machine>`. Use for a normal backup request such as "back up transcripts to Dropbox", an explicitly requested live local backup such as "back up my Claude transcripts" or "upload my local Codex sessions to Dropbox", or when checking the current live backup. Do not use for reconciliation of the frozen historical Git archive.
 ---
 
 # claude-transcript-backup
