@@ -30,7 +30,8 @@ session name is a one-shot question. State lives under
 ${AI_SECOND_OPINION_HOME:-~/.local/state/ai-devops/second-opinion}.
 
 Exit codes: 0 answered, 1 usage or local error, 3 provider unavailable
-(missing key, out of credit, timeout, no answer).
+(missing key, out of credit, timeout, no answer), 4 review answered
+without a VERDICT line (provider is fine; ask again for the verdict).
 """
 import importlib.machinery
 import importlib.util
@@ -1011,7 +1012,7 @@ def main(argv):
         print(answer)
         if not __import__("re").search(r"^VERDICT: (APPROVE|REJECT|REVISE)\s*$",
                                        answer.strip().splitlines()[-1] if answer.strip() else ""):
-            die(f"{p}: review ended without a VERDICT line; treat it as incomplete.", 3)
+            die(f"{p}: review ended without a VERDICT line; treat it as incomplete.", 4)
         return 0
 
     if cmd == "list":

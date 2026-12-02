@@ -161,7 +161,8 @@ class SecondOpinion(unittest.TestCase):
 
     def test_review_without_verdict_is_incomplete(self):
         r = self.run_tool("stepfun", "review", "--base", "HEAD")
-        self.assertEqual(r.returncode, 3)
+        # #2853: the provider answered, so this is not exit 3 "unavailable".
+        self.assertEqual(r.returncode, 4)
         self.assertIn("without a VERDICT", r.stderr)
 
     def test_session_mode_mismatch_is_refused(self):
