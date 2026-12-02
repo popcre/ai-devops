@@ -8,11 +8,23 @@
 # usage: ai-canonical-sync [REPOS_ROOT ...]
 #   default: $AI_REPOS_ROOT, else every existing one of ~/repos, /worksp (hetz),
 #   C:\repos and D:\repos (Windows, via Git Bash).
+# The installed ai-devops toolkit checkout is never merged into (AGENTS.md: it
+# moves only through its protected updater). The installer records its real
+# path in $AI_CANONICAL_SYNC_TOOLKIT_FILE (default
+# ~/.config/ai-devops/canonical-sync.toolkit); with no record, any checkout
+# whose origin is popcre/ai-devops is treated as the toolkit.
 set -u
+tk_file="${AI_CANONICAL_SYNC_TOOLKIT_FILE:-$HOME/.config/ai-devops/canonical-sync.toolkit}"
+tk_path=""; [ -s "$tk_file" ] && tk_path="$(cd "$(head -n1 "$tk_file" | tr -d '\r')" 2>/dev/null && pwd -P)"
+is_toolkit() {
+  if [ -s "$tk_file" ]; then [ -n "$tk_path" ] && [ "$(cd "$1" && pwd -P)" = "$tk_path" ]; return; fi
+  git -C "$1" remote get-url origin 2>/dev/null | grep -Eiq '[/:]popcre/ai-devops(\.git)?/?$'
+}
+explicit=$#
 if (($#)); then roots=("$@"); elif [ -n "${AI_REPOS_ROOT:-}" ]; then roots=("$AI_REPOS_ROOT"); else roots=("$HOME/repos" /worksp /c/repos /d/repos); fi
 rc=0
 for root in "${roots[@]}"; do
-[ -d "$root" ] || continue
+[ -d "$root" ] || { ((explicit)) && { echo "WARN no repos root $root"; rc=1; }; continue; }
 export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
 for d in "$root"/*/ "$root"/*/*/; do
   d="${d%/}"
@@ -20,14 +32,17 @@ for d in "$root"/*/ "$root"/*/*/; do
   [ -d "$d/.git" ] || continue                       # canonical only (worktrees have a .git file)
   name="${d#"$root"/}"
   # The installed ai-devops toolkit moves only through its protected updater.
-  [ -f "$d/install.sh" ] && [ -d "$d/skills/shared" ] && { echo "SKIP $name is the protected toolkit checkout"; continue; }
+  is_toolkit "$d" && { echo "SKIP $name is the protected toolkit checkout"; continue; }
   head="$(git -C "$d" symbolic-ref -q --short HEAD 2>/dev/null)" || { echo "SKIP $name detached"; continue; }
   def="$(git -C "$d" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)"; def="${def#origin/}"
   [ -n "$def" ] || def="$(timeout 60 git -C "$d" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\(.*\)\tHEAD$|\1|p')"
   [ -n "$def" ] && [ "$head" = "$def" ] || { echo "SKIP $name on $head, not ${def:-default}"; continue; }
   st="$(git -C "$d" status --porcelain --untracked-files=no)" || { echo "WARN $name status failed"; rc=1; continue; }
   [ -z "$st" ] || { echo "SKIP $name has local changes"; continue; }
-  if ! timeout 120 git -C "$d" fetch -q origin "+refs/heads/$def:refs/remotes/origin/$def" 2>/dev/null; then echo "WARN $name fetch failed"; rc=1; continue; fi
+  if ! err="$(timeout 120 git -C "$d" fetch -q origin "+refs/heads/$def:refs/remotes/origin/$def" 2>&1)"; then
+    echo "WARN $name fetch failed: $(printf '%s' "$err" | tr '\n' ' ' | cut -c1-300)"; rc=1; continue; fi
+  if [ "$(git -C "$d" rev-parse -q --verify "refs/remotes/origin/$def" 2>/dev/null)" != "$(git -C "$d" rev-parse -q --verify FETCH_HEAD 2>/dev/null)" ]; then
+    echo "WARN $name origin/$def did not update to the fetched head"; rc=1; continue; fi
   if git -C "$d" merge -q --ff-only --no-overwrite-ignore "refs/remotes/origin/$def" >/dev/null 2>&1; then echo "OK $name $(git -C "$d" rev-parse --short HEAD)"
   else echo "SKIP $name not a fast-forward"; fi
 done

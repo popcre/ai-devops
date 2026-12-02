@@ -1334,11 +1334,16 @@ if (Test-Path $gitBash) {
   $taskDir = Join-Path $HOME ".config\ai-devops"
   New-Item -ItemType Directory -Force -Path $taskDir | Out-Null
   Copy-Item -LiteralPath (Join-Path $RepoPath "bin\ai-canonical-sync") -Destination (Join-Path $taskDir "canonical-sync") -Force
+  # Record the installed toolkit checkout (Git Bash path form) so the sync never merges into it.
+  $tkFull = (Resolve-Path -LiteralPath $RepoPath).ProviderPath
+  $tkBash = "/" + $tkFull.Substring(0,1).ToLower() + ($tkFull.Substring(2) -replace '\\','/')
+  Set-Content -LiteralPath (Join-Path $taskDir "canonical-sync.toolkit") -Value $tkBash -Encoding ascii
+  New-Item -ItemType Directory -Force -Path (Join-Path $HOME ".cache") | Out-Null
   $csLauncher = Join-Path $taskDir "canonical-sync-hidden.vbs"
   $escapedBash = $gitBash.Replace('"', '""')
   $csLauncherBody = @"
 Set shell = CreateObject("WScript.Shell")
-exitCode = shell.Run("""$escapedBash"" -lc ""bash ~/.config/ai-devops/canonical-sync > ~/.cache/ai-canonical-sync.log 2>&1""", 0, True)
+exitCode = shell.Run("""$escapedBash"" -lc ""mkdir -p ~/.cache && bash ~/.config/ai-devops/canonical-sync > ~/.cache/ai-canonical-sync.log 2>&1""", 0, True)
 WScript.Quit exitCode
 "@
   Set-Content -LiteralPath $csLauncher -Value $csLauncherBody -Encoding ascii

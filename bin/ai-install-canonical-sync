@@ -11,12 +11,12 @@ cfg="$HOME/.config/ai-devops"; unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/syste
 sc="${AI_CANONICAL_SYNC_SYSTEMCTL:-systemctl}"; u=ai-canonical-sync
 case "$mode" in
   --check)
-    cmp -s "$repo_root/bin/ai-canonical-sync" "$cfg/canonical-sync" && [ -f "$unit_dir/$u.timer" ] \
+    cmp -s "$repo_root/bin/ai-canonical-sync" "$cfg/canonical-sync" && [ -s "$cfg/canonical-sync.toolkit" ] && [ -f "$unit_dir/$u.timer" ] \
       && { echo "OK canonical sync timer installed"; exit 0; }
     echo "ERROR canonical sync timer not installed or out of date"; exit 1 ;;
   --remove)
     "$sc" --user disable --now "$u.timer" >/dev/null 2>&1 || true
-    rm -f "$unit_dir/$u.timer" "$unit_dir/$u.service" "$cfg/canonical-sync"
+    rm -f "$unit_dir/$u.timer" "$unit_dir/$u.service" "$cfg/canonical-sync" "$cfg/canonical-sync.toolkit"
     "$sc" --user daemon-reload >/dev/null 2>&1 || true
     echo "OK canonical sync timer removed"; exit 0 ;;
   install) ;;
@@ -24,6 +24,8 @@ case "$mode" in
 esac
 mkdir -p "$cfg" "$unit_dir"
 cp "$repo_root/bin/ai-canonical-sync" "$cfg/canonical-sync" && chmod +x "$cfg/canonical-sync" || exit 1
+# Record the installed toolkit checkout so the sync never merges into it.
+(cd "$repo_root" && pwd -P) > "$cfg/canonical-sync.toolkit" || exit 1
 cat > "$unit_dir/$u.service" <<UNIT
 [Unit]
 Description=Fast-forward canonical repo checkouts (ai-devops)
