@@ -766,7 +766,7 @@ published_sandbox_refresh(){
     && jq -e --arg r "$reason" '.overrides | any(.kind=="published-sandbox-refresh" and .action=="deploy" and .reason==$r)' \
       "$(state_path)" >/dev/null 2>&1 \
     || blocked 'ai-task-gates: STOP. Published sandbox refresh receipt could not be recorded.'
-  printf 'ai-task-gates: verified published-only refresh for %s through the normal Cloud Build sandbox-albert branch push.\n' "$IDENTITY"
+  printf 'ai-task-gates: verified published-only refresh for %s for the normal sandbox-albert branch push.\n' "$IDENTITY"
   printf 'ai-task-gates: verified the enabled sandbox target and passing tests and build for the application files outside the shared-db mirror.\n'
 }
 

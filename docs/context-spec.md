@@ -196,11 +196,21 @@ For a published DesignFlow sandbox refresh, declare `deployment` with
 route verifies the exact canonical GitHub heads for `sandbox-albert` and
 `develop`. It requires a clean fast-forward or two-parent merge of those
 published heads. Frontend, Backend, BFF, Item Master, and Tracking keep the
-published sandbox tree outside `shared-db/`, and their mirror must exactly
-match published `develop`. The gate verifies the exact enabled sandbox Cloud
-Build trigger and a passing sandbox build of the preserved application files,
-including the required app tests and database contract checks. Frontend also
-must exclude the mirror from its image build. For apps with a release target
+published sandbox application files and take the exact published `shared-db/`
+mirror. The verifier refuses if the candidate drops any changes outside the
+mirror from published `develop` since the branches' common ancestor. Top-level
+Markdown handoffs may ride along as exact published files.
+
+The enabled, exact sandbox trigger can have no ignored paths or ignore exactly
+`shared-db/**`. A push confined to ignored mirror paths skips Cloud Build. If
+the push also changes other paths, the normal trigger rules apply. Both trigger
+configurations require a prior successful build of the exact application
+files. Frontend, Backend, BFF, Item Master, and Tracking use a sandbox build.
+Tracking runs `yarn test` inside the Docker image build and the verifier checks
+both the committed test instruction and the successful Docker build step.
+Frontend also requires its exact enabled develop trigger and must exclude the
+mirror from its image build. Backend, BFF, Item Master, and Tracking use their
+sandbox triggers for this proof. For apps with a release target
 manifest, the manifest must be committed and match that sandbox.
 Data Syncing still requires the exact published `develop` tree and allows
 published application and documentation updates, including
@@ -208,8 +218,10 @@ Markdown handoffs, and the published mirror. It requires unchanged build
 inputs, preserves sandbox changes, and verifies the existing sandbox database
 deployment contract and passing develop unit-test and image-build steps.
 Its prior build proof remains tied to a successful develop build.
-This is a source-only admission for the normal `sandbox-albert` push. The
-deployed revision still needs live proof. Where the maintained canonical
+This is a source-only admission for the normal `sandbox-albert` push. When a
+build is triggered, the deployed revision still needs live proof. For a
+mirror-only push with an exact ignore rule, verify the published sandbox ref
+and its mirror contents. Where the maintained canonical
 GitHub ref verifier is unavailable, the admission refuses.
 
 The separate `application-workflow` action admits only the authenticated HTS
