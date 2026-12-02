@@ -8,6 +8,7 @@ description: Answer questions about past AI sessions from the shared topic-cut t
 The transcript store is a read-only SQLite copy of every session, cut into
 topic-labelled segments, published to Dropbox `ai/transcript-store/`. Plan:
 [`plan_transcript-store.md`](../../../plan_transcript-store.md) (#2050).
+For transcript skill consolidation, read the [cleanup plan STATUS](../../../plan_skill-dotfiles-cleanup.md).
 
 ## Steps
 
