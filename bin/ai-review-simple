@@ -340,7 +340,10 @@ def resolve_opencode():
 # and a denied command ends the turn with no answer. Read-only turns therefore
 # get a session-only allow-list of commands that only read and cannot write
 # files or launch other programs (agy refuses output redirection on its own),
-# plus a prompt rule naming that list. Never yolo / skip-permissions.
+# plus a prompt rule naming that list. `--sandbox` also runs those commands in
+# agy's terminal sandbox, which blocks ~/.config, AppData and credential files,
+# so an allowed `cat` cannot read host secrets (#2767). Never yolo /
+# skip-permissions.
 AGY_READONLY_COMMANDS = ("grep", "ls", "cat", "head", "wc")
 AGY_READONLY_SETTINGS = json.dumps(
     {"permissions": {"allow": [f"command({c})" for c in AGY_READONLY_COMMANDS]}},
@@ -729,7 +732,7 @@ def run_antigravity_once(spec, prompt, work, timeout, observe=None):
     cmd = [agy, "--mode", "plan", "--model", spec["model"], "--output-format", "json",
            "--print-timeout", f"{timeout}s"]
     with agy_readonly_settings_file() as settings:
-        return _run_antigravity_proc(cmd + ["--settings", settings],
+        return _run_antigravity_proc(cmd + ["--settings", settings, "--sandbox"],
                                      AGY_READONLY_RULE + prompt, work, env, timeout, observe)
 
 

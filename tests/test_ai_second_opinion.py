@@ -469,6 +469,7 @@ class AntigravitySecondOpinion(unittest.TestCase):
                 allow = json.load(fh)["permissions"]["allow"]
             self.assertIn("command(grep)", allow)
             self.assertNotIn("command(*)", allow)
+            self.assertIn("--sandbox", args)
             self.assertFalse({"--dangerously-skip-permissions", "--yolo"} & set(args))
             self.assertTrue(call["prompt"].startswith("Read-only session:"))
 

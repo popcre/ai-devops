@@ -527,7 +527,7 @@ def run_antigravity_turn(provider, sdir, meta, prompt, spec):
         settings = os.path.join(sdir, "agy-readonly-settings.json")
         with open(settings, "w", encoding="utf-8") as fh:
             fh.write(ars.AGY_READONLY_SETTINGS)
-        cmd += ["--settings", settings]
+        cmd += ["--settings", settings, "--sandbox"]
     resume = meta.get("session")
     if resume:
         cmd += ["--conversation", resume]

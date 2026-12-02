@@ -347,6 +347,7 @@ class AntigravityReviewTests(unittest.TestCase):
         allow = json.loads(recorded["settings"])["permissions"]["allow"]
         self.assertIn("command(grep)", allow)
         self.assertNotIn("command(*)", allow)
+        self.assertIn("--sandbox", recorded["args"])
         self.assertTrue(recorded["prompt_head"].startswith("Read-only session:"))
         settings_path = recorded["args"][recorded["args"].index("--settings") + 1]
         self.assertFalse(os.path.exists(settings_path))
