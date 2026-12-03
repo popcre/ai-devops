@@ -167,4 +167,112 @@ if wrapper replace .. dash.md "$TMP/wdash.md" --dry-run >/dev/null 2>&1; then
   fail "wrapper accepted .. as a project"
 fi
 
+# (8) Dry-run preview on an unpulled machine reports replacement, not a fork.
+DRY_CLAUDE="$TMP/claude-dry-preview"
+DRY_HOME="$TMP/home-dry-preview"
+DRY_MW="$DRY_CLAUDE/projects/C--repos-sample/memory"
+mkdir -p "$DRY_MW" "$DRY_HOME"
+cat > "$DRY_MW/MEMORY.md" <<'EOF'
+# Memory index - sample
+
+- [fact](fact.md) - a fact.
+EOF
+printf 'port is 8080\nowner is ops\n' > "$DRY_MW/fact.md"
+HOME="$DRY_HOME" CLAUDE_HOME="$DRY_CLAUDE" \
+AI_MEMORY_TEST_MODE=1 AI_MEMORY_TEST_PRIVATE=1 \
+AI_MEMORY_TOOL_ROOT="$ROOT" AI_MEMORY_REMOTE="$REMOTE" \
+AI_MEMORY_HUB="$TMP/hub-dry-preview" AI_MEMORY_LOG="$TMP/dry-preview.log" \
+AI_MEMORY_STAMP="$TMP/dry-preview.stamp" \
+  bash "$ROOT/bin/ai-memory-sync" --dry-run > "$TMP/preview.out" 2>&1 ||
+  { cat "$TMP/preview.out" >&2; fail "wrapper --dry-run preview failed"; }
+grep -Fq 'replace hub/fact.md' "$TMP/preview.out" ||
+  { cat "$TMP/preview.out" >&2; fail "dry-run preview did not report replacement"; }
+! grep -Fq 'fact--' "$TMP/preview.out" ||
+  { cat "$TMP/preview.out" >&2; fail "dry-run preview misreported replacement as a fork"; }
+grep -Fq 'owner is ops' "$DRY_MW/fact.md" || fail "dry-run preview modified machine memory"
+[[ ! -e "$DRY_MW/.replaced" ]] || fail "dry-run preview wrote .replaced on machine"
+
+# (9) Concurrent replacements: X replaces H1->H2 (push rejected), Y replaces
+# H1->H3 (push succeeds). X's next plain sync must converge on H3 and keep H3
+# as latest in .replaced so Z (still at H1) does not fork.
+RACE_REMOTE="$TMP/race.git"
+RACE_SEED="$TMP/race-seed"
+git init -q --bare "$RACE_REMOTE"
+git init -q "$RACE_SEED"
+git -C "$RACE_SEED" config user.name test
+git -C "$RACE_SEED" config user.email test@example.invalid
+mkdir -p "$RACE_SEED/memory/sample"
+cat > "$RACE_SEED/memory/sample/MEMORY.md" <<'EOF'
+# Memory index - sample
+
+- [fact](fact.md) - a fact.
+EOF
+printf 'port is 8080\nowner is ops\n' > "$RACE_SEED/memory/sample/fact.md"
+git -C "$RACE_SEED" add memory
+git -C "$RACE_SEED" commit -qm seed
+git -C "$RACE_SEED" branch -M main
+git -C "$RACE_SEED" remote add origin "$RACE_REMOTE"
+git -C "$RACE_SEED" push -q -u origin main
+git --git-dir="$RACE_REMOTE" symbolic-ref HEAD refs/heads/main
+
+for m in x y z; do
+  mkdir -p "$TMP/home-$m" "$TMP/claude-$m/projects/C--repos-sample/memory"
+done
+race_sync() {
+  local m="$1"; shift
+  HOME="$TMP/home-$m" CLAUDE_HOME="$TMP/claude-$m" \
+  AI_MEMORY_TEST_MODE=1 AI_MEMORY_TEST_PRIVATE=1 \
+  AI_MEMORY_TOOL_ROOT="$ROOT" AI_MEMORY_REMOTE="$RACE_REMOTE" \
+  AI_MEMORY_HUB="$TMP/hub-$m" AI_MEMORY_LOG="$TMP/$m.log" \
+  AI_MEMORY_STAMP="$TMP/$m.stamp" \
+    bash "$ROOT/bin/ai-memory-sync" "$@"
+}
+for m in x y z; do
+  race_sync "$m" sync >/dev/null
+done
+
+printf 'port is 8282\n' > "$TMP/h2.md"
+printf 'port is 8383\n' > "$TMP/h3.md"
+mkdir -p "$RACE_REMOTE/hooks"
+cat > "$RACE_REMOTE/hooks/pre-receive" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+chmod +x "$RACE_REMOTE/hooks/pre-receive"
+if race_sync x replace sample fact.md "$TMP/h2.md" >/dev/null 2>&1; then
+  fail "expected rejected push for X"
+fi
+rm -f "$RACE_REMOTE/hooks/pre-receive"
+
+race_sync y replace sample fact.md "$TMP/h3.md" >/dev/null || fail "Y replace failed"
+race_sync x sync >/dev/null || fail "X plain sync failed after rejected replace"
+[[ "$(tr -d '\r' < "$TMP/claude-x/projects/C--repos-sample/memory/fact.md")" == "port is 8383" ]] ||
+  fail "X did not converge to H3"
+git --git-dir="$RACE_REMOTE" show main:memory/sample/fact.md | cmp -s - "$TMP/h3.md" ||
+  fail "hub fact.md was overwritten after X synced"
+h3_hash="$(tr -d '\r' < "$TMP/h3.md" | sha256sum | awk '{print $1}')"
+latest_hub_hash="$(git --git-dir="$RACE_REMOTE" show main:memory/sample/.replaced | awk -F'\t' '$1 == "fact.md" && $2 != "" {h = $2} END {print h}')"
+[[ "$latest_hub_hash" == "$h3_hash" ]] ||
+  fail "hub .replaced crowned an older hash ($latest_hub_hash != $h3_hash)"
+race_sync z sync >/dev/null || fail "Z plain sync failed"
+[[ "$(tr -d '\r' < "$TMP/claude-z/projects/C--repos-sample/memory/fact.md")" == "port is 8383" ]] ||
+  fail "Z did not receive H3"
+ls "$TMP/claude-x/projects/C--repos-sample/memory" "$TMP/claude-z/projects/C--repos-sample/memory" |
+  grep -q -- '^fact--' && fail "concurrent replacement caused a machine fork"
+git --git-dir="$RACE_REMOTE" ls-tree --name-only main:memory/sample |
+  grep -q -- '^fact--' && fail "concurrent replacement caused a hub fork"
+
+# (10) Forgotten-note guard must not be skipped by SIGPIPE on a large .forgotten.
+BIG_FORGET="$HUB/memory/sigpipe"
+mkdir -p "$BIG_FORGET"
+{
+  printf 'fact.md\t2026-12-01\tforgotten first\n'
+  awk 'BEGIN { for (i = 1; i <= 5000; i++) printf "noise-%05d.md\t2026-12-01\tfiller reason to exceed pipe buffer\n", i }'
+} > "$BIG_FORGET/.forgotten"
+if AI_MEMORY_HUB_ROOT="$HUB" bash "$ROOT/bin/ai-sync-memory" replace sigpipe fact.md "$TMP/fixed.md" 2>/dev/null; then
+  fail "replace revived a forgotten note when .forgotten exceeded pipe buffer"
+fi
+[[ ! -e "$BIG_FORGET/fact.md" && ! -e "$BIG_FORGET/.replaced" ]] ||
+  fail "SIGPIPE guard bypass created files in hub"
+
 echo "PASS: memory replace propagates corrections without forking"

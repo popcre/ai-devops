@@ -98,6 +98,22 @@ section_header_present() {
   ' "$file"
 }
 
+# True when two files have identical content once CR is removed, so a no-op
+# awk pass on Windows does not rewrite a CRLF hub checkout to LF and leave
+# Git's working tree dirty.
+same_text_ignoring_cr() {
+  local a="$1" b="$2" t1 t2 rc=0
+  [[ -f "$a" && -f "$b" ]] || return 1
+  cmp -s "$a" "$b" && return 0
+  t1="$(mktemp)"
+  t2="$(mktemp)"
+  tr -d '\r' < "$a" > "$t1"
+  tr -d '\r' < "$b" > "$t2"
+  cmp -s "$t1" "$t2" || rc=1
+  rm -f "$t1" "$t2"
+  return "$rc"
+}
+
 # Drop "## …" headers whose body is only blanks (until the next ## or EOF).
 # Entry lines can later vanish via forget/tombstone/prune; the empty shell they
 # left behind was then copied forever by the next merge. Keep every non-empty
@@ -140,7 +156,7 @@ prune_empty_sections() {
     }
     END { flush_pending() }
   ' "$index" > "$tmp" || { rm -f "$tmp"; return 1; }
-  if cmp -s "$tmp" "$index"; then
+  if same_text_ignoring_cr "$tmp" "$index"; then
     rm -f "$tmp"
     return 0
   fi
@@ -266,6 +282,10 @@ merge_memory_index() {
     rm -f "$tmp"
     return 1
   fi
+  if same_text_ignoring_cr "$tmp" "$output"; then
+    rm -f "$tmp"
+    return 0
+  fi
   if ! mv -f "$tmp" "$output"; then
     rm -f "$tmp"
     return 1
@@ -296,7 +316,7 @@ disposable_project() {
 }
 
 copy_fact_union() {
-  local source="$1" destination="$2" label="$3" file target base extension safe candidate suffix
+  local source="$1" destination="$2" label="$3" records="${4:-$2/$REPLACE_NAME}" file target base extension safe candidate suffix
   safe="$(printf '%s' "$label" | sed 's/[^A-Za-z0-9._-]/-/g')"
   for file in "$source"/* "$source"/.[!.]*; do
     [[ -f "$file" ]] || continue
@@ -313,7 +333,7 @@ copy_fact_union() {
       # the newest recorded text overwrites any copy that matches an OLDER
       # recorded text. A copy that matches no recorded text was edited on its
       # own, so it still forks and nothing is lost.
-      case "$(replacement_verdict "$destination/$REPLACE_NAME" "$base" "$file" "$target")" in
+      case "$(replacement_verdict "$records" "$base" "$file" "$target")" in
         source) run cp -a "$file" "$target"
                 echo "  replace $label/$base  (newer recorded text)"
                 continue ;;
@@ -463,14 +483,31 @@ replacement_verdict() {
   fi
 }
 
-# Union the replacement list FROM into INTO, keeping first-seen order.
+# Union replacement lists FIRST then SECOND into OUT, keeping first-seen order.
+# Pass machine records as FIRST and hub records as SECOND so an orphaned
+# machine record can never sit last and crown an older text over the hub's.
 union_replacements() {
-  local from="$1" into="$2"
-  [[ -f "$from" || -f "$into" ]] || return 0
-  [[ "$DRY_RUN" == "--dry-run" ]] && return 0
-  { cat "$into" 2>/dev/null; cat "$from" 2>/dev/null; } \
-    | awk 'NF && !seen[$0]++' > "$into.tmp" || true
-  mv -f "$into.tmp" "$into"
+  local first="$1" second="$2" out="$3"
+  [[ -f "$first" || -f "$second" ]] || return 0
+  { cat "$first" 2>/dev/null; cat "$second" 2>/dev/null; } \
+    | awk 'NF && !seen[$0]++' > "$out.tmp" || true
+  mv -f "$out.tmp" "$out"
+}
+
+# Resolve the .replaced file that copy_fact_union should consult: in a real run
+# it updates OUT in place; in --dry-run it writes a temp union so preview
+# verdicts match the real run without touching destination files.
+prepare_replacement_records() {
+  local machine_records="$1" hub_records="$2" out="$3"
+  if [[ ! -f "$machine_records" && ! -f "$hub_records" ]]; then
+    printf '%s\n' "$out"
+    return 0
+  fi
+  if [[ "$DRY_RUN" == "--dry-run" ]]; then
+    out="$(mktemp)"
+  fi
+  union_replacements "$machine_records" "$hub_records" "$out"
+  printf '%s\n' "$out"
 }
 
 # Names listed in a project's tombstone file (comments/blank lines ignored).
@@ -478,6 +515,14 @@ tombstoned_names() {
   local f="$1"
   [[ -f "$f" ]] || return 0
   awk -F'\t' '!/^#/ && NF && $1 != "" {print $1}' "$f"
+}
+
+# True when NAME is listed in a project's tombstone file, without piping
+# (which can trip SIGPIPE under pipefail when a large file matches early).
+is_tombstoned() {
+  local f="$1" name="$2"
+  [[ -f "$f" ]] || return 1
+  awk -F'\t' -v n="$name" '!/^#/ && NF && $1 == n { found = 1; exit 0 } END { exit (found ? 0 : 1) }' "$f"
 }
 
 # Delete tombstoned files from a directory.
@@ -539,8 +584,9 @@ case "$DIRECTION" in
       # MEMORY.md is union-merged below. An older machine can add genuinely new
       # entries but cannot shrink the hub index or rewrite its wording; only an
       # explicit tombstone removes one.
-      union_replacements "$md/$REPLACE_NAME" "$dest/$REPLACE_NAME"
-      copy_fact_union "$md" "$dest" "$(hostname)"
+      replace_records="$(prepare_replacement_records "$md/$REPLACE_NAME" "$dest/$REPLACE_NAME" "$dest/$REPLACE_NAME")"
+      copy_fact_union "$md" "$dest" "$(hostname)" "$replace_records"
+      [[ "$replace_records" == "$dest/$REPLACE_NAME" ]] || rm -f "$replace_records"
       if [[ -n "$hub_index" ]]; then
         if ! merge_memory_index "$md/MEMORY.md" "$hub_index" "$dest/MEMORY.md" "$dest/$FORGET_NAME"; then
           rm -f "$hub_index"
@@ -622,8 +668,9 @@ case "$DIRECTION" in
               | awk 'NF && !seen[$0]++' > "$md/$FORGET_NAME.tmp" || true
             mv -f "$md/$FORGET_NAME.tmp" "$md/$FORGET_NAME"
           fi
-          union_replacements "$pd/$REPLACE_NAME" "$md/$REPLACE_NAME"
-          copy_fact_union "$pd" "$md" "hub"
+          replace_records="$(prepare_replacement_records "$md/$REPLACE_NAME" "$pd/$REPLACE_NAME" "$md/$REPLACE_NAME")"
+          copy_fact_union "$pd" "$md" "hub" "$replace_records"
+          [[ "$replace_records" == "$md/$REPLACE_NAME" ]] || rm -f "$replace_records"
           if [[ -n "$local_index" ]]; then
             if ! merge_memory_index "$local_index" "$pd/MEMORY.md" "$md/MEMORY.md" "$md/$FORGET_NAME"; then
               rm -f "$local_index"
@@ -752,7 +799,7 @@ case "$DIRECTION" in
     [[ -f "$newfile" ]] || { echo "No such file: $newfile" >&2; exit 2; }
     dest="$MEM_REPO/$proj"
     [[ -d "$dest" ]] || { echo "No such project in the hub: memory/$proj" >&2; exit 1; }
-    if tombstoned_names "$dest/$FORGET_NAME" | grep -Fxq -- "$name"; then
+    if is_tombstoned "$dest/$FORGET_NAME" "$name"; then
       echo "memory/$proj/$name was forgotten; refusing to bring it back by replace" >&2; exit 1
     fi
     new_hash="$(text_hash "$newfile")"
