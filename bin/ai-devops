@@ -91,7 +91,9 @@ installed_shas() {
 # $1 repo (default $AI_DEVOPS_HOME); pass-through $2/$3 to installed_shas.
 report_install_lag() {
   local repo="${1:-$AI_DEVOPS_HOME}" sha main behind
-  main="$(git -C "$repo" rev-parse --verify -q origin/main^{commit} || echo unknown)"
+  # Windows has no /worksp checkout: fall back to the checkout doctor runs from.
+  git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || repo="$AI_TOOL_ROOT"
+  main="$(git -C "$repo" rev-parse --verify -q origin/main^{commit} 2>/dev/null || echo unknown)"
   if [ "$main" = unknown ]; then
     c_warn "install lag unknown: no origin/main in $repo (fetch it or set AI_DEVOPS_HOME)"
     return 0

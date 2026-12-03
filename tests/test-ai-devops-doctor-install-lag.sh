@@ -60,4 +60,12 @@ case "$out" in
   *) echo 'FAIL: expected the ahead-or-off-main warning' >&2; exit 1 ;;
 esac
 
+# Windows: the default home (/worksp/ai-devops) is not a checkout there.
+# Doctor must fall back to the checkout it runs from, not report "unknown".
+AI_TOOL_ROOT="$TMP/repo"
+out="$(report_install_lag "$TMP/no-such-checkout" "$TMP/bin" "$TMP/manifest.tsv" 2>&1)"
+case "$out" in
+  *"install lag unknown"*) echo 'FAIL: missing home did not fall back to the running checkout' >&2; exit 1 ;;
+esac
+
 echo 'PASS: install lag reported for behind, current and diverged installs'
