@@ -490,8 +490,12 @@ union_replacements() {
   local first="$1" second="$2" out="$3"
   [[ -f "$first" || -f "$second" ]] || return 0
   { cat "$first" 2>/dev/null; cat "$second" 2>/dev/null; } \
-    | awk 'NF && !seen[$0]++' > "$out.tmp" || true
-  mv -f "$out.tmp" "$out"
+    | awk '{ sub(/\r$/, "") } NF && !seen[$0]++' > "$out.tmp" || true
+  if same_text_ignoring_cr "$out.tmp" "$out"; then
+    rm -f "$out.tmp"
+  else
+    mv -f "$out.tmp" "$out"
+  fi
 }
 
 # Resolve the .replaced file that copy_fact_union should consult: in a real run

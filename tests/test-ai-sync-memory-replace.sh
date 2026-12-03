@@ -75,6 +75,20 @@ printf 'port is 8080\r\nowner is ops\r\n' > "$MB/fact.md"
 sync_as "$B" pull
 cmp -s "$TMP/fixed.md" "$MB/fact.md" || fail "a CRLF stale copy was not overwritten"
 
+# A Windows hub checkout must stay byte-for-byte unchanged when a machine
+# with the same replacement record in LF pushes and pulls.
+HUB_SAMPLE="$HUB/memory/sample"
+awk '{ sub(/\r$/, ""); printf "%s\r\n", $0 }' "$HUB_SAMPLE/MEMORY.md" > "$TMP/index-crlf"
+awk '{ printf "%s\r\n", $0 }' "$MB/.replaced" > "$TMP/replaced-crlf"
+cp "$MB/.replaced" "$TMP/replaced-lf"
+cp "$TMP/index-crlf" "$HUB_SAMPLE/MEMORY.md"
+cp "$TMP/replaced-crlf" "$HUB_SAMPLE/.replaced"
+sync_as "$B" push
+cmp -s "$TMP/index-crlf" "$HUB_SAMPLE/MEMORY.md" || fail "no-op push changed the CRLF hub index"
+cmp -s "$TMP/replaced-crlf" "$HUB_SAMPLE/.replaced" || fail "no-op push changed the CRLF hub replacement records"
+sync_as "$B" pull
+cmp -s "$TMP/replaced-lf" "$MB/.replaced" || fail "no-op pull changed the LF machine replacement records"
+
 # (4) Machine C edited its copy separately: it matches neither text, so it forks
 # and both texts survive.
 sync_as "$C" pull
