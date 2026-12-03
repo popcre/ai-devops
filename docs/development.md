@@ -65,6 +65,28 @@ cd /worksp/ai-devops
 `install.sh` is idempotent and safe to re-run. It never overwrites
 `/etc/ai-devops/*.env`.
 
+### OpenRouter reviewers
+
+The DeepSeek Harness and OpenCode routes read the
+[company provider policy](https://github.com/popcre/shared-db/blob/main/docs/ai-provider-registry.md)
+before sending text requests. Each tool process caches successful reads for
+an hour and uses the last good policy on refresh errors. On an initial read
+failure, the request stops before OpenRouter. Direct provider routes do not
+use this connection.
+
+Provision `tools/openrouter-provider-registry-requirements.txt` in the Python
+runtime that launches the tool on Ubuntu, Windows and reviewer runners.
+Set `AI_OPENROUTER_REGISTRY_DATABASE_URL` for the shared `ai_readonly_reader`
+login and `AI_OPENROUTER_REGISTRY_CA_FILE` for the trusted shared pooler CA.
+Supply a separate scoped reporting login through
+`AI_OPENROUTER_OBSERVATIONS_DATABASE_URL`. That login needs only schema usage
+and the observation function. Keep its secret separate from the read login.
+The tool also reads these values from the corresponding lowercase,
+hyphenated names in its protected secrets directory, using
+`ai-openrouter-registry-ca.crt` for the CA. Database URLs omit query options.
+The loopback transport keeps the OpenRouter key and database credentials
+out of the model clients. Observation details carry HTTP status only.
+
 ## Edit / check / run loop
 
 Editing a tool in `bin/` takes effect immediately — `/usr/local/bin/ai-*` are

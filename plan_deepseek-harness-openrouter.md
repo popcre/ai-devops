@@ -30,6 +30,8 @@ The remaining quality and cost confirmations moved to
 
 Route rollout complete, verified November 18, 2026 and reconciled November 19. Planning baseline: `ec4886f57232a1bb2741b7cf66d5fa1a949a1def`. Steps 1–5 are complete under closed [#2531](https://github.com/popcre/ai-devops/issues/2531). Albert lifted the activation hold on November 18. New ordinary DeepSeek conversations use OpenRouter in both entry points, existing conversations retain their engine, and implicit Muse continuation preserves automatic failover. Per-user `legacy` settings provide the second-opinion rollback. The [signed acceptance receipt](https://github.com/popcre/ai-devops/issues/2531#issuecomment-6992016160) records release `66c37eccb93ab783d845000b61b5f8c2a9f45969`, full Ubuntu/Windows installations, four live route replies per OS, saved-discussion recall, and the rollback rehearsal. Do not repeat the completed route rollout. Independent caching and cost work follows #2551 and the linked quality/cost plan.
 
+Company provider-list integration is tracked separately in [#2925](https://github.com/popcre/ai-devops/issues/2925). The transport change needs scoped reporting access and live Ubuntu/Windows and runner proof before activation.
+
 | Step | Status, reconciled 2026-11-19 | Evidence or next gate |
 |---|---|---|
 | 1. Shared route definitions and protected runtime profiles | Landed #2560 | Registry `config/reviewer-routes.json` + `tools/reviewer_routes.py`; `test_route_registry_and_secret_scope` in tests/test_reviewer_routes.py. | [Isolated Ubuntu and Windows benchmark](https://github.com/popcre/ai-devops/issues/2531#issuecomment-6927912521) informs pins and controls. |
