@@ -121,6 +121,14 @@ grefuses "reset-hard status error refused" "$C" "git -C \"$G/norepo\" reset --ha
 grefuses "reset-hard in bash -c refused" "$D" "bash -c 'git reset --hard'" "sh -lc 'cd $D && git reset --hard'" "eval 'git reset --hard'"
 grefuses "reset-hard windows spelling refused" "$D" 'GIT.EXE reset --hard' '"C:/Program Files/Git/bin/git.exe" reset --hard'
 grefuses "reset-hard after a keyword or env prefix refused" "$D" 'if true; then git reset --hard; fi' 'GIT_TRACE=0 git reset --hard'
+grefuses "reset-hard after timeout flags refused (#2855)" "$D" 'timeout -s KILL 10 git reset --hard' 'timeout --signal=KILL -k 5s 10 git reset --hard' 'timeout -sKILL 10 git reset --hard'
+grefuses "reset-hard after command -p refused (#2855)" "$D" 'command -p git reset --hard' 'command -p -- git reset --hard'
+gallows "command -v query allowed (#2855)" "$D" 'command -v git'
+grefuses "reset-hard after env and sudo flags refused (#2855)" "$D" 'env -i git reset --hard' 'env -u FOO BAR=1 git reset --hard' 'env -i -u FOO timeout -s KILL 10 git reset --hard' 'sudo -u root -E git reset --hard' 'sudo -n git reset --hard'
+dirty_path="$(cygpath -m "$D" 2>/dev/null || printf '%s' "$D")"
+grefuses "env -C dirty from clean cwd refused (#2855)" "$C" "env -C \"$dirty_path\" git reset --hard"
+clean_path="$(cygpath -m "$C" 2>/dev/null || printf '%s' "$C")"
+gallows "env -C clean from dirty cwd allowed (#2855)" "$D" "env -C \"$clean_path\" git reset --hard"
 grefuses "reset-hard in a heredoc fed to bash refused" "$D" $'bash <<\'EOF\'\ngit reset --hard\nEOF'
 gallows "operators in message allowed" "$D" 'git commit -m "a && b; rm -rf /"'
 gallows "reset-hard in message allowed" "$D" 'git commit -m "undo git reset --hard"' "git commit -m 'git push --force'"
@@ -133,6 +141,7 @@ grefuses "clean forced refused" "$C" 'git clean -fdx' 'git clean --force -d' 'gi
 gallows "clean dry-run allowed" "$C" 'git clean -n' 'git clean -nd'
 grefuses "push force refused" "$C" 'git push -f origin b' 'git push --force origin b' 'git push -uf origin b' 'git push --force=yes origin b'
 grefuses "push plus refspec refused" "$C" 'git push origin +b' 'git push origin +HEAD:main'
+grefuses "push plus refspec with implicit remote refused (#2855)" "$C" 'git push +main' 'git push -u +main' 'git push -- +HEAD:main'
 gallows "push lease allowed" "$C" 'git push --force-with-lease origin b' 'git push --force-if-includes --force-with-lease origin b' 'git push origin b' 'git push -u origin HEAD'
 grefuses "rm home/root spellings refused" "$C" 'rm -rf /' 'rm -fr ~' 'rm -r -f "$HOME"' 'rm -rf ${HOME}' 'rm -rf "$HOME/"' "rm -rf ''\"\$HOME\"" 'rm -Rf ~/' 'rm --recursive --force /' 'rm -rf -- ~'
 gallows "rm single-quoted literal allowed" "$C" "rm -rf '\$HOME'"
