@@ -46,12 +46,12 @@ machine where the sync is run; distribution is not a broadcast.
 |---|---|
 | "push and commit" / "commit and push" / "is everything pushed and committed?" | "use `codex-github-ship`" or just "push and commit" |
 | "sync this repo with github.com" / "pull latest repo from github.com" | "use `codex-github-ship`" |
-| "update the .md files, but do not close out / commit / deploy" | "use `codex-docs-update`" |
+| "update the .md files, but do not close out / commit / deploy" | "use `session-docs-update`" |
 | Long end-of-session documentation prompt | "use `wrap-up`" or "wrap up" |
-| `update_.md.docx` / "create the standard .md files for this repo" | "use `codex-repo-docs-overhaul`" |
+| `update_.md.docx` / "create the standard .md files for this repo" | "use `repo-docs-overhaul`" |
 | `uma_designflow_prompt.docx` / DesignFlow ship workflow | "use `dflow-ship`" |
-| `new application one big prompt.docx` / "set up a brand-new app" | "use `codex-new-application`" |
-| `devops procedure deploying from github.docx` / CI/CD rules | "use `codex-cicd-pipeline`" |
+| `new application one big prompt.docx` / "set up a brand-new app" | "use `new-app-setup`" |
+| `devops procedure deploying from github.docx` / CI/CD rules | "use `cicd-rules-audit`" |
 | "is HANDOFF.md comprehensive enough for a fresh developer?" | "use `handoff-writer`" |
 | "read all docs and handoff, then keep only useful context" | "use `codex-context-optimizer`" |
 | "reduce my token usage / stop making me paste the same prompt" | "use `codex-context-optimizer`" |
@@ -64,15 +64,15 @@ machine where the sync is run; distribution is not a broadcast.
 
 - `codex-github-ship`: GitHub sync, commit, push, PR, CI/deploy/live SHA
   verification.
-- `codex-docs-update`: doc-only durable markdown update, with no closeout side
-  effects.
-- `codex-repo-docs-overhaul`: standard new-repo/big-change documentation system.
+- `session-docs-update`: shared durable markdown update for what the session
+  learned or changed.
+- `repo-docs-overhaul`: standard new-repo/big-change documentation system.
 - `dflow-session-start`: shared Claude/Codex DesignFlow sandbox synchronization.
 - `dflow-ship`: shared Claude/Codex tests, sandbox push, Uma PR, and live
   verification procedure.
-- `codex-new-application`: brand-new app setup, docs, CI/CD, and optional
+- `new-app-setup`: shared brand-new app setup, docs, CI/CD, and optional
   Hetz/Coolify deploy path.
-- `codex-cicd-pipeline`: GitHub/GHCR/Coolify CI/CD creation and audit rules.
+- `cicd-rules-audit`: shared GitHub/GHCR/Coolify CI/CD creation and audit rules.
 - `wrap-up`: shared Claude/Codex closeout with DesignFlow detection, docs,
   handoff quality gate, secret hygiene, project-aware shipping, and final proof.
 - `codex-context-optimizer`: minimal context loading, prompt compression, and

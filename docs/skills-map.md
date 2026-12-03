@@ -105,11 +105,6 @@ For retirement and dotfiles sync maintenance, read the [cleanup plan STATUS](../
 | Skill | What it does | Say this |
 |---|---|---|
 | ⚙ `codex-github-ship` | Syncs with GitHub, commits, pushes, creates/updates PRs when appropriate, and verifies CI/deploy/live SHA. | "push and commit" / "sync this repo with github.com" |
-| ⚙ `codex-docs-update` | Updates only durable markdown docs for an existing project/task/session, without closeout, secrets, git, or deploy steps. | "update only the .md files" / "document this" |
-| ⚙ `codex-repo-docs-overhaul` | Creates/rebuilds the standard AGENTS.md + docs set for a new repo or big application change. | "create the standard .md files" / "full documentation overhaul" |
-| ⚙ `codex-shared-db-change` | Proper way to change the shared supabase backend's STRUCTURE from an app repo: author in `popcre/shared-db` (branch+PR, preview-first, AI merges), never app-repo migrations or direct DDL, correct project refs, regenerate types. Does NOT gate DATA — app sessions own their own row writes (§0.0-B), except bulk outside-sourced loads into curated Master Data. | any shared-backend schema/structure change / "make db changes the proper way" / "all db work through shared-db" |
-| ⚙ `codex-new-application` | New POP app bootstrap: repo, docs, tests, CI/CD, Hetz/Coolify deployment path when needed. | "set up a new application" |
-| ⚙ `codex-cicd-pipeline` | Creates/audits GitHub → GHCR → deployment-platform pipeline rules. | "audit CI/CD" / "deploying from GitHub" |
 | ⚙ `codex-context-optimizer` | Reduces token use by loading only needed docs, compressing repeated prompts, and creating reusable context. | "reduce my token usage" / "read only what you need" |
 | ⚙ `ai-reviewer` | Read-only Codex second-opinion review saved under `.ai/reviews/`. | "run a Codex review" |
 
