@@ -19,7 +19,6 @@ from urllib.parse import quote, unquote, urlsplit
 HOST = "openrouter.ai"
 BASE_URL = f"https://{HOST}/api/v1"
 SLUG = re.compile(r"[a-z0-9._-]+(?:/[a-z0-9._-]+)?")
-SCOPE = "text"
 
 
 def model_key(model):
@@ -166,8 +165,8 @@ def report(model, outcome, provider=None, status=None):
         try:
             cursor = connection.cursor()
             cursor.execute(
-                "SELECT core.report_ai_provider_observation(%s, %s, %s, 'ai-devops', %s, %s)",
-                (model_key(model), slug if SLUG.fullmatch(slug) else "unknown", SCOPE, outcome,
+                "SELECT core.report_ai_devops_provider_observation(%s, %s, %s, %s)",
+                (model_key(model), slug if SLUG.fullmatch(slug) else "unknown", outcome,
                  f"http={status}" if status else None),
             )
             connection.commit()

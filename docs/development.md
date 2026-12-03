@@ -78,9 +78,10 @@ Provision `tools/openrouter-provider-registry-requirements.txt` in the Python
 runtime that launches the tool on Ubuntu, Windows and reviewer runners.
 Set `AI_OPENROUTER_REGISTRY_DATABASE_URL` for the shared `ai_readonly_reader`
 login and `AI_OPENROUTER_REGISTRY_CA_FILE` for the trusted shared pooler CA.
-Supply a separate scoped reporting login through
-`AI_OPENROUTER_OBSERVATIONS_DATABASE_URL`. That login needs only schema usage
-and the observation function. Keep its secret separate from the read login.
+Supply the `ai_devops_provider_reporter` login through
+`AI_OPENROUTER_OBSERVATIONS_DATABASE_URL`. It calls
+`core.report_ai_devops_provider_observation` and has no policy read access.
+Keep its secret separate from the read login.
 The tool also reads these values from the corresponding lowercase,
 hyphenated names in its protected secrets directory, using
 `ai-openrouter-registry-ca.crt` for the CA. Database URLs omit query options.
