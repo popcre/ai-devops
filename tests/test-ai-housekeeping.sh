@@ -641,5 +641,109 @@ else
   bad "second call waited out a fresh call bound (exit=$c20 elapsed=${elapsed20}s) | $(tr '\n' ';' < "$TMP/c20.out" | cut -c1-200)"
 fi
 
+# ---------------------------------------------------------------------------
+# 21. issue_states_load budget starvation / failure after probe passes degrades
+#     numeric handoffs to UNKNOWN with a warning, and --log --quiet does NOT
+#     log "no review candidates" (#2702 Finding 1)
+# ---------------------------------------------------------------------------
+case21="$TMP/issue-starved"
+new_repo "$case21"
+mkdir -p "$case21/HANDOFF.d"
+cat > "$case21/HANDOFF.d/2026-01-06T0000Z-test-agent-starved.md" <<'EOF'
+---
+issue: 4242
+status: OPEN
+owner: test/starved
+---
+EOF
+stub21="$TMP/gh21"
+cat > "$stub21" <<'STUB'
+#!/usr/bin/env bash
+case "${1:-}" in
+  pr) printf '[]\n'; exit 0 ;;
+  issue) exit "${STUB_ISSUE_EXIT:-75}" ;;
+esac
+exit 0
+STUB
+chmod +x "$stub21"
+export AI_HOUSEKEEPING_LOG="$TMP/hk-starved.log"
+: > "$AI_HOUSEKEEPING_LOG"
+( cd "$case21" && AI_HOUSEKEEPING_GH="$stub21" STUB_ISSUE_EXIT=75 \
+    bash "$TOOL" --details --log --quiet ) > "$TMP/c21-quiet.out" 2>&1
+if grep -q 'GitHub: partial' "$AI_HOUSEKEEPING_LOG" && \
+   ! grep -q 'GitHub: available' "$AI_HOUSEKEEPING_LOG" && \
+   grep -q 'Handoffs (git-shared): 0 OPEN, 0 SUCCESSOR REVIEW, 1 UNKNOWN' "$AI_HOUSEKEEPING_LOG" && \
+   grep -qE '^[[:space:]]*UNKNOWN[[:space:]]+2026-01-06T0000Z-test-agent-starved\.md' "$AI_HOUSEKEEPING_LOG" && \
+   grep -q 'not proven OPEN' "$AI_HOUSEKEEPING_LOG" && \
+   ! grep -q 'no review candidates' "$AI_HOUSEKEEPING_LOG"; then
+  ok "starved issue lookup degrades numeric handoffs to UNKNOWN with warning and avoids false no-review-candidates log"
+else
+  bad "starved issue lookup misclassified handoffs or logged no review candidates | $(tr '\n' ';' < "$AI_HOUSEKEEPING_LOG" | cut -c1-300)"
+fi
+unset AI_HOUSEKEEPING_LOG
+
+# Also verify real wall-clock budget exhaustion between probe and issue_states_load:
+# probe succeeds immediately within budget=3, then slow git status burns the
+# remaining budget before issue_states_load -> gh_call returns 75 without
+# running issue list, and handoff still degrades to UNKNOWN + partial + warning.
+inst21b="$TMP/instr21b"
+mkdir -p "$inst21b"
+cat > "$inst21b/git" <<EOF
+#!/usr/bin/env bash
+case "\$*" in
+  *"status --porcelain"*) sleep 4 ;;
+esac
+exec "$REAL_GIT" "\$@"
+EOF
+chmod +x "$inst21b/git"
+stub21b="$TMP/gh21b"
+make_gh_stub "$stub21b"
+: > "$TMP/gh21b-calls.log"
+( cd "$case21" && PATH="$inst21b:$PATH" AI_HOUSEKEEPING_GH="$stub21b" \
+    STUB_CALL_LOG="$TMP/gh21b-calls.log" \
+    AI_HOUSEKEEPING_GH_TIMEOUT_SECONDS=30 AI_HOUSEKEEPING_GH_BUDGET_SECONDS=3 \
+    bash "$TOOL" ) > "$TMP/c21b.out" 2>&1
+if grep -q 'GitHub: partial' "$TMP/c21b.out" && \
+   grep -q 'Handoffs (git-shared): 0 OPEN, 0 SUCCESSOR REVIEW, 1 UNKNOWN' "$TMP/c21b.out" && \
+   grep -q 'not proven OPEN' "$TMP/c21b.out" && \
+   grep -q '^pr list ' "$TMP/gh21b-calls.log" && \
+   ! grep -q '^issue ' "$TMP/gh21b-calls.log"; then
+  ok "wall-clock budget starvation between probe and issue lookup degrades handoffs to UNKNOWN with warning"
+else
+  bad "wall-clock budget starvation between probe and issue lookup misclassified | $(tr '\n' ';' < "$TMP/c21b.out" | cut -c1-300)"
+fi
+
+# ---------------------------------------------------------------------------
+# 22. AI_HOUSEKEEPING_GH_BUDGET_SECONDS=0 skips GitHub calls cleanly (#2702 Finding 3)
+# ---------------------------------------------------------------------------
+case22="$TMP/zero-budget"
+new_repo "$case22"
+git -C "$case22" branch feature-zero-budget
+mkdir -p "$case22/HANDOFF.d"
+cat > "$case22/HANDOFF.d/2026-01-07T0000Z-test-agent-zero.md" <<'EOF'
+---
+issue: 4242
+status: OPEN
+owner: test/zero
+---
+EOF
+stub22="$TMP/gh22"
+make_gh_stub "$stub22"
+: > "$TMP/gh22-calls.log"
+set +e
+( cd "$case22" && AI_HOUSEKEEPING_GH="$stub22" STUB_CALL_LOG="$TMP/gh22-calls.log" \
+    AI_HOUSEKEEPING_GH_BUDGET_SECONDS=0 bash "$TOOL" ) > "$TMP/c22.out" 2>&1
+c22=$?
+set -e
+if [[ "$c22" -eq 0 ]] && [[ ! -s "$TMP/gh22-calls.log" ]] && \
+   grep -q 'GitHub: UNKNOWN (GitHub disabled by zero budget)' "$TMP/c22.out" && \
+   grep -q 'Handoffs (git-shared): 0 OPEN, 0 SUCCESSOR REVIEW, 1 UNKNOWN' "$TMP/c22.out" && \
+   grep -q 'AI_HOUSEKEEPING_GH_BUDGET_SECONDS=0' "$TMP/c22.out" && \
+   ! grep -qi 'install and authenticate' "$TMP/c22.out"; then
+  ok "AI_HOUSEKEEPING_GH_BUDGET_SECONDS=0 skips GitHub calls and marks refs and handoffs UNKNOWN"
+else
+  bad "AI_HOUSEKEEPING_GH_BUDGET_SECONDS=0 not handled cleanly (exit=$c22, calls=$(wc -l < "$TMP/gh22-calls.log")) | $(tr '\n' ';' < "$TMP/c22.out" | cut -c1-300)"
+fi
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
