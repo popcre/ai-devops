@@ -115,7 +115,7 @@ cmd_ask() {
     esac
   fi
 
-  local cli rc
+  local cli rc out="" err=""
   cli="$(resolve_cli)"
   local -a argv=(--mode "$mode" --print-timeout "${ASK_TIMEOUT}s")
   [ -n "$model" ] && argv+=(--model "$model")
@@ -127,8 +127,8 @@ cmd_ask() {
   fi
   argv+=(--print "$prompt")
 
+  trap 'rm -f "${out:-}" "${err:-}"' EXIT
   out="$(mktemp)"; err="$(mktemp)"
-  trap 'rm -f "$out" "$err"' EXIT
   rc=0
   ( cd "${cwd:-$(pwd)}" && timeout "$ASK_TIMEOUT"s "$cli" "${argv[@]}" ) >"$out" 2>"$err" || rc=$?
 
@@ -155,6 +155,8 @@ cmd_ask() {
   else
     cat "$out"
   fi
+  rm -f "${out:-}" "${err:-}"
+  trap - EXIT
 }
 
 # ---------------------------------------------------------------------------

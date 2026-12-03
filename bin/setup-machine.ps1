@@ -1464,7 +1464,8 @@ if ($mimoPresent -and (Test-Path -LiteralPath $mimoMcpSetup)) {
 
 # --------------------------------------------------------------------------
 # 6f. Google Antigravity's OWN config (~/.gemini/config/mcp_config.json -> mcpServers).
-# Antigravity schema: stdio uses command (string) + args (array) + env (map).
+# Antigravity schema: stdio uses command (string) + args (array) + env (map);
+# remote Streamable HTTP uses url (string) + optional headers (map).
 # --------------------------------------------------------------------------
 Step "Wiring the MCP server set into Google Antigravity"
 $agyMcpSetup = Join-Path $RepoPath "bin\configure-antigravity-mcps.ps1"
@@ -1475,11 +1476,12 @@ if ($agyPresent -and (Test-Path -LiteralPath $agyMcpSetup)) {
   $AgyMcpServers = [ordered]@{}
   foreach ($name in $AntigravityMcpNames) {
     if (-not $McpServerCatalog.Contains($name)) { continue }
-    $src = $McpServerCatalog[$name]
-    $AgyMcpServers[$name] = [ordered]@{
-      command = [string]$src['command']
-      args    = @($src['args'] | ForEach-Object { [string]$_ })
-    }
+    $copy = [ordered]@{}
+    foreach ($key in $McpServerCatalog[$name].Keys) { $copy[$key] = $McpServerCatalog[$name][$key] }
+    # Remote Streamable HTTP entries in the shared catalog carry Claude's type='http';
+    # Antigravity's schema uses url (+ optional headers) only.
+    if ($copy.Contains('url')) { $null = $copy.Remove('type') }
+    $AgyMcpServers[$name] = $copy
   }
   & $agyMcpSetup -Servers $AgyMcpServers -ManagedNames @($ManagedMcpServerNames) -ConfigPath $agyCfg
 } elseif (-not $agyPresent) {
