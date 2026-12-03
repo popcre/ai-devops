@@ -100,8 +100,9 @@ check "INVALID closes as not planned with explicit evidence" 'grep -q "issue clo
 
 run FIXED; rc=$?
 check "genuine current fix still commits pushes and opens a usable PR" '[ $rc = 0 ] && grep -q "pr create.*--base main --head review-fix/7" "$tmp/log" && grep -q "review-fixer:v1" "$tmp/log" && git -C "$tmp/source" show review-fix/7:safe.py >/dev/null'
+git -C "$tmp/source" branch -m review-fix/7 first-published-fix || exit 1
 run FIXED-TRAILING; rc=$?
-check "a TESTS line ending in spaces still counts" '! grep -q "without a TESTS line" "$tmp/out"'
+check "a TESTS line ending in spaces still counts" '[ $rc = 0 ] && grep -q "pr create" "$tmp/log"'
 
 run MOVED; rc=$?
 check "source movement during model call stops publication and leaves finding open" '[ $rc = 0 ] && grep -q "add-label fixer-deferred" "$tmp/log" && ! grep -q "pr create" "$tmp/log" && ! grep -q "issue close" "$tmp/log"'
