@@ -48,8 +48,8 @@ read-when: Working on CI process, ci-red, or required-check repair
 | 6.0 | 2026-12-02 re-measure, Phases 0/1/3/4 | ✅ done except one outside stop | pull_request_target default block cleared by repo Actions policies 19862/19863; leftover claim shared-db #7010 closed; ai-devops #3070; shared-db #7425 (ci-red owner, live #7448), #7436 (order intake, live run 47027911918). Open: ghost run 44471863119 needs GitHub Support (shared-db #7438) |
 | 6.1 | 7-day live acceptance against the targets in section 13 | 🟡 measured, 5/10 pass | [2026-11-14 baseline](tests/verification/ci-process/acceptance-2026-11-14.md). On 2026-11-18, three consecutive green queue landings closed [#2513](https://github.com/popcre/ai-devops/issues/2513#issuecomment-6987127677). The full seven-day score still needs remeasurement after #2514. |
 
-**A fresh session starts at steps 5.2 and 6.1** (2026-11-13: 0.1–5.1 are done or
-listed; 2.10 is closing). Phases 1 to 5 can run in parallel where open, one
+**A fresh session starts at step 6.1** (step 5.2 is complete).
+Phases 1 to 5 can run in parallel where open, one
 session per phase. Re-read later phases before starting each one, because the
 existing owners below keep landing work.
 
