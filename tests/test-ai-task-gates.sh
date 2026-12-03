@@ -1297,6 +1297,63 @@ else
 fi
 rm -rf "$TMP/ansible-real"
 
+# popcre/shared-db capacity-restart main read (#3050):
+# - On Linux, PATH is pinned to /usr/bin:/bin so caller PATH cannot spoof git or timeout.
+# - On Windows (MINGW*/MSYS*/CYGWIN*), caller PATH and SYSTEMROOT/WINDIR/COMSPEC/TEMP/TMP
+#   (when set) are preserved for Winsock DNS and Schannel TLS while other overrides are dropped.
+infra_repo "$TMP/shared-db-env" 'popcre/shared-db'
+shared_db_head="$(git -C "$TMP/shared-db-env" rev-parse HEAD)"
+real_git_bin="$(command -v git)"
+mkdir -p "$TMP/shared-db-env-bin" "$TMP/fake-temp" "$TMP/fake-tmp"
+cat > "$TMP/shared-db-env-bin/uname" <<'EOF'
+#!/bin/sh
+printf '%s\n' "${FAKE_UNAME:-Linux}"
+EOF
+cat > "$TMP/shared-db-env-bin/timeout" <<EOF
+#!/bin/sh
+: > "$TMP/shared-db-spoof-timeout"
+shift
+exec "\$@"
+EOF
+cat > "$TMP/shared-db-env-bin/git" <<EOF
+#!/bin/sh
+case "\$*" in
+  *"ls-remote --exit-code https://github.com/popcre/shared-db.git refs/heads/main"*)
+    env | LC_ALL=C sort > "$TMP/shared-db-captured.env"
+    printf '%s\trefs/heads/main\n' "$shared_db_head"
+    exit 0
+    ;;
+esac
+exec "$real_git_bin" "\$@"
+EOF
+chmod +x "$TMP/shared-db-env-bin/uname" "$TMP/shared-db-env-bin/timeout" "$TMP/shared-db-env-bin/git"
+check 'popcre/shared-db main read pins PATH=/usr/bin:/bin on Linux so caller PATH cannot spoof git or timeout (#3050)' \
+  "rm -f '$TMP/shared-db-spoof-timeout' '$TMP/shared-db-captured.env' && \
+   printf '{}' | PATH='$TMP/shared-db-env-bin:$PATH' FAKE_UNAME=Linux rc 3 '$TMP/shared-db-env' check --before production --action-manifest-stdin --acknowledge 'Albert: run' && \
+   [ ! -e '$TMP/shared-db-spoof-timeout' ] && [ ! -e '$TMP/shared-db-captured.env' ]"
+check 'popcre/shared-db main read preserves Windows PATH and Winsock/Schannel env while scrubbing overrides (#3050)' \
+  "rm -f '$TMP/shared-db-spoof-timeout' '$TMP/shared-db-captured.env' && \
+   printf '{}' | PATH='$TMP/shared-db-env-bin:$PATH' FAKE_UNAME=MINGW64_NT-10.0 SYSTEMROOT='C:\\FakeWin' WINDIR='C:\\FakeWin' COMSPEC='C:\\FakeWin\\cmd.exe' TEMP='$TMP/fake-temp' TMP='$TMP/fake-tmp' GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.x GIT_CONFIG_VALUE_0=1 SSL_CERT_FILE='/bad/cert.pem' rc 3 '$TMP/shared-db-env' check --before production --action-manifest-stdin --acknowledge 'Albert: run' && \
+   [ -s '$TMP/shared-db-captured.env' ] && \
+   grep -Fq 'PATH=$TMP/shared-db-env-bin:' '$TMP/shared-db-captured.env' && \
+   grep -Fq 'SYSTEMROOT=C:\\FakeWin' '$TMP/shared-db-captured.env' && \
+   grep -Fq 'WINDIR=C:\\FakeWin' '$TMP/shared-db-captured.env' && \
+   grep -Fq 'COMSPEC=C:\\FakeWin\\cmd.exe' '$TMP/shared-db-captured.env' && \
+   grep -Fq 'TEMP=$TMP/fake-temp' '$TMP/shared-db-captured.env' && \
+   grep -Fq 'TMP=$TMP/fake-tmp' '$TMP/shared-db-captured.env' && \
+   grep -Fq 'HOME=/nonexistent' '$TMP/shared-db-captured.env' && \
+   grep -Fq 'GIT_CONFIG_NOSYSTEM=1' '$TMP/shared-db-captured.env' && \
+   grep -Fq 'GIT_CONFIG_GLOBAL=/dev/null' '$TMP/shared-db-captured.env' && \
+   grep -Fq 'GIT_TERMINAL_PROMPT=0' '$TMP/shared-db-captured.env' && \
+   ! grep -Eq '^(GIT_CONFIG_COUNT|GIT_CONFIG_KEY_0|GIT_CONFIG_VALUE_0|SSL_CERT_FILE)=' '$TMP/shared-db-captured.env'"
+check 'popcre/shared-db main read on Windows omits unset optional env vars (#3050)' \
+  "rm -f '$TMP/shared-db-captured.env' && \
+   ( unset COMSPEC TEMP TMP; printf '{}' | PATH='$TMP/shared-db-env-bin:$PATH' FAKE_UNAME=MINGW64_NT-10.0 SYSTEMROOT='C:\\FakeWin' WINDIR='C:\\FakeWin' rc 3 '$TMP/shared-db-env' check --before production --action-manifest-stdin --acknowledge 'Albert: run' ) && \
+   [ -s '$TMP/shared-db-captured.env' ] && \
+   grep -Fq 'SYSTEMROOT=C:\\FakeWin' '$TMP/shared-db-captured.env' && \
+   ! grep -Eq '^(COMSPEC|TEMP|TMP)=' '$TMP/shared-db-captured.env'"
+rm -rf "$TMP/shared-db-env" "$TMP/shared-db-env-bin" "$TMP/fake-temp" "$TMP/fake-tmp" "$TMP/shared-db-spoof-timeout" "$TMP/shared-db-captured.env"
+
 printf 'private code review keeps evidence and mutation boundaries\n'
 newrepo "$TMP/database-read" 'popcre/designflow-backend'
 ( cd "$TMP/database-read" && "$GATES" start --class private-evidence ) >/dev/null
