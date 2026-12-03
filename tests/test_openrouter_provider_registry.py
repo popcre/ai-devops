@@ -85,6 +85,21 @@ class RegistryTests(unittest.TestCase):
                          "Bearer " + env["OPENROUTER_API_KEY"])
         self.assertEqual(json.loads(upstream.request.call_args.kwargs["body"])["provider"], {"ignore": ["bad"]})
 
+    def test_observation_uses_monitor_with_only_technical_metadata(self):
+        receiver = Mock()
+        receiver.getresponse.return_value.status = 204
+        with patch.multiple(routing, runtime_secret=Mock(return_value="test-token"),
+                            HTTPSConnection=Mock(return_value=receiver)):
+            routing.report("author/model:nitro", "http_error", "Family/Fp4/Us", 503)
+            routing.HTTPSConnection.assert_called_once_with("mon.designflow.app", timeout=5)
+            routing.runtime_secret.assert_called_once_with("AI_OPENROUTER_OBSERVATIONS_TOKEN")
+        self.assertEqual(receiver.request.call_args.args,
+                         ("POST", "/api/internal/openrouter-observations"))
+        self.assertEqual(json.loads(receiver.request.call_args.kwargs["body"]), {
+            "model": "author/model", "provider": "family/fp4/us", "outcome": "http_error", "status": 503,
+        })
+        receiver.close.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
