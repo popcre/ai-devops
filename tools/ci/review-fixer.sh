@@ -155,7 +155,8 @@ case "$decision" in
     git -C "$work" add -A
     git -C "$work" diff --cached --quiet && fail "the agent reported FIXED but changed no files"
     # #2093: FIXED must state what was tested; the PR body carries the line.
-    grep -qE '^TESTS: (.+ PASSED|NONE .+)$' "$last" || fail "the agent reported FIXED without a TESTS line"
+    # Agents often end lines with trailing spaces (Markdown line breaks).
+    grep -qE '^TESTS: (.+ PASSED|NONE .+)[[:space:]]*$' "$last" || fail "the agent reported FIXED without a TESTS line"
     # Enforced outside the agent: a fix may never touch workflows, installers
     # or the task gates (plan section 8.5).
     denied="$(git -C "$work" diff --cached --name-only | grep -E \
