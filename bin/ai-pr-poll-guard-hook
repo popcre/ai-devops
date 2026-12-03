@@ -246,7 +246,7 @@ def check_git(words, cwd):
             return 'Blocked: git clean -f permanently deletes untracked files and cannot be undone. Run git clean -n to list them, then remove the exact paths you mean to delete.'
     if sub == 'push':
         pos = [a for a in args if not a.startswith('-')]
-        if '--force' in args or 'f' in short_flags(args) or any(a.startswith('+') for a in pos[1:]) \
+        if '--force' in args or 'f' in short_flags(args) or any(a.startswith('+') for a in pos) \
                 or any(a.startswith('--force=') for a in args):
             return 'Blocked: a force-push can overwrite commits someone else pushed. Use git push --force-with-lease instead.'
     return None
@@ -290,12 +290,69 @@ def check_rm(words, cwd):
             return 'Blocked: rm -rf on %s would delete %s. Name the exact subdirectory you mean to remove.' % (raw(w), bad)
     return None
 
-KEYWORDS = ('!', 'if', 'then', 'else', 'elif', 'do', 'while', 'until', '{', '}', 'time',
-            'exec', 'command', 'builtin', 'nohup', 'sudo', 'env', 'xargs')
+KEYWORDS = {'!', 'if', 'then', 'else', 'elif', 'do', 'while', 'until', '{', '}', 'builtin', 'nohup'}
+
+def skip_opts(words, short_arg='', long_arg=(), bare_dash=False, dir_opts=(), on_dir=None):
+    i = 0
+    while i < len(words):
+        a = raw(words[i])
+        if a == '--':
+            i += 1
+            break
+        if a == '-':
+            if bare_dash:
+                i += 1
+                continue
+            break
+        if not a.startswith('-'):
+            break
+        if a.startswith('--'):
+            if '=' in a:
+                opt, val = a.split('=', 1)
+                if on_dir and opt in dir_opts:
+                    on_dir(val, None)
+                i += 1
+                continue
+            if a in long_arg:
+                if i + 1 < len(words):
+                    if on_dir and a in dir_opts:
+                        on_dir(None, words[i + 1])
+                    i += 2
+                    continue
+                i += 1
+                continue
+            i += 1
+            continue
+        consumed_next = False
+        for idx, ch in enumerate(a[1:]):
+            if ch in short_arg:
+                if idx + 1 < len(a[1:]):
+                    rest = a[2 + idx:]
+                    if on_dir and ('-' + ch) in dir_opts:
+                        on_dir(rest, None)
+                else:
+                    if i + 1 < len(words):
+                        if on_dir and ('-' + ch) in dir_opts:
+                            on_dir(None, words[i + 1])
+                        consumed_next = True
+                break
+        i += 2 if consumed_next else 1
+    return words[i:]
 
 def analyse(cmd, cwd, depth=0):
     if depth > 4:
         return None
+    def _set_dir(val, word):
+        nonlocal cwd
+        if word is not None:
+            cwd = resolve(cwd, safe_expand(word))
+        elif val is not None:
+            if '$' in val or '`' in val:
+                cwd = None
+            else:
+                if val == '~' or val.startswith('~/'):
+                    val = HOME + val[1:]
+                cwd = resolve(cwd, val)
     text, scripts = split_heredocs(cmd)
     for sc in scripts:
         r = analyse(sc, cwd, depth + 1)
@@ -313,13 +370,62 @@ def analyse(cmd, cwd, depth=0):
     if cur:
         cmds.append(cur)
     for words in cmds:
-        while words and (raw(words[0]) in KEYWORDS or re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', raw(words[0]))):
-            words = words[1:]
-        if words and raw(words[0]) == 'timeout':
-            words = words[1:]
-            while words and raw(words[0]).startswith('-'):
+        while words:
+            w0 = raw(words[0])
+            n_wrap = name(w0)
+            if w0 in KEYWORDS or re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', w0):
                 words = words[1:]
-            words = words[1:]
+                continue
+            if n_wrap == 'time':
+                words = skip_opts(words[1:])
+                continue
+            if n_wrap == 'exec':
+                words = skip_opts(words[1:], short_arg='a')
+                continue
+            if n_wrap == 'command':
+                j, query = 1, False
+                while j < len(words):
+                    a = raw(words[j])
+                    if a == '--':
+                        j += 1
+                        break
+                    if a.startswith('-') and len(a) > 1:
+                        if 'v' in a[1:] or 'V' in a[1:]:
+                            query = True
+                            break
+                        j += 1
+                        continue
+                    break
+                if query:
+                    break
+                words = words[j:]
+                continue
+            if n_wrap == 'nice':
+                words = skip_opts(words[1:], short_arg='n', long_arg=('--adjustment',))
+                continue
+            if n_wrap == 'env':
+                words = skip_opts(words[1:], short_arg='uCSa',
+                                  long_arg=('--unset', '--chdir', '--split-string', '--argv0'),
+                                  bare_dash=True, dir_opts=('-C', '--chdir'), on_dir=_set_dir)
+                continue
+            if n_wrap == 'sudo':
+                words = skip_opts(words[1:], short_arg='CcDghpRrtTUu',
+                                  long_arg=('--close-from', '--login-class', '--chdir', '--group',
+                                            '--host', '--prompt', '--chroot', '--role', '--type',
+                                            '--command-timeout', '--other-user', '--user'),
+                                  dir_opts=('-D', '--chdir'), on_dir=_set_dir)
+                continue
+            if n_wrap == 'xargs':
+                words = skip_opts(words[1:], short_arg='IJELnPsda',
+                                  long_arg=('--max-lines', '--max-args', '--max-procs', '--max-chars',
+                                            '--eof', '--delimiter', '--arg-file'))
+                continue
+            if n_wrap == 'timeout':
+                words = skip_opts(words[1:], short_arg='sk', long_arg=('--signal', '--kill-after'))
+                if words:
+                    words = words[1:]
+                continue
+            break
         if not words:
             continue
         n0 = name(raw(words[0]))

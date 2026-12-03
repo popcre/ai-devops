@@ -250,6 +250,28 @@ sev v15 '{"hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"fil
 sstop v15 q15 'Saved the note.' >/dev/null
 check "sensors: scratch and memory writes are not deliverables" "[ \"\$(rc)\" = 0 ]"
 
+# #2855: TMPDIR with a trailing slash must still match scratch writes, and TMPDIR=/ must not match repo files.
+scratch_dir="$(cygpath -m "$TMP/scratch_slash" 2>/dev/null || printf '%s' "/var/tmp/scratch_slash")"
+newturn v15b
+TMPDIR="$scratch_dir/" sev v15b "$(jq -nc --arg p "$scratch_dir/note.md" '{hook_event_name:"PostToolUse",tool_name:"Write",tool_input:{file_path:$p}}')"
+sstop v15b q15b 'Saved the note.' >/dev/null
+check "sensors: TMPDIR with trailing slash still excludes scratch writes (#2855)" "[ \"\$(rc)\" = 0 ]"
+newturn v15c
+TMPDIR="/" sev v15c '{"hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"/repo/a.txt"}}'
+sstop v15c q15c 'Done.\n\nThe task is complete.' >/dev/null
+check "sensors: TMPDIR=/ does not swallow real mutations (#2855)" "[ \"\$(rc)\" = 2 ]"
+
+# #2855: non-command-position git verbs are inspection, real wrapper/git-C pulls are mutation.
+newturn v15d; bashok v15d 'echo git pull'; bashok v15d "printf 'git merge main'"
+sstop v15d q15d 'Done.\n\nThe task is complete.' >/dev/null
+check "sensors: echo git pull is not a mutation (#2855)" "[ \"\$(rc)\" = 0 ]"
+newturn v15e; edit v15e; bashok v15e 'pytest'; bashok v15e 'git commit -m "fix git pull"'
+sstop v15e q15e 'Done.\n\nThe task is complete.' >/dev/null
+check "sensors: git commit mentioning git pull stays publish after test (#2855)" "[ \"\$(rc)\" = 0 ]"
+newturn v15f; bashok v15f 'env -i git pull'
+sstop v15f q15f 'Done.\n\nThe task is complete.' >/dev/null
+check "sensors: env -i git pull is still classified as mutation (#2855)" "[ \"\$(rc)\" = 2 ]"
+
 newturn v16
 for i in 1 2 3 4 5 6 7 8 9 10; do edit v16 & done; wait
 check "sensors: parallel PostToolUse lines never lose an event" "[ \"\$(grep -c mutation \"$XDG_STATE_HOME/ai-devops/completion-check/turns/v16\")\" = 10 ]"
@@ -281,6 +303,9 @@ check "proof-of-done.off: an unverified close is not blocked" "[ \"\$(swstop w1 
 rm -f "$SW/proof-of-done.off"; : >"$SW/promise-block.off"
 swev w2 '{"hook_event_name":"UserPromptSubmit"}'
 check "promise-block.off: an empty promise is nudged, not hard-blocked" "[ \"\$(swstop w2 sq2 'Running now; I will update you.')\" = 0 ]"
+swev w2b '{"hook_event_name":"UserPromptSubmit"}'
+sw_out="$(jq -nc '{hook_event_name:"Stop",session_id:"w2b",prompt_id:"sq2b",last_assistant_message:"Running now; I will update you."}' | HOME="$TMP/swhome" bash "$HOOK" --sensors 2>"$TMP/swerr2")"; sw_rc=$?
+check "promise-block.off: stdout payload is non-blocking systemMessage (#2855)" "[ $sw_rc = 0 ] && printf '%s' \"\$sw_out\" | jq -e '(.systemMessage | type == \"string\") and (.decision == null) and (.hookSpecificOutput == null)' >/dev/null"
 rm -f "$SW/promise-block.off"
 swev w3 '{"hook_event_name":"UserPromptSubmit"}'
 check "with no switch files the empty-promise hard block is back" "[ \"\$(swstop w3 sq3 'Running now; I will update you.')\" = 2 ]"

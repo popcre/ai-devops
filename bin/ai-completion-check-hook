@@ -69,16 +69,54 @@ action_file="$action_dir/$safe_session"
 action_marker="$action_file.action"
 turn_log="$state_dir/turns/$safe_session"
 
-# Print "verification" when a Bash command's exit status belongs to a real check,
-# else "inspection". Embedded on purpose: installers copy this one file. Python
-# because quote-aware splitting in sed/awk is where earlier guards went wrong.
-# python3 missing, a Windows Store alias, or any error means "inspection".
-classify_check() {
-  local py
+# Print "<class> <check>" for a Bash command:
+#   class: "mutation", "publish", or "inspection" (command-position, quote-aware)
+#   check: "verification" when exit status belongs to a real check, else "inspection"
+# Embedded on purpose: installers copy this one file. Python because quote-aware
+# splitting in sed/awk is where earlier guards went wrong. python3 missing or a
+# Windows Store alias falls back to safe command-position regex for class and
+# "inspection" for check.
+classify_bash() {
+  local py cls=inspection
   py="$(command -v python3 2>/dev/null || true)"
-  case "$py" in ""|*WindowsApps*) echo inspection; return 0 ;; esac
-  AI_SENSOR_CMD="$1" "$py" -I - <<'PY' 2>/dev/null || echo inspection
+  case "$py" in
+    ""|*WindowsApps*)
+      if printf '%s' "$1" | grep -Eiq '(^|[;&|(])[[:space:]]*(apply_patch|git[[:space:]]+(merge|rebase|cherry-pick|pull))([;&|[:space:]]|$)'; then
+        cls=mutation
+      elif printf '%s' "$1" | grep -Eiq '(^|[;&|(])[[:space:]]*git[[:space:]]+(add|commit|push)([;&|[:space:]]|$)'; then
+        cls=publish
+      fi
+      printf '%s inspection\n' "$cls"
+      return 0 ;;
+  esac
+  AI_SENSOR_CMD="$1" "$py" -I - <<'PY' 2>/dev/null || echo "inspection inspection"
 import os, re, sys
+
+SHELLS = ('bash', 'sh', 'zsh', 'dash', 'ksh', 'ash')
+HEREDOC = re.compile(r'<<-?[ \t]*["\']?([A-Za-z_][A-Za-z0-9_]*)["\']?')
+SHELL_LINE = re.compile(r'(^|[;&|( \t])(/(usr/)?bin/)?(env[ \t]+)?(ba|da|z|k|a)?sh([ \t]|<|$)')
+
+def split_heredocs(cmd):
+    out, scripts, lines, i = [], [], cmd.replace('\r', '').split('\n'), 0
+    while i < len(lines):
+        line = lines[i]; out.append(line); i += 1
+        m = HEREDOC.search(line)
+        if not m:
+            continue
+        end, dash = m.group(1), line[m.start():].startswith('<<-')
+        body = []
+        while i < len(lines):
+            l = lines[i].lstrip('\t') if dash else lines[i]
+            i += 1
+            if l == end:
+                break
+            body.append(lines[i - 1])
+        else:
+            out.extend(body)
+            continue
+        if SHELL_LINE.search(line[:m.start()]):
+            scripts.append('\n'.join(body))
+    return '\n'.join(out), scripts
 
 def tokenize(s):
     toks, word, i, n = [], None, 0, len(s)
@@ -139,24 +177,152 @@ def tokenize(s):
 def text(w):
     return ''.join(t for t, _ in w)
 
-def strip_prefix(ws):
-    while ws:
-        w0 = ws[0]
-        if re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', w0):
-            ws = ws[1:]; continue
-        if w0 in ('time', 'env', 'command'):
-            ws = ws[1:]; continue
-        if w0 == 'timeout':
-            ws = ws[1:]
-            while ws and ws[0].startswith('-'):
-                ws = ws[1:]
-            ws = ws[1:]; continue
-        break
-    return ws
-
 def name(w):
     b = re.split(r'[\\/]', w)[-1].lower()
     return b[:-4] if b.endswith('.exe') else b
+
+def skip_opts(ws, short_arg='', long_arg=(), bare_dash=False):
+    i = 0
+    while i < len(ws):
+        a = ws[i]
+        if a == '--':
+            i += 1; break
+        if a == '-':
+            if bare_dash:
+                i += 1; continue
+            break
+        if not a.startswith('-'):
+            break
+        if a.startswith('--'):
+            if '=' not in a and a in long_arg and i + 1 < len(ws):
+                i += 2; continue
+            i += 1; continue
+        consumed_next = False
+        for idx, ch in enumerate(a[1:]):
+            if ch in short_arg:
+                if idx + 1 >= len(a[1:]) and i + 1 < len(ws):
+                    consumed_next = True
+                break
+        i += 2 if consumed_next else 1
+    return ws[i:]
+
+KEYWORDS = {'!', 'if', 'then', 'else', 'elif', 'do', 'while', 'until', '{', '}', 'builtin', 'nohup'}
+
+def strip_prefix(ws):
+    while ws:
+        w0 = ws[0]
+        n0 = name(w0)
+        if w0 in KEYWORDS or re.match(r'^[A-Za-z_][A-Za-z0-9_]*=', w0):
+            ws = ws[1:]; continue
+        if n0 == 'time':
+            ws = skip_opts(ws[1:]); continue
+        if n0 == 'exec':
+            ws = skip_opts(ws[1:], short_arg='a'); continue
+        if n0 == 'command':
+            j, query = 1, False
+            while j < len(ws):
+                a = ws[j]
+                if a == '--':
+                    j += 1; break
+                if a.startswith('-') and len(a) > 1:
+                    if 'v' in a[1:] or 'V' in a[1:]:
+                        query = True; break
+                    j += 1; continue
+                break
+            if query:
+                break
+            ws = ws[j:]; continue
+        if n0 == 'nice':
+            ws = skip_opts(ws[1:], short_arg='n', long_arg=('--adjustment',)); continue
+        if n0 == 'env':
+            ws = skip_opts(ws[1:], short_arg='uCSa',
+                           long_arg=('--unset', '--chdir', '--split-string', '--argv0'),
+                           bare_dash=True)
+            continue
+        if n0 == 'sudo':
+            ws = skip_opts(ws[1:], short_arg='CcDghpRrtTUu',
+                           long_arg=('--close-from', '--login-class', '--chdir', '--group',
+                                     '--host', '--prompt', '--chroot', '--role', '--type',
+                                     '--command-timeout', '--other-user', '--user'))
+            continue
+        if n0 == 'timeout':
+            ws = skip_opts(ws[1:], short_arg='sk', long_arg=('--signal', '--kill-after'))
+            if ws:
+                ws = ws[1:]
+            continue
+        break
+    return ws
+
+def git_subcommand(ws):
+    i = 1
+    while i < len(ws):
+        a = ws[i]
+        if a in ('-C', '-c', '--git-dir', '--work-tree', '--namespace') and i + 1 < len(ws):
+            i += 2; continue
+        if a.startswith('-'):
+            i += 1; continue
+        return a.lower()
+    return ''
+
+def cmd_class(cmd, depth=0):
+    if depth > 4:
+        return 'inspection'
+    mut, pub = False, False
+    cmd_text, scripts = split_heredocs(cmd)
+    for sc in scripts:
+        r = cmd_class(sc, depth + 1)
+        if r == 'mutation':
+            mut = True
+        elif r == 'publish':
+            pub = True
+    toks = tokenize(cmd_text)
+    cmds, cur = [], []
+    for kind, v in toks:
+        if kind == 'op':
+            if cur:
+                cmds.append(cur)
+            cur = []
+        else:
+            cur.append(text(v))
+    if cur:
+        cmds.append(cur)
+    for ws in cmds:
+        ws = strip_prefix(ws)
+        if not ws:
+            continue
+        n0 = name(ws[0])
+        if n0 in ('echo', 'printf', 'true', 'false', ':'):
+            continue
+        if n0 in SHELLS:
+            for j, a in enumerate(ws[1:], 1):
+                if a.startswith('-') and not a.startswith('--') and 'c' in a[1:] and j + 1 < len(ws):
+                    r = cmd_class(ws[j + 1], depth + 1)
+                    if r == 'mutation':
+                        mut = True
+                    elif r == 'publish':
+                        pub = True
+                    break
+            continue
+        if n0 == 'eval':
+            r = cmd_class(' '.join(ws[1:]), depth + 1)
+            if r == 'mutation':
+                mut = True
+            elif r == 'publish':
+                pub = True
+            continue
+        if n0 == 'apply_patch':
+            mut = True
+        elif n0 == 'git':
+            sub = git_subcommand(ws)
+            if sub in ('merge', 'rebase', 'cherry-pick', 'pull'):
+                mut = True
+            elif sub in ('add', 'commit', 'push'):
+                pub = True
+    if mut:
+        return 'mutation'
+    if pub:
+        return 'publish'
+    return 'inspection'
 
 def is_check(ws):
     ws = strip_prefix(ws)
@@ -223,9 +389,12 @@ def verdict(cmd):
     return found
 
 try:
-    print('verification' if verdict(os.environ.get('AI_SENSOR_CMD', '')) else 'inspection')
+    raw_cmd = os.environ.get('AI_SENSOR_CMD', '')
+    cls = cmd_class(raw_cmd)
+    chk = 'verification' if verdict(raw_cmd) else 'inspection'
+    sys.stdout.buffer.write(f'{cls} {chk}\n'.encode('utf-8'))
 except Exception:
-    print('inspection')
+    sys.stdout.buffer.write(b'inspection inspection\n')
 PY
 }
 
@@ -253,17 +422,19 @@ case "$event" in
           s_path="$(printf '%s' "$payload" | jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' 2>/dev/null || true)"
           s_class=mutation
           # Scratch, reviewer briefs, memory and plan-mode files are not deliverables.
-          case "$s_path" in
-            /tmp/*|"${TMPDIR:-/nonexistent-tmpdir}"/*|*/.claude/projects/*|*/.claude/plans/*) s_class=inspection ;;  # temp-hygiene: allow (matching paths, not writing)
+          s_path_norm="${s_path//\\//}"
+          tmpdir="${TMPDIR:-}"
+          tmpdir="${tmpdir//\\//}"
+          while [[ "$tmpdir" == */ ]]; do tmpdir="${tmpdir%/}"; done
+          [[ -n "$tmpdir" ]] || tmpdir="/nonexistent-tmpdir"
+          case "$s_path_norm" in
+            /tmp/*|"$tmpdir"/*|*/.claude/projects/*|*/.claude/plans/*) s_class=inspection ;;  # temp-hygiene: allow (matching paths, not writing)
           esac ;;
         Bash)
           s_cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // .tool_input.cmd // empty' 2>/dev/null || true)"
-          if printf '%s' "$s_cmd" | grep -Eiq '(^|[;&|[:space:]])(apply_patch|git[[:space:]]+(merge|rebase|cherry-pick|pull))([;&|[:space:]]|$)'; then
-            s_class=mutation
-          elif printf '%s' "$s_cmd" | grep -Eiq '(^|[;&|[:space:]])git[[:space:]]+(add|commit|push)([;&|[:space:]]|$)'; then
-            s_class=publish
-          fi
-          s_check="$(classify_check "$s_cmd")"
+          read -r s_class s_check < <(classify_bash "$s_cmd" | tr -d '\r')
+          s_class="${s_class:-inspection}"
+          s_check="${s_check:-inspection}"
           ;;
       esac
       mkdir -p "${turn_log%/*}" 2>/dev/null || true
@@ -471,6 +642,12 @@ else
   reason="This turn ends by claiming completion (\"$matched\"). Before it does: name every deliverable this request asked for and check each one against something real — a file that exists, a command's output, a live result. Preparation is not delivery: groundwork for a deliverable that does not exist yet is PENDING. If any deliverable is unfinished and nothing blocks it, you are already authorized — keep working instead of ending the turn. If everything genuinely checks out, say so again and this will not fire twice."
 fi
 
+if [[ "$match_kind" == "future" && "$promise_hard" == 0 ]]; then
+  # promise-block.off: emit a non-blocking systemMessage nudge and exit 0.
+  jq -nc --arg r "$reason" '{systemMessage: $r}' 2>/dev/null || exit 0
+  exit 0
+fi
+
 # Three shapes, one message: hookSpecificOutput is the documented Stop decision
 # control, decision/reason is the older form still honored by installed builds,
 # and systemMessage surfaces the text either way. Extra keys are ignored.
@@ -489,7 +666,7 @@ jq -nc --arg r "$reason" '{
 # 206 catches in 94 sessions showed the JSON nudge was being talked past). Exit
 # 2 makes Claude Code stop the turn and feed the reason back on stderr. The
 # re-entry guard above still limits it to once per prompt, so it cannot loop.
-if [[ ( "$match_kind" == "future" && "$promise_hard" == 1 ) || "$match_kind" == "unverified" ]]; then
+if [[ "$match_kind" == "future" || "$match_kind" == "unverified" ]]; then
   printf '%s\n' "$reason" >&2
   exit 2
 fi
