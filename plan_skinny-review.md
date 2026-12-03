@@ -236,12 +236,9 @@ The fixer runs **Codex** (`codex exec`) on edge-dev3, because Claude's CLI login
 - AGENTS.md, `docs/agents/merge-protocol.md` and the owner-rulings are rewritten.
 - Ruleset 25808522 is unchanged: 14 contexts, none review-only. A snapshot is on shared-db#5054.
 
-**Freeze window:**
-- `/etc/ai-devops/observation-week.json` (Linux) and `C:\ProgramData\ai-devops\observation-week.json` (Windows) were extended on all 5 hosts to `end: 2026-11-12T14:56:18Z`.
-- While it is live, `ai-task-gates` admits code and prose merges unreviewed and prints `MERGE-UNREVIEWED`.
-- If stage B is not merged by then, gating returns. Extend the window again rather than let gates return.
+**Historical freeze window:** Stage E removed the window file from all five hosts under the 2026-10-29 night ruling.
 
-**Everything else** in `docs/reviewer-enforcement-inventory-2026-10-29.md` (59 rows) is still live unless STATUS says otherwise.
+See the Resolution column of the [enforcement inventory](docs/reviewer-enforcement-inventory-2026-10-29.md) for the outcome of each item.
 
 ### 6. Key findings
 
@@ -328,8 +325,6 @@ The fixer runs **Codex** (`codex exec`) on edge-dev3, because Claude's CLI login
   - the change is installed on all 5 hosts, using the normal `update.sh`, or the Windows installer on Windows hosts.
 
 *(Stage C, the shared-db merge gate, is done; see STATUS.)*
-
-**B deadline:** the freeze window ends 2026-11-12 14:56Z. If #2071 is not merged and installed by 2026-11-10, extend the window file's `end` by 14 days on all 5 hosts. The file is `/etc/ai-devops/observation-week.json` on Linux and `C:\ProgramData\ai-devops\observation-week.json` on Windows; the JSON shape is in `tools/lib/observation-week.sh`. Write it with the same privileged mechanism the installer uses for `/etc/ai-devops`. The first step of stage B is to post this dated action and procedure as a comment on #2071, so it does not depend on any one session. Do not let gating return.
 
 **D — Instructions and skills** (inventory rows 17–20 done in shared-db; rows 51–59 here).
 - Rewrite `templates/system/CLAUDE-global.md` and `AGENTS-global-codex.md`, plus the mimo and zcode variants: remove "assigned AI reviewers gate technical actions", the `ai-review` / rotation / observation-week paragraphs, and "exact-head APPROVE".
@@ -423,7 +418,6 @@ The fixer runs **Codex** (`codex exec`) on edge-dev3, because Claude's CLI login
 - **Runner capacity.** One review per PR keeps the load low.
 - **Credit runs out.** The reviewer falls through to the next, and if all four are out, there is "no advice this time".
 - **Automatic production promotion applies a broken migration.** Preview rehearsal and tests still gate it; rollback is a forward-fix migration.
-- **Stage B not merged by 2026-11-12.** Extend the window file.
 
 **Uncertain:**
 - Whether u2giants repos can use popcre runners. Check in stage G.
