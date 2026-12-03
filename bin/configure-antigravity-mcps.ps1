@@ -75,8 +75,12 @@ function ConvertTo-AntigravityMcpEntry([string]$Name, [System.Collections.IDicti
       }
     }
     if ($Server.Contains('env')) {
+      $rawEnv = $Server['env']
+      if (-not ($rawEnv -is [System.Collections.IDictionary])) {
+        throw "Server '$Name': Antigravity MCP 'env' must be an object/dictionary."
+      }
       $envMap = [ordered]@{}
-      foreach ($k in $Server['env'].Keys) { $envMap[[string]$k] = [string]$Server['env'][$k] }
+      foreach ($k in $rawEnv.Keys) { $envMap[[string]$k] = [string]$rawEnv[$k] }
       $entry['env'] = $envMap
     }
   } else {
@@ -86,8 +90,12 @@ function ConvertTo-AntigravityMcpEntry([string]$Name, [System.Collections.IDicti
     }
     $entry['url'] = [string]$url
     if ($Server.Contains('headers')) {
+      $rawHeaders = $Server['headers']
+      if (-not ($rawHeaders -is [System.Collections.IDictionary])) {
+        throw "Server '$Name': Antigravity MCP 'headers' must be an object/dictionary."
+      }
       $h = [ordered]@{}
-      foreach ($k in $Server['headers'].Keys) { $h[[string]$k] = [string]$Server['headers'][$k] }
+      foreach ($k in $rawHeaders.Keys) { $h[[string]$k] = [string]$rawHeaders[$k] }
       $entry['headers'] = $h
     }
   }

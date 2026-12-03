@@ -15,6 +15,11 @@
 #                              drops the hook). Verified structurally only: in
 #                              CLI 0.16.5 hooks do not fire in headless -p runs
 #                              at all, so the live proof is interactive.
+#   --client antigravity       ~/.gemini/config/hooks.json, named hook object
+#                              with a flat Stop[] handler array ({type, command,
+#                              timeout} where timeout is integer seconds,
+#                              default 30; qualified 2026-12-02 from
+#                              agy-customizations/docs/hooks.md).
 #
 # Idempotent, strictly additive: it never removes an existing hook — including the
 # memory-index hook installed by its sibling script — never touches any other
@@ -95,6 +100,10 @@ marker='completion-check-hook'
 if [[ "$client" == "antigravity" ]]; then
   # -----------------------------------------------------------------------
   # Antigravity: ~/.gemini/config/hooks.json, named hook with Stop event.
+  # Schema (qualified 2026-12-02 from agy-customizations/docs/hooks.md):
+  #   { "<hook-name>": { "enabled": true, "Stop": [ { "type": "command", "command": "...", "timeout": <seconds> } ] } }
+  # Stop is a flat array of handler objects (no matcher wrapper); timeout is
+  # execution timeout in seconds (default 30).
   # -----------------------------------------------------------------------
   hooks_file="$antigravity_home/hooks.json"
   command -v jq >/dev/null 2>&1 || { echo "ERROR jq is required to edit the Antigravity hooks config safely" >&2; exit 1; }
@@ -133,9 +142,10 @@ if [[ "$client" == "antigravity" ]]; then
     exit 0
   fi
 
-  cp "$hooks_file" "$hooks_file.bak.$(date -u +%Y%m%dT%H%M%SZ)" 2>/dev/null || true
-  tmp_hooks="$(mktemp)"
-  jq --arg cmd "$hook_cmd" '
+  backup="$hooks_file.aidevops.bak"
+  [[ -f "$backup" ]] || cp "$hooks_file" "$backup"
+  tmp_hooks="$hooks_file.tmp.$$"
+  if ! jq --arg cmd "$hook_cmd" '
     .["ai-devops-completion-check"] = {
       "enabled": true,
       "Stop": [
@@ -145,7 +155,15 @@ if [[ "$client" == "antigravity" ]]; then
           "timeout": 10
         }
       ]
-    }' "$hooks_file" > "$tmp_hooks" && mv "$tmp_hooks" "$hooks_file"
+    }' "$hooks_file" > "$tmp_hooks"; then
+    rm -f "$tmp_hooks"; echo "ERROR could not build the updated Antigravity hooks config" >&2; exit 1
+  fi
+  if ! jq -e 'type == "object"' "$tmp_hooks" >/dev/null 2>&1; then
+    rm -f "$tmp_hooks"; echo "ERROR refused to install an Antigravity hooks config that does not parse" >&2; exit 1
+  fi
+  if ! mv "$tmp_hooks" "$hooks_file"; then
+    rm -f "$tmp_hooks"; echo "ERROR could not write $hooks_file" >&2; exit 1
+  fi
   echo "OK installed completion-check hook for antigravity ($hooks_file)"
   exit 0
 fi
