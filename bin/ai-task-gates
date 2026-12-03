@@ -1913,18 +1913,36 @@ sys.stdout.buffer.write(("\n".join(names) + "\n").encode("utf-8", "surrogateesca
       infra_origin="$(git -C "$TOPLEVEL" remote get-url origin 2>/dev/null || true)"
       infra_head="$(git -C "$TOPLEVEL" rev-parse HEAD 2>/dev/null || true)"
       if [ "$IDENTITY" = popcre/shared-db ]; then
+        local infra_uname infra_env_key
+        local -a infra_env
         py_cmd="$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)"
-        # Same discipline as the ansible read below, but PATH is kept so Git
-        # for Windows (outside /usr/bin) still resolves; every other variable,
-        # including GIT_CONFIG_COUNT and TLS overrides, is dropped.
-        infra_main="$(cd / && env -i PATH="$PATH" HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1 \
+        infra_uname="$(uname -s)"
+        # Same discipline as the ansible read below: pin PATH=/usr/bin:/bin on
+        # Linux so caller PATH cannot spoof git/timeout, and on Windows
+        # (MINGW*/MSYS*/CYGWIN*) keep PATH plus SYSTEMROOT/WINDIR/COMSPEC/TEMP/TMP
+        # for Winsock DNS and Schannel TLS. Every other variable, including
+        # GIT_CONFIG_COUNT and TLS overrides, is dropped.
+        case "$infra_uname" in
+          MINGW*|MSYS*|CYGWIN*)
+            infra_env=(PATH="$PATH")
+            for infra_env_key in SYSTEMROOT WINDIR COMSPEC TEMP TMP; do
+              if [ -n "${!infra_env_key+x}" ]; then
+                infra_env+=("$infra_env_key=${!infra_env_key}")
+              fi
+            done
+            ;;
+          *)
+            infra_env=(PATH=/usr/bin:/bin)
+            ;;
+        esac
+        infra_main="$(cd / && env -i "${infra_env[@]}" HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1 \
           GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
           timeout 30 git ls-remote --exit-code https://github.com/popcre/shared-db.git refs/heads/main 2>/dev/null \
           | awk 'NR==1 && $2=="refs/heads/main" {print $1}')" || infra_main=""
         if [ "$action" = production ] && [ "$declared" = infrastructure ] \
           && [ "$release_gate" = reviewed-production-dispatch ] \
           && [ -n "$py_cmd" ] && [ -z "${BASH_ENV+x}${ENV+x}" ] \
-          && case "$(uname -s)" in Linux|MINGW*|MSYS*|CYGWIN*) true ;; *) false ;; esac \
+          && case "$infra_uname" in Linux|MINGW*|MSYS*|CYGWIN*) true ;; *) false ;; esac \
           && case "$infra_origin" in
                https://github.com/popcre/shared-db|https://github.com/popcre/shared-db.git|\
                git@github.com:popcre/shared-db|git@github.com:popcre/shared-db.git) true ;;
