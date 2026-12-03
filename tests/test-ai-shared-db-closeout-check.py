@@ -141,6 +141,10 @@ with open(os.environ["FAKE_GH_CALLS"], "a", encoding="utf-8") as f:
 data = json.load(open(os.environ["FAKE_GH_DATA"], encoding="utf-8"))
 if args[:2] == ["auth", "status"]:
     sys.exit(data.get("auth_exit", 0))
+if data.get("inherited_output_seconds"):
+    import subprocess
+    subprocess.Popen([sys.executable, "-c",
+                      "import time; time.sleep(" + str(data["inherited_output_seconds"]) + ")"])
 if data.get("sleep_seconds"):
     time.sleep(float(data["sleep_seconds"]))
 if args[:1] != ["api"]:
@@ -151,6 +155,10 @@ for entry in data.get("failures", []):
         print(entry.get("stderr", "gh: API failure"), file=sys.stderr); sys.exit(entry.get("code", 1))
 if path.startswith("repos/popcre/shared-db/issues?"):
     output = data.get("open_pages", [[{"number": 900, "state": "open", "labels": [{"name": "triage"}], "body": "ordinary open issue"}]])
+    if "first_open_pages" in data:
+        with open(os.environ["FAKE_GH_CALLS"], encoding="utf-8") as f:
+            if sum(path in json.loads(line) for line in f) == 1:
+                output = data["first_open_pages"]
 elif path.startswith("search/issues?"):
     output = data.get("search", {"total_count": 0, "incomplete_results": False, "items": []})
 elif "/git/ref/" in path:
@@ -277,10 +285,12 @@ exit 127
         # The total wall-clock bound must turn a stalled ai-gh queue wait into
         # the standard failure JSON with exit 2 instead of silent waiting.
         self.write_data({"open_pages": [[nonclaim_issue(900)]], "stages": {}, "messages": {},
-                         "sleep_seconds": 10})
+                         "sleep_seconds": 10, "inherited_output_seconds": 10})
         env = self.env.copy()
         env["AI_SHARED_DB_CLOSEOUT_DEADLINE_SECONDS"] = "2"
+        started = time.monotonic()
         result = self.run_check(env=env)
+        self.assertLess(time.monotonic() - started, 8)
         self.assertEqual(result.returncode, 2)
         summary = self.summary(result)
         self.assertFalse(summary["ok"])
@@ -288,11 +298,16 @@ exit 127
 
     def test_invalid_deadline_fails_closed_before_any_github_call(self):
         env = self.env.copy()
-        env["AI_SHARED_DB_CLOSEOUT_DEADLINE_SECONDS"] = "soon"
-        result = self.run_check(env=env)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("deadline must be a positive number of seconds", self.summary(result)["error"])
-        self.assertEqual(self.calls_made(), [])
+        for value, error in (("soon", "a positive number of seconds"),
+                             ("NaN", "a positive number of seconds"),
+                             ("Infinity", "a positive number of seconds"),
+                             ("3600", "at most 1800 seconds")):
+            with self.subTest(value=value):
+                env["AI_SHARED_DB_CLOSEOUT_DEADLINE_SECONDS"] = value
+                result = self.run_check(env=env)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(error, self.summary(result)["error"])
+                self.assertEqual(self.calls_made(), [])
 
     def test_progress_goes_to_stderr_and_stdout_stays_one_json_line(self):
         result = self.run_check()
@@ -743,6 +758,23 @@ exit 127
                 result = self.run_check()
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("malformed issue labels", self.summary(result)["error"])
+
+    def test_malformed_claim_listing_retries_and_still_blocks_owned_claim(self):
+        owned = issue(55, f"Codex chat {SESSION} on edge-dev")
+        self.write_data({"first_open_pages": [[{**owned, "body": None}]],
+                         "open_pages": [[owned]]})
+        result = self.run_check()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(self.summary(result)["blocking_claims"], [{"issue": 55}])
+        self.assertIn("retrying the open issue listing once", result.stderr)
+        self.assertEqual(sum("/issues?" in args[-1] for args in self.calls_made()), 2)
+
+    def test_repeated_malformed_claim_listing_fails_closed_after_one_retry(self):
+        self.write_data({"open_pages": [[None]]})
+        result = self.run_check()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("malformed claim issue", self.summary(result)["error"])
+        self.assertEqual(len(self.calls_made()), 3)  # auth and two listings, no stage reads
 
     def test_wrong_label_does_not_match_db_claim(self):
         self.write_data({"open_pages": [[nonclaim_issue(56, ["db-claim-extra"])]],
