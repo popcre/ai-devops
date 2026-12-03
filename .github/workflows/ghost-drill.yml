@@ -1,0 +1,35 @@
+# Ghost-run escape drill (popcre/ai-devops#2367). Manual only.
+# hold=true queues a job for a runner label that does not exist, so the run
+# sits queued and holds the concurrency group, like a ghost run does. Then
+# follow docs/ghost-run-escape.md: bump LANE_EPOCH and dispatch hold=false,
+# which must run at once. Cancel the holding run when the drill ends.
+name: Ghost drill
+
+on:
+  workflow_dispatch:
+    inputs:
+      hold:
+        description: Queue forever to hold the group (fake ghost)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ghost-drill-${{ vars.LANE_EPOCH || '0' }}
+  cancel-in-progress: false
+
+jobs:
+  hold:
+    if: inputs.hold
+    runs-on: [self-hosted, ghost-drill-no-such-runner]
+    timeout-minutes: 1
+    steps:
+      - run: echo never runs
+  free:
+    if: ${{ !inputs.hold }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "group ghost-drill-${{ vars.LANE_EPOCH || '0' }} is free"
