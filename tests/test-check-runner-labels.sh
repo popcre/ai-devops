@@ -9,6 +9,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/repo/.github/workflows"
+DRILL_LABEL=ghost-drill-no-such-runner
 cat > "$TMP/config.json" <<'JSON'
 {
   "schema_version": 2,
@@ -63,6 +64,17 @@ jobs:
   bare-hosted-image:
     runs-on: windows
     steps: [{run: echo hi}]
+  other-workflow-using-drill-label:
+    runs-on: [self-hosted, ghost-drill-no-such-runner]
+    steps: [{run: echo hi}]
+YAML
+
+cat > "$TMP/repo/.github/workflows/ghost-drill.yml" <<YAML
+on: workflow_dispatch
+jobs:
+  hold:
+    runs-on: [self-hosted, $DRILL_LABEL]
+    steps: [{run: echo hi}]
 YAML
 
 echo "== clean fixture (no dead.yml)"
@@ -77,12 +89,23 @@ OUT="$(node "$TOOL" --offline --dir "$TMP/repo" --config "$TMP/config.json")"
 CODE=$?
 set -e
 [ "$CODE" -eq 1 ] || { echo "FAIL: expected exit 1 for a dead label, got $CODE" >&2; exit 1; }
-EXPECTED="$(printf 'DEAD-LABEL dead.yml: %s\n' blacksmith-4-core-windows workflow_dispatch test-ai-lock-doctor.sh windows)"
+EXPECTED="$(printf 'DEAD-LABEL dead.yml: %s\n' blacksmith-4-core-windows workflow_dispatch test-ai-lock-doctor.sh windows "$DRILL_LABEL")"
 [ "$(grep '^DEAD-LABEL ' <<< "$OUT")" = "$EXPECTED" ] || {
   echo "FAIL: unexpected dead labels: $OUT" >&2; exit 1; }
 
 echo "== repository workflows are clean with the default directory and real config"
 node "$TOOL" --offline | grep -q "runner label scan clean"
+
+echo "== drill is manual-only and pins its group and deliberately dead runner"
+DRILL="$(tr -d '\r' < "$ROOT/.github/workflows/ghost-drill.yml")"
+TRIGGERS="$(awk '
+  /^on:[[:space:]]*$/ { in_on = 1; next }
+  in_on && /^[^[:space:]#]/ { exit }
+  in_on && /^  [^[:space:]#]/ { print }
+' <<< "$DRILL")"
+[ "$TRIGGERS" = '  workflow_dispatch:' ]
+grep -Fxq '  group: ghost-drill-${{ vars.LANE_EPOCH || '\''0'\'' }}' <<< "$DRILL"
+grep -Fxq "    runs-on: [self-hosted, $DRILL_LABEL]" <<< "$DRILL"
 
 echo "== malformed config refuses with exit 2"
 set +e
@@ -102,6 +125,7 @@ childProcess.execFileSync = (command, args, { env }) => {
   assert.equal(command, 'gh')
   const prefix = 'repos/popcre/ai-devops'
   const empty = 'repos/u2giants/empty-fixture'
+  const other = 'repos/u2giants/other-fixture'
   switch (args.at(-1)) {
     case `${empty}/contents/.github/workflows`:
     case `${empty}/contents`:
@@ -120,13 +144,24 @@ childProcess.execFileSync = (command, args, { env }) => {
       break
     case `${prefix}/contents/.github/workflows`:
       assert.equal(env.GH_TOKEN, 'contents-fixture')
-      return JSON.stringify([{ type: 'file', name: 'live.yml' }])
+      return JSON.stringify([{ type: 'file', name: 'live.yml' }, { type: 'file', name: 'ghost-drill.yml' }])
+    case `${other}/contents/.github/workflows`:
+      return JSON.stringify([{ type: 'file', name: 'ghost-drill.yml' }])
+    case `${prefix}/contents/.github/workflows/ghost-drill.yml`:
+    case `${other}/contents/.github/workflows/ghost-drill.yml`:
+      return JSON.stringify({
+        encoding: 'base64',
+        content: Buffer.from('    runs-on: [self-hosted, ghost-drill-no-such-runner]\n').toString('base64'),
+      })
     case `${prefix}/contents/.github/workflows/live.yml`:
       assert.equal(env.GH_TOKEN, 'contents-fixture')
       return JSON.stringify({
         encoding: 'base64',
         content: Buffer.from('    runs-on: custom-fixture\n').toString('base64'),
       })
+    case `${other}/actions/runners?per_page=100`:
+      assert.equal(env.GH_TOKEN, 'contents-fixture')
+      return JSON.stringify([{ runners: [] }])
     case `${prefix}/actions/runners?per_page=100`:
       assert.equal(env.GH_TOKEN, 'inventory-fixture')
       assert.deepEqual(args.slice(0, -1), ['api', '--paginate', '--slurp'])
@@ -153,6 +188,10 @@ CODE=0
 OUT="$(INVENTORY_FIXTURE=empty scan_fixture)" || CODE=$?
 [ "$CODE" -eq 1 ]
 grep -qx 'DEAD-LABEL popcre/ai-devops/live.yml: custom-fixture' <<< "$OUT"
+CODE=0
+OUT="$(scan_fixture u2giants/other-fixture)" || CODE=$?
+[ "$CODE" -eq 1 ]
+grep -qxF "DEAD-LABEL u2giants/other-fixture/ghost-drill.yml: $DRILL_LABEL" <<< "$OUT"
 CODE=0
 OUT="$(INVENTORY_FIXTURE=denied scan_fixture)" || CODE=$?
 [ "$CODE" -eq 2 ]

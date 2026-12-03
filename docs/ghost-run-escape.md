@@ -48,3 +48,24 @@ Never hand-rename a single group — that can split a group two workflows share.
 
 The sweeper stays red until Support purges the ghost; that alarm is intended. Do not
 suppress it.
+
+## Manual drill
+
+1. Dispatch **Ghost drill** with `hold=true` and wait for it to queue on the
+   intentionally missing runner. Dispatch `hold=false` at the same epoch and
+   confirm it is waiting behind the first run. Record both run IDs and the
+   starting epoch on [#2367](https://github.com/popcre/ai-devops/issues/2367)
+   before any run can be removed.
+2. Finish within 30 minutes of creating the holder. The sweeper can cancel
+   and delete queued drill runs once they reach that age. Drain legitimate
+   work across the repository as in procedure step 2. Immediately before
+   bumping, confirm the holder is still queued and the old-epoch free run is
+   still waiting behind it. If either check fails, restart the drill after
+   cleanup.
+3. Bump the epoch and dispatch `hold=false` again. Verify that the new run
+   succeeds at the new epoch while the old-epoch free run is still blocked.
+   If the sweep releases the old group before verification, treat the result
+   as inconclusive.
+4. Cancel the old-epoch free run and confirm it was canceled before canceling
+   the holder. This keeps the pending run from starting when the group is
+   released. Record the outcome and the new run ID on #2367.
