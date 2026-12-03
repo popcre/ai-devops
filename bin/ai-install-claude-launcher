@@ -36,14 +36,16 @@ if [ -e "$target" ] || [ -L "$target" ]; then
   fi
 fi
 
+printf -v cc_dir_q '%q' "$cc_dir"
 body="#!/usr/bin/env bash
 # $marker: installed by ai-devops bin/ai-install-claude-launcher (#2796).
 # Runs the newest Claude Code bundled with the Claude desktop app.
 shopt -s nullglob
-bins=( \"$cc_dir\"/*/*/claude )
+cc_dir=$cc_dir_q
+bins=( \"\$cc_dir\"/*/*/claude )
 newest=\"\$(printf '%s\\n' \"\${bins[@]}\" | sort -V | tail -n 1)\"
 if [ -z \"\$newest\" ] || [ ! -x \"\$newest\" ]; then
-  echo \"claude: no bundled Claude Code program under $cc_dir\" >&2; exit 127
+  printf 'claude: no bundled Claude Code program under %s\\n' \"\$cc_dir\" >&2; exit 127
 fi
 exec \"\$newest\" \"\$@\""
 
