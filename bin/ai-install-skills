@@ -931,6 +931,10 @@ prune_orphan_skills "$CLAUDE_HOME" "Claude" \
 # installed copy is backed up first and the replacement is announced.
 install_global() {
   local src="$1" dst="$2" label="$3" backup_dir grc
+  if [[ ! -f "$src" ]]; then
+    echo "Missing source for $label: $src"
+    return 0
+  fi
   backup_dir="$(dirname "$dst")/globals-backup"
   if [[ ! -f "$dst" ]]; then
     run mkdir -p "$(dirname "$dst")"

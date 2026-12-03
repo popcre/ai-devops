@@ -125,7 +125,7 @@ if [ "$on_windows" -eq 0 ]; then
   ps_home_env=(HOME="$TMP_ROOT/profile" AI_GH_STATE_DIR="${AI_GH_STATE_DIR:-$real_home/.ai-devops/gh-throttle}")
 fi
 AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 \
-USERPROFILE="$profile_native" \
+HOME="$TMP_ROOT/profile" USERPROFILE="$profile_native" AI_INSTALL_LOG="$TMP_ROOT/bash-install.tsv" \
 CLAUDE_HOME="$TMP_ROOT/bash/claude" CODEX_HOME="$TMP_ROOT/bash/codex" \
 ZCODE_HOME="$TMP_ROOT/bash/zcode" MIMO_HOME="$TMP_ROOT/bash/mimo" \
 ANTIGRAVITY_HOME="$TMP_ROOT/bash/antigravity" \
@@ -167,6 +167,12 @@ done
 for client in zcode mimo; do
   diff "$TMP_ROOT/bash/$client/AGENTS.md" "$TMP_ROOT/ps/$client/AGENTS.md" \
     || fail "$client: installers wrote different global instructions"
+  cp "$TMP_ROOT/bash/$client/AGENTS.md" "$TMP_ROOT/$client-with-machine.md"
+  printf '\n---\n\n## Machine facts\r\nA client-local fact.\r\nLast line without a newline.' \
+    >> "$TMP_ROOT/$client-with-machine.md"
+  for engine in bash ps; do
+    cp "$TMP_ROOT/$client-with-machine.md" "$TMP_ROOT/$engine/$client/AGENTS.md"
+  done
 done
 
 echo "2/2 cross-installer refresh reports 'up to date', not local edits"
@@ -174,13 +180,17 @@ echo "2/2 cross-installer refresh reports 'up to date', not local edits"
 # marker formats disagreed at all, the second installer would see local edits,
 # back everything up, and rewrite it.
 out="$(AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 \
-  USERPROFILE="$profile_native" \
+  HOME="$TMP_ROOT/profile" USERPROFILE="$profile_native" AI_INSTALL_LOG="$TMP_ROOT/bash-install.tsv" \
   CLAUDE_HOME="$TMP_ROOT/ps/claude" CODEX_HOME="$TMP_ROOT/ps/codex" \
   ZCODE_HOME="$TMP_ROOT/ps/zcode" MIMO_HOME="$TMP_ROOT/ps/mimo" \
   ANTIGRAVITY_HOME="$TMP_ROOT/ps/antigravity" \
   bash "$fixture/bin/ai-install-skills" 2>&1)"
 if grep -Fq 'LOCAL EDITS' <<<"$out"; then printf '%s\n' "$out" >&2; fail "Bash saw PowerShell's install as locally edited"; fi
 grep -Fq '= shared-one (shared) up to date' <<<"$out" || fail "Bash did not accept PowerShell's install"
+for label in ZCode MiMo; do
+  grep -Fq "$label global instructions already up to date (machine section kept)." <<<"$out" \
+    || fail "Bash did not recognize the current $label global with machine instructions"
+done
 [[ -e "$TMP_ROOT/ps/claude/skills-backup" ]] && fail "cross-installer refresh made a backup"
 
 # Force the optional GitHub login probe to be unauthenticated. Windows
@@ -283,7 +293,19 @@ else
 fi
 if grep -Fq 'LOCAL EDITS' <<<"$out"; then printf '%s\n' "$out" >&2; fail "PowerShell saw Bash's install as locally edited"; fi
 grep -Fq '= shared-one (shared) up to date' <<<"$out" || fail "PowerShell did not accept Bash's install"
+for label in ZCode MiMo; do
+  grep -Fq "$label global instructions already up to date (machine section kept)." <<<"$out" \
+    || fail "PowerShell did not recognize the current $label global with machine instructions"
+done
 [[ -e "$TMP_ROOT/bash/claude/skills-backup" ]] && fail "cross-installer refresh made a backup"
+for engine in bash ps; do
+  for client in zcode mimo; do
+    cmp -s "$TMP_ROOT/$client-with-machine.md" "$TMP_ROOT/$engine/$client/AGENTS.md" \
+      || fail "$engine refresh changed the $client global with machine instructions"
+    [[ ! -e "$TMP_ROOT/$engine/$client/globals-backup" ]] \
+      || fail "$engine refresh backed up an up-to-date $client global"
+  done
+done
 [[ "$PS_CROSS_BIN" != powershell.exe ]] || powershell.exe -NoProfile -Command '$PSVersionTable.PSVersion.Major' | tr -d '\r' | grep -qx 5 \
   || fail "cross-installer check did not run under Windows PowerShell 5.1"
 # Directly verify on Windows that PowerShell 5.1 honors PSModuleAnalysisCachePath

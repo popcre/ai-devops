@@ -114,7 +114,7 @@ source "$REPO_ROOT/tools/lib/globals-common.sh"
 filter_section() {
   local section=$1 template=$2 report=$3
   grep -E '^#{1,6} ' "$template" > "$WORK/template-headings.txt" || true
-  awk -v reportfile="$report" '
+  awk -v reportfile="$report" -v terminated_lines="$(wc -l < "$section")" '
     function norm(s) {
       sub(/^#+[[:space:]]*/, "", s)
       gsub(/[`*_]/, "", s)
@@ -122,7 +122,7 @@ filter_section() {
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
       return tolower(s)
     }
-    NR == FNR { tmpl[norm($0)] = 1; next }
+    FILENAME == ARGV[1] { tmpl[norm($0)] = 1; next }
     /^#{1,6} / {
       match($0, /^#+/); level = RLENGTH
       if (dropping && level > drop_level) { next }
@@ -138,15 +138,15 @@ filter_section() {
       }
       print "  KEPT:    " $0 > reportfile
     }
-    { if (!dropping) print }
+    # wc -l counts only lines with a newline. Keep an unterminated last
+    # line as-is, including when preceding lines use CRLF.
+    { if (!dropping) printf "%s%s", $0, (FNR <= terminated_lines ? "\n" : "") }
   ' "$WORK/template-headings.txt" "$section"
 }
 
 # Files that will be replaced, as "label|installed path|repo template|owner".
 # "installer" targets are replaced by ai-install-skills --adopt-globals below;
-# "self" targets are replaced by this script itself. ZCode's global is adopted
-# only when it exists (it is seeded, not always present); the template must
-# always exist in the repo.
+# "self" targets are explicitly replaced below only in existing client homes.
 TARGETS=(
   "Claude|$CLAUDE_HOME/CLAUDE.md|$REPO_ROOT/templates/system/CLAUDE-global.md|installer"
   "Codex|$CODEX_HOME/AGENTS.md|$REPO_ROOT/templates/system/AGENTS-global-codex.md|installer"
@@ -180,6 +180,18 @@ if $CHECK; then
   exit "$drift"
 fi
 
+# Optional clients create their own homes. Exclude absent ones from the
+# adoption preview, backup, and verification as well as the writes.
+active_targets=()
+for entry in "${TARGETS[@]}"; do
+  IFS='|' read -r label installed template owner <<<"$entry"
+  if [[ "$owner" == "self" && ! -d "$(dirname "$installed")" ]]; then
+    continue
+  fi
+  active_targets+=("$entry")
+done
+TARGETS=("${active_targets[@]}")
+
 say "==> machine: ${SHORT_HOST:-unknown}"
 say "==> repo:    $REPO_ROOT"
 say "==> backups: $BACKUP_DIR"
@@ -208,9 +220,9 @@ for entry in "${TARGETS[@]}"; do
     say
     HAVE_SECTION+=("$label|")
   else
-    sed -n "${start},\$p" "$installed" > "$WORK/$label.section.full"
+    tail -n "+$start" "$installed" > "$WORK/$label.section.full"
     filter_section "$WORK/$label.section.full" "$template" "$WORK/$label.report" \
-      | trim_tail > "$WORK/$label.section"
+      > "$WORK/$label.section"
     say "$label: machine section starts at line $start of $installed"
     say "        first line: $(head -n 1 "$WORK/$label.section.full")"
     say "        found $(wc -l < "$WORK/$label.section.full") lines, $(wc -c < "$WORK/$label.section.full") bytes"
@@ -244,24 +256,17 @@ say
 
 bash "$REPO_ROOT/bin/ai-install-skills" --adopt-globals
 
-# The Bash installer owns the Claude and Codex globals only. The ZCode and MiMo
-# globals are Windows-only clients installed by install-ai-devops-windows.ps1,
-# which this Bash flow cannot call — so every "self" target is replaced here
-# from its template, whether it is missing (install) or already present
-# (refresh), exactly as the installer refreshes Claude and Codex. Without the
-# refresh, a changed template never reached a machine that already had the file
-# (#810). The original was backed up above and any machine section is
-# re-appended and verified below, so nothing local is lost.
+# Reset the optional clients to their templates for explicit adoption. They
+# were backed up above and their machine sections are restored below.
 for entry in "${TARGETS[@]}"; do
   IFS='|' read -r label installed template owner <<<"$entry"
   [[ "$owner" == "self" ]] || continue
-  mkdir -p "$(dirname "$installed")"
   if [[ ! -f "$installed" ]]; then
     cp "$template" "$installed"
-    say "$label: installed $installed directly from the repo template (the Bash installer does not own this client)."
+    say "$label: installed $installed directly from the repo template."
   else
     cp "$template" "$installed"
-    say "$label: refreshed existing $installed from the repo template (the Bash installer does not own this client)."
+    say "$label: refreshed existing $installed from the repo template."
   fi
 done
 
@@ -272,16 +277,20 @@ for entry in "${HAVE_SECTION[@]}"; do
   [[ -n "$section" ]] || { say "$label: nothing to re-append."; continue; }
   installed=""
   for t in "${TARGETS[@]}"; do
-    IFS='|' read -r l i _ <<<"$t"
-    [[ "$l" == "$label" ]] && installed="$i"
+    IFS='|' read -r l i template _ <<<"$t"
+    if [[ "$l" == "$label" ]]; then
+      installed="$i"
+      break
+    fi
   done
-  printf '\n---\n\n' >> "$installed"
-  cat "$section" >> "$installed"
+  # The installer may already have preserved the original section. Rebuild
+  # from the template so the kept lines are applied only once.
+  { cat "$template"; printf '\n---\n\n'; cat "$section"; } > "$installed"
 
   # The gate: what is on disk now must match what we saved before the install.
   restored_start="$(find_section_start "$installed")"
   [[ -n "$restored_start" ]] || fail "$label: re-appended section is not detectable in $installed — restore from $BACKUP_DIR"
-  sed -n "${restored_start},\$p" "$installed" > "$WORK/$label.restored"
+  tail -n "+$restored_start" "$installed" > "$WORK/$label.restored"
   if diff -q "$section" "$WORK/$label.restored" >/dev/null; then
     say "$label: machine section restored and diffs CLEAN against the saved copy."
   else

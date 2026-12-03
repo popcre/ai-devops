@@ -392,6 +392,16 @@ run_installer_defaults "$fixture" "$profile" "$TMP_ROOT/absent-clients/redirecte
 assert_absent "$profile/.zcode"
 assert_absent "$profile/.config/mimocode"
 
+echo "globals: a missing ZCode template does not stop the MiMo install"
+mkdir -p "$profile/.zcode" "$profile/.config/mimocode"
+rm "$fixture/templates/system/AGENTS-global-zcode.md"
+run_installer_defaults "$fixture" "$profile" "$TMP_ROOT/absent-clients/redirected-home" \
+  >"$TMP_ROOT/missing-global.out" 2>&1
+grep -Fq 'Missing source for ZCode global instructions' "$TMP_ROOT/missing-global.out" \
+  || fail 'missing ZCode template was not reported'
+assert_absent "$profile/.zcode/AGENTS.md"
+assert_file "$profile/.config/mimocode/AGENTS.md"
+
 fixture="$TMP_ROOT/space-roots/repo"; profile="$TMP_ROOT/space-roots/profile"
 zcode="$TMP_ROOT/space-roots/ZCode Home"; mimo="$TMP_ROOT/space-roots/MiMo Home"
 make_fixture "$fixture"
