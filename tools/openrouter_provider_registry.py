@@ -18,7 +18,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 HOST = "openrouter.ai"
 BASE_URL = f"https://{HOST}/api/v1"
-SLUG = re.compile(r"[a-z0-9._-]+(?:/[a-z0-9._-]+)?")
+SLUG = re.compile(r"[a-z0-9._-]+(?:/[a-z0-9._-]+)*")
 
 
 def model_key(model):
@@ -286,7 +286,7 @@ def response_metadata(data):
     served = selected or next((item for item in attempts
                                if isinstance(item.get("status"), int) and 200 <= item["status"] < 300),
                               attempts[-1] if attempts else {})
-    provider = (served.get("tag") or served.get("slug")
+    provider = (served.get("tag") or served.get("slug") or served.get("provider")
                 or (error.get("metadata") or {}).get("provider_name") or parsed.get("provider"))
     return provider if isinstance(provider, str) else None, bool(error)
 

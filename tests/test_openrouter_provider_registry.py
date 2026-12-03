@@ -57,7 +57,10 @@ class RegistryTests(unittest.TestCase):
                 return "text/event-stream"
 
         upstream = Mock()
-        stream = b'data: {"provider":"Good","choices":[]}\n\ndata: [DONE]\n\n'
+        stream = (
+            b'data: {"openrouter_metadata":{"endpoints":{"available":'
+            b'[{"provider":"Good","selected":true}]}},"choices":[]}\n\ndata: [DONE]\n\n'
+        )
         upstream.getresponse.return_value = Stream(stream)
         registry = routing.ProviderRegistry(rules=lambda model: [("bad", "block", {})])
         with tempfile.TemporaryDirectory() as tmp:
