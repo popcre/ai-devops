@@ -561,7 +561,7 @@ servers = {
 # the hosted OAuth server, which works where a local browser exists.
 def _railway_cli_ready():
     import shutil
-    exe = shutil.which("railway") or os.path.expanduser("~/.npm-global/bin/railway")
+    exe = shutil.which("railway") or os.path.normpath(os.path.expanduser("~/.npm-global/bin/railway"))
     if not (os.path.isfile(exe) and os.access(exe, os.X_OK)):
         return None
     try:
