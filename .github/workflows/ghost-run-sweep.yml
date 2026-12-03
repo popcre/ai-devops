@@ -22,6 +22,7 @@ on:
 permissions:
   contents: read
   actions: write
+  issues: write
 
 concurrency:
   group: ghost-run-sweep-${{ vars.LANE_EPOCH || '0' }}
@@ -34,9 +35,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Reap wedged queued run records (ghosts)
+        id: sweep
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           node tools/ci/ghost-run-sweep.mjs --repo "$REPO"
+      # Real-incident log: a ghost that cannot be removed opens (or updates)
+      # one ci-red issue, and a clean sweep closes it. The responder then
+      # follows docs/ghost-run-escape.md and records the escape on #2367.
+      - name: Record unremovable ghosts on a ci-red issue
+        if: always() && github.event_name == 'schedule' && (steps.sweep.outcome == 'success' || steps.sweep.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.sweep.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          bash tools/ci/report-scheduled-failure.sh \
+            --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL" \
+            --per-test --results "ghost-run-sweep=$OUTCOME"
