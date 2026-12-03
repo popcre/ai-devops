@@ -57,14 +57,19 @@ git-shared item is a commit in a repository several sessions write to.
 | Agent job records | machine-local | Provider job state under `~/.local/state/ai-devops/{glm,kimi,qwen}`. |
 | Odd refs | clone-local | `refs/codex/turn-diffs/checkpoints/*` leftovers. Nobody currently owns them and no remedy is known. |
 
-Merged-ness comes from one GitHub lookup pass (PR list plus a batched issue
-list) through the governed `ai-gh` transport. The probe waits its turn in the
-machine-wide call queue and is bounded at 300 seconds per call
-(`AI_HOUSEKEEPING_GH_TIMEOUT_SECONDS`), and every call in one run draws on a
-shared 60-second run budget (`AI_HOUSEKEEPING_GH_BUDGET_SECONDS`) so a
-congested queue cannot spend the full bound on each call (#2691). When a bound
-or the budget is hit the report says so and marks refs UNKNOWN instead of
-guessing.
+Merged-ness and issue states come from one GitHub lookup pass (PR list plus a
+batched issue list when numeric handoffs exist) through the governed `ai-gh`
+transport. Every call in one run draws on a shared wall-clock run budget
+(`AI_HOUSEKEEPING_GH_BUDGET_SECONDS`, default `60` seconds total) and each
+individual call is capped by `AI_HOUSEKEEPING_GH_TIMEOUT_SECONDS` (default
+`300` seconds), so each call is bounded by the lesser of the remaining run
+budget and the per-call cap (#2691). Setting `AI_HOUSEKEEPING_GH_BUDGET_SECONDS=0`
+skips GitHub calls cleanly for that run (marking refs and numeric handoffs
+`UNKNOWN`); raising it (for example to `300` or more) gives busy machines more
+headroom across the whole run. Calls defer immediately (`AI_GH_NO_WAIT=1`)
+rather than sleeping through rate-limit back-off, and when the timeout or shared
+budget is hit the report warns and marks unverified refs and numeric handoffs
+`UNKNOWN` instead of guessing `OPEN` or falling back to git ancestry.
 
 ## What the labels mean
 
@@ -77,9 +82,11 @@ checks ignored files, running processes, and unique local state first. A human
 or an informed session runs that review; `ai-housekeeping` never does.
 
 **UNKNOWN** — anything the tool could not prove. When `gh` is missing or not
-authenticated, every worktree and branch is `UNKNOWN` and the tool says so
-loudly. It never falls back to `git branch --merged`, which is wrong for squash
-merges.
+authenticated, disabled via `AI_HOUSEKEEPING_GH_BUDGET_SECONDS=0`, or a lookup
+hits its timeout or shared run budget, unverified worktrees, branches, and
+numeric handoffs are marked `UNKNOWN` and the tool says so loudly. It never
+guesses `OPEN` and never falls back to `git branch --merged`, which is wrong
+for squash merges.
 
 **SUCCESSOR REVIEW** (handoffs) — the `issue:` is already closed. That is a
 review trigger, not proof the handoff is finished. Apply the successor rule in
