@@ -15,6 +15,11 @@ private data and this line is posted in public.
 The short id keeps a ses_/sess_ prefix and the first 8 characters after it,
 or the first 8 characters of a UUID. Same session, stable short form.
 
+When multiple app environment variables are set, detect_app() resolves the
+host in explicit precedence order: antigravity -> mimo -> zcode -> claude ->
+codex (outer IDE/desktop hosts precede nested CLI variables; zcode precedes
+claude because ZCode also exports CLAUDE_CODE_SESSION_ID).
+
 Store roots are overridable for tests:
     AI_GH_SIG_MIMO_DB, AI_GH_SIG_ZCODE_DB, AI_GH_SIG_CLAUDE_PROJECTS,
     AI_GH_SIG_CODEX_INDEX, AI_GH_SIG_ANTIGRAVITY_DIR
@@ -50,6 +55,22 @@ ID_ENV = {
     "antigravity": ("ANTIGRAVITY_CONVERSATION_ID", "AGY_CONVERSATION_ID"),
 }
 NAME_MAX = 80
+PBTXT_READ_LIMIT = 262144
+APP_PRECEDENCE = ("antigravity", "mimo", "zcode", "claude", "codex")
+
+_PBTXT_SIMPLE_ESCAPES = {
+    "a": b"\a",
+    "b": b"\b",
+    "f": b"\f",
+    "n": b"\n",
+    "r": b"\r",
+    "t": b"\t",
+    "v": b"\v",
+    "\\": b"\\",
+    '"': b'"',
+    "'": b"'",
+    "?": b"?",
+}
 
 
 def home():
@@ -162,6 +183,143 @@ def lookup_codex(sid):
     return ""
 
 
+def _skip_pbtxt_ws_and_comments(text, i):
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch.isspace():
+            i += 1
+        elif ch == "#":
+            nl = text.find("\n", i)
+            if nl == -1:
+                return n
+            i = nl + 1
+        else:
+            break
+    return i
+
+
+def _read_pbtxt_string(text, pos):
+    """Parse and unescape one protobuf text-format string literal at pos."""
+    quote = text[pos]
+    i = pos + 1
+    n = len(text)
+    buf = bytearray()
+    while i < n:
+        ch = text[i]
+        if ch == quote:
+            return buf.decode("utf-8", errors="replace"), i + 1
+        if ch == "\n":
+            return None, i + 1
+        if ch != "\\":
+            buf.extend(ch.encode("utf-8", errors="replace"))
+            i += 1
+            continue
+        i += 1
+        if i >= n:
+            return None, n
+        esc = text[i]
+        if esc in _PBTXT_SIMPLE_ESCAPES:
+            buf.extend(_PBTXT_SIMPLE_ESCAPES[esc])
+            i += 1
+        elif esc in "01234567":
+            end = min(i + 3, n)
+            j = i
+            while j < end and text[j] in "01234567":
+                j += 1
+            buf.append(int(text[i:j], 8) & 0xFF)
+            i = j
+        elif esc in ("x", "X"):
+            j = i + 1
+            end = min(j + 2, n)
+            while j < end and text[j] in "0123456789abcdefABCDEF":
+                j += 1
+            if j > i + 1:
+                buf.append(int(text[i + 1 : j], 16) & 0xFF)
+                i = j
+            else:
+                buf.extend(esc.encode("utf-8"))
+                i += 1
+        elif esc == "u" and i + 5 <= n and all(
+            c in "0123456789abcdefABCDEF" for c in text[i + 1 : i + 5]
+        ):
+            code = int(text[i + 1 : i + 5], 16)
+            i += 5
+            if (
+                0xD800 <= code <= 0xDBFF
+                and i + 6 <= n
+                and text[i : i + 2] == "\\u"
+                and all(c in "0123456789abcdefABCDEF" for c in text[i + 2 : i + 6])
+            ):
+                low = int(text[i + 2 : i + 6], 16)
+                if 0xDC00 <= low <= 0xDFFF:
+                    code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                    i += 6
+            if 0xD800 <= code <= 0xDFFF:
+                buf.extend(b"\xef\xbf\xbd")
+            else:
+                buf.extend(chr(code).encode("utf-8"))
+        elif esc == "U" and i + 9 <= n and all(
+            c in "0123456789abcdefABCDEF" for c in text[i + 1 : i + 9]
+        ):
+            code = int(text[i + 1 : i + 9], 16)
+            i += 9
+            if code <= 0x10FFFF and not (0xD800 <= code <= 0xDFFF):
+                buf.extend(chr(code).encode("utf-8"))
+            else:
+                buf.extend(b"\xef\xbf\xbd")
+        else:
+            buf.extend(esc.encode("utf-8", errors="replace"))
+            i += 1
+    return None, n
+
+
+def _extract_pbtxt_top_level_title(text):
+    """Extract the top-level scalar `title: "..."` value from a .pbtxt string."""
+    n = len(text)
+    i = 0
+    depth = 0
+    while i < n:
+        i = _skip_pbtxt_ws_and_comments(text, i)
+        if i >= n:
+            break
+        ch = text[i]
+        if ch in ('"', "'"):
+            _, i = _read_pbtxt_string(text, i)
+        elif ch in ("{", "<"):
+            depth += 1
+            i += 1
+        elif ch in ("}", ">"):
+            if depth > 0:
+                depth -= 1
+            i += 1
+        elif ch.isalpha() or ch == "_":
+            start = i
+            i += 1
+            while i < n and (text[i].isalnum() or text[i] == "_"):
+                i += 1
+            ident = text[start:i]
+            if depth == 0 and ident == "title":
+                j = _skip_pbtxt_ws_and_comments(text, i)
+                if j < n and text[j] == ":":
+                    j = _skip_pbtxt_ws_and_comments(text, j + 1)
+                    parts = []
+                    while j < n and text[j] in ('"', "'"):
+                        val, j = _read_pbtxt_string(text, j)
+                        if val is None:
+                            return ""
+                        parts.append(val)
+                        j = _skip_pbtxt_ws_and_comments(text, j)
+                    if parts:
+                        combined = "".join(parts)
+                        if combined.strip():
+                            return combined
+                    i = j
+        else:
+            i += 1
+    return ""
+
+
 def lookup_antigravity(sid):
     root = (
         os.environ.get("AI_GH_SIG_ANTIGRAVITY_DIR")
@@ -175,12 +333,10 @@ def lookup_antigravity(sid):
         if os.path.isfile(pbtxt):
             try:
                 with open(pbtxt, encoding="utf-8", errors="replace") as handle:
-                    text = handle.read()
-                m = re.search(r'\btitle\s*:\s*"((?:[^"\\]|\\.)*)"', text)
-                if m and m.group(1):
-                    raw = m.group(1).replace('\\"', '"').replace("\\\\", "\\")
-                    if raw.strip():
-                        return raw
+                    text = handle.read(PBTXT_READ_LIMIT)
+                raw = _extract_pbtxt_top_level_title(text)
+                if raw:
+                    return raw
             except OSError:
                 pass
     db_path = os.path.join(root, "conversation_summaries.db")
@@ -211,7 +367,10 @@ LOOKUP = {
 
 
 def detect_app():
-    for app in ("antigravity", "mimo", "zcode", "claude", "codex"):
+    # Precedence: antigravity -> mimo -> zcode -> claude -> codex.
+    # Outer IDE/desktop hosts precede nested CLI env vars, and zcode precedes
+    # claude because ZCode exports CLAUDE_CODE_SESSION_ID too (#2784).
+    for app in APP_PRECEDENCE:
         for var in ID_ENV[app]:
             if os.environ.get(var):
                 return app
