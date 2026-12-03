@@ -13,11 +13,16 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../tools/lib/path-identity.sh
+source "$REPO_ROOT/tools/lib/path-identity.sh"
 
 if ! command -v pwsh >/dev/null 2>&1; then
   echo "SKIP: pwsh not installed — nothing to compare against."
   exit 0
 fi
+
+on_windows=0
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) on_windows=1 ;; esac
 
 # The production installer is deliberately Windows PowerShell 5.1-safe. Use
 # that runtime for the cross-installer direction when Windows provides it, so
@@ -26,7 +31,39 @@ PS_CROSS_BIN=pwsh
 command -v powershell.exe >/dev/null 2>&1 && PS_CROSS_BIN=powershell.exe
 
 TMP_ROOT="$(mktemp -d)"
-trap 'rm -rf "$TMP_ROOT"' EXIT
+start_dir="$(pwd -P)"
+real_home="${HOME:-}"
+: > "$TMP_ROOT/started"
+checked_ps_cache=0
+
+# Check both the physical starting folder and (when distinct) the PowerShell
+# fallback cache path under the real HOME so pre-existing files in $HOME/Microsoft
+# do not false-positive while any cache written during this run is still caught.
+check_no_stray_ps_cache() {
+  if [ -e "$start_dir/Microsoft" ] && [ -n "$(find "$start_dir/Microsoft" -newer "$TMP_ROOT/started" -print -quit 2>/dev/null)" ]; then
+    echo "FAIL: the test left a Microsoft folder in the folder it was started from ($start_dir/Microsoft)" >&2
+    return 1
+  fi
+  if [ -n "$real_home" ] && ! ai_same_path "$real_home" "$start_dir"; then
+    local home_cache="$real_home/Microsoft/Windows/PowerShell/ModuleAnalysisCache"
+    if [ -e "$home_cache" ] && [ "$home_cache" -nt "$TMP_ROOT/started" ]; then
+      echo "FAIL: the test left a PowerShell module analysis cache under $home_cache" >&2
+      return 1
+    fi
+  fi
+  return 0
+}
+
+cleanup() {
+  local rc=$?
+  trap - EXIT
+  if [ "$checked_ps_cache" -eq 0 ] && [ -e "$TMP_ROOT/started" ]; then
+    check_no_stray_ps_cache || rc=1
+  fi
+  rm -rf "$TMP_ROOT"
+  exit "$rc"
+}
+trap cleanup EXIT
 
 # The cross-installer runs below start Windows PowerShell 5.1 with a temporary
 # USERPROFILE. That edition then cannot find the user's Local Application Data
@@ -34,11 +71,10 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 # folder this test was started from (Microsoft/Windows/PowerShell/
 # ModuleAnalysisCache). Naming the cache inside the temporary folder keeps it
 # there; an edition that does not read the variable keeps its usual cache
-# location. The starting folder is checked at the end of the run.
+# location.
 module_cache_native="$(cygpath -w "$TMP_ROOT/ModuleAnalysisCache" 2>/dev/null || echo "$TMP_ROOT/ModuleAnalysisCache")"
+# PSModuleAnalysisCachePath only redirects PowerShell's module analysis cache file; it does not alter installer behavior.
 export PSModuleAnalysisCachePath="$module_cache_native"
-start_dir="$PWD"
-: > "$TMP_ROOT/started"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -81,14 +117,23 @@ locked_installer="$(cygpath -w "$REPO_ROOT/tests/fixtures/installer-parity-locke
 # the installer's machine-tools gate must be skipped here — exactly as
 # tests/test-ai-install-skills.sh does. Without it the installer correctly exits
 # 1 with "SYNC INCOMPLETE" and this whole suite dies at its first step.
+# installer-parity-locked.ps1 does not accept -AntigravityHome, so the
+# PowerShell side isolates $AntigravityHome via USERPROFILE (Windows) / HOME
+# (non-Windows) -> $TMP_ROOT/profile/.gemini/config.
+ps_home_env=()
+if [ "$on_windows" -eq 0 ]; then
+  ps_home_env=(HOME="$TMP_ROOT/profile" AI_GH_STATE_DIR="${AI_GH_STATE_DIR:-$real_home/.ai-devops/gh-throttle}")
+fi
 AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 \
 USERPROFILE="$profile_native" \
 CLAUDE_HOME="$TMP_ROOT/bash/claude" CODEX_HOME="$TMP_ROOT/bash/codex" \
 ZCODE_HOME="$TMP_ROOT/bash/zcode" MIMO_HOME="$TMP_ROOT/bash/mimo" \
+ANTIGRAVITY_HOME="$TMP_ROOT/bash/antigravity" \
   bash "$fixture/bin/ai-install-skills" >"$TMP_ROOT/bash-install.log" 2>&1 || {
     cat "$TMP_ROOT/bash-install.log" >&2
     fail 'Bash fixture install failed'
   }
+env ${ps_home_env[@]+"${ps_home_env[@]}"} \
 USERPROFILE="$profile_native" \
 AI_DEVOPS_INSTALL_TEST_MODE=1 AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 AI_DEVOPS_TEST_EXPECTED_REMOTE="$remote_url" \
 "$PS_CROSS_BIN" -NoProfile -ExecutionPolicy Bypass -File "$locked_installer" \
@@ -132,6 +177,7 @@ out="$(AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 \
   USERPROFILE="$profile_native" \
   CLAUDE_HOME="$TMP_ROOT/ps/claude" CODEX_HOME="$TMP_ROOT/ps/codex" \
   ZCODE_HOME="$TMP_ROOT/ps/zcode" MIMO_HOME="$TMP_ROOT/ps/mimo" \
+  ANTIGRAVITY_HOME="$TMP_ROOT/ps/antigravity" \
   bash "$fixture/bin/ai-install-skills" 2>&1)"
 if grep -Fq 'LOCAL EDITS' <<<"$out"; then printf '%s\n' "$out" >&2; fail "Bash saw PowerShell's install as locally edited"; fi
 grep -Fq '= shared-one (shared) up to date' <<<"$out" || fail "Bash did not accept PowerShell's install"
@@ -151,8 +197,6 @@ gh_config_native="$(cygpath -w "$gh_config_dir" 2>/dev/null || echo "$gh_config_
 # installer must report the stage as not applicable and write nothing.
 mkdir -p "$TMP_ROOT/agents-skills/shared-one"
 printf '%s\n' '---' 'name: shared-one' 'description: test' '---' > "$TMP_ROOT/agents-skills/shared-one/SKILL.md"
-on_windows=0
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) on_windows=1 ;; esac
 # Prove the real native-probe helper and the real optional-login decision with
 # deterministic native exits. Shared-runner admission can legitimately return
 # 75 without attempting authentication; that is deferral, never login success.
@@ -190,7 +234,8 @@ PS
   -Scratch "$(cygpath -w "$TMP_ROOT" 2>/dev/null || echo "$TMP_ROOT")" \
   || fail 'deterministic native optional-probe contract failed'
 set +e
-out="$(GH_CONFIG_DIR="$gh_config_native" GH_TOKEN= GITHUB_TOKEN= \
+out="$(env ${ps_home_env[@]+"${ps_home_env[@]}"} \
+  GH_CONFIG_DIR="$gh_config_native" GH_TOKEN= GITHUB_TOKEN= \
   USERPROFILE="$profile_native" \
   AI_DEVOPS_INSTALL_TEST_MODE=1 AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 AI_DEVOPS_TEST_EXPECTED_REMOTE="$remote_url" \
   "$PS_CROSS_BIN" -NoProfile -ExecutionPolicy Bypass -File "$locked_installer" \
@@ -241,11 +286,22 @@ grep -Fq '= shared-one (shared) up to date' <<<"$out" || fail "PowerShell did no
 [[ -e "$TMP_ROOT/bash/claude/skills-backup" ]] && fail "cross-installer refresh made a backup"
 [[ "$PS_CROSS_BIN" != powershell.exe ]] || powershell.exe -NoProfile -Command '$PSVersionTable.PSVersion.Major' | tr -d '\r' | grep -qx 5 \
   || fail "cross-installer check did not run under Windows PowerShell 5.1"
-# Anything under a Microsoft folder in the starting folder written since this
-# run began is a PowerShell child's module analysis cache (see
-# PSModuleAnalysisCachePath above). An older one was left by an earlier run.
-if [ -e "$start_dir/Microsoft" ] && [ -n "$(find "$start_dir/Microsoft" -newer "$TMP_ROOT/started" -print -quit)" ]; then
-  fail 'the test left a Microsoft folder in the folder it was started from'
+# Directly verify on Windows that PowerShell 5.1 honors PSModuleAnalysisCachePath
+# when USERPROFILE is redirected, instead of falling back to a relative path under cwd.
+if [ "$on_windows" -eq 1 ] && [ "$PS_CROSS_BIN" = powershell.exe ]; then
+  ps_cache_resolved="$(
+    cd "$TMP_ROOT"
+    USERPROFILE="$profile_native" powershell.exe -NoProfile -Command '
+      $t = [PSObject].Assembly.GetType("System.Management.Automation.AnalysisCacheData")
+      $f = $t.GetField("cacheStoreLocation", [Reflection.BindingFlags]"NonPublic,Static")
+      $f.GetValue($null)
+    ' | tr -d '\r'
+  )" || fail "could not inspect Windows PowerShell 5.1 module analysis cache location"
+  ai_same_path "$ps_cache_resolved" "$TMP_ROOT/ModuleAnalysisCache" \
+    || fail "Windows PowerShell 5.1 resolved module cache to '$ps_cache_resolved' instead of '$module_cache_native'"
 fi
+# End-of-run check (the EXIT trap also runs this on early failure paths).
+checked_ps_cache=1
+check_no_stray_ps_cache || exit 1
 
 echo "PASS: installer parity"
