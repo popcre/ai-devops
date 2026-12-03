@@ -17,7 +17,7 @@ REPLACE_DRY=""
 if [[ "$MODE" == "replace" ]]; then
   [[ "${4:-}" == "--dry-run" ]] && REPLACE_DRY="--dry-run"
   if [[ "$#" -lt 3 || "$#" -gt 4 || ( "$#" -eq 4 && -z "$REPLACE_DRY" ) ]] ||
-     [[ ! "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
+     [[ ! "$1" =~ ^[a-zA-Z0-9-][a-zA-Z0-9._-]*$ || "$1" == *..* ]]; then
     echo "usage: ai-memory-sync replace <project> <name.md> <new-text-file> [--dry-run]" >&2
     exit 2
   fi

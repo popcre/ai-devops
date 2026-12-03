@@ -101,6 +101,19 @@ fi
 # (7) The ai-memory-sync wrapper: dry run pushes nothing; a real run commits,
 # pushes, and updates this machine.
 REMOTE="$TMP/private.git"
+# (#2817) Claude names project folders after their path, so many start with a
+# dash. replace must accept them, and must still refuse a path that climbs out.
+mkdir -p "$HUB/memory/-home-sample"
+printf 'old dash fact\n' > "$HUB/memory/-home-sample/dash.md"
+printf 'new dash fact\n' > "$TMP/dash-fixed.md"
+AI_MEMORY_HUB_ROOT="$HUB" bash "$ROOT/bin/ai-sync-memory" replace -home-sample dash.md "$TMP/dash-fixed.md" \
+  >/dev/null || fail "replace refused a project folder that starts with a dash"
+cmp -s "$TMP/dash-fixed.md" "$HUB/memory/-home-sample/dash.md" || fail "dash project was not replaced"
+for bad in .. ../sample -..; do
+  if AI_MEMORY_HUB_ROOT="$HUB" bash "$ROOT/bin/ai-sync-memory" replace "$bad" dash.md "$TMP/dash-fixed.md" \
+      >/dev/null 2>&1; then fail "replace accepted unsafe project name $bad"; fi
+done
+
 SEED="$TMP/seed"
 W="$TMP/claude-w"
 MW="$W/projects/C--repos-sample/memory"
@@ -116,6 +129,9 @@ cat > "$SEED/memory/sample/MEMORY.md" <<'EOF'
 EOF
 printf 'port is 8080\nowner is ops\n' > "$SEED/memory/sample/fact.md"
 cp "$SEED/memory/sample/"* "$MW/"
+mkdir -p "$SEED/memory/-home-sample"
+printf 'old dash fact\n' > "$SEED/memory/-home-sample/dash.md"
+printf '# Memory index - -home-sample\n\n- [dash](dash.md) - a dash fact.\n' > "$SEED/memory/-home-sample/MEMORY.md"
 git -C "$SEED" add memory
 git -C "$SEED" commit -qm seed
 git -C "$SEED" branch -M main
@@ -144,5 +160,11 @@ git --git-dir="$REMOTE" show main:memory/sample/.replaced >/dev/null 2>&1 ||
   fail "wrapper did not push the replacement record"
 cmp -s "$TMP/fixed.md" "$MW/fact.md" || fail "wrapper did not update this machine's copy"
 if wrapper replace sample fact.md >/dev/null 2>&1; then fail "wrapper accepted a missing argument"; fi
+printf 'wrapper dash fact\n' > "$TMP/wdash.md"
+wrapper replace -home-sample dash.md "$TMP/wdash.md" --dry-run > "$TMP/wdash.out" 2>&1 &&
+  ! grep -Fq 'usage:' "$TMP/wdash.out" || { cat "$TMP/wdash.out" >&2; fail "wrapper refused a dash project"; }
+if wrapper replace .. dash.md "$TMP/wdash.md" --dry-run >/dev/null 2>&1; then
+  fail "wrapper accepted .. as a project"
+fi
 
 echo "PASS: memory replace propagates corrections without forking"

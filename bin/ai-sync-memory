@@ -743,7 +743,9 @@ case "$DIRECTION" in
     proj="${2:-}"; name="${3:-}"; newfile="${4:-}"; DRY_RUN="${5:-}"
     [[ -n "$proj" && -n "$name" && -n "$newfile" ]] || usage
     [[ -z "$DRY_RUN" || "$DRY_RUN" == "--dry-run" ]] || usage
-    [[ "$proj" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$proj" != *..* ]] ||
+    # Claude names project folders after their path, so many start with a dash
+    # (`-home-ai`). The name is only ever used under the hub's memory folder.
+    [[ "$proj" =~ ^[A-Za-z0-9-][A-Za-z0-9._-]*$ && "$proj" != *..* ]] ||
       { echo "Invalid project name: $proj" >&2; exit 2; }
     [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.md$ && "$name" != "MEMORY.md" && "$name" != *--*.md ]] ||
       { echo "Invalid note name: $name (a plain <name>.md; not MEMORY.md or a machine copy)" >&2; exit 2; }
