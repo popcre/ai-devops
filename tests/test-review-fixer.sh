@@ -42,6 +42,7 @@ while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; -C) dir="$2"; shift ;
 echo "agent called" >> "$STUB_LOG"
 cat > "$STUB_LOG.prompt"
 case "$STUB_DECISION" in
+  FIXED-TRAILING) echo x > "$dir/safe.py"; printf 'summary\nTESTS: bash tests/x.sh PASSED  \nDECISION: FIXED\n' > "$out"; exit 0 ;;
   FIXED-NOTESTS) echo x > "$dir/safe.py"; printf 'summary\nDECISION: FIXED\n' > "$out"; exit 0 ;;
   FIXED-WORKFLOW) mkdir -p "$dir/.github/workflows"; echo x > "$dir/.github/workflows/a.yml"; d=FIXED ;;
   FIXED|MOVED|MOVED-AFTER-PUSH)
@@ -99,6 +100,8 @@ check "INVALID closes as not planned with explicit evidence" 'grep -q "issue clo
 
 run FIXED; rc=$?
 check "genuine current fix still commits pushes and opens a usable PR" '[ $rc = 0 ] && grep -q "pr create.*--base main --head review-fix/7" "$tmp/log" && grep -q "review-fixer:v1" "$tmp/log" && git -C "$tmp/source" show review-fix/7:safe.py >/dev/null'
+run FIXED-TRAILING; rc=$?
+check "a TESTS line ending in spaces still counts" '! grep -q "without a TESTS line" "$tmp/out"'
 
 run MOVED; rc=$?
 check "source movement during model call stops publication and leaves finding open" '[ $rc = 0 ] && grep -q "add-label fixer-deferred" "$tmp/log" && ! grep -q "pr create" "$tmp/log" && ! grep -q "issue close" "$tmp/log"'
