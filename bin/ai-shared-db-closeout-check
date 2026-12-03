@@ -96,19 +96,35 @@ SESSION_TOKEN = (r"(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 # legacy form.
 SIGNATURE_NAME = r'(?:"[^"\n]{1,120}" )?'
 SIGNATURE_ID = rf"(?:{SESSION_TOKEN}|ses+_[A-Za-z0-9]{{8}}|[0-9a-f]{{8}})"
-OWNER_CHAT = re.compile(rf"^(?:Codex|Claude|MiMo|ZCode) chat ({SESSION_TOKEN}) on [A-Za-z0-9][A-Za-z0-9._-]{{0,119}}$", re.IGNORECASE)
-OWNER_AT_CHAT = re.compile(rf"^(?:codex|claude)-chat-([0-9a-f]{{8}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{12}})@[A-Za-z0-9][A-Za-z0-9._-]{{0,119}}$", re.IGNORECASE)
+ANTIGRAVITY_NAMED = r'Antigravity chat "(?P<name>[^"\n]{1,120})"'
+MACHINE_NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,119}"
+OWNER_CHAT = re.compile(
+    rf"^(?:(?:Codex|Claude|MiMo|ZCode|Antigravity) chat (?P<id>{SESSION_TOKEN})"
+    rf"|Antigravity chat {SIGNATURE_NAME}\((?P<short>{SIGNATURE_ID})\)"
+    rf"|{ANTIGRAVITY_NAMED}) on {MACHINE_NAME}$",
+    re.IGNORECASE)
+OWNER_AT_CHAT = re.compile(rf"^(?:codex|claude)-chat-([0-9a-f]{{8}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{12}})@{MACHINE_NAME}$", re.IGNORECASE)
 OWNER_ADOPTION = re.compile(r"^codex/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-[1-9][0-9]*$", re.IGNORECASE)
 OWNER_SIGNATURE = re.compile(
-    rf"^Posted by (?:Codex|Claude|MiMo|ZCode) chat "
+    rf"^Posted by (?:(?:Codex|Claude|MiMo|ZCode|Antigravity) chat "
     rf"(?:{SIGNATURE_NAME}\((?P<short>{SIGNATURE_ID})\)"
-    rf"|(?P<full>{SIGNATURE_ID})) "
-    rf"on [A-Za-z0-9][A-Za-z0-9._-]{{0,119}}[ \t]*$",
+    rf"|(?P<full>{SIGNATURE_ID}))"
+    rf"|(?P<agy_named>{ANTIGRAVITY_NAMED})) "
+    rf"on (?P<machine>{MACHINE_NAME})[ \t]*$",
     re.IGNORECASE | re.MULTILINE)
+ANTIGRAVITY_DISPLAY_NAME_ONLY = re.compile(
+    rf'(?:^|\r?\n|[ \t]*owner:[ \t]*)(?:Posted by )?Antigravity chat "[^"\r\n]{{1,120}}" on {MACHINE_NAME}(?![A-Za-z0-9._-])',
+    re.IGNORECASE)
 
 
 def signature_identities(prose):
-    return [m.group("short") or m.group("full") for m in OWNER_SIGNATURE.finditer(prose)]
+    identities = []
+    for m in OWNER_SIGNATURE.finditer(prose):
+        if m.group("short") or m.group("full"):
+            identities.append(m.group("short") or m.group("full"))
+        else:
+            identities.append(f'{m.group("agy_named")} on {m.group("machine")}')
+    return identities
 
 
 def normalize_session(value):
@@ -317,6 +333,8 @@ def resolve_session(explicit):
         os.environ.get("CODEX_THREAD_ID"),
         os.environ.get("CLAUDE_CODE_SESSION_ID"),
         os.environ.get("MIMO_SESSION_ID"),
+        os.environ.get("ANTIGRAVITY_CONVERSATION_ID"),
+        os.environ.get("AGY_CONVERSATION_ID"),
     ) if value is not None and value.strip()]
     if not candidates:
         raise CheckError("session identity is missing")
@@ -329,7 +347,7 @@ def resolve_session(explicit):
                 raise CheckError("session identity sources disagree")
         return candidates[0]
     if any(value is None for value in candidates):
-        raise CheckError("session identity must be an exact Codex/Claude UUID, MiMo ses_ id, or ZCode sess_ id")
+        raise CheckError("session identity must be an exact Codex/Claude/Antigravity UUID, MiMo ses_ id, or ZCode sess_ id")
     if len(set(candidates)) != 1:
         raise CheckError("session identity sources disagree")
     return candidates[0]
@@ -360,7 +378,18 @@ def owner_session(owner, actual_session):
     if (UUID.fullmatch(raw_owner.lower()) or MIMO_SESSION.fullmatch(raw_owner)
             or ZCODE_SESSION.fullmatch(raw_owner.lower())):
         return normalize_session(raw_owner)
-    match = OWNER_CHAT.fullmatch(owner) or OWNER_AT_CHAT.fullmatch(owner) or OWNER_ADOPTION.fullmatch(owner)
+    chat_match = OWNER_CHAT.fullmatch(owner)
+    if chat_match:
+        if chat_match.group("name") is not None:
+            raise CheckError("Antigravity display-name-only owner cannot verify session ownership")
+        if chat_match.group("short") is not None:
+            normalized = normalize_session(chat_match.group("short"))
+            if normalized is not None:
+                return normalized
+            expanded = expand_short_identity(chat_match.group("short"), actual_session)
+            return normalize_session(expanded) if expanded != chat_match.group("short") else None
+        return normalize_session(chat_match.group("id"))
+    match = OWNER_AT_CHAT.fullmatch(owner) or OWNER_ADOPTION.fullmatch(owner)
     if match:
         return normalize_session(match.group(1))
     if text_has_session_identity(owner, actual_session):
@@ -517,7 +546,7 @@ def read_stage(stage, kinds):
 def main():
     global DEADLINE_SECONDS
     parser = argparse.ArgumentParser(description="Fail if this session still owns shared-db work.")
-    parser.add_argument("--session-id", help="Exact current Codex/Claude session UUID or MiMo ses_ session id.")
+    parser.add_argument("--session-id", help="Exact current Codex/Claude/Antigravity session UUID or MiMo ses_ session id.")
     args = parser.parse_args()
     try:
         session = resolve_session(args.session_id)
@@ -542,11 +571,14 @@ def main():
                     # A claim whose owner cannot be read (legacy no-lease claims
                     # with an unreadable signature, ambiguous or doubled leases)
                     # must not fail closed for unrelated sessions. It stays
-                    # fail-closed for a session whose identity the claim carries;
-                    # with no implicated identity there is no owner to block.
-                    if text_has_session_identity(item["body"], session):
+                    # fail-closed for a session whose identity the claim carries
+                    # or when an Antigravity display-name-only owner is present
+                    # (no id can be verified); with no implicated identity there
+                    # is no owner to block.
+                    if (text_has_session_identity(item["body"], session)
+                            or ANTIGRAVITY_DISPLAY_NAME_ONLY.search(item["body"])):
                         raise CheckError(
-                            f"claim #{item['number']} carries this session identity without a readable owner")
+                            f"claim #{item['number']} carries this session identity or an unverifiable Antigravity owner")
                     continue
                 if owner_session(owner, session) == session:
                     matching_claims.append({"issue": item["number"]})

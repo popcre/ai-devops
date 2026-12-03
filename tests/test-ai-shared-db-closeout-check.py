@@ -24,7 +24,13 @@ MIMO_SESSION = "ses_ffe5ea423b44affe0LH2gvduI6"
 FOREIGN_MIMO = "ses_aaaaaaaaaaaaaaaaBBBBBBBBBB"
 # The checker's resolve_session() reads exactly these. A live AI session exports
 # its own, which must not leak into the fixture's child environment.
-CHECKER_IDENTITY_VARIABLES = ("CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID", "MIMO_SESSION_ID")
+CHECKER_IDENTITY_VARIABLES = (
+    "CODEX_THREAD_ID",
+    "CLAUDE_CODE_SESSION_ID",
+    "MIMO_SESSION_ID",
+    "ANTIGRAVITY_CONVERSATION_ID",
+    "AGY_CONVERSATION_ID",
+)
 
 
 def lock_latch_file(handle):
@@ -216,9 +222,8 @@ exit 127
 
     def test_missing_identity_fails_before_any_github_call(self):
         env = self.env.copy()
-        env.pop("CODEX_THREAD_ID")
-        env.pop("CLAUDE_CODE_SESSION_ID", None)
-        env.pop("MIMO_SESSION_ID", None)
+        for var in CHECKER_IDENTITY_VARIABLES:
+            env.pop(var, None)
         result = self.run_check(env=env)
         self.assertEqual(result.returncode, 2)
         self.assertIn("session identity is missing", self.summary(result)["error"])
@@ -318,9 +323,16 @@ exit 127
 
     def mimo_env(self, session=MIMO_SESSION):
         env = self.env.copy()
-        env.pop("CODEX_THREAD_ID", None)
-        env.pop("CLAUDE_CODE_SESSION_ID", None)
+        for var in CHECKER_IDENTITY_VARIABLES:
+            env.pop(var, None)
         env["MIMO_SESSION_ID"] = session
+        return env
+
+    def antigravity_env(self, var="ANTIGRAVITY_CONVERSATION_ID", session=SESSION):
+        env = self.env.copy()
+        for name in CHECKER_IDENTITY_VARIABLES:
+            env.pop(name, None)
+        env[var] = session
         return env
 
     def test_mimo_session_env_is_accepted(self):
@@ -526,6 +538,70 @@ exit 127
         result = self.run_check("--session-id", zcode, env=env)
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertEqual(self.summary(result)["blocking_claims"], [{"issue": 5453}])
+
+    def test_antigravity_env_vars_are_accepted_and_disagreements_fail_closed(self):
+        for var in ("ANTIGRAVITY_CONVERSATION_ID", "AGY_CONVERSATION_ID"):
+            with self.subTest(var=var):
+                self.write_data({"open_pages": [[nonclaim_issue(901)]],
+                                 "search": {"total_count": 0, "incomplete_results": False, "items": []},
+                                 "stages": {}, "messages": {}})
+                result = self.run_check(env=self.antigravity_env(var=var))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.summary(result)["session_id"], SESSION)
+        both_agree = self.antigravity_env("ANTIGRAVITY_CONVERSATION_ID", SESSION)
+        both_agree["AGY_CONVERSATION_ID"] = SESSION.upper()
+        result = self.run_check(env=both_agree)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.summary(result)["session_id"], SESSION)
+        both_disagree = self.antigravity_env("ANTIGRAVITY_CONVERSATION_ID", SESSION)
+        both_disagree["AGY_CONVERSATION_ID"] = FOREIGN
+        result = self.run_check(env=both_disagree)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("sources disagree", self.summary(result)["error"])
+
+    def test_antigravity_id_bearing_claims_and_signatures(self):
+        env = self.antigravity_env()
+        for row, expected in (
+            (issue(5460, f"Antigravity chat {SESSION} on edge-dev"), 1),
+            (issue(5461, f"Antigravity chat {FOREIGN} on edge-dev"), 0),
+            (nonclaim_issue(5462, ["db-claim"]) | {"body": f'Posted by Antigravity chat "Work" ({SESSION[:8]}) on edge-dev'}, 1),
+            (nonclaim_issue(5463, ["db-claim"]) | {"body": f"Posted by Antigravity chat ({SESSION[:8]}) on edge-dev"}, 1),
+            (nonclaim_issue(5464, ["db-claim"]) | {"body": f"Posted by Antigravity chat {SESSION} on edge-dev"}, 1),
+            (nonclaim_issue(5465, ["db-claim"]) | {"body": f'Posted by Antigravity chat "Work" ({FOREIGN[:8]}) on edge-dev'}, 0),
+        ):
+            with self.subTest(issue=row["number"]):
+                self.write_data({"open_pages": [[row]], "stages": {}, "messages": {}})
+                result = self.run_check(env=env)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                self.assertEqual(self.summary(result)["blocking_claims"],
+                                 [{"issue": row["number"]}] if expected else [])
+
+    def test_antigravity_display_name_only_claims_fail_closed(self):
+        bodies = (
+            'Posted by Antigravity chat "My Shared DB Work" on edge-dev',
+            'Posted by Antigravity chat "Title A" on edge-dev\n\nPosted by Antigravity chat "Title B" on edge-dev',
+            issue(5470, 'Antigravity chat "My Shared DB Work" on edge-dev')["body"],
+        )
+        for run_env in (self.antigravity_env(), self.env):
+            for body in bodies:
+                with self.subTest(body=body, is_agy=("ANTIGRAVITY_CONVERSATION_ID" in run_env)):
+                    row = nonclaim_issue(5471, ["db-claim"])
+                    row["body"] = body
+                    self.write_data({"open_pages": [[row]], "stages": {}, "messages": {}})
+                    result = self.run_check(env=run_env)
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertFalse(self.summary(result)["ok"])
+
+    def test_antigravity_display_name_only_stage_fails_closed(self):
+        sha = "f" * 40
+        self.write_data({
+            "open_pages": [[nonclaim_issue(900)]],
+            "stages": {"preview": {"sha": sha}},
+            "messages": {sha: stage_message(owner='Antigravity chat "My Shared DB Work" on edge-dev')},
+        })
+        result = self.run_check(env=self.antigravity_env())
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertFalse(self.summary(result)["ok"])
 
     def test_relinquished_handoff_ready_claim_still_blocks_until_owner_changes(self):
         ready = issue(18, f"codex/{SESSION}-4152", "relinquished",

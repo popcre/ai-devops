@@ -29,6 +29,9 @@ CLAUDE_ID="66bd69f2-fdd8-4bf0-9082-9239896851bb"
 CODEX_ID="01a011c9-7fb6-7213-a61e-06cee388789d"
 AGY_PBTXT_ID="924f9fa3-bca1-45f6-9d16-bca73a6defca"
 AGY_DB_ID="36f3b9c9-b45d-4541-9bdc-ab2eb59996e5"
+AGY_NESTED_ID="44444444-5555-4666-8777-888888888888"
+AGY_NESTED_ONLY_ID="55555555-6666-4777-8888-999999999999"
+AGY_OVERSIZE_ID="66666666-7777-4888-8999-aaaaaaaaaaaa"
 
 "$py" - "$work" <<'PYEOF'
 import json, os, sqlite3, sys
@@ -58,10 +61,23 @@ agy_ann = os.path.join(work, "antigravity", "annotations")
 os.makedirs(agy_ann)
 with open(os.path.join(agy_ann, "924f9fa3-bca1-45f6-9d16-bca73a6defca.pbtxt"), "w", encoding="utf-8") as fh:
     fh.write('title:"Antigravity \\"GitHub\\" Post Signing" last_user_view_time:{seconds:1}\n')
+with open(os.path.join(agy_ann, "44444444-5555-4666-8777-888888888888.pbtxt"), "w", encoding="utf-8") as fh:
+    fh.write(
+        '# title: "Commented title"\n'
+        'meta { title: "Nested brace title" sub < title: "Nested angle title" > }\n'
+        'notes: "{ title: \\"String title\\" }"\n'
+        'title: "Top\\nLevel\\t\\u2014 \\\'Quoted\\\'"\n'
+    )
+with open(os.path.join(agy_ann, "55555555-6666-4777-8888-999999999999.pbtxt"), "w", encoding="utf-8") as fh:
+    fh.write('meta { title: "Only nested title" }\n')
+with open(os.path.join(agy_ann, "66666666-7777-4888-8999-aaaaaaaaaaaa.pbtxt"), "w", encoding="utf-8") as fh:
+    fh.write("# padding\n" * 30000 + 'title: "Beyond Read Limit"\n')
 con = sqlite3.connect(os.path.join(work, "antigravity", "conversation_summaries.db"))
 con.execute("create table conversation_summaries (conversation_id text primary key, title text not null)")
 con.execute("insert into conversation_summaries values (?, ?)",
             ("36f3b9c9-b45d-4541-9bdc-ab2eb59996e5", "Shared-db summary fallback"))
+con.execute("insert into conversation_summaries values (?, ?)",
+            ("55555555-6666-4777-8888-999999999999", "Summary fallback after nested pbtxt"))
 con.commit(); con.close()
 PYEOF
 
@@ -111,11 +127,43 @@ expect_sig "antigravity falls back to conversation_summaries.db" \
 expect_sig "antigravity without a title falls back to short id" \
   "Posted by Antigravity chat (22222222)" \
   --app antigravity --id "22222222-3333-4444-5555-666666666666"
+expect_sig "antigravity pbtxt skips nested/comment/string titles and unescapes escapes" \
+  "Posted by Antigravity chat \"Top Level — 'Quoted'\"" \
+  --app antigravity --id "$AGY_NESTED_ID"
+expect_sig "antigravity pbtxt with only nested title falls back to db summary" \
+  "Posted by Antigravity chat \"Summary fallback after nested pbtxt\"" \
+  --app antigravity --id "$AGY_NESTED_ONLY_ID"
+expect_sig "antigravity pbtxt read is size-bounded and falls back cleanly" \
+  "Posted by Antigravity chat (66666666)" \
+  --app antigravity --id "$AGY_OVERSIZE_ID"
 
 export ANTIGRAVITY_CONVERSATION_ID="$AGY_PBTXT_ID"
 expect_sig "antigravity env supplies the id without --app or --id" \
   "Posted by Antigravity chat \"Antigravity 'GitHub' Post Signing\""
 unset ANTIGRAVITY_CONVERSATION_ID
+
+export AGY_CONVERSATION_ID="$AGY_DB_ID"
+expect_sig "AGY_CONVERSATION_ID fallback supplies the antigravity id" \
+  "Posted by Antigravity chat \"Shared-db summary fallback\""
+unset AGY_CONVERSATION_ID
+
+export ANTIGRAVITY_CONVERSATION_ID="$AGY_PBTXT_ID" AGY_CONVERSATION_ID="$AGY_DB_ID" \
+       MIMO_SESSION_ID="$MIMO_ID" ZCODE_SESSION_ID="$ZCODE_ID" \
+       CLAUDE_CODE_SESSION_ID="$CLAUDE_ID" CODEX_THREAD_ID="$CODEX_ID"
+expect_sig "detect_app precedence prefers antigravity over all other apps and AGY fallback" \
+  "Posted by Antigravity chat \"Antigravity 'GitHub' Post Signing\""
+unset ANTIGRAVITY_CONVERSATION_ID AGY_CONVERSATION_ID MIMO_SESSION_ID ZCODE_SESSION_ID CLAUDE_CODE_SESSION_ID CODEX_THREAD_ID
+
+export MIMO_SESSION_ID="$MIMO_ID" ZCODE_SESSION_ID="$ZCODE_ID" \
+       CLAUDE_CODE_SESSION_ID="$CLAUDE_ID" CODEX_THREAD_ID="$CODEX_ID"
+expect_sig "detect_app precedence prefers mimo over zcode, claude, and codex" \
+  "Posted by MiMo chat \"Tracing 'AI' sessions\" (ses_ffe5e2d8)"
+unset MIMO_SESSION_ID ZCODE_SESSION_ID CLAUDE_CODE_SESSION_ID CODEX_THREAD_ID
+
+export CLAUDE_CODE_SESSION_ID="$CLAUDE_ID" CODEX_THREAD_ID="$CODEX_ID"
+expect_sig "detect_app precedence prefers claude over codex" \
+  "Posted by Claude chat \"Shared-db throughput #401\" (66bd69f2)"
+unset CLAUDE_CODE_SESSION_ID CODEX_THREAD_ID
 
 export MIMO_SESSION_ID="$MIMO_ID"
 expect_sig "session env supplies the id without --id" \
