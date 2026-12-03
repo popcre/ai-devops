@@ -160,6 +160,37 @@ class PublicGitTests(unittest.TestCase):
         self.assertNotEqual(after[5], before[5])
         self.assertEqual(path.read_text(), "modified fixture\n")
 
+    def test_same_inode_owner_to_root_transition_is_repaired(self):
+        path = self.repo / "old"
+        common = self.repo / ".git"
+        real_metadata = helper.metadata
+        before = {candidate: real_metadata(candidate)
+                  for candidate in helper.tracked(self.repo) | helper.primary_metadata(common)}
+        current = before[path]
+        before[path] = (*current[:5], current[5] - 1, current[6])
+        original = path.stat()
+        real_fstat = os.fstat
+
+        def observed_metadata(candidate):
+            if candidate.name == "old":
+                return (*current[:2], 0, 0, *current[4:])
+            return real_metadata(candidate)
+
+        def check_repair(descriptor, uid, gid):
+            self.assertTrue(os.path.samestat(real_fstat(descriptor), original))
+            self.assertEqual((uid, gid), (self.owner.pw_uid, self.owner.pw_gid))
+
+        # Simulate a newer root-owned generation while using the actual file
+        # and descriptor, so this case runs in unprivileged CI.
+        pinned = mock.Mock(st_dev=original.st_dev, st_ino=original.st_ino,
+                           st_uid=0, st_gid=0, st_mode=original.st_mode,
+                           st_ctime_ns=original.st_ctime_ns, st_mtime_ns=original.st_mtime_ns)
+        with mock.patch.object(helper, "metadata", side_effect=observed_metadata), \
+                mock.patch.object(helper.os, "fstat", return_value=pinned), \
+                mock.patch.object(helper.os, "fchown", side_effect=check_repair) as repair:
+            helper.restore_outputs(self.repo, common, self.repo.stat(), before)
+            repair.assert_called_once()
+
     def test_fetch_outputs_remain_readable_by_source_owner(self):
         upstream = self.parent / "upstream"; upstream.mkdir()
         subprocess.run(["git", "-C", str(upstream), "init", "-q"], check=True)
