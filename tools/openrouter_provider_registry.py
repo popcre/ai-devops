@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 import hmac
-from http.client import HTTPSConnection
+from http.client import HTTPException, HTTPSConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -113,6 +113,16 @@ class ProviderRegistry:
             return value
 
     def apply(self, body):
+        provider = body.get("provider")
+        if provider is not None and not isinstance(provider, dict):
+            raise ValueError("Expected an OpenRouter provider object")
+        provider = dict(provider or {})
+        for field in ("ignore", "order"):
+            tags = provider.get(field)
+            if tags is not None and (not isinstance(tags, list)
+                                     or not all(isinstance(tag, str) for tag in tags)):
+                raise ValueError(f"Expected a list of provider names in {field}")
+
         model = model_key(body["model"])
         rules = self.cached(("rules", model), self.rules)
         endpoint_tags = (self.cached(("endpoints", model), self.endpoints)
@@ -123,8 +133,7 @@ class ProviderRegistry:
                     if slug.endswith("/*") else [slug])
             for tag in tags:
                 matches.setdefault(tag, []).append((status, tips or {}))
-        provider = dict(body.get("provider") or {})
-        ignored = list(dict.fromkeys([*provider.get("ignore", []),
+        ignored = list(dict.fromkeys([*(provider.get("ignore") or []),
                                      *(tag for tag, rows in matches.items()
                                        if any(status == "block" for status, _ in rows))]))
         preferred = []
@@ -140,9 +149,9 @@ class ProviderRegistry:
                 if type(cap) is int and cap > 0:
                     caps.append(cap)
                 relax_schema |= tips.get("no_strict_schema") is True
-        order = [tag for tag in dict.fromkeys(preferred + provider.get("order", []))
+        order = [tag for tag in dict.fromkeys(preferred + (provider.get("order") or []))
                  if tag not in ignored]
-        if ignored:
+        if ignored or "ignore" in provider:
             provider["ignore"] = ignored
         if order or "order" in provider:
             provider["order"] = order
@@ -190,6 +199,11 @@ def report(model, outcome, provider=None, status=None):
         print("OpenRouter provider observation could not be recorded", file=sys.stderr)
 
 
+class OpenRouterServer(ThreadingHTTPServer):
+    daemon_threads = True
+    block_on_close = False
+
+
 class OpenRouterRequest(BaseHTTPRequestHandler):
     # One authenticated loopback listener per tool process, forwarding to a fixed host.
     def log_message(self, *_):
@@ -223,6 +237,9 @@ class OpenRouterRequest(BaseHTTPRequestHandler):
             return
         try:
             REGISTRY.apply(body)
+        except ValueError:
+            self.error_response(400, "Invalid OpenRouter request")
+            return
         except RuntimeError:
             self.error_response(503, "OpenRouter provider rules temporarily unavailable")
             return
@@ -280,7 +297,9 @@ class OpenRouterRequest(BaseHTTPRequestHandler):
                     except (AttributeError, ValueError):
                         pass
                 self.wfile.write(line)
-        except OSError as error:
+            if not reported and outcome == "ok":
+                outcome = "other"
+        except (OSError, HTTPException) as error:
             outcome = "timeout" if isinstance(error, TimeoutError) else "other"
             if not sent:
                 self.error_response(502, "OpenRouter transport failed")
@@ -327,7 +346,7 @@ def transport(spec, env):
     original = re.sub(rb"http://127\.0\.0\.1:[0-9]+/api/v1", BASE_URL.encode(), config.read_bytes())
     if BASE_URL.encode() not in original:
         raise RuntimeError("OpenRouter tool configuration has no managed base URL")
-    with ThreadingHTTPServer(("127.0.0.1", 0), OpenRouterRequest) as server:
+    with OpenRouterServer(("127.0.0.1", 0), OpenRouterRequest) as server:
         server.upstream_key = env[spec["key_env"]]
         server.token = secrets.token_urlsafe(32)
         host, port = server.server_address

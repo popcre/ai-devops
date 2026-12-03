@@ -104,6 +104,8 @@ def main():
         except OSError:
             print("Usage receipt could not be recorded.", file=sys.stderr)
 
+    # The relay reads registry settings in this process, outside the child environment.
+    os.environ["AI_REVIEW_SIMPLE_SECRETS_DIR"] = args.secrets_dir
     with RR.openrouter_transport(spec, env) as env:
         proc = subprocess.Popen(cmd, cwd=args.cwd, env=env, stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,

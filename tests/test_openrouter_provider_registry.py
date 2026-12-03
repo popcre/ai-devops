@@ -1,6 +1,10 @@
+from contextlib import contextmanager, redirect_stdout
+from http.client import BadStatusLine, IncompleteRead
 import io
 import json
+import os
 from pathlib import Path
+import socket
 import sys
 import tempfile
 import unittest
@@ -10,6 +14,7 @@ from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import openrouter_provider_registry as routing
+import deepseek_harness_chat as harness
 
 
 class RegistryTests(unittest.TestCase):
@@ -50,6 +55,12 @@ class RegistryTests(unittest.TestCase):
             missing.apply(body)
 
     def test_loopback_forwards_stream_and_preserves_real_credential(self):
+        try:
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+        except PermissionError:
+            self.skipTest("Loopback sockets are unavailable")
+
         class Stream(io.BytesIO):
             status = 200
 
@@ -99,6 +110,130 @@ class RegistryTests(unittest.TestCase):
             "model": "author/model", "provider": "family/fp4/us", "outcome": "http_error", "status": 503,
         })
         receiver.close.assert_called_once()
+
+
+class RequestTests(unittest.TestCase):
+    def setUp(self):
+        self.upstream = Mock()
+        self.report = Mock()
+        self.registry = routing.ProviderRegistry(rules=lambda model: [("blocked", "block", {})])
+        patches = patch.multiple(
+            routing, REGISTRY=self.registry, HTTPSConnection=Mock(return_value=self.upstream),
+            report=self.report,
+        )
+        patches.start()
+        self.addCleanup(patches.stop)
+        self.handler = routing.OpenRouterRequest.__new__(routing.OpenRouterRequest)
+        self.handler.server = Mock(token="local-token", upstream_key="upstream-key")
+        self.handler.path = "/api/v1/chat/completions"
+        self.handler.connection = Mock()
+        self.handler.wfile = io.BytesIO()
+        self.handler.send_response = Mock()
+        self.handler.send_header = Mock()
+        self.handler.end_headers = Mock()
+
+    def post(self, **fields):
+        body = json.dumps({"model": "author/model", **fields}).encode()
+        self.handler.headers = {"Content-Length": str(len(body)), "Authorization": "Bearer local-token"}
+        self.handler.rfile = io.BytesIO(body)
+        self.handler.do_POST()
+
+    def test_invalid_provider_returns_400_without_loading_rules(self):
+        self.registry.rules = Mock()
+        for provider in ([], "bad", {"ignore": 1}, {"ignore": [None]}, {"order": "bad"},
+                         {"order": [{}]}):
+            with self.subTest(provider=provider):
+                self.post(provider=provider)
+                self.handler.send_response.assert_called_with(400)
+        self.registry.rules.assert_not_called()
+        routing.HTTPSConnection.assert_not_called()
+
+    def test_null_provider_lists_are_accepted_and_policy_still_applies(self):
+        self.upstream.getresponse.return_value = Mock(
+            status=200, getheader=Mock(return_value="application/json"), read=Mock(return_value=b"{}"),
+        )
+        self.post(provider={"ignore": None, "order": None})
+        self.handler.send_response.assert_called_once_with(200)
+        forwarded = json.loads(self.upstream.request.call_args.kwargs["body"])
+        self.assertEqual(forwarded["provider"], {"ignore": ["blocked"], "order": []})
+        self.assertEqual(self.handler.wfile.getvalue(), b"{}")
+        self.report.assert_called_once_with("author/model", "ok", None, 200)
+
+    def test_non_streaming_upstream_error_preserves_response_and_reports_provider(self):
+        data = b'{"error":{"message":"unavailable","metadata":{"provider_name":"Example"}}}'
+        self.upstream.getresponse.return_value = Mock(
+            status=503, getheader=Mock(return_value="application/json"), read=Mock(return_value=data),
+        )
+        self.post()
+        self.handler.send_response.assert_called_once_with(503)
+        self.assertEqual(self.handler.wfile.getvalue(), data)
+        self.report.assert_called_once_with("author/model", "http_error", "Example", 503)
+
+    def test_bad_status_line_returns_502(self):
+        self.upstream.getresponse.side_effect = BadStatusLine("bad status")
+        self.post()
+        self.handler.send_response.assert_called_once_with(502)
+        self.report.assert_called_once_with("author/model", "other", None, None)
+        self.upstream.close.assert_called_once()
+
+    def test_stream_outcome_requires_done(self):
+        chunk = b'data: {"provider":"Example"}\n\n'
+        done = b"data: [DONE]\n\n"
+        for ending, error, outcome in (
+                (done, None, "ok"), (b"", None, "other"),
+                (b"", IncompleteRead(b"partial"), "other")):
+            with self.subTest(ending=ending, error=error):
+                def stream():
+                    yield chunk
+                    if error is not None:
+                        raise error
+                    if ending:
+                        yield ending
+
+                response = Mock(status=200, getheader=Mock(return_value="text/event-stream"))
+                self.upstream.getresponse.return_value = response
+                response.__iter__ = Mock(return_value=stream())
+                self.handler.send_response.reset_mock()
+                self.handler.wfile = io.BytesIO()
+                self.report.reset_mock()
+                self.post(stream=True)
+                self.handler.send_response.assert_called_once_with(200)
+                self.assertEqual(self.handler.wfile.getvalue(), chunk + ending)
+                self.report.assert_called_once_with("author/model", outcome, "Example", 200)
+
+
+class HarnessSecretsTests(unittest.TestCase):
+    def test_explicit_directory_reaches_relay_without_exposing_it_to_child(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            secrets = root / "custom-secrets"
+            secrets.mkdir()
+            (secrets / "openrouter-reviewer-key").write_text("fixture-upstream-key", encoding="utf-8")
+            token_name = "AI_OPENROUTER_OBSERVATIONS_TOKEN"
+            (secrets / "ai-openrouter-observations-token").write_text("fixture-token", encoding="utf-8")
+
+            @contextmanager
+            def transport(spec, env):
+                self.assertEqual(routing.secret_dir(), secrets)
+                self.assertEqual(routing.runtime_secret(token_name), "fixture-token")
+                self.assertNotIn("AI_REVIEW_SIMPLE_SECRETS_DIR", env)
+                self.assertNotIn(token_name, env)
+                yield env
+
+            argv = ["deepseek-harness-chat", "--route", "deepseek-openrouter", "--secrets-dir",
+                    str(secrets), "--dsh-home", str(root / "dsh"), "--home", str(root / "home")]
+            child = Mock(returncode=0, **{"communicate.return_value": (
+                '{"type":"final","reason":{"kind":"completed"},"text":"answer"}', "",
+            )})
+            with patch.dict(os.environ, {"AI_REVIEW_SIMPLE_SECRETS_DIR": str(root / "ignored")}), \
+                    patch.object(sys, "argv", argv), patch.object(sys, "stdin", io.StringIO("prompt")), \
+                    patch.multiple(harness.RR, openrouter_transport=transport,
+                                   resolve_deepseek_harness=Mock(return_value="dsh")), \
+                    patch.object(harness.subprocess, "Popen", return_value=child), \
+                    redirect_stdout(io.StringIO()):
+                for name in (token_name, "AI_REVIEW_BILLING_ID"):
+                    os.environ.pop(name, None)
+                self.assertEqual(harness.main(), 0)
 
 
 if __name__ == "__main__":
