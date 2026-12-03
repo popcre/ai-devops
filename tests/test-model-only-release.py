@@ -400,6 +400,30 @@ class Promote(unittest.TestCase):
         with self.assertRaisesRegex(mor.Refused, "not UTF-8"):
             mor.run([sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'\\xff')"])
 
+    def test_relative_targets_reads_exact_blob_and_prefilters(self):
+        d, sb = self.setup(["scripts/seed-writer.js", "tests/unit/writer.test.js"],
+                           sandbox_extra={"esc.js": "const SQ = /'/g;\n"})
+        self.assertEqual(mor.relative_targets(d, sb, "tests/unit/writer.test.js"), ["scripts/seed-writer"])
+        self.assertEqual(mor.relative_targets(d, sb, "esc.js", only_if_mentions={"seed-writer"}), [])
+        with self.assertRaisesRegex(mor.Refused, r"esc\.js: unterminated"):
+            mor.relative_targets(d, sb, "esc.js")
+
+    def test_non_utf8_git_show_names_file_and_operation(self):
+        d, _ = self.setup(["scripts/seed-writer.js", "tests/unit/writer.test.js"])
+        p = pathlib.Path(d, "tests/unit/bin.test.js")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"require('../../scripts/seed-writer'); // \xff\n")
+        sh(d, "add", "tests/unit/bin.test.js")
+        sh(d, "commit", "--amend", "--no-edit", "-q")
+        head = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        with self.assertRaisesRegex(mor.Refused, r"tests/unit/bin\.test\.js: command output is not UTF-8: git show .*:tests/unit/bin\.test\.js"):
+            mor.no_dangling_imports(d, head, ["scripts/seed-writer.js"])
+
+    def test_git_show_missing_path_names_file_and_operation(self):
+        d, sb = self.setup(["scripts/seed-writer.js", "tests/unit/writer.test.js"])
+        with self.assertRaisesRegex(mor.Refused, r"missing/file\.js: command failed: git show"):
+            mor.git_show_text(d, sb, "missing/file.js")
+
 
 if __name__ == "__main__":
     unittest.main()
