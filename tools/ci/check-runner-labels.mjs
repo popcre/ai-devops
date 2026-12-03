@@ -31,6 +31,9 @@ const BASELINE_LABELS = new Set([
 // Dynamic matrix routing is resolved by the router, not by this scan.
 const DYNAMIC = '${{'
 const TOOLKIT_REPO = 'popcre/ai-devops'
+// The manual ghost drill deliberately queues a job on a nonexistent runner (#2367).
+const GHOST_DRILL = 'ghost-drill.yml'
+const GHOST_DRILL_LABEL = 'ghost-drill-no-such-runner'
 const ROUTING_SCALARS = [
   'candidate_label', 'qualified_label', 'section_label', 'paused_label',
   'linux_label', 'hosted_windows', 'hosted_linux',
@@ -109,10 +112,15 @@ export function runsOnLabels(workflowText) {
   return { labels, dynamic }
 }
 
-function scanText(name, text, allowed) {
+function scanText(name, text, allowed, repo = null) {
   const { labels, dynamic } = runsOnLabels(text)
-  const unknown = [...new Set(labels)].filter((label) => !allowed.has(label.toLowerCase()) && !HOSTED_LABEL.test(label))
-  return { workflow: name, unknown, dynamic }
+  const isGhostDrill = (repo ?? TOOLKIT_REPO) === TOOLKIT_REPO && name === GHOST_DRILL
+  const unknown = [...new Set(labels)].filter((label) => {
+    const normalized = label.toLowerCase()
+    return !allowed.has(normalized) && !HOSTED_LABEL.test(label)
+      && !(isGhostDrill && normalized === GHOST_DRILL_LABEL)
+  })
+  return { workflow: repo ? `${repo}/${name}` : name, unknown, dynamic }
 }
 
 function scanLocalDir(dir, allowed) {
@@ -177,7 +185,7 @@ function scanRepo(repo, allowed, unverified) {
       const body = JSON.parse(gh(['api', `${endpoint}/.github/workflows/${encodeURIComponent(entry.name)}`]))
       if (body.encoding !== 'base64' || typeof body.content !== 'string') throw new Error('invalid workflow content')
       const text = Buffer.from(body.content, 'base64').toString('utf8')
-      rows.push(scanText(`${repo}/${entry.name}`, text, allowed))
+      rows.push(scanText(entry.name, text, allowed, repo))
     } catch (error) {
       unverified.push(`${repo}/${entry.name}: workflow read unavailable (${error.message})`)
     }
@@ -233,7 +241,7 @@ export function main(argv) {
   console.log(`scanned ${rows.length} workflow file(s); ${dynamic} runs-on field(s) contained dynamic expressions`)
   for (const item of unverified) console.log(`UNVERIFIED ${item}`)
   if (findings.length === 0 && unverified.length === 0 && rows.length > 0) {
-    console.log('runner label scan clean: every static runs-on label is a hosted image, routing-config label, or registered runner label')
+    console.log('runner label scan clean: every static runs-on label is known or the intentional ghost drill label')
     return 0
   }
   for (const row of findings) {
