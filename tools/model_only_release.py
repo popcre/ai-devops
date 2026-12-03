@@ -80,17 +80,35 @@ def require(ok, message):
         raise Refused(message)
 
 
+def command_label(cmd):
+    """Short `<tool> <subcommand>` label (skipping `git -C <root>`)."""
+    name = os.path.basename(cmd[0])
+    if name in ("git", "git.exe") and len(cmd) > 3 and cmd[1] == "-C":
+        return f"git {cmd[3]}"
+    return f"{name} {cmd[1]}" if len(cmd) > 1 else name
+
+
 def run(cmd, cwd=None, env=None, stdin=None):
     out = subprocess.run(cmd, cwd=cwd, env=env, input=stdin, capture_output=True, timeout=120)
-    require(out.returncode == 0, f"command failed: {os.path.basename(cmd[0])} {cmd[1] if len(cmd) > 1 else ''}")
+    label = command_label(cmd)
+    require(out.returncode == 0, f"command failed: {label}")
     try:
         return out.stdout.decode()
     except UnicodeDecodeError:
-        raise Refused(f"command output is not UTF-8: {os.path.basename(cmd[0])} {cmd[-1]}") from None
+        detail = f"{label} {cmd[-1]}" if len(cmd) > 2 else label
+        raise Refused(f"command output is not UTF-8: {detail}") from None
 
 
 def git(root, *args):
     return run(["git", "-C", root, *args]).strip()
+
+
+def git_show_text(root, rev, path):
+    """Read a tracked file at rev as UTF-8, attributing any failure to path."""
+    try:
+        return git(root, "show", f"{rev}:{path}")
+    except Refused as exc:
+        raise Refused(f"{path}: {exc}") from None
 
 
 # ---------------------------------------------------------------- diff scan
@@ -394,11 +412,11 @@ def verify(root, repo, target_branch, fetch=fetch_columns, target_fn=develop_tar
     changes = changed_paths(root, base, head)
     model_paths, map_changed = scan(changes)
     require(model_paths or map_changed, "no model files in diff; the model-only lane is not needed")
-    schema_map = parse_schema_map(git(root, "show", f"{head}:{SCHEMA_MAP}"))
+    schema_map = parse_schema_map(git_show_text(root, head, SCHEMA_MAP))
     added_rows = schema_map_additions(root, base, head) if map_changed else []
     models = []
     for path in model_paths:
-        m = parse_model(git(root, "show", f"{head}:{path}"))
+        m = parse_model(git_show_text(root, head, path))
         schema = m["schema"] or schema_map.get(m["model"]) or schema_map.get(m["table"])
         require(schema, f"model {m['model']} has no schema in {SCHEMA_MAP}")
         m.update(path=path, schema=schema)
@@ -508,9 +526,12 @@ def module_of(path):
     return path[:-3] if path.endswith(".js") else path
 
 
-def relative_targets(path, src):
-    """Repo-relative modules named by each relative require in one JS file.
-    A parse refusal names the file so the operator can find it."""
+def relative_targets(root, rev, path, only_if_mentions=None):
+    """Repo-relative modules named by each relative require in one JS blob.
+    Fetches (rev, path) directly so any refusal always names the real file."""
+    src = git_show_text(root, rev, path)
+    if only_if_mentions is not None and not any(n in src for n in only_if_mentions):
+        return []
     try:
         found = code_requires(src)
     except Refused as exc:
@@ -529,7 +550,7 @@ def excluded_dependents_ok(root, sandbox, excluded):
     for path in sorted(set(excluded) - forbidden_set):
         require(path.endswith(".js") and path.startswith(("tests/", "scripts/")),
                 f"excluded path is neither lane-forbidden nor a dependent test/script: {path}")
-        targets = relative_targets(path, git(root, "show", f"{sandbox}:{path}"))
+        targets = relative_targets(root, sandbox, path)
         require(any(t in excluded_modules for t in targets),
                 f"excluded dependent imports no excluded file: {path}")
         surviving = sorted(t for t in targets if t not in excluded_modules and not t.endswith(".json"))
@@ -545,10 +566,8 @@ def no_dangling_imports(root, head, excluded):
     names = {posixpath.basename(m) for m in excluded_modules}
     listing = git(root, "ls-tree", "-r", "-z", "--name-only", head)
     for path in sorted(p for p in listing.split("\0") if p.endswith(".js")):
-        src = git(root, "show", f"{head}:{path}")
-        if not any(n in src for n in names):
-            continue
-        dangling = sorted(t for t in relative_targets(path, src) if t in excluded_modules)
+        dangling = sorted(t for t in relative_targets(root, head, path, only_if_mentions=names)
+                          if t in excluded_modules)
         require(not dangling, f"surviving file imports an excluded file: {path} -> {', '.join(dangling)}")
 
 
