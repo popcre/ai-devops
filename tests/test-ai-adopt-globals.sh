@@ -11,6 +11,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
+export ZCODE_HOME= MIMO_HOME= ANTIGRAVITY_HOME=
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -20,7 +21,7 @@ TEMPLATE_ZCODE=$'# ZCode global rules\n\nZCode body.\n'
 TEMPLATE_MIMO=$'# MiMo global rules\n\nMiMo body.\n'
 SECTION_CLAUDE=$'## testbox — dev machine (machine-specific; not from the hub template)\n\n- A fact that exists nowhere else.\n- Another one.\n'
 SECTION_CODEX=$'# Machine facts — testbox\n\n- Codex-side machine fact.\n'
-SECTION_ZCODE=$'# Machine atlas — testbox\n\n- ZCode reads this only on this box.\n'
+SECTION_ZCODE=$'# Machine atlas — testbox\r\n\r\n- ZCode reads this only on this box.'
 
 make_fixture() {
   local fixture=$1
@@ -178,6 +179,9 @@ diff "$claude/CLAUDE.md" "$fixture/templates/system/CLAUDE-global.md" >/dev/null
   || fail "first-sync bridge did not adopt the Claude global"
 diff "$codex/AGENTS.md" "$fixture/templates/system/AGENTS-global-codex.md" >/dev/null \
   || fail "first-sync bridge did not adopt the Codex global"
+for optional_home in "$home/.zcode" "$home/.config/mimocode" "$home/.gemini/config"; do
+  [[ ! -e "$optional_home" ]] || fail "first-sync bridge created an absent client home"
+done
 output="$(AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 HOME="$home" USERPROFILE= \
   CLAUDE_HOME="$claude" CODEX_HOME="$codex" \
   bash "$fixture/bin/ai-install-skills" 2>&1)" || fail "second install failed: $output"
@@ -205,6 +209,8 @@ grep -Fq 'ZCode: refreshed existing' <<<"$output" || fail "no refresh announceme
 grep -Fq 'ZCode reads this only on this box.' "$zcode/AGENTS.md" || fail "ZCode machine section lost"
 grep -Fq 'STALE' "$zcode/AGENTS.md" && fail "stale ZCode body survived the refresh"
 grep -Fq 'ZCode body.' "$zcode/AGENTS.md" || fail "template body not installed for ZCode"
+cmp -s <(printf '%s\n---\n\n%s' "$TEMPLATE_ZCODE" "$SECTION_ZCODE") "$zcode/AGENTS.md" \
+  || fail "ZCode's CRLF machine section or unterminated last line changed"
 # run_adopt pins HOME to the shared fake home, so the timestamped backup lands
 # there — and only this test ever writes a ZCode-BEFORE.md.
 found="$(find "$BASE_BACKUP_HOME/.ai-globals-backup" -name 'ZCode-BEFORE.md' | head -n 1)"
@@ -255,6 +261,10 @@ cp "$REPO_ROOT/templates/system/CLAUDE-global.md" "$fixture/templates/system/CLA
 cp "$REPO_ROOT/templates/system/AGENTS-global-codex.md" "$fixture/templates/system/AGENTS-global-codex.md"
 cp "$REPO_ROOT/templates/system/AGENTS-global-zcode.md" "$fixture/templates/system/AGENTS-global-zcode.md"
 cp "$REPO_ROOT/templates/system/AGENTS-global-mimo.md" "$fixture/templates/system/AGENTS-global-mimo.md"
+git -C "$fixture" init -q
+git -C "$fixture" add templates/system/AGENTS-global-codex.md
+git -C "$fixture" -c user.name=fixture -c user.email=fixture@example.invalid \
+  -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm 'Recognized Codex template'
 mkdir -p "$claude" "$codex" "$zcode" "$mimo"
 sed 's/$/\r/' "$fixture/templates/system/AGENTS-global-codex.md" > "$codex/AGENTS.md"
 printf '\r\n---\r\n\r\n## Machine facts — synthetic adoption fixture\r\n\r\n- Preserve this machine-only sentinel byte for byte.\r\n' \
