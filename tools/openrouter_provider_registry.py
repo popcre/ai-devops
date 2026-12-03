@@ -18,6 +18,8 @@ from urllib.parse import quote, unquote, urlsplit
 
 HOST = "openrouter.ai"
 BASE_URL = f"https://{HOST}/api/v1"
+REPORTER_HOST = "mon.designflow.app"
+REPORTER_PATH = "/api/internal/openrouter-observations"
 SLUG = re.compile(r"[a-z0-9._-]+(?:/[a-z0-9._-]+)*")
 
 
@@ -25,18 +27,25 @@ def model_key(model):
     return model.split(":", 1)[0].lower()
 
 
-def db_connection(env_name):
-    # Import only on OpenRouter traffic. Other reviewer routes have no dependency.
+def secret_dir():
+    return Path(os.environ.get("AI_REVIEW_SIMPLE_SECRETS_DIR", Path.home() / ".config/ai-devops/secrets"))
+
+
+def runtime_secret(env_name):
+    value = os.environ.get(env_name)
+    if value:
+        return value
+    filename = env_name.lower().replace("_", "-")
+    return (secret_dir() / filename).read_text(encoding="utf-8").strip()
+
+
+def db_connection():
+    # Other reviewer routes have no dependency on the registry client.
     import pg8000.dbapi
 
-    secret_dir = Path(os.environ.get("AI_REVIEW_SIMPLE_SECRETS_DIR",
-                                    Path.home() / ".config/ai-devops/secrets"))
-    url = os.environ.get(env_name)
-    if not url:
-        filename = env_name.lower().replace("_", "-")
-        url = (secret_dir / filename).read_text(encoding="utf-8").strip()
+    url = runtime_secret("AI_OPENROUTER_REGISTRY_DATABASE_URL")
     ca = os.environ.get("AI_OPENROUTER_REGISTRY_CA_FILE",
-                        secret_dir / "ai-openrouter-registry-ca.crt")
+                        secret_dir() / "ai-openrouter-registry-ca.crt")
     address = urlsplit(url)
     if address.scheme != "postgresql" or address.query or address.fragment:
         raise ValueError("Registry must use a Postgres URL without options")
@@ -49,7 +58,7 @@ def db_connection(env_name):
 
 
 def load_rules(model):
-    connection = db_connection("AI_OPENROUTER_REGISTRY_DATABASE_URL")
+    connection = db_connection()
     try:
         cursor = connection.cursor()
         cursor.execute(
@@ -161,15 +170,20 @@ REGISTRY = ProviderRegistry()
 def report(model, outcome, provider=None, status=None):
     slug = re.sub(r"\s+", "-", (provider or "").strip().lower())
     try:
-        connection = db_connection("AI_OPENROUTER_OBSERVATIONS_DATABASE_URL")
+        token = runtime_secret("AI_OPENROUTER_OBSERVATIONS_TOKEN")
+        connection = HTTPSConnection(REPORTER_HOST, timeout=5)
         try:
-            cursor = connection.cursor()
-            cursor.execute(
-                "SELECT core.report_ai_devops_provider_observation(%s, %s, %s, %s)",
-                (model_key(model), slug if SLUG.fullmatch(slug) else "unknown", outcome,
-                 f"http={status}" if status else None),
-            )
-            connection.commit()
+            body = json.dumps({
+                "model": model_key(model),
+                "provider": slug if SLUG.fullmatch(slug) else "unknown",
+                "outcome": outcome,
+                "status": status,
+            })
+            connection.request("POST", REPORTER_PATH, body=body, headers={
+                "Authorization": f"Bearer {token}", "Content-Type": "application/json",
+            })
+            if connection.getresponse().status != 204:
+                raise OSError("Observation receiver rejected the request")
         finally:
             connection.close()
     except Exception:

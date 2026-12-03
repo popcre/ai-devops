@@ -78,10 +78,10 @@ Provision `tools/openrouter-provider-registry-requirements.txt` in the Python
 runtime that launches the tool on Ubuntu, Windows and reviewer runners.
 Set `AI_OPENROUTER_REGISTRY_DATABASE_URL` for the shared `ai_readonly_reader`
 login and `AI_OPENROUTER_REGISTRY_CA_FILE` for the trusted shared pooler CA.
-Supply the `ai_devops_provider_reporter` login through
-`AI_OPENROUTER_OBSERVATIONS_DATABASE_URL`. It calls
-`core.report_ai_devops_provider_observation` and has no policy read access.
-Keep its secret separate from the read login.
+Supply the dedicated Monitor observation token through
+`AI_OPENROUTER_OBSERVATIONS_TOKEN`. Monitor hosts the report-only database
+login and records observations sent to its authenticated endpoint. Keep
+this token separate from both the read login and the OpenRouter key.
 The tool also reads these values from the corresponding lowercase,
 hyphenated names in its protected secrets directory, using
 `ai-openrouter-registry-ca.crt` for the CA. Database URLs omit query options.
