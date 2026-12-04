@@ -167,12 +167,16 @@ def resolve(model, task_scopes, endpoint_tags, rules, caller_provider, now):
                     tips[flag] = True
     if ignored:
         provider["ignore"] = ignored
+    if provider.get("only"):
+        provider["only"] = [tag for tag in provider["only"] if tag not in ignored]
+        if not provider["only"]:
+            raise ValueError("Every pinned provider is ignored")
     hard_pin = provider.get("allow_fallbacks") is False and (provider.get("order") or provider.get("only"))
     if hard_pin:
         pass
     elif fresh and validated:
         validated.sort(key=lambda tag: (tag not in prices, prices.get(tag, 0), tag))
-        provider["order"] = list(dict.fromkeys([*validated, *provider.get("order", [])]))
+        provider["order"] = list(dict.fromkeys([*provider.get("order", []), *validated]))
         provider.setdefault("allow_fallbacks", True)
     elif "sort" not in provider and not provider.get("order"):
         provider["sort"] = "price"
@@ -291,6 +295,9 @@ class OpenRouterRequest(BaseHTTPRequestHandler):
             return
         try:
             REGISTRY.apply(body)
+        except ValueError:
+            self.error_response(400, "Invalid OpenRouter provider selection")
+            return
         except RuntimeError:
             self.error_response(503, "OpenRouter provider rules temporarily unavailable")
             return
