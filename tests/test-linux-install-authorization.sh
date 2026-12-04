@@ -125,7 +125,10 @@ printf 'install\n' >> "$TEST_LOG"
   --target-head "$(git -C "$(dirname "$0")" rev-parse HEAD)" \
   --installed-checkout "$(dirname "$0")" \
   --installed-launcher /usr/local/bin/ai-task-gates
-if [ "${TEST_INSTALL_FAIL:-0}" = 1 ]; then
+if [ "${TEST_INSTALL_FAIL:-0}" != 0 ]; then
+  if [ "$TEST_INSTALL_FAIL" = dirty ]; then
+    printf '\n# local edit during install\n' >> "$0"
+  fi
   printf '%s\n' "$(git -C "$(dirname "$0")" rev-parse HEAD)" > "$AI_DEVOPS_INSTALL_ROLLBACK_PROOF_FILE"
   exit 7
 fi
@@ -155,6 +158,21 @@ git -C "$TMP/src" add install.sh bin/ai-review-preflight
 git -C "$TMP/src" commit -qm target
 git -C "$TMP/src" push -q origin main
 target="$(git -C "$TMP/src" rev-parse HEAD)"
+
+# An installed local edit must stop the real updater before fetch or preflight.
+: > "$TEST_LOG"
+printf '\n# local edit\n' >> "$TMP/installed/install.sh"
+if "$TMP/installed/update.sh" --expected-head "$target" > "$TMP/dirty-update-output" 2>&1; then
+  fail 'updater accepted a dirty installed checkout'
+fi
+grep -Fq 'checkout has local changes; preserve and reconcile them before updating' "$TMP/dirty-update-output" ||
+  fail 'updater did not report the local changes'
+if grep -Eq 'Traceback|ownership restoration failed|Fetching origin main' "$TMP/dirty-update-output"; then
+  fail 'dirty checkout produced a recovery diagnostic or reached fetch'
+fi
+[ ! -s "$TEST_LOG" ] || fail 'dirty checkout reached the installation gate'
+check_head "$before"
+git -C "$TMP/installed" checkout -- install.sh
 
 : > "$TEST_LOG"
 TEST_GATE_RECOVER_PHASE=preflight "$TMP/installed/update.sh" --expected-head "$target" > "$TMP/recovered-update-output"
@@ -197,6 +215,15 @@ if TEST_INSTALL_FAIL=1 "$TMP/detached/update.sh" --expected-head "$target" \
   fail 'detached rollback did not restore prior SHA'
 [ -z "$(git -C "$TMP/detached" symbolic-ref --short -q HEAD)" ] ||
   fail 'detached rollback changed branch state'
+
+# A new local edit after source advance also prevents automatic rollback.
+if TEST_INSTALL_FAIL=dirty "$TMP/detached/update.sh" --expected-head "$target" > "$TMP/dirty-rollback-output" 2>&1; then
+  fail 'failed install with a local edit was accepted'
+fi
+grep -Fq 'checkout has new local edits; automatic source rollback refused' "$TMP/dirty-rollback-output" ||
+  fail 'updater did not report why rollback was refused'
+[ "$(git -C "$TMP/detached" rev-parse HEAD)" = "$target" ] || fail 'dirty checkout was rolled back'
+grep -Fq '# local edit during install' "$TMP/detached/install.sh" || fail 'rollback lost the local edit'
 
 # A failed reviewer requalification leaves the protected target pending. A
 # direct retry may finalize only after that same required stage succeeds.

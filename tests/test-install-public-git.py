@@ -323,17 +323,17 @@ class PublicGitTests(unittest.TestCase):
                 change.assert_not_called()
 
 
-    def test_wrapped_status_read_keeps_index_owned_by_the_owner(self):
-        # The wrapper's contract is owner-usable outputs: git may rewrite the
-        # primary index during a read, but it must never stay root-owned.
+    def test_wrapped_dirty_status_read_leaves_index_unchanged(self):
+        # Exercise the root/non-root checkout path even in unprivileged CI.
         index = self.repo / ".git/index"
-        owner = (index.stat().st_uid, index.stat().st_gid)
+        before = helper.metadata(index)
+        (self.repo / "old").write_text("local edit\n")
         original = os.umask(0o077)
         try:
-            self.assertEqual(helper.public_git(self.repo, ["--no-optional-locks", "status", "--porcelain"]), 0)
+            with mock.patch.object(helper.os, "geteuid", return_value=0):
+                self.assertEqual(helper.public_git(self.repo, ["--no-optional-locks", "status", "--porcelain"]), 0)
         finally: os.umask(original)
-        info = index.stat()
-        self.assertEqual((info.st_uid, info.st_gid), owner)
+        self.assertEqual(helper.metadata(index), before)
 
     def test_updater_and_gates_status_checks_never_write_the_index(self):
         for relative in ("update.sh", "bin/ai-task-gates"):

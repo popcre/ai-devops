@@ -142,12 +142,16 @@ def public_git(root, arguments):
         env=identity_environment, text=True).strip())
     if not common.samefile(primary):
         raise ValueError("updater Git common directory differs from the primary checkout")
+    # This exact updater status read disables the optional index rewrite. A
+    # dirty tree is its expected result, so only writes need ownership repair.
+    read_only_status = arguments == ["--no-optional-locks", "status", "--porcelain"]
+    restore_ownership = not read_only_status and os.geteuid() == 0 and owner.st_uid != 0
     before = {}
-    if os.geteuid() == 0 and owner.st_uid != 0:
+    if restore_ownership:
         before = {path: metadata(path) for path in (tracked(root) | primary_metadata(common))}
     # Popen's native umask option avoids changing any parent process/thread.
     result = subprocess.run(["git", "-C", str(root), *arguments], umask=0o022)
-    if os.geteuid() == 0 and owner.st_uid != 0:
+    if restore_ownership:
         try:
             restore_outputs(root, common, owner, before)
         except (OSError, ValueError):
