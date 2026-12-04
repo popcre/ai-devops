@@ -22,6 +22,8 @@ ROUTES_FILE = os.environ.get("AI_REVIEWER_ROUTES_FILE") or os.path.join(
 DSH_VERSION_FILE = os.path.join(ROOT, "config", "deepseek-harness", "version")
 
 ENGINES = ("opencode", "deepseek-harness")
+from openrouter_provider_registry import transport as openrouter_transport
+
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 # Logical reviewer ids stay separate from route ids (plan section 9 step 1).
 EXPECTED_ROUTES = ("deepseek-openrouter", "muse-meta", "muse-openrouter", "hy4-openrouter")
@@ -222,6 +224,7 @@ def opencode_spec(route_id):
            "key_file": spec["key_file"], "key_env": spec["key_env"],
            "override": spec["override"], "timeout": int(spec["timeout"])}
     out["route"] = route_id
+    out["base_url"] = spec.get("base_url")
     return out
 
 

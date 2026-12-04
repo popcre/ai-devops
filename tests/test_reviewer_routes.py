@@ -308,12 +308,14 @@ class SecretScopeTests(Base):
         self.assertEqual(result["engine"], "opencode")
         call = self.oc_calls()[0]
         env = call["env"]
-        self.assertEqual(env.get("OPENROUTER_API_KEY"), "or-key-12345678901234567")
+        self.assertRegex(env.get("OPENROUTER_API_KEY", ""), r"^[A-Za-z0-9_-]{43}$")
         for banned in ("MODEL_API_KEY", "DEEPSEEK_API_KEY", "ZHIPU_API_KEY",
                        "STEPFUN_API_KEY", "AI_MUSE_KEY"):
             self.assertNotIn(banned, env, f"{banned} leaked into the candidate run")
         cfg = call["config"]
         self.assertEqual(sorted(cfg.get("provider", {})), ["openrouter-muse"])
+        self.assertRegex(cfg["provider"]["openrouter-muse"]["options"]["baseURL"],
+                         r"^http://127\.0\.0\.1:\d+/api/v1$")
 
     def test_harness_route_env_and_private_profile(self):
         self.mode("approve")
@@ -321,10 +323,10 @@ class SecretScopeTests(Base):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual((result["engine"], result["route"]), ("deepseek-harness", "deepseek-openrouter"))
         call = self.dsh_calls()[0]
-        self.assertEqual(call["env"].get("OPENROUTER_API_KEY"), "or-key-12345678901234567")
+        self.assertRegex(call["env"].get("OPENROUTER_API_KEY", ""), r"^[A-Za-z0-9_-]{43}$")
         self.assertNotIn("DEEPSEEK_API_KEY", call["env"])
         self.assertNotIn("MODEL_API_KEY", call["env"])
-        self.assertIn("baseURL: https://openrouter.ai/api/v1", call["patch"])
+        self.assertRegex(call["patch"], r"baseURL: http://127\.0\.0\.1:\d+/api/v1")
         self.assertIn("id: \"deepseek/deepseek-v4.1-flash-1017\"", call["patch"])
         self.assertEqual(call["remote"], "")  # workspace has no git remote
         self.assertIn("--json", call["args"])

@@ -465,20 +465,21 @@ def run_harness_turn(provider, sdir, meta, prompt, spec, route):
     meta.update(state="running", pid=os.getpid(), updated=time.time())
     save_meta(sdir, meta)
     started = time.monotonic()
-    proc = subprocess.Popen(cmd, cwd=meta["work"], env=env, stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            encoding="utf-8", errors="replace",
-                            start_new_session=hasattr(os, "killpg"))
-    meta["child_pid"] = proc.pid  # abort signals and probes the engine's own group
-    save_meta(sdir, meta)
-    try:
-        out, err = proc.communicate(prompt, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        kill_process_tree(proc)
-        record_usage(sdir, route, spec, "", "timeout", started, meta.get("billing_id"))
-        meta.update(state="failed", updated=time.time())
+    with RR.openrouter_transport(spec, env) as env:
+        proc = subprocess.Popen(cmd, cwd=meta["work"], env=env, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace",
+                                start_new_session=hasattr(os, "killpg"))
+        meta["child_pid"] = proc.pid  # abort signals and probes the engine's own group
         save_meta(sdir, meta)
-        die(f"{provider}: no answer within {timeout}s.", 3)
+        try:
+            out, err = proc.communicate(prompt, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_process_tree(proc)
+            record_usage(sdir, route, spec, "", "timeout", started, meta.get("billing_id"))
+            meta.update(state="failed", updated=time.time())
+            save_meta(sdir, meta)
+            die(f"{provider}: no answer within {timeout}s.", 3)
     final, ev_err = ars.read_harness_events(out)
     sid = resume or harness_session_id(out)
     answer = ars.redact((final or "").strip(), key)
@@ -758,23 +759,24 @@ def _run_opencode_turn(provider, sdir, meta, prompt, spec, effective, auto, new_
     meta.update(state="running", pid=os.getpid(), updated=time.time())
     save_meta(sdir, meta)
     started = time.monotonic()
-    proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            encoding="utf-8", errors="replace",
-                            start_new_session=hasattr(os, "killpg"))
-    meta["child_pid"] = proc.pid  # abort signals and probes the engine's own group
-    save_meta(sdir, meta)
-    try:
-        out, err = proc.communicate(resume_context + prompt, timeout=timeout)
-    except subprocess.TimeoutExpired as exc:
-        kill_process_tree(proc)
-        partial = exc.stdout or b""
-        if isinstance(partial, bytes):
-            partial = partial.decode("utf-8", errors="replace")
-        record_usage(sdir, effective, spec, partial, "timeout", started, meta.get("billing_id"))
-        meta.update(state="failed", updated=time.time())
+    with RR.openrouter_transport(spec, env) as env:
+        proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace",
+                                start_new_session=hasattr(os, "killpg"))
+        meta["child_pid"] = proc.pid  # abort signals and probes the engine's own group
         save_meta(sdir, meta)
-        die(f"{provider}: no answer within {timeout}s.", 3)
+        try:
+            out, err = proc.communicate(resume_context + prompt, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            kill_process_tree(proc)
+            partial = exc.stdout or b""
+            if isinstance(partial, bytes):
+                partial = partial.decode("utf-8", errors="replace")
+            record_usage(sdir, effective, spec, partial, "timeout", started, meta.get("billing_id"))
+            meta.update(state="failed", updated=time.time())
+            save_meta(sdir, meta)
+            die(f"{provider}: no answer within {timeout}s.", 3)
     full, final, ev_err, stop_failure = ars.read_events(out)
     if stop_failure:
         full = final = ""

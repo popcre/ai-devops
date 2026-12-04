@@ -65,6 +65,45 @@ cd /worksp/ai-devops
 `install.sh` is idempotent and safe to re-run. It never overwrites
 `/etc/ai-devops/*.env`.
 
+### OpenRouter reviewers
+
+The DeepSeek Harness and OpenCode routes read the
+[company provider policy](https://github.com/popcre/shared-db/blob/main/docs/ai-provider-registry.md)
+before sending text requests. Each tool process caches successful reads for
+an hour and uses the last good policy on refresh errors. On an initial read
+failure, the request stops before OpenRouter. Direct provider routes do not
+use this connection.
+
+Provision `tools/openrouter-provider-registry-requirements.txt` in the Python
+runtime that launches the tool on Ubuntu, Windows and reviewer runners.
+Use a dedicated dependency directory for each runtime account and expose it
+through that interpreter's user site. This keeps the OS-managed Python
+installation intact. Run the following under the account that runs the tool.
+Use `python` in place of `python3` on Windows.
+
+1. Create a fresh, account-owned dependency directory. Run
+   `python3 -m pip install --target DIRECTORY -r tools/openrouter-provider-registry-requirements.txt`,
+   using its absolute path for `DIRECTORY`.
+2. Get the account's user-site directory with `python3 -m site --user-site`.
+   Once the install succeeds, place `ai-devops-registry.pth` in that user site
+   with the dependency directory's absolute path on one line.
+3. Verify `python3 -c "import pg8000, dateutil"` with the interpreter, account
+   and PATH that the reviewer workflow uses before changing its toolkit
+   revision. The GitHub workflow reads `main` by default, so stage runner
+   dependencies and protected settings before merging the integration.
+
+Set `AI_OPENROUTER_REGISTRY_DATABASE_URL` for the shared `ai_readonly_reader`
+login and `AI_OPENROUTER_REGISTRY_CA_FILE` for the trusted shared pooler CA.
+Supply the dedicated Monitor observation token through
+`AI_OPENROUTER_OBSERVATIONS_TOKEN`. Monitor hosts the report-only database
+login and records observations sent to its authenticated endpoint. Keep
+this token separate from both the read login and the OpenRouter key.
+The tool also reads these values from the corresponding lowercase,
+hyphenated names in its protected secrets directory, using
+`ai-openrouter-registry-ca.crt` for the CA. Database URLs omit query options.
+The loopback transport keeps the OpenRouter key and database credentials
+out of the model clients. Observation details carry HTTP status only.
+
 ## Edit / check / run loop
 
 Editing a tool in `bin/` takes effect immediately — `/usr/local/bin/ai-*` are

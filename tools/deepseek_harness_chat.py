@@ -104,17 +104,18 @@ def main():
         except OSError:
             print("Usage receipt could not be recorded.", file=sys.stderr)
 
-    proc = subprocess.Popen(cmd, cwd=args.cwd, env=env, stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            text=True, encoding="utf-8", errors="replace")
-    try:
-        out, err = proc.communicate(prompt, timeout=args.timeout)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.communicate()
-        observe("timeout")
-        print(f"error: no answer within {args.timeout}s", file=sys.stderr)
-        return 3
+    with RR.openrouter_transport(spec, env) as env:
+        proc = subprocess.Popen(cmd, cwd=args.cwd, env=env, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, encoding="utf-8", errors="replace")
+        try:
+            out, err = proc.communicate(prompt, timeout=args.timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            observe("timeout")
+            print(f"error: no answer within {args.timeout}s", file=sys.stderr)
+            return 3
 
     final_text, error_text = "", []
     session = args.session
