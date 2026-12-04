@@ -994,6 +994,9 @@ exit 7
         self.assertGreaterEqual(receipt["qualification_elapsed_ns"], receipt["observer_setup_elapsed_ns"])
         self.assertEqual(receipt["whole_observer_budget_qualification"], "unknown")
 
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux active harness descriptor isolation")
+class ActiveHarnessTests(unittest.TestCase):
     def test_provider_cannot_inherit_channels_and_status_argv_streams_survive(self):
         read, write = os.pipe(); ack_read, ack_write = os.pipe()
         environment = dict(os.environ, AI_GH_ACTIVE_EVENT_FD=str(write), AI_GH_ACTIVE_ACK_FD=str(ack_read),
@@ -1017,6 +1020,13 @@ print("provider stdout");print("provider stderr",file=sys.stderr);sys.exit(7)
             self.assertEqual(child.stderr, b"provider stderr\n")
         finally:
             for fd in (read, write, ack_read, ack_write): os.close(fd)
+
+    def test_missing_executable_returns_launch_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "missing-provider"
+            child = subprocess.run([sys.executable, str(ROOT / "tools/github-requests/report.py"), "--active-harness"],
+                                   input=os.fsencode(executable) + b"\0", capture_output=True, timeout=5)
+        self.assertEqual((child.returncode, child.stdout, child.stderr), (127, b"", b""))
 
 
 class ActiveEventConsumerTests(unittest.TestCase):
