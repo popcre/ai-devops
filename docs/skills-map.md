@@ -73,6 +73,11 @@ For retirement and dotfiles sync maintenance, read the [cleanup plan STATUS](../
 
 ## Supabase & Postgres
 
+The ai-devops maintainers own both Supabase skill copies. When syncing from
+`supabase/agent-skills`, preserve the POP Creations shared database note in each
+skill. Retire the vendored copies when Supabase is no longer used at POP or when
+an upstream installation can preserve the same workflow guidance.
+
 | Skill | What it does | Say this |
 |---|---|---|
 | ⚙ [`supabase`](../skills/shared/supabase/SKILL.md) | Comprehensive Supabase development skill (Database, Auth, Edge Functions, Realtime, Storage, Vectors, Cron, Queues; supabase-js / SSR integrations; CLI and MCP; schema changes, migrations, RLS). Vendored from supabase/agent-skills. | "help me with Supabase auth" / "debug this RLS policy" / "set up supabase in Next.js" |

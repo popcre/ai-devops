@@ -8,6 +8,12 @@ metadata:
 
 # Supabase
 
+> **POP Creations shared database.** Follow the `shared-db-change` skill and the
+> `AGENTS.md` in `popcre/shared-db` before making structural changes. Claim the
+> affected objects and author migrations on a branch in `popcre/shared-db` for
+> review by pull request. Production schema changes go through automatic
+> promotion only. The direct SQL iteration in Option B is for a local stack only.
+
 ## Core Principles
 
 **1. Supabase changes frequently — verify against changelog and current docs before implementing.**
