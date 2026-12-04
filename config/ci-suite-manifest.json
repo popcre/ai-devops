@@ -295,6 +295,12 @@
     "tests/test_reviewer_routes.py": [
       "test-reviewer-routes.sh"
     ],
+    "tools/openrouter_provider_registry.py": [
+      "test-reviewer-routes.sh"
+    ],
+    "tests/test_openrouter_provider_registry.py": [
+      "test-reviewer-routes.sh"
+    ],
     ".github/workflows/ai-review.yml": [
       "test-reviewer-routes.sh"
     ]
