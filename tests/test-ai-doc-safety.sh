@@ -64,6 +64,48 @@ if bash "$TOOL" --changed main "$SCOPED" >/dev/null 2>&1; then failed '--changed
 rc=0; bash "$TOOL" --changed no-such-ref "$SCOPED" >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 2 ] && note 'an unknown --changed base exits 2' || failed 'an unknown --changed base exits 2'
 
+for base in --help --changed=; do
+  args=(--changed "$base")
+  if [ "$base" = --changed= ]; then args=("$base"); fi
+  rc=0; bash "$TOOL" "${args[@]}" "$CLEAN" >/dev/null 2>&1 || rc=$?
+  [ "$rc" -eq 2 ] || failed "invalid base $base exits 2"
+done
+bash "$TOOL" --help > "$TMP/help"
+grep -q 'Exit status' "$TMP/help" && ! grep -qv '^#' "$TMP/help" || failed 'help contains just the usage header'
+
+bash "$TOOL" --changed HEAD "$SCOPED" >"$TMP/empty" 2>&1 || failed 'empty committed diff passes'
+grep -q '0 selected file(s)' "$TMP/empty" || failed 'empty diff checks zero files'
+printf 'dirty\n' > "$SCOPED/unrelated.md"
+for state in untracked staged unstaged; do
+  case "$state" in
+    staged) git -C "$SCOPED" add unrelated.md ;;
+    unstaged) git -C "$SCOPED" commit -qm unrelated; printf 'edit\n' >> "$SCOPED/unrelated.md" ;;
+  esac
+  rc=0; bash "$TOOL" --changed HEAD "$SCOPED" >"$TMP/dirty" 2>&1 || rc=$?
+  [ "$rc" -eq 2 ] && grep -q 'clean worktree' "$TMP/dirty" || failed "$state changes refuse --changed"
+done
+
+for change in rename delete; do
+  if [ "$change" = rename ]; then
+    git -C "$CLEAN" mv docs/target.md docs/moved.md
+  else
+    git -C "$CLEAN" mv docs/moved.md docs/target.md
+    git -C "$CLEAN" commit -qm restore
+    git -C "$CLEAN" rm -q docs/target.md
+  fi
+  git -C "$CLEAN" commit -qm "$change"
+  rc=0; bash "$TOOL" --changed HEAD^ "$CLEAN" >"$TMP/link-target" 2>&1 || rc=$?
+  [ "$rc" -eq 1 ] && grep -q 'README.md:1: missing local target: docs/target.md' "$TMP/link-target" || failed "$change checks incoming links"
+done
+
+# With only a Windows-style timeout available the checks must not run unbounded.
+mkdir "$TMP/path"
+for utility in git dirname readlink; do ln -s "$(command -v "$utility")" "$TMP/path/$utility"; done
+printf '#!/bin/sh\necho "TIMEOUT [/T] seconds"\nexit 1\n' > "$TMP/path/timeout"
+chmod +x "$TMP/path/timeout"
+rc=0; PATH="$TMP/path" "$BASH" "$TOOL" "$CLEAN" >"$TMP/incompatible" 2>&1 || rc=$?
+[ "$rc" -eq 2 ] && grep -q 'compatible timeout required' "$TMP/incompatible" || failed 'incompatible timeout fails closed'
+
 # The hard limit fails closed with a clear message instead of hanging.
 if command -v timeout >/dev/null 2>&1; then
   SLOW="$TMP/slowtool"; mkdir -p "$SLOW/bin" "$SLOW/tools"

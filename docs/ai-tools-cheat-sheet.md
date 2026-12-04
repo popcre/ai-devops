@@ -88,7 +88,9 @@ ai-doc-safety [--changed BASE] [tree] [-- path...]
 ```
 
 Exit 0 = both doc invariants hold; required before a prose-only merge.
-The prose lane runs `ai-doc-safety --changed origin/main` (only the PR's files).
+The prose lane runs `ai-doc-safety --changed origin/main` on a clean worktree.
+It checks changed files with the usual fixture exclusions. Deleting or renaming a
+file also checks links in unchanged Markdown. CI's doc-safety job scans the full tree.
 Each check prints progress and stops at `AI_DOC_SAFETY_TIMEOUT` seconds
 (default 300), exiting 1 instead of hanging.
 

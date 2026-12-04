@@ -1,20 +1,14 @@
 #!/usr/bin/env bash
 # ai-doc-safety — prove the two whole-repo doc invariants on one tree, offline.
 #
-# WHY THIS EXISTS. A prose-only pull request merges through the immediate
-# squash-admin lane and skips the offline suites, and prose paths select no
-# suite even in a mixed pull request (#805). The public-boundary and local
-# Markdown-link checks therefore never see the one input they exist for: doc
-# content. Three 2026-09-30 landings jammed the merge queue that way (#1188:
-# #1171, #1174/#1162, #1178/#1180), each needing a manual unblock pull request.
-# This gate runs both checks on the exact tree a session is about to land, so
-# the immediate lane proves its own doc safety without a full-repo re-check.
+# Check public content and local Markdown links before queueing a prose PR.
 #
 # Usage:
 #   ai-doc-safety [--changed BASE] [tree] [-- path...]
 #     (default tree: the caller's repository root)
 #   --changed BASE  check only files changed between BASE and HEAD
-#                   (git diff BASE...HEAD); the immediate prose lane default
+#                   in a clean worktree. Deletions widen the link check
+#                   to all tracked Markdown, including unchanged link sources.
 #   -- path...      check only these tracked paths
 #   Each check prints progress and stops after AI_DOC_SAFETY_TIMEOUT seconds
 #   (default 300), failing closed instead of hanging (u2giants/theoracle#345).
@@ -30,9 +24,10 @@ REAL_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo
 base=''; tree=''; paths_given=0; paths=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help) sed -n '1d; /^#/!q; p' "$0"; exit 0 ;;
     --changed) [ -n "${2:-}" ] || { printf 'ai-doc-safety: --changed needs a base ref\n' >&2; exit 2; }
                base="$2"; shift 2 ;;
+    --changed=) printf 'ai-doc-safety: --changed needs a base ref\n' >&2; exit 2 ;;
     --changed=*) base="${1#--changed=}"; shift ;;
     --) shift; paths_given=1; paths=("$@"); break ;;
     -*) printf 'ai-doc-safety: unknown option %s\n' "$1" >&2; exit 2 ;;
@@ -46,12 +41,23 @@ arg="${tree:-$(pwd)}"
 tree="$(git -C "$tree" rev-parse --show-toplevel 2>/dev/null)" || {
   printf 'ai-doc-safety: %s is not a git repository (put file paths after --)\n' "$arg" >&2; exit 2
 }
+all_links=0
 if [ -n "$base" ]; then
   [ "$paths_given" -eq 0 ] || { printf 'ai-doc-safety: use --changed or -- paths, not both\n' >&2; exit 2; }
-  changed="$(git -C "$tree" diff --name-only --diff-filter=d "$base...HEAD" 2>/dev/null)" || {
+  revision="$(git -C "$tree" rev-parse --verify --quiet --end-of-options "$base^{commit}")" || {
+    printf 'ai-doc-safety: invalid base ref: %s\n' "$base" >&2; exit 2
+  }
+  dirty="$(git -C "$tree" status --porcelain --untracked-files=normal)" || exit 2
+  [ -z "$dirty" ] || { printf 'ai-doc-safety: --changed needs a clean worktree\n' >&2; exit 2; }
+  changed="$(mktemp)" || exit 2
+  trap 'rm -f "$changed"' EXIT
+  # A rename contributes both a deletion and an addition.
+  git -C "$tree" diff --no-renames --name-status -z "$revision...HEAD" -- >"$changed" || {
     printf 'ai-doc-safety: cannot diff %s...HEAD in %s\n' "$base" "$tree" >&2; exit 2
   }
-  paths=(); while IFS= read -r line; do [ -n "$line" ] && paths+=("$line"); done <<<"$changed"
+  while IFS= read -r -d '' status && IFS= read -r -d '' path; do
+    if [ "$status" = D ]; then all_links=1; else paths+=("$path"); fi
+  done < "$changed"
   paths_given=1
 fi
 scope_args=()
@@ -64,15 +70,24 @@ fi
 
 limit="${AI_DOC_SAFETY_TIMEOUT:-300}"
 case "$limit" in ''|*[!0-9]*) printf 'ai-doc-safety: AI_DOC_SAFETY_TIMEOUT must be whole seconds\n' >&2; exit 2 ;; esac
+[[ "$limit" =~ [1-9] ]] || { printf 'ai-doc-safety: timeout must be positive\n' >&2; exit 2; }
 TIMEOUT_CMD=''
-command -v timeout >/dev/null 2>&1 && TIMEOUT_CMD="$(command -v timeout)"
+while IFS= read -r candidate; do
+  probe=0
+  "$candidate" -k 1 5 "$BASH" -c 'exit 42' </dev/null >/dev/null 2>&1 || probe=$?
+  if [ "$probe" -eq 42 ]; then
+    TIMEOUT_CMD="$candidate"
+    break
+  fi
+done < <(type -aP timeout)
+[ -n "$TIMEOUT_CMD" ] || { printf 'ai-doc-safety: compatible timeout required to enforce the time limit\n' >&2; exit 2; }
 
 # run_check NAME CMD... — print progress, enforce the hard limit, report time.
 run_check() {
   local name="$1" started rc=0; shift
   started="$(date +%s)"
   printf 'ai-doc-safety: checking %s on %s ...\n' "$name" "$scope_label" >&2
-  if [ -n "$TIMEOUT_CMD" ]; then "$TIMEOUT_CMD" -k 5 "$limit" "$@" || rc=$?; else "$@" || rc=$?; fi
+  "$TIMEOUT_CMD" -k 5 "$limit" "$@" || rc=$?
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     printf 'ai-doc-safety: %s did not finish within %ss and was stopped; treat the tree as unchecked\n' "$name" "$limit" >&2
   fi
@@ -96,10 +111,14 @@ if ! run_check 'public boundary' bash "$REAL_DIR/ai-public-boundary-check" "$tre
   failed=1
 fi
 
+if [ "$all_links" -eq 1 ]; then
+  scope_args=()
+  scope_label="all tracked Markdown in $tree after a deletion or rename"
+fi
 if ! run_check 'local Markdown links' "$PYTHON_RUNNER" "$REAL_DIR/../tools/check-markdown-links.py" "$tree" ${scope_args[@]+"${scope_args[@]}"}; then
   printf 'ai-doc-safety: local Markdown-link invariant failed on %s\n' "$tree" >&2
   failed=1
 fi
 
-[ "$failed" -eq 0 ] && printf 'ai-doc-safety: public boundary and local Markdown links hold on %s\n' "$scope_label"
+[ "$failed" -eq 0 ] && printf 'ai-doc-safety: public boundary and local Markdown link checks passed\n'
 exit "$failed"
