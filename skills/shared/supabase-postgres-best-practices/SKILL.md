@@ -12,6 +12,8 @@ metadata:
 
 # Supabase Postgres Best Practices
 
+> **POP shared database.** For structural changes, follow `shared-db-change` first. Apply these design recommendations in a migration authored by branch and pull request in `popcre/shared-db`. Only automatic promotion applies it to production.
+
 Comprehensive performance optimization guide for Postgres, maintained by Supabase. Contains rules across 8 categories, prioritized by impact to guide automated query optimization and schema design.
 
 ## When to Apply

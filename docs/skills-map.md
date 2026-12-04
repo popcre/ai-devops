@@ -73,6 +73,8 @@ For retirement and dotfiles sync maintenance, read the [cleanup plan STATUS](../
 
 ## Supabase & Postgres
 
+The ai-devops maintainers own both vendored Supabase skills. When refreshing them from `supabase/agent-skills`, preserve the POP shared database instructions, skill triggers, and reference links. Retire the local copies when POP stops using them or an upstream installation can preserve those requirements.
+
 | Skill | What it does | Say this |
 |---|---|---|
 | ⚙ [`supabase`](../skills/shared/supabase/SKILL.md) | Comprehensive Supabase development skill (Database, Auth, Edge Functions, Realtime, Storage, Vectors, Cron, Queues; supabase-js / SSR integrations; CLI and MCP; schema changes, migrations, RLS). Vendored from supabase/agent-skills. | "help me with Supabase auth" / "debug this RLS policy" / "set up supabase in Next.js" |
