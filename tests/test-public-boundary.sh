@@ -10,6 +10,8 @@ mkdir -p "$TMP/repo/claude_chats"; printf '{}\n' > "$TMP/repo/claude_chats/sessi
 if bash "$ROOT/bin/ai-public-boundary-check" "$TMP/repo" >/dev/null 2>&1; then echo 'FAIL: seeded transcript fixture passed'; exit 1; fi
 git -C "$TMP/repo" reset -q HEAD claude_chats/session.jsonl; rm -rf "$TMP/repo/claude_chats"
 printf 'ops_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456\n' > "$TMP/repo/leak.txt"; git -C "$TMP/repo" add leak.txt
+(cd "$TMP/repo" && bash "$ROOT/bin/ai-public-boundary-check" -- README.md) >/dev/null || { echo 'FAIL: rootless scope rejected safe file'; exit 1; }
+if (cd "$TMP/repo" && bash "$ROOT/bin/ai-public-boundary-check" -- leak.txt) >/dev/null 2>&1; then echo 'FAIL: rootless scope missed credential'; exit 1; fi
 if bash "$ROOT/bin/ai-public-boundary-check" "$TMP/repo" >/dev/null 2>&1; then echo 'FAIL: seeded credential fixture passed'; exit 1; fi
 git -C "$TMP/repo" reset -q HEAD leak.txt; rm -f "$TMP/repo/leak.txt"
 printf 'HostName 100.90.80.70\n' > "$TMP/repo/topology.txt"; git -C "$TMP/repo" add topology.txt

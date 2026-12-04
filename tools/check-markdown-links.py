@@ -9,7 +9,7 @@ JSON snapshots live there). Every checked link keeps both failure modes:
 missing local target and link escapes repository.
 """
 from __future__ import annotations
-import fnmatch, pathlib, re, subprocess, sys, urllib.parse
+import fnmatch, os, pathlib, re, subprocess, sys, urllib.parse
 
 root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 if not root.is_dir():
@@ -22,12 +22,13 @@ if len(sys.argv) > 2 and sys.argv[2] == "--":
         print("PASS: no changed Markdown files to check")
         raise SystemExit(0)
 else:
-    scope = ["*.md"]
+    scope = [":(icase)*.md"]
 try:
-    tracked = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "--", *scope], check=True,
-        text=True, capture_output=True,
-    ).stdout.splitlines()
+    listing = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z", "--", *scope], check=True,
+        capture_output=True,
+    ).stdout
+    tracked = [os.fsdecode(path) for path in listing.split(b"\0") if path]
 except (OSError, subprocess.CalledProcessError, UnicodeError):
     raise SystemExit("check-markdown-links: cannot list tracked Markdown in that directory")
 pattern = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
