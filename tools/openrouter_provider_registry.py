@@ -5,6 +5,7 @@ import hmac
 from http.client import HTTPSConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, unquote, urlsplit
 
 HOST = "openrouter.ai"
@@ -21,6 +23,11 @@ BASE_URL = f"https://{HOST}/api/v1"
 REPORTER_HOST = "mon.designflow.app"
 REPORTER_PATH = "/api/internal/openrouter-observations"
 SLUG = re.compile(r"[a-z0-9._-]+(?:/[a-z0-9._-]+)*")
+RULE_SLUG = re.compile(r"[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*(?:/\*)?")
+TASK_SCOPES = ("text",)
+VALIDATED = ("validated", "prefer")  # prefer is the legacy name (shared-db#7499)
+PRICE_SNAPSHOT_MAX_AGE = timedelta(hours=8)
+RULES_CACHE_SECONDS = 300
 
 
 def model_key(model):
@@ -58,17 +65,22 @@ def db_connection():
 
 
 def load_rules(model):
+    # to_jsonb tolerates the price columns being absent before shared-db#7499 lands.
     connection = db_connection()
     try:
         cursor = connection.cursor()
         cursor.execute(
-            """SELECT provider_slug, status, request_tips
-               FROM core.ai_provider_registry_effective
-               WHERE model_id = %s AND task_scope IN ('text', '*')
-               ORDER BY task_scope, provider_slug""",
+            """SELECT r.provider_slug, r.status, r.task_scope, r.request_tips,
+                      to_jsonb(r) ->> 'price_prompt', to_jsonb(r) ->> 'price_completion',
+                      to_jsonb(r) ->> 'price_checked_at'
+               FROM core.ai_provider_registry r
+               WHERE r.model_id = %s
+               ORDER BY r.task_scope, r.provider_slug""",
             (model,),
         )
-        return cursor.fetchall()
+        keys = ("provider_slug", "status", "task_scope", "request_tips",
+                "price_prompt", "price_completion", "price_checked_at")
+        return [dict(zip(keys, row)) for row in cursor.fetchall()]
     finally:
         connection.close()
 
@@ -88,15 +100,96 @@ def load_endpoints(model):
         connection.close()
 
 
+def as_price(value):
+    try:
+        price = float(value)
+    except (TypeError, ValueError):
+        return None
+    return price if math.isfinite(price) and price >= 0 else None
+
+
+def as_time(value):
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if not isinstance(value, datetime):
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def resolve(model, task_scopes, endpoint_tags, rules, caller_provider, now):
+    """Apply the shared-db#7499 consumer rule; return (provider, tips).
+
+    Blocks always go to ignore. A validated (legacy: prefer) list is used only
+    when the model's price snapshot is at most 8 hours old, ordered cheapest
+    first; otherwise OpenRouter sorts every unblocked provider by price.
+    """
+    model = model_key(model)
+    model_rows = [row for row in rules if model_key(str(row.get("model_id") or model)) == model]
+    rows = [row for row in model_rows
+            if isinstance(row.get("provider_slug"), str) and RULE_SLUG.fullmatch(row["provider_slug"])]
+    # The snapshot time is per model: any row, any scope, any status.
+    checked = [as_time(row.get("price_checked_at")) for row in model_rows]
+    checked = [moment for moment in checked if moment]
+    fresh = bool(checked) and now - max(checked) <= PRICE_SNAPSHOT_MAX_AGE
+    prices = {}
+    for row in rows:
+        prompt, completion = as_price(row.get("price_prompt")), as_price(row.get("price_completion"))
+        if prompt is not None and completion is not None:
+            slug = row["provider_slug"]
+            prices[slug] = min(prices.get(slug, math.inf), prompt + completion)
+    matches = {}
+    for row in rows:
+        if row.get("task_scope") not in ("*", *task_scopes) or row.get("status") not in ("allow", "block", *VALIDATED):
+            continue
+        slug = row["provider_slug"]
+        tags = [tag for tag in endpoint_tags if tag.startswith(slug[:-1])] if slug.endswith("/*") else [slug]
+        for tag in tags:
+            matches.setdefault(tag, []).append((row["status"], row.get("request_tips") or {}))
+    provider = dict(caller_provider or {})
+    blocked = [tag for tag, found in matches.items() if any(status == "block" for status, _ in found)]
+    ignored = list(dict.fromkeys([*provider.get("ignore", []), *blocked]))
+    validated = []
+    tips = {}
+    for tag, found in matches.items():
+        if tag in blocked:
+            continue
+        if any(status in VALIDATED for status, _ in found):
+            validated.append(tag)
+        for _, tip in found:
+            cap = tip.get("max_tokens_cap") if isinstance(tip, dict) else None
+            if type(cap) is int and cap > 0:
+                tips["max_tokens_cap"] = min(cap, tips.get("max_tokens_cap", cap))
+            for flag in ("no_strict_schema", "image_as_base64"):  # reviewer calls send no images
+                if isinstance(tip, dict) and tip.get(flag) is True:
+                    tips[flag] = True
+    if ignored:
+        provider["ignore"] = ignored
+    hard_pin = provider.get("allow_fallbacks") is False and (provider.get("order") or provider.get("only"))
+    if hard_pin:
+        pass
+    elif fresh and validated:
+        validated.sort(key=lambda tag: (tag not in prices, prices.get(tag, 0), tag))
+        provider["order"] = list(dict.fromkeys([*validated, *provider.get("order", [])]))
+        provider.setdefault("allow_fallbacks", True)
+    elif "sort" not in provider and not provider.get("order"):
+        provider["sort"] = "price"
+    return provider, tips
+
+
 class ProviderRegistry:
-    def __init__(self, rules=load_rules, endpoints=load_endpoints, clock=time.monotonic):
+    def __init__(self, rules=load_rules, endpoints=load_endpoints, clock=time.monotonic,
+                 now=lambda: datetime.now(timezone.utc)):
         self.rules = rules
         self.endpoints = endpoints
         self.clock = clock
+        self.now = now
         self.cache = {}
         self.lock = threading.Lock()
 
-    def cached(self, key, load):
+    def cached(self, key, load, lifetime):
         with self.lock:
             prior = self.cache.get(key)
             if prior and self.clock() < prior[0]:
@@ -109,45 +202,20 @@ class ProviderRegistry:
                 print("OpenRouter provider registry refresh failed; using last good policy", file=sys.stderr)
                 self.cache[key] = (self.clock() + 30, prior[1])
                 return prior[1]
-            self.cache[key] = (self.clock() + 3600, value)
+            self.cache[key] = (self.clock() + lifetime, value)
             return value
 
     def apply(self, body):
         model = model_key(body["model"])
-        rules = self.cached(("rules", model), self.rules)
-        endpoint_tags = (self.cached(("endpoints", model), self.endpoints)
-                         if any(slug.endswith("/*") for slug, _, _ in rules) else [])
-        matches = {}
-        for slug, status, tips in rules:
-            tags = ([tag for tag in endpoint_tags if tag.startswith(slug[:-1])]
-                    if slug.endswith("/*") else [slug])
-            for tag in tags:
-                matches.setdefault(tag, []).append((status, tips or {}))
-        provider = dict(body.get("provider") or {})
-        ignored = list(dict.fromkeys([*provider.get("ignore", []),
-                                     *(tag for tag, rows in matches.items()
-                                       if any(status == "block" for status, _ in rows))]))
-        preferred = []
-        caps = []
-        relax_schema = False
-        for tag, rows in matches.items():
-            if tag in ignored:
-                continue
-            if any(status == "prefer" for status, _ in rows):
-                preferred.append(tag)
-            for _, tips in rows:
-                cap = tips.get("max_tokens_cap")
-                if type(cap) is int and cap > 0:
-                    caps.append(cap)
-                relax_schema |= tips.get("no_strict_schema") is True
-        order = [tag for tag in dict.fromkeys(preferred + provider.get("order", []))
-                 if tag not in ignored]
-        if ignored:
-            provider["ignore"] = ignored
-        if order or "order" in provider:
-            provider["order"] = order
+        # Short rule cache: prices and the snapshot time change with every prober run.
+        rules = self.cached(("rules", model), self.rules, RULES_CACHE_SECONDS)
+        endpoint_tags = (self.cached(("endpoints", model), self.endpoints, 3600)
+                         if any(str(row.get("provider_slug", "")).endswith("/*") for row in rules) else [])
+        provider, tips = resolve(model, TASK_SCOPES, endpoint_tags, rules, body.get("provider"), self.now())
         if provider:
             body["provider"] = provider
+        caps = [tips["max_tokens_cap"]] if "max_tokens_cap" in tips else []
+        relax_schema = tips.get("no_strict_schema") is True
         if caps:
             token_fields = ("max_tokens", "max_completion_tokens")
             for field in (field for field in token_fields if body.get(field) is not None):

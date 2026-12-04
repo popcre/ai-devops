@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -11,15 +12,51 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import openrouter_provider_registry as routing
 
+VECTORS = Path(__file__).resolve().parent / "fixtures/ai-provider-registry-test-vectors.v2.json"
+SNAPSHOT = datetime(2026, 12, 4, 18, tzinfo=timezone.utc)
+
+
+def rule(slug, status, tips, scope="*"):
+    return {"provider_slug": slug, "status": status, "task_scope": scope, "request_tips": tips,
+            "price_checked_at": SNAPSHOT.isoformat()}
+
+
+class VectorTests(unittest.TestCase):
+    def test_shared_db_7499_vectors(self):
+        vectors = json.loads(VECTORS.read_text(encoding="utf-8"))
+        self.assertEqual(vectors["version"], 2)
+        now = routing.as_time(vectors["now"])
+        for case in vectors["cases"]:
+            with self.subTest(case["name"]):
+                provider, tips = routing.resolve(case["model"], case["task_scopes"], case["endpoint_tags"],
+                                                 case["rules"], case["caller_provider"], now)
+                expect = case["expect"]
+                self.assertEqual(provider.get("ignore", []), expect["ignore"])
+                self.assertEqual(provider.get("order", []), expect["order"])
+                self.assertEqual(provider.get("allow_fallbacks"), expect["allow_fallbacks"])
+                self.assertEqual(provider.get("sort"), expect["sort"])
+                self.assertNotIn("only", provider)
+                self.assertEqual(tips, expect["tips"])
+
+    def test_snapshot_age_boundary_and_bad_values(self):
+        rows = [{"provider_slug": "a/x", "status": "validated", "task_scope": "*",
+                 "price_prompt": "nan", "price_completion": None, "price_checked_at": "2026-12-04 18:00:00+00"},
+                {"provider_slug": "b/y", "status": "unknown", "task_scope": "*", "price_checked_at": "junk"}]
+        fresh, _ = routing.resolve("m/x", ["text"], [], rows, None, SNAPSHOT + timedelta(hours=8))
+        self.assertEqual(fresh, {"order": ["a/x"], "allow_fallbacks": True})
+        stale, _ = routing.resolve("m/x", ["text"], [], rows, None, SNAPSHOT + timedelta(hours=8, seconds=1))
+        self.assertEqual(stale, {"sort": "price"})
+
 
 class RegistryTests(unittest.TestCase):
     def test_policy_keeps_fallback_and_affinity(self):
         policy = routing.ProviderRegistry(
             rules=lambda model: [
-                ("family/*", "block", {"max_tokens_cap": 1}),
-                ("family/fast", "prefer", {}),
-                ("good", "prefer", {"max_tokens_cap": 64, "no_strict_schema": True}),
+                rule("family/*", "block", {"max_tokens_cap": 1}),
+                rule("family/fast", "validated", {}),
+                rule("good", "prefer", {"max_tokens_cap": 64, "no_strict_schema": True}),
             ], endpoints=lambda model: ["family/fast", "family/slow", "good"],
+            now=lambda: SNAPSHOT + timedelta(hours=1),
         )
         body = {
             "model": "author/model:nitro", "session_id": "session-id",
@@ -29,7 +66,8 @@ class RegistryTests(unittest.TestCase):
         }
         policy.apply(body)
         self.assertEqual(body["provider"], {
-            "ignore": ["existing", "family/fast", "family/slow"], "order": ["good", "other"],
+            "ignore": ["existing", "family/fast", "family/slow"], "order": ["good", "family/fast", "other"],
+            "allow_fallbacks": True,
         })
         self.assertEqual(body["max_completion_tokens"], 64)
         self.assertFalse(body["response_format"]["json_schema"]["strict"])
@@ -43,7 +81,7 @@ class RegistryTests(unittest.TestCase):
         registry.apply(body)
         clock.return_value = 3601
         registry.apply(body)
-        self.assertEqual(body, {"model": "author/model"})
+        self.assertEqual(body, {"model": "author/model", "provider": {"sort": "price"}})
         calls.assert_has_calls([unittest.mock.call("author/model")] * 2)
         missing = routing.ProviderRegistry(rules=Mock(side_effect=OSError("offline")))
         with self.assertRaisesRegex(RuntimeError, "temporarily unavailable"):
@@ -62,7 +100,7 @@ class RegistryTests(unittest.TestCase):
             b'[{"provider":"Good","selected":true}]}},"choices":[]}\n\ndata: [DONE]\n\n'
         )
         upstream.getresponse.return_value = Stream(stream)
-        registry = routing.ProviderRegistry(rules=lambda model: [("bad", "block", {})])
+        registry = routing.ProviderRegistry(rules=lambda model: [rule("bad", "block", {})])
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp) / "opencode" / "opencode.json"
             config.parent.mkdir()
@@ -83,7 +121,8 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(json.loads(config.read_text(encoding="utf-8"))["baseURL"], routing.BASE_URL)
         self.assertEqual(upstream.request.call_args.kwargs["headers"]["Authorization"],
                          "Bearer " + env["OPENROUTER_API_KEY"])
-        self.assertEqual(json.loads(upstream.request.call_args.kwargs["body"])["provider"], {"ignore": ["bad"]})
+        self.assertEqual(json.loads(upstream.request.call_args.kwargs["body"])["provider"],
+                         {"ignore": ["bad"], "sort": "price"})
 
     def test_observation_uses_monitor_with_only_technical_metadata(self):
         receiver = Mock()
