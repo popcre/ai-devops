@@ -13,6 +13,12 @@ check() { # label expected env...
   if [ "$got" = "$want" ]; then printf '  ok   %s\n' "$label"; else printf '  FAIL %s: got %s want %s\n' "$label" "$got" "$want" >&2; fail=1; fi
 }
 check 'fresh idle heartbeat routes to edge-dev3' "$SH" EVENT_NAME=push HEARTBEAT=online,idle,1799999900
+for event in merge_group workflow_dispatch; do
+  check "$event routes to edge-dev3" "$SH" EVENT_NAME="$event" HEARTBEAT=online,idle,1799999900
+done
+for event in workflow_run issue_comment repository_dispatch unknown ''; do
+  check "unsupported event '$event' stays hosted" '"ubuntu-24.04"' EVENT_NAME="$event" HEAD_REPO=o/r HEARTBEAT=online,idle,1799999900
+done
 check 'same-repo pull request routes to edge-dev3' "$SH" EVENT_NAME=pull_request HEAD_REPO=o/r HEARTBEAT=online,idle,1799999900
 check 'fork pull request stays hosted' '"ubuntu-24.04"' EVENT_NAME=pull_request HEAD_REPO=f/r HEARTBEAT=online,idle,1799999900
 check 'pull request with no head repo stays hosted' '"ubuntu-24.04"' EVENT_NAME=pull_request HEARTBEAT=online,idle,1799999900

@@ -28,7 +28,7 @@ while IFS=$'\t' read -r repo dir unit; do
   key="$STATE_DIR/$(printf '%s' "$repo" | tr / _)"
   last="$(cat "$key" 2>/dev/null || true)"
   if [ "${last%,*}" = "$state,$work" ] && [ $(( now - ${last##*,} )) -lt "$REFRESH" ]; then continue; fi
-  if gh variable set EDGE_DEV3_RUNNER_HEARTBEAT -R "$repo" --body "$state,$work,$now" >/dev/null 2>&1; then
+  if AI_GH_NO_WAIT=1 "$ROOT/bin/ai-gh" variable set EDGE_DEV3_RUNNER_HEARTBEAT -R "$repo" --body "$state,$work,$now" >/dev/null 2>&1; then
     printf '%s,%s,%s' "$state" "$work" "$now" > "$key"
   else
     printf 'heartbeat write failed for %s\n' "$repo" >&2; rc=1
