@@ -453,13 +453,18 @@ EOF
   chmod 755 "$REMOTE_SH"
   ok "Wrote $REMOTE_SH"
   # Shared project .mcp.json files launch through `cmd /c ...mcp-launch.cmd`;
-  # give Linux a `cmd` that routes to the launchers above (#2324). A real cmd
-  # already on PATH (WSL interop, Git Bash) is left alone.
+  # Give Linux a bare `cmd` for those launchers (#2324). WSL's cmd.exe
+  # alone does not satisfy a lookup for the executable named cmd.
   CMD_SHIM="$HOME/.local/bin/cmd"
-  if [ -e "$CMD_SHIM" ] || ! command -v cmd >/dev/null 2>&1; then
-    mkdir -p "$HOME/.local/bin"
-    cp "$REPO_ROOT/bin/cmd-compat" "$CMD_SHIM" && chmod 755 "$CMD_SHIM"
-    ok "Installed cmd compatibility shim -> $CMD_SHIM"
+  shim_marker='# [ai-devops] Linux stand-in for `cmd`, installed as ~/.local/bin/cmd by'
+  if [ -L "$CMD_SHIM" ] || { [ -e "$CMD_SHIM" ] && ! { [ -f "$CMD_SHIM" ] && grep -Fxq "$shim_marker" "$CMD_SHIM"; }; }; then
+    warn "Leaving existing $CMD_SHIM untouched"
+  elif [ -f "$CMD_SHIM" ] || ! command -v cmd >/dev/null 2>&1; then
+    if mkdir -p "$HOME/.local/bin" && install -m 755 "$REPO_ROOT/bin/cmd-compat" "$CMD_SHIM"; then
+      ok "Installed cmd compatibility shim -> $CMD_SHIM"
+    else
+      warn "Could not install cmd compatibility shim -> $CMD_SHIM"
+    fi
   fi
 fi
 

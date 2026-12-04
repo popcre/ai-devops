@@ -21,6 +21,9 @@ git -C "$TMP/repo" reset -q HEAD tailnet.txt; rm -f "$TMP/repo/tailnet.txt"
 printf 'Tailscale cannot issue ts.net certs here.\n' > "$TMP/repo/prose.txt"; git -C "$TMP/repo" add prose.txt
 bash "$ROOT/bin/ai-public-boundary-check" "$TMP/repo" >/dev/null || { echo 'FAIL: bare ts.net prose rejected'; exit 1; }
 git -C "$TMP/repo" reset -q HEAD prose.txt; rm -f "$TMP/repo/prose.txt"
+printf 'The suffix is .ts.net\n' > "$TMP/repo/host.example.ts.net"; git -C "$TMP/repo" add host.example.ts.net
+bash "$ROOT/bin/ai-public-boundary-check" "$TMP/repo" >/dev/null || { echo 'FAIL: filename treated as hostname content'; exit 1; }
+git -C "$TMP/repo" reset -q HEAD host.example.ts.net; rm -f "$TMP/repo/host.example.ts.net"
 printf 'project-ref abcdefghijklmnopqrst\n' > "$TMP/repo/project.txt"; git -C "$TMP/repo" add project.txt
 if bash "$ROOT/bin/ai-public-boundary-check" "$TMP/repo" >/dev/null 2>&1; then echo 'FAIL: seeded project identifier fixture passed'; exit 1; fi
 git -C "$TMP/repo" reset -q HEAD project.txt; rm -f "$TMP/repo/project.txt"
