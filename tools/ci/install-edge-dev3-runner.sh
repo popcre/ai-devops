@@ -5,6 +5,7 @@
 # Usage: install-edge-dev3-runner.sh <owner/repo> [labels]
 # Then add the repository to config/edge-dev3-runners.tsv.
 set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 repo="$1"
 labels="${2:-ai-devops-linux}"
 name="$(printf '%s' "$repo" | tr / -)"
@@ -26,9 +27,9 @@ if [ ! -f "$dir/.runner" ]; then
   # -h turns the template's bin/externals links into real folders; older
   # versioned copies are left behind.
   tar -C "$template" -h --exclude=./_work --exclude=./_diag --exclude=./.runner --exclude=./.runner_migrated \
-    --exclude=./.credentials --exclude=./.credentials_rsaparams --exclude=./.env --exclude=./.path \
+    --exclude='./.credentials*' --exclude=./.env --exclude=./.path \
     --exclude='./bin.*' --exclude='./externals.*' -cf - . | tar -C "$dir" -xf -
-  token="$(gh api -X POST "repos/$repo/actions/runners/registration-token" --jq .token)"
+  token="$("$ROOT/bin/ai-gh" api -X POST "repos/$repo/actions/runners/registration-token" --jq .token)"
   (cd "$dir" && ./config.sh --unattended --url "https://github.com/$repo" --token "$token" \
     --name edge-dev3-linux --labels "$labels" --work _work --replace >/dev/null)
 fi

@@ -21,8 +21,9 @@ now="${NOW:-$(date +%s)}"
 hosted() { printf '%s\n' "$(jq -cn --arg l "$fallback" '$l')"; printf 'reason: %s\n' "$1" >&2; exit 0; }
 
 case "${EVENT_NAME:-}" in
-  pull_request_target) hosted 'pull_request_target never routes to self-hosted' ;;
-  pull_request) [ "${HEAD_REPO:-}" = "${REPOSITORY:-x}" ] || hosted 'fork pull request never routes to self-hosted' ;;
+  push|merge_group|workflow_dispatch) ;;
+  pull_request) [ -n "${REPOSITORY:-}" ] && [ "${HEAD_REPO:-}" = "$REPOSITORY" ] || hosted 'pull request origin is not the calling repository' ;;
+  *) hosted 'event is not allowed on self-hosted' ;;
 esac
 if ! [[ "${HEARTBEAT:-}" =~ ^(online|offline),(idle|busy),([0-9]{9,11})$ ]]; then hosted 'no valid runner heartbeat'; fi
 state="${BASH_REMATCH[1]}"; work="${BASH_REMATCH[2]}"; stamp="${BASH_REMATCH[3]}"

@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Exercise the host-side scripts with a temporary runner and no GitHub access.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+export HOME="$tmp/home" CALLS="$tmp/calls" NOW=1800000000 WORKERS=1
+export EDGE_DEV3_RUNNERS="$tmp/runners" EDGE_DEV3_STATE_DIR="$tmp/state"
+mkdir -p "$tmp/tools/ci" "$tmp/bin" "$HOME"
+cp "$ROOT"/tools/ci/{edge-dev3-heartbeat,install-edge-dev3-runner}.sh "$tmp/tools/ci/"
+export PATH="$tmp/bin:$PATH"
+cat > "$tmp/bin/ai-gh" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$CALLS"
+case "$1" in
+  variable) [[ "$5" != "${FAIL_REPO:-}" ]] ;;
+  api) echo fixture-token ;;
+  *) exit 2 ;;
+esac
+EOF
+cat > "$tmp/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$CALLS.systemctl"
+[[ "${*: -1}" != offline.service ]]
+EOF
+cat > "$tmp/bin/pgrep" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == -fc ]]; then echo "$WORKERS"; else [[ "$2" == "^$HOME/busy/bin/Runner.Worker" ]]; fi
+EOF
+printf '%s\n' '#!/bin/sh' 'echo "$NOW"' > "$tmp/bin/date"
+printf '%s\n' '#!/bin/sh' 'exit 99' > "$tmp/bin/gh"
+chmod +x "$tmp/bin/"*
+printf '%s\n' '# repo folder unit' > "$EDGE_DEV3_RUNNERS"
+printf '%s\t%s\t%s\n' o/a '~/idle' idle.service o/b '~/busy' busy.service o/c '~/off' offline.service >> "$EDGE_DEV3_RUNNERS"
+heartbeat() { bash "$tmp/tools/ci/edge-dev3-heartbeat.sh"; }
+heartbeat
+diff -u - "$CALLS" <<EOF
+variable set EDGE_DEV3_RUNNER_HEARTBEAT -R o/a --body online,idle,$NOW
+variable set EDGE_DEV3_RUNNER_HEARTBEAT -R o/b --body online,busy,$NOW
+variable set EDGE_DEV3_RUNNER_HEARTBEAT -R o/c --body offline,busy,$NOW
+EOF
+: > "$CALLS"
+NOW=$((NOW + 119))
+heartbeat
+[[ ! -s "$CALLS" ]]
+NOW=$((NOW + 1))
+if FAIL_REPO=o/b heartbeat; then exit 1; fi
+[[ "$(wc -l < "$CALLS")" -eq 3 ]]
+[[ "$(cat "$EDGE_DEV3_STATE_DIR/o_b")" == online,busy,1800000000 ]]
+: > "$CALLS"
+heartbeat
+[[ "$(cat "$CALLS")" == "variable set EDGE_DEV3_RUNNER_HEARTBEAT -R o/b --body online,busy,$NOW" ]]
+: > "$CALLS"
+WORKERS=3
+heartbeat
+[[ "$(cat "$CALLS")" == "variable set EDGE_DEV3_RUNNER_HEARTBEAT -R o/a --body online,busy,$NOW" ]]
+
+export EDGE_DEV3_RUNNER_TEMPLATE="$tmp/template"
+mkdir -p "$EDGE_DEV3_RUNNER_TEMPLATE"
+touch "$EDGE_DEV3_RUNNER_TEMPLATE"/{.credentials,.credentials_rsaparams,.credentials_migrated,run.sh}
+cat > "$EDGE_DEV3_RUNNER_TEMPLATE/config.sh" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+[[ "$*" == '--unattended --url https://github.com/o/a --token fixture-token --name edge-dev3-linux --labels custom --work _work --replace' ]]
+touch .runner
+EOF
+chmod +x "$EDGE_DEV3_RUNNER_TEMPLATE/config.sh"
+: > "$CALLS"
+installer="$tmp/tools/ci/install-edge-dev3-runner.sh"
+bash "$installer" o/a custom
+bash "$installer" o/a custom
+[[ "$(cat "$CALLS")" == 'api -X POST repos/o/a/actions/runners/registration-token --jq .token' ]]
+dir="$HOME/actions-runners/actions-runner-o-a"
+[[ -f "$dir/run.sh" && -f "$dir/.runner" ]]
+if compgen -G "$dir/.credentials*" >/dev/null; then exit 1; fi
+unit="$HOME/.config/systemd/user/actions-runner-o-a.service"
+grep -Fxq "WorkingDirectory=$dir" "$unit"
+grep -Fxq "ExecStart=$dir/run.sh" "$unit"
+grep -Fxq -- '--user enable --now actions-runner-o-a.service' "$CALLS.systemctl"
+echo 'PASS test-ci-edge-dev3-host'
