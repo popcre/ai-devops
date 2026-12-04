@@ -66,12 +66,21 @@ class RegistryTests(unittest.TestCase):
         }
         policy.apply(body)
         self.assertEqual(body["provider"], {
-            "ignore": ["existing", "family/fast", "family/slow"], "order": ["good", "family/fast", "other"],
+            "ignore": ["existing", "family/fast", "family/slow"], "order": ["family/fast", "other", "good"],
             "allow_fallbacks": True,
         })
         self.assertEqual(body["max_completion_tokens"], 64)
         self.assertFalse(body["response_format"]["json_schema"]["strict"])
         self.assertEqual(body["session_id"], "session-id")
+
+    def test_only_respects_blocks_and_caller_ignore(self):
+        rows = [rule("family/*", "block", {})]
+        caller = {"only": ["family/fast", "other", "good"], "ignore": ["other"]}
+        provider, _ = routing.resolve("m/x", ["text"], ["family/fast"], rows, caller, SNAPSHOT)
+        self.assertEqual(provider["only"], ["good"])
+        caller["only"] = ["family/fast"]
+        with self.assertRaisesRegex(ValueError, "Every pinned provider"):
+            routing.resolve("m/x", ["text"], ["family/fast"], rows, caller, SNAPSHOT)
 
     def test_empty_policy_can_be_reused_but_missing_policy_stops_request(self):
         calls = Mock(side_effect=[[], OSError("offline")])
