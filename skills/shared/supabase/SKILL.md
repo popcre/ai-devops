@@ -8,6 +8,8 @@ metadata:
 
 # Supabase
 
+> **POP shared database.** For schema changes, follow `shared-db-change` first. Claim the affected objects and author the migration on a branch in `popcre/shared-db` for a pull request. Only automatic promotion applies it to production. The direct SQL and migration-generation steps below are for a local development database only.
+
 ## Core Principles
 
 **1. Supabase changes frequently — verify against changelog and current docs before implementing.**
