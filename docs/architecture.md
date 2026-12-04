@@ -70,10 +70,13 @@ protected. Unknown or shadowed Python contexts retain the strict scan.
 
 The shared-db closeout checker captures `ai-gh` output as bytes and strictly decodes stdout and stderr as UTF-8 on the main thread. Invalid UTF-8 becomes a structured fail-closed result; keep this explicit byte-to-text boundary so subprocess reader threads cannot turn decode errors into missing output.
 The checker retries a malformed open-issue listing once and validates the new listing in full. Persistent malformed evidence fails closed. The latch, retry, and every GitHub call share a 15-minute default deadline, configurable up to 30 minutes. The GitHub wrapper receives its own time budget, and file-backed capture lets the checker return even if a descendant retains its output handles.
-Lease-free claims may retain repeated posting signatures from body edits when every signature identifies the same session. Distinct or unreadable owners still fail closed; repeated signatures never release a claim owned by the current session.
 
-For lease-free C2 claims, closeout reads exactly one posting signature outside
-fenced examples. Existing author leases remain authoritative. Missing or
+For lease-free C2 claims, closeout reads every posting signature outside fenced
+examples. It requires at least one signature and accepts repeats only when all
+signatures are readable and their extracted owner identities match exactly.
+A full UUID and its eight-character prefix count as different, as do IDs that
+differ in case. Repeated signatures preserve ownership of the claim.
+Existing author leases remain authoritative. Missing or
 ambiguous attribution fails closed; an eight-hex signature conservatively
 blocks any full session UUID sharing that prefix. This read-only compatibility
 path runs on Ubuntu and Windows Git Bash/Python 3 and never modifies claims.
