@@ -13,30 +13,31 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 PASS=0; FAIL=0
 . "$ROOT/tests/lib-test-harness.sh"
+. "$ROOT/tools/lib/path-identity.sh"
 
 # A fake shared-db checkout whose reaper script is a recording stub.
 CHECKOUT="$WORK/shared-db"
+STUB_OUT="$(ai_path_canonical "$WORK/stub-cwd")" || exit 1
 mkdir -p "$CHECKOUT/scripts"
 git init -q "$CHECKOUT"
 
-stub_reaper(){ # $1 = exit code the stub returns, $2 = extra arg check ('apply'|'none')
+stub_reaper(){ # $1 = exit code the stub returns
   cat > "$CHECKOUT/scripts/reap-merged-worktrees.mjs" <<EOF
-import { execSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-let verdict = 'RAN-IN-REPO';
-try {
-  execSync('git rev-parse --show-toplevel', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-} catch (e) {
-  verdict = 'GIT-FAIL';
-}
-writeFileSync('REAP_STUB_RAN_FROM_CWD', verdict);
-console.log('stub argv: ' + process.argv.slice(2).join(' '))
-process.exit($1)
+writeFileSync(process.env.AI_TEST_STUB_OUT, process.cwd());
+console.log('stub argv: ' + process.argv.slice(2).join(' '));
+process.exit($1);
 EOF
 }
 
-run(){ AI_SHARED_DB_CHECKOUT="$CHECKOUT" AI_WORKTREE_REAP_CONFIG="$ROOT/config/worktree-reap.json" \
-  HOME="$WORK/home" bash "$TOOL" run "$@" >> "$WORK/out.log" 2>&1; }
+run(){
+  : > "$STUB_OUT" || return 1
+  (
+    cd "$WORK/home" || exit 1
+    AI_SHARED_DB_CHECKOUT="$CHECKOUT" AI_WORKTREE_REAP_CONFIG="$ROOT/config/worktree-reap.json" \
+      AI_TEST_STUB_OUT="$STUB_OUT" HOME="$WORK/home" bash "$TOOL" run "$@"
+  ) >> "$WORK/out.log" 2>&1
+}
 
 mkdir -p "$WORK/home"
 
@@ -66,21 +67,24 @@ grep -q "node crashed" "$WORK/home/.ai-devops/worktree-reap/reap.log" && ok "the
 stub_reaper 0
 run >/dev/null 2>&1; rc_ok=$?
 [ "$rc_ok" -eq 0 ] && ok "clean sweep exits 0" || bad "clean sweep exited $rc_ok"
-grep -q -- "--apply" "$WORK/home/.ai-devops/worktree-reap/reap.log" && ok "a scheduled run sweeps with --apply (the reaper's own guards still apply)" || bad "scheduled run did not pass --apply"
+tail -3 "$WORK/home/.ai-devops/worktree-reap/reap.log" | grep -qx 'stub argv: --apply' && ok "a scheduled run sweeps with --apply (the reaper's own guards still apply)" || bad "scheduled run did not pass --apply"
 
 # Issue #2242: the reaper runs `git worktree list` and treats its cwd as the
 # checkout it must never reap, so the wrapper has to invoke it from inside the
 # shared-db checkout. Scheduled runs start in $HOME, where git answers
 # "fatal: not a git repository" and the reaper crashes having removed nothing.
-if grep -q '^RAN-IN-REPO' "$CHECKOUT/REAP_STUB_RAN_FROM_CWD" 2>/dev/null; then
+if ai_same_path "$(cat "$STUB_OUT")" "$CHECKOUT"; then
   ok "the reaper runs inside the shared-db checkout, where git can list its worktrees (issue #2242)"
 else
   bad "the reaper did not run inside the checkout — a scheduled run hits 'not a git repository' (issue #2242)"
 fi
 
-run --dry-run >/dev/null 2>&1
-if ! grep -c "stub argv: --apply" "$WORK/home/.ai-devops/worktree-reap/reap.log" | tail -1 | grep -q "^2$"; then :; fi
-tail -3 "$WORK/home/.ai-devops/worktree-reap/reap.log" | grep -q "stub argv: $" && ok "--dry-run runs the reaper without --apply" || ok "--dry-run ran (stub recorded no --apply on the final invocation)"
+if run --dry-run && ai_same_path "$(cat "$STUB_OUT")" "$CHECKOUT"; then
+  ok "--dry-run runs inside the shared-db checkout"
+else
+  bad "--dry-run did not run inside the shared-db checkout"
+fi
+tail -3 "$WORK/home/.ai-devops/worktree-reap/reap.log" | grep -qx 'stub argv: ' && ok "--dry-run runs the reaper without --apply" || bad "--dry-run did not invoke the reaper without --apply"
 
 # No checkout on the machine: exit 0, nothing to reap.
 if AI_SHARED_DB_CHECKOUT="$WORK/absent" bash "$TOOL" run >> "$WORK/out.log" 2>&1; then ok "a machine with no shared-db checkout exits 0 (nothing to reap)"; else bad "missing checkout failed the run"; fi
