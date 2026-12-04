@@ -84,10 +84,11 @@ cmd_run(){
     # process.cwd() as the checkout it must never reap, so it only works when
     # run from inside the shared-db checkout (issue #2242: cron/Task Scheduler
     # start in $HOME, and git answers "not a git repository").
+    cd "$checkout" || die "cannot enter the shared-db checkout: $checkout"
     if [ "$mode" = apply ]; then
-      out="$(cd "$checkout" && node "$script" --apply 2>&1)"; rc=$?
+      out="$(node "$script" --apply 2>&1)"; rc=$?
     else
-      out="$(cd "$checkout" && node "$script" 2>&1)"; rc=$?
+      out="$(node "$script" 2>&1)"; rc=$?
     fi
     printf '%s\n' "$out"
     # A Node crash also exits 1 — the reaper's own code for its safe refusal —
