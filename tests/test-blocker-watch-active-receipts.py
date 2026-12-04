@@ -266,6 +266,30 @@ exec /usr/bin/rm "$@"
         summary = report.summarize(self.state / "measurements")
         self.assertEqual(summary["active_blocker_watch_operations"][0]["parent_state"], "unmatched_unknown")
 
+    def test_active_wake_launch_failure_never_retries_without_isolation(self):
+        self.make_wait()
+        helper = self.root / "active-python"
+        launches = self.root / "active-launches"
+        provider_runs = self.root / "provider-runs"
+        self.harness.write_text('#!/usr/bin/env bash\nprintf x >> "$FIXTURE/provider-runs"\n', newline="\n")
+        helper.write_text('''#!/usr/bin/env bash
+[ "${!#}" = --active-harness ] || exit 2
+printf x >> "$FIXTURE/active-launches"
+exit 127
+''', newline="\n")
+        helper.chmod(0o700)
+        self.environment.update(AI_GH_ACTIVE_PYTHON=helper.as_posix(), AI_GH_ACTIVE_EVENT_HANDLE="50")
+
+        result = self.run_command("tick")
+
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(launches.read_text(), "x")
+        self.assertFalse(provider_runs.exists())
+        row = self.active("wake")
+        self.assertEqual((row["outcome"], row["failed_count"], row["succeeded_count"]), ("process_failed", 1, 0))
+        wait = json.loads((self.root / "watch/waits/synthetic.json").read_text())
+        self.assertEqual((wait["state"], wait["attempts"], wait["exit"]), ("waiting", 1, 127))
+
     def test_active_writer_refusal_does_not_spend_retry(self):
         self.make_wait()
         self.environment["HARNESS_MODE"] = "active"
