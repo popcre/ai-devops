@@ -55,26 +55,35 @@ done
 
 # Collect job conclusions from the run when the caller did not pass --results.
 # Each entry is "check-name=CONCLUSION".
-if [ -z "$RESULTS" ] && command -v gh >/dev/null 2>&1; then
-  RESULTS="$(gh api "repos/$REPO/actions/runs/${RUN_URL##*/}/jobs" --jq '.jobs[] | select(.conclusion != null) | "\(.name)=\(.conclusion)"' 2>/dev/null || true)"
+if [ -z "$RESULTS" ]; then
+  RESULTS="$(gh api --paginate "repos/$REPO/actions/runs/${RUN_URL##*/}/jobs" --jq '.jobs[] | select(.conclusion != null) | "\(.name)=\(.conclusion)"')"
+else
+  # Explicit summaries use whitespace-separated job IDs. API records use lines.
+  RESULTS="$(printf '%s\n' "$RESULTS" | tr ' ' '\n')"
 fi
 
 # ── per-test mode (step 1.4) ──────────────────────────────────────────────
 # One ci-red issue per failing test; capacity produces none; auto-close after
 # three later green runs. Advisory: blocks nothing.
 if [ "$PER_TEST" -eq 1 ]; then
+  [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+    die 'per-test reporting requires a valid PR number and full head SHA'
+  pr_line="PR: https://github.com/${REPO}/pull/${PR_NUMBER}"
+
   find_ci_red_issue() {
-    # Read the issue list itself so a serialized successor does not depend
-    # on the search index already knowing about a newly created issue.
-    local title="ci-red: $1"
-    gh api --paginate "repos/$REPO/issues?state=open&labels=ci-red&per_page=100" \
-      --jq ".[] | select(.pull_request == null and .title == \"$title\") | .number" | sed -n '1p'
+    gh api --paginate "repos/$REPO/issues?state=open&labels=ci-red&per_page=100" |
+      jq -r --arg title "ci-red: $1" --arg pr "$pr_line" '
+        .[] | select(.pull_request == null and .title == $title and
+          ((.body // "") | split("\n") | index($pr) != null)) | .number' | sed -n '1p'
   }
 
   green_count() {
-    local issue_num="$1"
-    gh issue view "$issue_num" --repo "$REPO" --json comments \
-      --jq "[.comments[].body | select(contains(\"${GREEN_MARK}\"))] | length"
+    gh api --paginate "repos/$REPO/issues/$1/comments?per_page=100" |
+      jq -s --arg green "$GREEN_MARK Green run: " '
+        reduce (.[][] | .body) as $body
+          ({}; if ($body | startswith("CI red: ")) then {}
+               elif ($body | startswith($green)) then .[$body] = true
+               else . end) | length'
   }
 
   ci_red_failed() {
@@ -82,6 +91,7 @@ if [ "$PER_TEST" -eq 1 ]; then
     report_failed=1
   }
 
+  label_ready=0
   opened=0
   report_failed=0
   # Accept space- or newline-separated name=conclusion pairs. Split safely.
@@ -90,9 +100,9 @@ if [ "$PER_TEST" -eq 1 ]; then
       *=*) ;;
       *) continue ;;
     esac
-    job="${entry%%=*}"
-    conclusion="${entry#*=}"
-    if [[ ! "$job" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    job="${entry%=*}"
+    conclusion="${entry##*=}"
+    if [[ -z "$job" || "$job" =~ [[:cntrl:]] ]]; then
       ci_red_failed 'invalid job name'
       continue
     fi
@@ -134,12 +144,6 @@ if [ "$PER_TEST" -eq 1 ]; then
         continue ;;
     esac
 
-    # Cap per run: one bad commit must not flood the tracker.
-    if [ "$opened" -ge "$CI_RED_CAP" ]; then
-      printf 'report-scheduled-failure: cap %s reached; %s not reported\n' "$CI_RED_CAP" "$job"
-      continue
-    fi
-
     title="ci-red: ${job}"
     body="CI red: \`${job}\` failed in a ${EVENT_NAME:-CI} run.
 
@@ -147,8 +151,8 @@ Run: ${RUN_URL}
 Action label: \`result\`
 Report-only category: ${job_detail}
 
-PR: https://github.com/${REPO}/pull/${PR_NUMBER:-unknown}
-Head SHA: \`${HEAD_SHA:-unknown}\`
+$pr_line
+Head SHA: \`$HEAD_SHA\`
 
 Guidance: result is a real test outcome. Diagnose the failing suite.
 A test failing on two or more unrelated changes is treated as flaky and gets this same issue.
@@ -158,8 +162,6 @@ This issue is advisory: it blocks nothing."
       ci_red_failed 'could not look up the existing issue; skipping to avoid duplicates'
       continue
     fi
-    # Labels may not exist yet; create before every attach.
-    gh label create ci-red --repo "$REPO" --color D93F0B --force >/dev/null 2>&1 || true
     if [ -n "$existing" ]; then
       if ! gh issue comment "$existing" --repo "$REPO" --body "$body"; then
         ci_red_failed 'could not update the issue'
@@ -167,6 +169,15 @@ This issue is advisory: it blocks nothing."
       fi
       printf 'report-scheduled-failure: updated issue #%s label=ci-red\n' "$existing"
     else
+      # Cap per run: one bad commit must not flood the tracker.
+      if [ "$opened" -ge "$CI_RED_CAP" ]; then
+        printf 'report-scheduled-failure: cap %s reached; %s not reported\n' "$CI_RED_CAP" "$job"
+        continue
+      fi
+      if [ "$label_ready" -eq 0 ]; then
+        gh label create ci-red --repo "$REPO" --color D93F0B --force >/dev/null
+        label_ready=1
+      fi
       # The workflow token cannot trigger a second workflow. The fixer picks
       # up the labelled issue on its existing scheduled sweep.
       if ! number="$(gh issue create --repo "$REPO" --title "$title" --body "$body" --label ci-red)"; then
@@ -174,11 +185,9 @@ This issue is advisory: it blocks nothing."
         continue
       fi
       printf 'report-scheduled-failure: opened %s label=ci-red\n' "$number"
+      opened=$(( opened + 1 ))
     fi
-    opened=$(( opened + 1 ))
-  done <<EOF
-$(printf '%s\n' "$RESULTS" | tr ' ' '\n')
-EOF
+  done <<< "$RESULTS"
   exit "$report_failed"
 fi
 # ── end per-test mode ─────────────────────────────────────────────────────
@@ -195,8 +204,8 @@ while IFS= read -r entry; do
     *=*) ;;
     *) continue ;;
   esac
-  job="${entry%%=*}"
-  conclusion="${entry#*=}"
+  job="${entry%=*}"
+  conclusion="${entry##*=}"
   case "$conclusion" in
     success|skipped|neutral|''|null) continue ;;
   esac
@@ -208,9 +217,7 @@ while IFS= read -r entry; do
     review-step) review_seen=1 ;;
     *) result_seen=1 ;;
   esac
-done <<EOF
-$(printf '%s\n' "$RESULTS" | tr ' ' '\n')
-EOF
+done <<< "$RESULTS"
 
 # Two labels only for ordinary red work. A mixed run (one timeout plus one
 # real test failure) is `result`: a genuine failure must not be parked as
