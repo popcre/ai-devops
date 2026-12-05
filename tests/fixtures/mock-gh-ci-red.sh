@@ -4,21 +4,29 @@ log="${GH_LOG:?}"
 echo "gh $*" >> "$log"
 case "$1 $2" in
   "api --paginate")
-    if [[ "$*" == *"labels=ci-red"* ]]; then
-      if [ -n "${GH_LOOKUP_FAIL_FOR:-}" ] && [[ "$*" == *"ci-red: $GH_LOOKUP_FAIL_FOR\""* ]]; then
-        printf 'fixture lookup failed\n' >&2
+    if [[ "$3" == */jobs ]]; then
+      printf '%s\n' "${GH_FIXTURE_JOBS:-}"
+    elif [[ "$3" == */comments\?* ]]; then
+      if [ -n "${GH_FIXTURE_COMMENTS:-}" ]; then
+        printf '%s\n' "$GH_FIXTURE_COMMENTS"
+      else
+        jq -n --argjson n "${GH_FIXTURE_GREEN_COUNT:-0}" '[range($n) | {body: ("<!-- ci-red-green --> Green run: " + tostring)}]'
+      fi
+    elif [[ "$3" == *"labels=ci-red"* ]]; then
+      if [ -n "${GH_LOOKUP_FAIL_ONCE:-}" ] && [ ! -e "$GH_LOOKUP_FAIL_ONCE" ]; then
+        touch "$GH_LOOKUP_FAIL_ONCE"
         exit 1
       fi
       if [ -n "${GH_FIXTURE_ISSUE:-}" ]; then
-        echo "${GH_FIXTURE_ISSUE}"
+        jq -n --argjson number "$GH_FIXTURE_ISSUE" --arg job "${GH_FIXTURE_JOB:-linux-offline}" \
+          '[{number: $number, title: ("ci-red: " + $job), body: "PR: https://github.com/o/r/pull/7"}]'
+      else
+        echo '[]'
       fi
     fi
     ;;
   "issue view")
-    # Simulate --jq for green-count queries.
-    if [[ "$*" == *"--json comments"* ]]; then
-      echo "${GH_FIXTURE_GREEN_COUNT:-0}"
-    elif [[ "$*" == *"--json state"* ]]; then
+    if [[ "$*" == *"--json state"* ]]; then
       echo "${GH_FIXTURE_TRACKER_STATE:-OPEN}"
     fi
     ;;

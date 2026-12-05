@@ -76,7 +76,7 @@ check "update does not create a second issue" \
 : > "$LOG"
 GH_FIXTURE_ISSUE='42' GH_FIXTURE_GREEN_COUNT='1' \
   bash "$CMD" --run-url 'https://example/run/5' --repo o/r \
-  --per-test --results 'linux-offline=success' --event pull_request >"$TMP/out5" 2>&1
+  --per-test --results 'linux-offline=success' --pr-number 7 --head-sha "$HEAD_SHA" --event pull_request >"$TMP/out5" 2>&1
 check "green run comments on the open issue" \
   "grep -q 'issue comment 42' '$LOG' && grep -q 'ci-red-green' '$LOG'"
 
@@ -84,7 +84,7 @@ check "green run comments on the open issue" \
 : > "$LOG"
 GH_FIXTURE_ISSUE='42' GH_FIXTURE_GREEN_COUNT='3' \
   bash "$CMD" --run-url 'https://example/run/6' --repo o/r \
-  --per-test --results 'linux-offline=success' --event pull_request >"$TMP/out6" 2>&1
+  --per-test --results 'linux-offline=success' --pr-number 7 --head-sha "$HEAD_SHA" --event pull_request >"$TMP/out6" 2>&1
 check "three green runs close the issue" \
   "grep -q 'issue close 42' '$LOG' && grep -q 'closed #42' '$TMP/out6'"
 
@@ -92,7 +92,7 @@ check "three green runs close the issue" \
 : > "$LOG"
 GH_FIXTURE_ISSUE='42' GH_FIXTURE_GREEN_COUNT='2' \
   bash "$CMD" --run-url 'https://example/run/7' --repo o/r \
-  --per-test --results 'linux-offline=success' --event pull_request >"$TMP/out7" 2>&1
+  --per-test --results 'linux-offline=success' --pr-number 7 --head-sha "$HEAD_SHA" --event pull_request >"$TMP/out7" 2>&1
 check "two green runs do not close" \
   "! grep -q 'issue close' '$LOG'"
 
@@ -119,7 +119,7 @@ check "ci-red label is created before attach" \
 # A failed lookup cannot be treated as an empty tracker or hide later results.
 : > "$LOG"
 lookup_rc=0
-GH_LOOKUP_FAIL_FOR='windows-offline' bash "$CMD" --run-url 'https://example/run/10' --repo o/r \
+GH_LOOKUP_FAIL_ONCE="$TMP/failed" bash "$CMD" --run-url 'https://example/run/10' --repo o/r \
   --per-test --results 'windows-offline=failure doc-safety=failure' \
   --pr-number 7 --head-sha "$HEAD_SHA" --event pull_request >"$TMP/out10" 2>&1 || lookup_rc=$?
 check "a failed lookup stays visible while a later lane reports" \
@@ -130,6 +130,38 @@ check "a failed lookup cannot create a duplicate" \
 check "dedupe uses the issue API without search indexing" \
   "grep -q 'api --paginate repos/o/r/issues?state=open&labels=ci-red' '$LOG' &&
    ! grep -q -- '--search' '$LOG'"
+
+job='Windows "unit" \ shard=1'
+: > "$LOG"
+GH_FIXTURE_JOB="$job" GH_FIXTURE_ISSUE=42 GH_FIXTURE_JOBS="$job=failure" \
+  bash "$CMD" --run-url example/11 --repo o/r --per-test --pr-number 7 --head-sha "$HEAD_SHA" >"$TMP/api"
+check "API job names survive spaces, quotes, backslashes and equals signs" "grep -q 'updated issue #42' '$TMP/api'"
+
+: > "$LOG"
+GH_FIXTURE_ISSUE=42 bash "$CMD" --run-url example/12 --repo o/r --per-test \
+  --results 'linux-offline=failure' --pr-number 8 --head-sha "$HEAD_SHA" >"$TMP/other"
+check "same job on a different PR opens its own issue" "grep -q 'issue create' '$LOG' && ! grep -q 'issue comment' '$LOG'"
+
+: > "$LOG"
+GH_FIXTURE_ISSUE=42 CI_RED_CAP=1 bash "$CMD" --run-url example/13 --repo o/r --per-test \
+  --results 'new=failure linux-offline=failure' --pr-number 7 --head-sha "$HEAD_SHA" >"$TMP/cap"
+check "existing failures update after the creation cap" "grep -q 'issue comment 42' '$LOG'"
+
+: > "$LOG"
+green='<!-- ci-red-green --> Green run: '
+GH_FIXTURE_ISSUE=42 GH_FIXTURE_COMMENTS="$(jq -n --arg g "$green"   '[($g+"1"), ($g+"2"), "CI red: failed again", ($g+"4")] | map({body:.})')" \
+  bash "$CMD" --run-url example/14 --repo o/r --per-test --results 'linux-offline=success' \
+  --pr-number 7 --head-sha "$HEAD_SHA" >"$TMP/streak"
+check "a later failure resets the green streak" "grep -q 'issue comment 42' '$LOG' && ! grep -q 'issue close' '$LOG'"
+
+for source in "unknown $HEAD_SHA" "7 unknown"; do
+  read -r pr sha <<< "$source"
+  : > "$LOG"
+  rc=0
+  bash "$CMD" --run-url example/15 --repo o/r --per-test --results 'linux-offline=failure' \
+    --pr-number "$pr" --head-sha "$sha" 2>"$TMP/source" || rc=$?
+  check "invalid source $pr $sha cannot open an orphan" "test '$rc' = 1 && ! grep -q 'issue create' '$LOG'"
+done
 
 printf 'report-ci-red: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

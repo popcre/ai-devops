@@ -545,7 +545,7 @@ class StateTests(unittest.TestCase):
             issue_body = Path(tmp) / "issue.md"
             environment = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"],
                                GH_LOG=str(Path(tmp) / "gh.log"), GH_BODY_FILE=str(issue_body),
-                               GH_FIXTURE_ISSUE="", GH_LOOKUP_FAIL_FOR="")
+                               GH_FIXTURE_ISSUE="", GH_LOOKUP_FAIL_ONCE="")
             subprocess.run(
                 [shutil.which("bash") or "bash", str(ROOT / "tools/ci/report-scheduled-failure.sh"),
                  "--run-url", "https://github.com/o/r/actions/runs/1", "--repo", "o/r",
@@ -563,6 +563,12 @@ class StateTests(unittest.TestCase):
         recorded, _ = self.state.source(self.issue)
         self.assertEqual(recorded["reviewed_head"], HEAD)
         self.assertTrue(self.state.check(recorded))
+
+        self.pulls = [self.fixer_pr()]
+        self.pr["head"]["sha"] = NEXT
+        self.state.retire("owner/work")
+        self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
+        self.assertFalse(any(c[:2] == ("issue", "close") for c in self.commands))
 
     def event_plan(self, event, payload, number=None):
         with tempfile.TemporaryDirectory() as tmp:
