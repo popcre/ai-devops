@@ -472,11 +472,14 @@ class State:
             # Queue first: an unqueued PR is waiting on us, not idle.
             if not queued and self.automerge(pr["number"]):
                 return None
-            if now() - timestamp(detail.get("updated_at")) >= IDLE_LIMIT:
-                return "fix PR idle since " + detail["updated_at"]
+        updated = detail.get("updated_at")
+        try:
+            last_activity = timestamp(updated)
+        except ValueError as error:
+            print(f"WARNING: skipping idle check for PR #{pr['number']}: {error}", file=sys.stderr)
             return None
-        if now() - timestamp(detail.get("updated_at")) >= IDLE_LIMIT:
-            return "fix PR idle since " + detail["updated_at"]
+        if now() - last_activity >= IDLE_LIMIT:
+            return "fix PR idle since " + updated
         return None
 
     def revivable(self, issue):
@@ -514,7 +517,7 @@ class State:
         # One fresh attempt on the same review-fix/<issue> branch: the sweep
         # re-runs the fixer once the outcome labels are gone. The retired tip
         # stays reachable through the closed fix PR.
-        for outcome in ("fixer-done", "fixer-failed", DEFERRED):
+        for outcome in ("fixer-done", "fixer-failed"):
             gh("issue", "edit", data["issue"], "--repo", self.repo, "--remove-label", outcome)
         gh("label", "create", REDISPATCHED, "--repo", self.repo, "--color", "FBCA04", "--force")
         gh("issue", "edit", data["issue"], "--repo", self.repo, "--add-label", REDISPATCHED)
@@ -570,7 +573,7 @@ class State:
                     if pr["head"]["ref"] != f"review-fix/{data['issue']}":
                         raise ValueError("receipt does not belong to this fix PR")
                     finding = self.issue(data["issue"])
-                if finding["state"] == "open" and not (labels(finding) & FINDER_LABELS):
+                if not (labels(finding) & FINDER_LABELS):
                     raise ValueError("associated issue is not a review finding")
                 actual, source = self.source(finding)
                 if (source["head"].get("repo") or {}).get("full_name") != self.repo:
@@ -600,6 +603,10 @@ class State:
                 return
             stale = self.fix_pr_stale(pr, data)
             if not stale:
+                return
+            if DEFERRED in labels(finding):
+                self.close_fix_pr(pr, data["issue"],
+                                  f"Stale automatic fix: {stale}. Finding #{data['issue']} remains deferred.")
                 return
             if REDISPATCHED in labels(finding):
                 self.defer(data, f"{stale}, after its one re-dispatch")

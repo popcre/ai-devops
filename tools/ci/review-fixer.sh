@@ -170,7 +170,7 @@ case "$decision" in
     # workflow token, or the push is refused (popdam3#594).
     # A re-dispatched finding publishes over the retired attempt's branch: that
     # tip stays reachable through its closed fix PR. --force-with-lease refuses
-    # the push if the tip moved after the fetch.
+    # the push if the tip moved after we read it.
     # A fix-forward run can also meet a branch an earlier attempt left behind
     # (the preflight proved no open fix PR uses it). That tip is kept under
     # review-fix-retired/ before the branch is reused, so nothing is lost.
@@ -179,10 +179,10 @@ case "$decision" in
         --jq '[.labels[].name] | map(select(. == "fixer-redispatched")) | length')" = "1" ]; then
       replace=true
     fi
-    if [ "$fix_forward" = true ]; then
+    if [ "$fix_forward" = true ] || [ "$replace" = true ]; then
       old="$(pgit -C "$work" -c credential.helper= -c credential.helper='!gh auth git-credential' \
         ls-remote origin "refs/heads/$branch" | awk '{print $1}')" || fail "could not read $branch on the remote"
-      if [ -n "$old" ]; then
+      if [ "$fix_forward" = true ] && [ -n "$old" ]; then
         pgit -C "$work" -c credential.helper= -c credential.helper='!gh auth git-credential' \
           fetch -q origin "refs/heads/$branch" || fail "could not fetch the earlier $branch"
         pgit -C "$work" -c credential.helper= -c credential.helper='!gh auth git-credential' \
@@ -192,9 +192,7 @@ case "$decision" in
     fi
     if [ "$replace" = true ]; then
       pgit -C "$work" -c credential.helper= -c credential.helper='!gh auth git-credential' \
-        fetch -q origin "refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null || true
-      pgit -C "$work" -c credential.helper= -c credential.helper='!gh auth git-credential' \
-        push -q -u --force-with-lease origin "$branch" || fail "push of $branch failed"
+        push -q -u "--force-with-lease=refs/heads/$branch:$old" origin "$branch" || fail "push of $branch failed"
     else
       pgit -C "$work" -c credential.helper= -c credential.helper='!gh auth git-credential' \
         push -q -u origin "$branch" || fail "push of $branch failed"
