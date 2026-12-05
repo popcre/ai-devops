@@ -36,10 +36,14 @@ class Transport(unittest.TestCase):
             index = home / '.codex/session_index.jsonl'
             index.write_text('{}\n')
             os.utime(index, (1, 1))
+            auth = index.with_name('auth.json')
+            auth.write_text('{}\n')
+            os.utime(auth, (1, 1))
             env = dict(os.environ, HOME=tmp, AI_HETZ_RCLONE=shutil.which('rclone'),
                        AI_HETZ_TRANSCRIPT_REMOTE=str(home / 'remote'))
             subprocess.run(['bash', str(ROOT / 'bin/ai-transcripts-to-dropbox-hetz')], env=env, check=True)
             self.assertEqual((home / 'remote/codex/home/ai/.codex/session_index.jsonl').read_text(), '{}\n')
+            self.assertFalse(list((home / 'remote').rglob('auth.json')))
             self.assertTrue((home / 'remote/zcode/sessions/ses_1.jsonl').is_file())
             self.assertFalse(list((home / 'remote').rglob('db.sqlite*')))
 
@@ -50,6 +54,8 @@ class Transport(unittest.TestCase):
             db.parent.mkdir(parents=True)
             make_db(db).close()
             (home / '.zcode/cli/rollout').mkdir()
+            (home / '.codex').mkdir()
+            (home / '.codex/session_index.jsonl').write_text('{}\n')
             fake = home / 'rclone'
             fake.write_text('#!/bin/bash\nprintf "%s\\n" "$*" >> "$HOME/calls"\nexit "${FAIL:-0}"\n')
             fake.chmod(0o700)
@@ -60,6 +66,11 @@ class Transport(unittest.TestCase):
             subprocess.run(['bash', str(launcher)], env=env, check=True)
             self.assertTrue((home / '.local/state/ai-devops/hetz-transcripts/zcode-export/ses_1.jsonl').is_file())
             calls = (home / 'calls').read_text()
+            self.assertIn(
+                f'copy {home}/.codex dropbox:ai/chat_transcripts/hetz/codex/home/ai/.codex '
+                '--include /session_index.jsonl --max-depth 1 --min-age 15m --log-level ERROR',
+                calls.splitlines(),
+            )
             self.assertIn('hetz/zcode/sessions', calls)
             self.assertIn('hetz/claude', calls)
             self.assertIn('hetz/codex', calls)
