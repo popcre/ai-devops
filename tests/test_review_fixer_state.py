@@ -397,6 +397,28 @@ class StateTests(unittest.TestCase):
         self.assertTrue(any(c[:3] == ("issue", "edit", 7) and "--remove-label" in c for c in self.commands))
         self.assertFalse(any(c[:2] == ("issue", "close") for c in self.commands))
 
+    def test_invalid_activity_timestamp_leaves_fix_open(self):
+        self.pulls = [self.fixer_pr()]
+        for detail in ({}, {"updated_at": None}, {"updated_at": "invalidZ"}):
+            self.fix_detail = detail
+            self.state.retire("owner/work")
+        self.assertFalse(any(c[:2] == ("pr", "close") for c in self.commands))
+
+    def test_closed_unlabelled_issue_cannot_retire_fix(self):
+        self.issue.update(state="closed", labels=[])
+        self.pulls = [self.fixer_pr()]
+        self.state.retire("owner/work")
+        self.assertFalse(any(c[:2] == ("pr", "close") for c in self.commands))
+
+    def test_deferred_finding_keeps_its_redispatch_when_fix_conflicts(self):
+        self.issue["labels"].append({"name": "fixer-deferred"})
+        self.fix_detail = {"mergeable": False}
+        self.pulls = [self.fixer_pr()]
+        self.state.retire("owner/work")
+        self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
+        self.assertFalse(self.redispatched())
+        self.assertFalse(any("--remove-label" in c for c in self.commands))
+
     def test_idle_limit_boundary_is_thirty_minutes(self):
         self.pulls = [self.fixer_pr()]
         for mins, stale in ((29, False), (31, True)):
