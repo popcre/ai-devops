@@ -561,7 +561,7 @@ If one fails, change the prompt, decision rules or alias table, bump `prompt_ver
 - Follows the read protocol in step 4: pointer, local temp copy, verify, open read-only. It never opens a file inside the Dropbox folder with SQLite.
 - **Drill-down:** `--raw <segment id>` prints the raw-file path from the reader's own Dropbox archive (`chat_transcripts/<path>`) and the turn range; it does not copy raw text anywhere.
 - **Search mode:** `--topic reviewer-tooling --repo designflow --since 2026-10-01 --text "402"`. It prints segment subjects and text, capped.
-- **Statistics mode:** `--stats` prints counts by topic and repo.
+- **Statistics mode:** `--stats` prints counts by topic and repo, plus each machine's session count, last session time, and upload status.
 - **Inbox mode:** `--add-labels <file>` validates a labels file and writes it to the inbox.
 
 **The skill, `skills/shared/transcript-query/SKILL.md`.** Its triggers are questions like "look through transcripts", "what have we learned about X", "how often does Y happen". It tells sessions:

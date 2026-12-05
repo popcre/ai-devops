@@ -515,7 +515,8 @@ class MachineStatus(Base):
         return {m: s for m, s in self.conn.execute("SELECT machine, state FROM machine_status")}
 
     def ingested(self, machine, ts="2026-10-01T00:00:00Z"):
-        self.session(f"{machine}/a.jsonl", [line("user", "hello there", ts=ts)])
+        self.session(f"{machine}/a.jsonl", [line("user", "hello there", ts=ts)],
+                     mtime=self.NOW - 60 * 86400)
         self.run_build(FakeSD(), now=self.NOW)
 
     def test_idle_when_upload_fresh_and_nothing_new(self):
