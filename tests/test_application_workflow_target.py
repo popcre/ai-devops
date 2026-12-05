@@ -883,7 +883,8 @@ class CommonSenseDevelopmentProof(ClosedRecoveryTarget):
                          ("case_ids", ["CS01"]), ("executor", "scripts/other.js")]:
             self.assertEqual(self.validate({**self.declaration, key: bad}), 1)
         for key, bad in [("model", "other"), ("api", "other"), ("reasoning_effort", "none"),
-                         ("maximum_output_tokens", 512), ("provider_retry", True), ("billable_tools", True)]:
+                         ("maximum_output_tokens", 512), ("maximum_context_tokens", 1050001),
+                         ("provider_retry", True), ("billable_tools", True)]:
             candidate = copy.deepcopy(self.declaration); candidate["provider"][key] = bad
             self.assertEqual(self.validate(candidate), 1)
 
