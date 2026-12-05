@@ -193,7 +193,7 @@ for label in ZCode MiMo; do
 done
 [[ -e "$TMP_ROOT/ps/claude/skills-backup" ]] && fail "cross-installer refresh made a backup"
 
-# Force the optional GitHub login probe to be unauthenticated. Windows
+# Isolate the GitHub configuration (a host keyring may still provide login). Windows
 # PowerShell 5.1 must treat that ordinary native nonzero exit as information,
 # not a terminating NativeCommandError that aborts an otherwise valid install.
 gh_config_dir="$TMP_ROOT/empty-gh-config"
@@ -223,15 +223,17 @@ $decision = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.
 if (-not $decision) { throw 'optional probe decision absent' }
 function Write-Note { param([string]$Text) $script:note = $Text }
 $native = (Get-Process -Id $PID).Path
-foreach ($code in @(1, 75)) {
+foreach ($code in @(0, 1, 75)) {
     $scriptPath = Join-Path $Scratch "probe-$code.ps1"
     [IO.File]::WriteAllText($scriptPath, "[Console]::Error.WriteLine('fixture native failure'); exit $code")
     $ghProbe = Invoke-NativeProbe -Command $native -Arguments @('-NoProfile', '-File', $scriptPath)
-    if ($ghProbe.ExitCode -ne $code -or $ghProbe.ExitCode -eq 0) { throw 'native exit was lost' }
+    if ($ghProbe.ExitCode -ne $code) { throw 'native exit was lost' }
     if ($ErrorActionPreference -ne 'Stop') { throw 'native probe changed caller error handling' }
     $script:note = $null
     Invoke-Expression $decision.Extent.Text
-    if ($code -eq 75) {
+    if ($code -eq 0) {
+        if ($null -ne $script:note) { throw 'successful login probe should be silent' }
+    } elseif ($code -eq 75) {
         if ($script:note -ne 'GitHub login check deferred because Git Bash or the shared GitHub gate is unavailable.') { throw '75 was not bounded deferral' }
         if ($script:note -match 'logged in|success') { throw 'deferral became authentication success' }
     } elseif ($script:note -ne 'GitHub CLI is installed but not logged in. Run: gh auth login') {
@@ -277,17 +279,11 @@ else
   grep -Fq 'Not Windows - ZCode runs on Windows only; nothing to hide.' <<<"$out" \
     || { printf '%s\n' "$out" >&2; fail 'a non-Windows installer did not report the ZCode skill-shadow stage as not applicable'; }
 fi
-# The installer reports one of a few honest probe outcomes depending on what
-# the host actually offers: gh logged out, gh logged in (a self-hosted host can
-# still see a login through a keyring or helper the forced env does not cover),
-# the probe deferred because Git Bash or the shared GitHub gate is unavailable,
-# or gh absent. The guarantee is that the probe's outcome is reported and the
-# install is not aborted. Print the output on failure so the next occurrence is
-# diagnosable rather than a bare assertion.
-if command -v gh >/dev/null 2>&1; then
-  grep -Eq 'GitHub CLI is installed (and logged in|but not logged in)|GitHub login check deferred because Git Bash or the shared GitHub gate is unavailable\.' <<<"$out" \
-    || { printf '%s\n' "$out" >&2; fail "PowerShell cross-installer did not report unauthenticated, logged-in or bounded-deferred optional GitHub probe"; }
-else
+# A logged-in host produces no probe note. Check the stage ran during the
+# successful refresh; the deterministic cases above verify each exit code.
+grep -Fq 'Checking optional logins' <<<"$out" \
+  || { printf '%s\n' "$out" >&2; fail "PowerShell cross-installer skipped optional logins"; }
+if ! command -v gh >/dev/null 2>&1; then
   grep -Fq 'GitHub CLI not found' <<<"$out" \
     || { printf '%s\n' "$out" >&2; fail "PowerShell cross-installer did not handle a missing optional GitHub CLI"; }
 fi
