@@ -351,7 +351,8 @@ original two inquiry routes and Luna/rulings-only provider bounds stay fixed.
 One distinct auth route, `POST /findUserLoginInfo`, permits at most eight
 zero-model application refreshes with the original verified actor/scope. It
 provides no new user, key, privilege, inquiry retry or general auth endpoint.
-# Independent common-sense development proof (schema 11)
+
+### Independent common-sense development proof (schema 11)
 
 This separate closed declaration admits seven fixed synthetic service assessments
 and one ordinary sandbox application inquiry by the existing actor 77. It is not
