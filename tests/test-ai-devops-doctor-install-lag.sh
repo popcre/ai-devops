@@ -8,7 +8,7 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 # A tiny repo whose origin/main advances three commits past the install point.
 # CI runners have no global git identity; the fixture must carry its own.
-git init -q "$TMP/repo"
+git -c init.defaultBranch=fixture init -q "$TMP/repo"
 git -C "$TMP/repo" config user.email fixture@example.invalid
 git -C "$TMP/repo" config user.name fixture
 git -C "$TMP/repo" commit -q --allow-empty -m one
@@ -23,7 +23,7 @@ main_sha="$(git -C "$TMP/repo" rev-parse main)"
 mkdir -p "$TMP/bin"
 printf '@echo off\r\nrem source-sha=%s\r\n' "$installed_sha" > "$TMP/bin/ai-task-gates.cmd"
 printf '@echo off\r\nrem source-sha=%s\r\n' "$installed_sha" > "$TMP/bin/ai-pr-wait.cmd"
-printf 'meta\tsource_sha\t%s\t-\n' "$installed_sha" > "$TMP/manifest.tsv"
+# Leave the manifest absent so this assertion depends on the CRLF shims.
 
 export AI_DEVOPS_LIB_ONLY=1
 source "$ROOT/bin/ai-devops"
@@ -56,16 +56,24 @@ printf '@echo off\r\nrem source-sha=%s\r\n' "$other_sha" > "$TMP/bin/ai-pr-wait.
 printf 'meta\tsource_sha\t%s\t-\n' "$other_sha" > "$TMP/manifest.tsv"
 out="$(report_install_lag "$TMP/repo" "$TMP/bin" "$TMP/manifest.tsv" 2>&1)"
 case "$out" in
-  *"ahead of or off origin/main history"*) ;;
-  *) echo 'FAIL: expected the ahead-or-off-main warning' >&2; exit 1 ;;
+  *"are ahead of origin/main"*) ;;
+  *) echo 'FAIL: expected the ahead-of-main warning' >&2; exit 1 ;;
 esac
+
+diverged_sha="$(git -C "$TMP/repo" commit-tree "$(git -C "$TMP/repo" rev-parse main^{tree})" -p "$installed_sha" -m diverged)"
+missing_sha=1111111111111111111111111111111111111111
+printf 'meta\tsource_sha\t%s\t-\n' "$diverged_sha" "$missing_sha" > "$TMP/manifest.tsv"
+out="$(report_install_lag "$TMP/repo" "$TMP/bin" "$TMP/manifest.tsv" 2>&1)"
+[[ "$out" == *"${diverged_sha:0:10} have diverged from origin/main (1 ahead, 2 behind)"* ]]
+[[ "$out" == *"install lag unknown: cannot compare ${missing_sha:0:10}"* ]]
 
 # Windows: the default home (/worksp/ai-devops) is not a checkout there.
 # Doctor must fall back to the checkout it runs from, not report "unknown".
 AI_TOOL_ROOT="$TMP/repo"
 out="$(report_install_lag "$TMP/no-such-checkout" "$TMP/bin" "$TMP/manifest.tsv" 2>&1)"
 case "$out" in
-  *"install lag unknown"*) echo 'FAIL: missing home did not fall back to the running checkout' >&2; exit 1 ;;
+  *"${other_sha:0:10} are ahead of origin/main"*) ;;
+  *) echo 'FAIL: missing home did not fall back to the running checkout' >&2; exit 1 ;;
 esac
 
 echo 'PASS: install lag reported for behind, current and diverged installs'

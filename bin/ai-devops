@@ -90,7 +90,7 @@ installed_shas() {
 
 # $1 repo (default $AI_DEVOPS_HOME); pass-through $2/$3 to installed_shas.
 report_install_lag() {
-  local repo="${1:-$AI_DEVOPS_HOME}" sha main behind
+  local repo="${1:-$AI_DEVOPS_HOME}" sha main counts ahead behind
   # Windows has no /worksp checkout: fall back to the checkout doctor runs from.
   git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || repo="$AI_TOOL_ROOT"
   main="$(git -C "$repo" rev-parse --verify -q origin/main^{commit} 2>/dev/null || echo unknown)"
@@ -104,11 +104,15 @@ report_install_lag() {
       c_ok "installed tools at ${sha:0:10} = origin/main (up to date)"
       continue
     fi
-    behind="$(git -C "$repo" rev-list --count "$sha..$main" 2>/dev/null || echo '?')"
-    if [ "$behind" = '?' ] || [ "$behind" -eq 0 ]; then
-      # 0 or unknown means main is not ahead of this SHA: ahead of main or off
-      # its history (branch install). Name that instead of "current".
-      c_warn "installed tools at ${sha:0:10} are ahead of or off origin/main history"
+    if ! counts="$(git -C "$repo" rev-list --left-right --count "${sha}^{commit}...$main" 2>/dev/null)"; then
+      c_warn "install lag unknown: cannot compare ${sha:0:10} with origin/main in this checkout"
+      continue
+    fi
+    read -r ahead behind <<< "$counts"
+    if [ "$behind" -eq 0 ]; then
+      c_warn "installed tools at ${sha:0:10} are ahead of origin/main"
+    elif [ "$ahead" -gt 0 ]; then
+      c_warn "installed tools at ${sha:0:10} have diverged from origin/main ($ahead ahead, $behind behind)"
     else
       c_warn "installed tools at ${sha:0:10} are $behind commits behind origin/main ${main:0:10}"
     fi
