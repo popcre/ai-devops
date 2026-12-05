@@ -4,7 +4,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ROOT/tests/lib-selection.sh"
 
-fails=0; n=0; total=29
+fails=0; n=0; total=34
 check() { # check <label> <expected> <actual>
   n=$((n + 1))
   if [ "$2" = "$3" ]; then
@@ -14,8 +14,6 @@ check() { # check <label> <expected> <actual>
     fails=$((fails + 1))
   fi
 }
-ok() { n=$((n + 1)); printf '%s/%s ok  %s\n' "$n" "$total" "$1"; }
-bad() { n=$((n + 1)); printf '%s/%s FAIL %s\n' "$n" "$total" "$1"; fails=$((fails + 1)); }
 cats() { printf '%s\n' "$1" | selection_categories_for_paths "$ROOT"; }
 
 SUITES='test-ai-grok-review.sh test-ai-install-skills.sh test-ai-adopt-globals.sh test-workflow-policy.sh test-markdown-links.sh test-ai-facts.sh'
@@ -83,13 +81,6 @@ check 'a deleted or unknown test file fails closed to every suite' \
 ALL_SUITES=($(cd "$ROOT/tests" && ls test-*.sh))
 ALL_LIST="$(printf '%s\n' "${ALL_SUITES[@]}" | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 raff() { printf '%s\n' "$1" | selection_affected_suites "$ROOT" "${ALL_SUITES[@]}" | tr '\n' ' ' | sed 's/ $//'; }
-companion_for() {
-  jq -r --arg p "$1" '
-    (.affected_suite_rules.companion_suites // {}) | to_entries[] |
-    select(.key as $k | $p | test("^" + ($k | gsub("\\*";"[^/]*") | gsub("\\?";"[^/]") | gsub("\\.";"\\\\.") + "$"))) |
-    .value[]' "$ROOT/config/ci-suite-manifest.json" 2>/dev/null |
-    tr -d '\r' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//'
-}
 check 'a companion-covered tool selects exactly its companion suites, not every suite' \
   'test-ai-review-simple.sh' "$(raff 'bin/ai-second-opinion')"
 check 'an unmapped tool path fails closed to every suite' \
@@ -115,4 +106,16 @@ all_includes_new="$(printf '%s\n' 'tools/lib/unknown-thing.sh' | selection_affec
 check 'a missing entry cannot skip a new suite from the fail-closed set' \
   'yes' "$(printf '%s\n' "$all_includes_new" | grep -qF "$new_suite_name" && echo yes || echo no)"
 
+check 'a companion-covered launcher keeps its launcher guard' \
+  'test-ai-review-simple.sh test-bin-cmd-launchers.sh' "$(raff 'bin/ai-glm.cmd')"
+check 'a PowerShell-only companion selects every Bash suite' \
+  "$ALL_LIST" "$(raff 'bin/ai-gh-ssh-credentials.ps1')"
+check 'a PowerShell script with a Bash companion keeps the ASCII guard' \
+  'test-ai-transcript-upload.sh test-windows-scripts.sh' "$(raff 'bin/ai-transcript-upload.ps1')"
+check 'a partially available companion selects every available suite' \
+  $'test-ai-facts.sh\ntest-ai-gh.sh' "$(selection_affected_suites "$ROOT" test-ai-facts.sh test-ai-gh.sh <<< 'bin/ai-gh-wait')"
+check 'reviewer route configuration selects its declared suite' \
+  'test-reviewer-routes.sh' "$(raff 'config/reviewer-routes.json')"
+
+printf '\nSELECTION SUMMARY tests=%s failures=%s\n' "$n" "$fails"
 [ "$fails" -eq 0 ]

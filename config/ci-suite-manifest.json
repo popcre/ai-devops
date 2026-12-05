@@ -16,9 +16,9 @@
     "test-kimi-windows-execution.ps1",
     "test-windows-ai-kimi-shim.ps1"
   ],
-  "_comment_suspended": "Suites suspended from every CI lane (declared here, honored by tests/test-all.sh and tests/test-all.ps1). Kimi suspended 2026-09-17: the provider is out of credit and registry-absent since 2026-09-10; the wrapper, suites, and timing entries are retained for re-entry. Grok-implement/Qwen/Gemini/Claude-review suspended 2026-10-13 (owner, popcre/ai-devops#1714): frozen tooling — installed and callable by name, not maintained as rotation. test-ai-grok-review.sh suspended 2026-10-15 (#1714 complete freeze): shared debate-template checks live in tests/test-delegation-templates.sh; pool dispatch coverage lives in tests/test-pool-dispatch-doors.sh. test-ai-codex-review.sh stays running: Codex remains the approval-gate wrapper. Remove the entries from the suspended lists to restore the lanes.",
+  "_comment_suspended": "Suites suspended from every CI lane (declared here, honored by tests/test-all.sh and tests/test-all.ps1). Kimi suspended 2026-09-17: the provider is out of credit and registry-absent since 2026-09-10; the wrapper, suites, and timing entries are retained for re-entry. Grok-implement/Qwen/Gemini/Claude-review suspended 2026-10-13 (owner, popcre/ai-devops#1714): frozen tooling \u2014 installed and callable by name, not maintained as rotation. test-ai-grok-review.sh suspended 2026-10-15 (#1714 complete freeze): shared debate-template checks live in tests/test-delegation-templates.sh; pool dispatch coverage lives in tests/test-pool-dispatch-doors.sh. test-ai-codex-review.sh stays running: Codex remains the approval-gate wrapper. Remove the entries from the suspended lists to restore the lanes.",
   "affected_suite_rules": {
-    "_comment": "Issue #805: map changed paths to Bash suites for pull requests. select_all_globs are shared surfaces whose change must keep every suite. path_suites overrides the bin/<name> -> test-<name>.sh convention. companion_suites are added alongside a match. Anything unmapped selects every suite (fail-closed).",
+    "_comment": "Explicit companion mappings take precedence over select_all_globs and naming conventions. Missing companion suites select every available suite. Launcher and PowerShell script guards also apply.",
     "select_all_globs": [
       "tests/lib-selection.sh",
       "tests/lib-test-harness.sh",
@@ -281,35 +281,32 @@
       "bin/mcp-secret-launch.ps1": [
         "test-mcp-session-guard.sh",
         "test-mcp-launch-lock.sh"
+      ],
+      "config/reviewer-routes.json": [
+        "test-reviewer-routes.sh"
+      ],
+      "tools/reviewer_routes.py": [
+        "test-reviewer-routes.sh"
+      ],
+      "tools/deepseek_harness_chat.py": [
+        "test-reviewer-routes.sh"
+      ],
+      "bin/ai-hy4*": [
+        "test-reviewer-routes.sh"
+      ],
+      "config/deepseek-harness/version": [
+        "test-reviewer-routes.sh"
+      ],
+      "tests/test_reviewer_routes.py": [
+        "test-reviewer-routes.sh"
+      ],
+      "tools/openrouter_provider_registry.py": [
+        "test-reviewer-routes.sh"
+      ],
+      "tests/test_openrouter_provider_registry.py": [
+        "test-reviewer-routes.sh"
       ]
-    },
-    "config/reviewer-routes.json": [
-      "test-reviewer-routes.sh"
-    ],
-    "tools/reviewer_routes.py": [
-      "test-reviewer-routes.sh"
-    ],
-    "tools/deepseek_harness_chat.py": [
-      "test-reviewer-routes.sh"
-    ],
-    "bin/ai-hy4*": [
-      "test-reviewer-routes.sh"
-    ],
-    "config/deepseek-harness/version": [
-      "test-reviewer-routes.sh"
-    ],
-    "tests/test_reviewer_routes.py": [
-      "test-reviewer-routes.sh"
-    ],
-    "tools/openrouter_provider_registry.py": [
-      "test-reviewer-routes.sh"
-    ],
-    "tests/test_openrouter_provider_registry.py": [
-      "test-reviewer-routes.sh"
-    ],
-    ".github/workflows/ai-review.yml": [
-      "test-reviewer-routes.sh"
-    ]
+    }
   },
   "windows_offline_section_count": 12
 }
