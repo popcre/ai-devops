@@ -33,17 +33,17 @@ launcher, exports filtered ZCode sessions and sends them directly through rclone
 Two installed runs passed with zero errors and zero raw snapshot changes.
 A fresh published store, downloaded and hash-verified, contains 54 distinct
 searchable hetz ZCode conversations with zero missing sessions or newest-message
-date mismatches. Six old snapshot folders were removed recoverably; the newest
-remains, and a real Dropbox restore test passed. Counts-only acceptance:
+date mismatches. The Dropbox restore test passed. Counts-only acceptance:
 [#2373](https://github.com/popcre/ai-devops/issues/2373#issuecomment-6648587461).
 The edge-dev3 pull remains supported; its additional source files do not increase
 the distinct conversation count. Source: PRs #2377, #2378 and #2381.
 Installation and recovery instructions are in the
 [hetz transcript skill](skills/shared/transcript-to-dropbox/SKILL.md).
 
-**Fresh-session entry:** all nine stages and the hetz follow-up are complete;
-do not repeat implementation or backfill. No next step or blocker remains on
-#2373. The sequence below records the original implementation order.
+**Fresh-session entry:** the nine store stages and #2373 are complete. The
+[hetz installation handoff](HANDOFF.d/2026-10-29T1842Z-hetz-zcode-transcript-dropbox-pipeline.md)
+is still open. Verify the installed checkout and skill symlink before closing
+it. Neither check requires repeating the backfill.
 
 **Original implementation sequence (historical):** Stage B (steps 2–4) and Stage D (step 8) needed no installs. Step 1 wrote and tested its scripts at once, but installing them on hosts waited while the observation-week freeze window file (#1948) was present on that host; check first with `ai-task-gates start --class installation`. The freeze never blocked B or D. Step 5 was a quality check before step 6.
 
