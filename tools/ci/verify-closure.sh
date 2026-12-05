@@ -24,9 +24,7 @@ EVIDENCE_RESULT="$5"
 LINUX_RESULT="$6"
 WINDOWS_RESULT="$7"
 DOC_RESULT="$8"
-# "pending" means the merge-group evidence note says the pull-request run had
-# not finished yet (plan_ci-process-repair.md step 1.1); it is not a failure.
-EVIDENCE_STATE="${9:-verified}"
+EVIDENCE_STATE="${9:-missing}"
 
 printf 'event=%s selection=%s run_long=%s validation=%s evidence=%s linux=%s windows=%s doc=%s evidence_state=%s\n' \
   "$EVENT" "$SELECTION_RESULT" "$RUN_LONG" "$VALIDATION_RESULT" \
@@ -71,9 +69,9 @@ if [ "$SELECTION_STATE" != success ]; then
 fi
 
 # 3. Merge-queue evidence gate.
-EVIDENCE_STATE="$(classify_result "$EVIDENCE_RESULT")"
-if [ "$EVIDENCE_STATE" != success ]; then
-  echo "verify-closure: merge-group evidence did not succeed (state=$EVIDENCE_STATE)." >&2
+EVIDENCE_JOB_STATE="$(classify_result "$EVIDENCE_RESULT")"
+if [ "$EVIDENCE_JOB_STATE" != success ]; then
+  echo "verify-closure: merge-group evidence did not succeed (state=$EVIDENCE_JOB_STATE)." >&2
   exit 1
 fi
 
@@ -90,6 +88,10 @@ if [ "$DOC_STATE" != success ]; then
 fi
 
 if [ "$EVENT" = merge_group ]; then
+  if [ "$EVIDENCE_STATE" != verified ]; then
+    echo "verify-closure: merge-group evidence is $EVIDENCE_STATE." >&2
+    exit 1
+  fi
   LINUX_STATE="$(classify_result "$LINUX_RESULT")"
   if [ "$LINUX_STATE" != success ]; then
     echo "verify-closure: merge-group Linux verification did not succeed (state=$LINUX_STATE)." >&2
