@@ -449,11 +449,6 @@ plan. Native Codex/Claude access and Windows host access must be checked during
 implementation using existing machine-atlas/deployment routes; availability is
 not asserted by this planning document.
 
-Entire is an optional public companion during its existing bounded trial only.
-Follow `docs/entire-trial.md` Session workflow after checking New York time;
-never upload private planning context or enable capture. Missing/stale Entire
-state is unverified and must not hold GitHub delivery.
-
 ## 13. Definition of done, risks, rollback and uncertainties
 
 * Protocol, paired skill/standard pointers and focused checks landed; public

@@ -7,7 +7,12 @@ read-when: Only for history of the Entire trial; do not reopen
 
 # Reversible Entire trial alongside GitHub
 
-## October 31 controlling amendment — Entire testing and merge trial
+## STATUS — trial ended November 4, 2026
+
+The owner closed #2022 without adopting Entire. Use GitHub only for source,
+checks and delivery. All instructions and progress reports below are historical.
+
+## October 31 amendment — Entire testing and merge trial
 
 This amendment governs conflicting older instructions below, including the
 October 30 shadow-only R3/R7 language. Albert authorized in chat:
@@ -247,7 +252,7 @@ authorized route, never a bypass. R1/R2/R4/R5/R6 and all 16 cells remain require
 R8 includes T1–T7, parity, timing and recovery. Historical private-capture,
 memory-quality and deletion failures are not reopened or rewritten.
 
-## STATUS — fleet and CI implementation, read first
+## Historical fleet and CI implementation status
 
 **Ultimate goal:** Albert can start a public ai-devops task in Codex, Claude,
 MiMo or ZCode on edge-dev, edge-dev3, al8960ofc or 916 and get the same verified

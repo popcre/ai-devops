@@ -251,7 +251,7 @@ run_adopt "$fixture" "$claude" "$codex" "$zcode" "$mimo" >/dev/null || fail "ado
 output="$(run_adopt "$fixture" "$claude" "$codex" "$zcode" "$mimo" --check)" \
   || fail "--check still reports drift after adopt: $output"
 
-echo "12/13 entire-adoption-preserves-machine-section/entire-capture-off-preserved"
+echo "12/13 Entire trial ended notice installed and machine section preserved"
 fixture="$TMP_ROOT/entire-adoption/repo"
 clients="$TMP_ROOT/entire adoption/client homes"
 claude="$clients/Claude Home"; codex="$clients/Codex Home"
