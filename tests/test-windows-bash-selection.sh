@@ -15,7 +15,7 @@ check() {
     [ "$#" -lt 3 ] || cat "$3" >&2
   fi
 }
-run() { AI_TEST_SUITE_DIR="$SUITES" AI_CI_SUITE_MANIFEST="$MANIFEST" AI_CI_SUITE_DIR="$CONFIGS" AI_CI_TEST_DIR="$SUITES" bash "$ROOT/tests/test-all.sh" "$@"; }
+run() { AI_TEST_SUITE_DIR="$SUITES" AI_CI_SUITE_MANIFEST="$MANIFEST" AI_CI_SUITE_DIR="$CONFIGS" bash "$ROOT/tests/test-all.sh" "$@"; }
 
 help="$(bash "$ROOT/tests/test-all.sh" --help)"
 check 'help lists the guarded reviewer exclusion and list mode' \
@@ -213,7 +213,7 @@ run --shard 1/3 --changed-since HEAD --list >/dev/null 2>&1; complete_changed_rc
 check 'complete sectioning accepts an affected-suite filter' \
   '[ "$complete_changed_rc" -eq 0 ]'
 check 'an unlisted suite joins the Windows sections instead of skipping them' \
-  '[ "$(run --windows-offline --exclude-reviewer-safety --shard 1/2 --list | grep "^test-" | LC_ALL=C sort | tr "\n" " ")" = "test-000-future.sh test-sec-a.sh " ]'
+  '[ "$(for section in 1 2; do run --windows-offline --exclude-reviewer-safety --shard "$section/2" --list; done | grep -Fxc test-000-future.sh)" = 1 ]'
 
 if command -v pwsh >/dev/null 2>&1; then
   # Copy only the existing entry points into an isolated miniature repository.
