@@ -215,6 +215,9 @@
       "tests/test_transcript_build.py": [
         "test-transcript-store.sh"
       ],
+      "tests/test_transcript_reredact.py": [
+        "test-transcript-store.sh"
+      ],
       "tests/test_transcript_normalize.py": [
         "test-transcript-store.sh"
       ],

@@ -3,12 +3,14 @@
 
 import datetime as dt
 import io
+import os
 import json
 import shutil
 import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -40,6 +42,10 @@ class Base(unittest.TestCase):
         self.store = self.store_root = self.root / "transcript-store"
         self.dbdir = self.store / "db"
         self.dbdir.mkdir(parents=True)
+        self.lock = self.root / "writer.lock"
+        env = patch.dict(os.environ, AI_TRANSCRIPT_STORE_LOCK=str(self.lock))
+        env.start()
+        self.addCleanup(env.stop)
         self.work = self.root / "work" / "store.db"
         conn = build.connect(self.work)
         # two segments with unredacted stored text, one already clean
@@ -101,8 +107,10 @@ class RealRun(Base):
         self.assertEqual(rc, 0)
         self.assertEqual(out["changed"], 2)
         self.assertEqual(out["by_kind"], {"authorization-header": 1, "vendor-key": 1})
-        self.assertEqual(len(self.dbs()), 2)                     # copy created, original kept
-        self.assertEqual(build.sha256_file(self.src), src_sha)   # original byte-identical
+        self.assertEqual(len(self.dbs()), 1)
+        backup = self.store / "retired" / src_sha / self.src.name
+        self.assertEqual(build.sha256_file(backup), src_sha)
+        self.assertEqual(self.run_tool()[1]["changed"], 0)
         ptr = json.loads((self.store / "CURRENT.json").read_text())
         self.assertEqual(ptr["file"], out["file"])
         self.assertNotEqual(ptr["file"], f"db/{self.src.name}")
@@ -141,6 +149,27 @@ class RealRun(Base):
 
 
 class Guards(Base):
+    def test_writer_lock(self):
+        import fcntl
+        with self.lock.open("a") as writer:
+            fcntl.flock(writer, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(SystemExit, "writer is running"):
+                self.run_tool()
+        self.assertEqual(self.dbs(), [self.src.name])
+
+    def test_offsets_without_tzdata(self):
+        for suffix, hour in (("EST", 6), ("EDT", 5)):
+            expected = dt.datetime(2026, 11, 1, hour, 30, tzinfo=dt.timezone.utc)
+            self.assertEqual(reredact.parse_built("2026-11-01 01:30 AM " + suffix),
+                             expected.timestamp())
+
+    def test_same_stamp_and_daily_republication(self):
+        with patch.object(build, "utc_stamp", return_value="20261108T130042Z"):
+            first = self.run_tool()[1]["file"]
+            daily = build.publish(self.work, self.store)
+        self.assertNotEqual(daily["file"], first)
+        self.assertEqual(self.run_tool("--dry-run")[1]["changed"], 0)
+
     def test_fresh_build_refused(self):
         self.pointer(before=False)  # built now
         with self.assertRaises(SystemExit) as cm:

@@ -658,6 +658,49 @@ def move_conflicts(store_root: Path) -> int:
     return n
 
 
+def scrub(conn) -> dict:
+    """Plan the re-redaction: per-kind replacement totals plus, for every
+    segment whose stored subject/text changes, the rewritten values.
+
+    Patterns run in redact_patterns.tsv file order over each field — the
+    same sequence and markers as ``normalize.redact`` — so parity with the
+    writer is exact; per-kind attribution falls out of the loop.
+    """
+    pats = normalize.load_patterns()
+    by_kind: dict[str, int] = {}
+    affected = []
+    total = 0
+    for rowid, sid, subject, text in conn.execute("SELECT rowid, id, subject, text FROM segments"):
+        total += 1
+        new: dict[str, str | None] = {"subject": subject, "text": text}
+        seg_kinds: dict[str, int] = {}
+        for field in ("subject", "text"):
+            out = new[field]
+            if out is None:
+                continue
+            for kind, rx in pats:
+                out, n = rx.subn(f"[REDACTED:{kind}]", out)
+                if n:
+                    by_kind[kind] = by_kind.get(kind, 0) + n
+                    seg_kinds[kind] = seg_kinds.get(kind, 0) + n
+            new[field] = out
+        if new["subject"] != subject or new["text"] != text:
+            affected.append({"rowid": rowid, "id": sid, "subject": new["subject"],
+                             "text": new["text"], "by_kind": seg_kinds})
+    return {"segments": total, "by_kind": by_kind, "affected": affected}
+
+
+def apply_plan(conn, plan: dict) -> None:
+    """Apply planned changes to the local snapshot."""
+    with conn:
+        for a in plan["affected"]:
+            conn.execute("UPDATE segments SET subject=?, text=? WHERE id=?",
+                         (a["subject"], a["text"], a["id"]))
+            conn.execute("DELETE FROM segments_fts WHERE rowid=?", (a["rowid"],))
+            conn.execute("INSERT INTO segments_fts(rowid, subject, text) VALUES (?,?,?)",
+                         (a["rowid"], a["subject"], a["text"]))
+
+
 def publish(db_path: Path, store_root: Path, now: float | None = None, stage_dir: Path | None = None) -> dict:
     now = now if now is not None else time.time()
     stamp = utc_stamp(now)
@@ -669,28 +712,16 @@ def publish(db_path: Path, store_root: Path, now: float | None = None, stage_dir
     with dst:
         src.backup(dst)
     src.close()
+    apply_plan(dst, scrub(dst))
     ok = dst.execute("PRAGMA integrity_check").fetchone()[0]
     dst.execute("PRAGMA journal_mode=DELETE")
     dst.close()
     if ok != "ok":
         raise RuntimeError(f"integrity_check failed: {ok}")
-    size, digest = staged.stat().st_size, sha256_file(staged)
-    dbdir = store_root / "db"
-    dbdir.mkdir(parents=True, exist_ok=True)
-    incoming = dbdir / f".incoming-store-{stamp}.db"
-    shutil.copyfile(staged, incoming)
-    if incoming.stat().st_size != size or sha256_file(incoming) != digest:
-        incoming.unlink()
-        raise RuntimeError("copy into Dropbox did not verify")
-    final = dbdir / f"store-{stamp}.db"
-    os.replace(incoming, final)
-    pointer = {"file": f"db/store-{stamp}.db", "sha256": digest, "size": size,
-               "built": edt_now(), "schema": SCHEMA_VERSION}
-    # Write a dot-named sibling readers never follow, then rename it over the
-    # old pointer so a reader never sees a half-written CURRENT.json.
-    incoming_ptr = store_root / f".incoming-CURRENT-{stamp}.json"
-    incoming_ptr.write_text(json.dumps(pointer), encoding="utf-8")
-    os.replace(incoming_ptr, store_root / "CURRENT.json")
+    pointer = publish_staged(staged, store_root, stamp)
+    final = store_root / pointer["file"]
+    dbdir = final.parent
+    size = pointer["size"]
     staged.unlink()
     # publish history for the 24 h retention rule
     hist_path = db_path.parent / "publish-history.json"
@@ -700,6 +731,30 @@ def publish(db_path: Path, store_root: Path, now: float | None = None, stage_dir
     removed = prune_versions(dbdir, hist, now)
     conflicts = move_conflicts(store_root)
     return {"file": pointer["file"], "size": size, "removed": removed, "conflicts": conflicts}
+
+
+def publish_staged(staged: Path, store_root: Path, stamp: str, schema: int = SCHEMA_VERSION) -> dict:
+    size, digest = staged.stat().st_size, sha256_file(staged)
+    dbdir = store_root / "db"
+    dbdir.mkdir(parents=True, exist_ok=True)
+    while (dbdir / f"store-{stamp}.db").exists():
+        instant = dt.datetime.strptime(stamp, "%Y%m%dT%H%M%SZ") + dt.timedelta(seconds=1)
+        stamp = instant.strftime("%Y%m%dT%H%M%SZ")
+    incoming = dbdir / f".incoming-store-{stamp}.db"
+    shutil.copyfile(staged, incoming)
+    if incoming.stat().st_size != size or sha256_file(incoming) != digest:
+        incoming.unlink()
+        raise RuntimeError("copy into Dropbox did not verify")
+    final = dbdir / f"store-{stamp}.db"
+    os.replace(incoming, final)
+    pointer = {"file": f"db/store-{stamp}.db", "sha256": digest, "size": size,
+               "built": edt_now(), "schema": schema}
+    # Write a dot-named sibling readers never follow, then rename it over the
+    # old pointer so a reader never sees a half-written CURRENT.json.
+    incoming_ptr = store_root / f".incoming-CURRENT-{stamp}.json"
+    incoming_ptr.write_text(json.dumps(pointer), encoding="utf-8")
+    os.replace(incoming_ptr, store_root / "CURRENT.json")
+    return pointer
 
 
 def prune_versions(dbdir: Path, hist: list[dict], now: float) -> int:
