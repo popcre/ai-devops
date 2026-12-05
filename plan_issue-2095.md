@@ -1,5 +1,5 @@
 ---
-summary: Plan for issue 2095 ai-pr-wait advisory-failure follow-ups - header contract and tests still real and unstarted.
+summary: Plan for issue 2095 ai-pr-wait advisory-failure follow-ups implemented in PR 2447.
 kind: plan
 status: open
 read-when: Fixing ai-pr-wait advisory-failure follow-ups (issue 2095)
@@ -22,13 +22,11 @@ Skinny fit: this is the existing waiter (owner ruling 2026-10-21, `docs/owner-ru
 
 | Step | State | Evidence |
 |---|---|---|
-| 1 Header contract | ⬜ open | — |
-| 2 Suppress advisory print when terminal | ⬜ open | — |
-| 3 Reset advisory dedupe | ⬜ open | — |
-| 4 Tests | ⬜ open | — |
-| 5 Land + close #2095 | ⬜ open | — |
-
-Fresh session starts at Step 1.
+| 1 Header contract | ✅ done | #2447 updated the waiter’s exit contract |
+| 2 Suppress advisory print when terminal | ✅ done | #2447 handles required failures first |
+| 3 Reset advisory dedupe | ✅ done | #2447 reports advisories again when the head changes |
+| 4 Tests | ✅ done | #2447 added mixed-failure, legacy-state and head-change fixtures |
+| 5 Land + close #2095 | 🟡 landed | #2447 merged at `7dae028e`. Issue closure is unverified in this checkout. |
 
 ## 1. Ultimate goal
 AI sessions use `ai-pr-wait` to wait for a pull request to merge. Since the owner made most checks advisory (2026-10-30), an optional check failing must be reported but must not end the wait — and the tool's own words must say that truthfully. Done means: the documented exit contract matches behaviour, the output never says "still waiting" on the poll where it quits, and a new commit's advisory failure is reported again. **If a step conflicts with this goal, the goal wins — stop and flag it.**
