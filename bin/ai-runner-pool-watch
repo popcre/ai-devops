@@ -38,8 +38,6 @@
 #   AI_RUNNER_POOL_WATCH_RUNS     health scan window in verify runs (default 20)
 #   AI_RUNNER_POOL_WATCH_CANARY_COOLDOWN  seconds between canary dispatches per
 #                                 host (default 21600)
-#   AI_RUNNER_POOL_WATCH_SETTLE   seconds to wait for a dispatched canary run
-#                                 to appear (default 15)
 #   AI_RUNNER_POOL_WATCH_ROUTING  routing config (default
 #                                 <repo>/config/ci-runner-routing.json)
 #   AI_DEVOPS_SECRETS_ENV         host-local secrets env file (default
@@ -191,13 +189,13 @@ health_canary_dispatch(){
     return 0
   fi
   local run_id now
-  "$GH" workflow run "$CANARY_WORKFLOW" --repo "$REPO" -f "host_label=$2" >/dev/null 2>&1 || return 1
-  sleep "${AI_RUNNER_POOL_WATCH_SETTLE:-15}"
-  run_id="$("$GH" run list --repo "$REPO" --workflow "$CANARY_WORKFLOW" --limit 1 --json databaseId 2>/dev/null \
-    | jq -r '.[0].databaseId // empty')"
-  [ -n "$run_id" ] && [ "$run_id" != "null" ] || return 1
+  local response
+  response="$("$GH" api -X POST "repos/$REPO/actions/workflows/$CANARY_WORKFLOW/dispatches" \
+    -f ref=main -f "inputs[host_label]=$2" -F return_run_details=true)" || return 1
+  run_id="$(jq -er '.workflow_run_id | select(type == "number" and . > 0)' <<< "$response")" || return 1
+  [ -n "$run_id" ] || return 1
   now="$(date -u +%s)"
-  printf '{"run_id": "%s", "dispatched_at": %s}\n' "$run_id" "$now" > "$(health_canary_state "$1")"
+  printf '{"dispatch_bound": true, "run_id": "%s", "dispatched_at": %s}\n' "$run_id" "$now" > "$(health_canary_state "$1")"
   note "canary $2 dispatched as run $run_id"
   printf '%s health: canary dispatched host=%s run=%s\n' "$(stamp)" "$1" "$run_id" >> "$LOG"
   return 0
@@ -253,8 +251,13 @@ cmd_health(){
     custom="$(health_custom_labels "$roster" "$host")"
     restored_work="$(printf '%s' "$custom" | jq -r '[.[] | select(startswith("was-")) | ltrimstr("was-")] | first // empty')"
     canary_label="$CANARY_PREFIX$(printf '%s' "$host" | lower)"
+    if ! jq -e --arg label "$canary_label" --arg work "$restored_work" --argjson allowed "$WORK_LABELS" \
+      '(index($label) != null) and ($allowed | index($work) != null)' <<< "$custom" >/dev/null; then
+      printf '%s health: %s remains manually paused; missing canary or work marker\n' "$(stamp)" "$host" >> "$LOG"
+      continue
+    fi
     state="$(health_canary_state "$host")"
-    if [ -f "$state" ]; then
+    if [ -f "$state" ] && jq -e '.dispatch_bound == true' "$state" >/dev/null; then
       run_id="$(jq -r '.run_id // empty' "$state" 2>/dev/null)"
       dispatched="$(jq -r '.dispatched_at // 0' "$state" 2>/dev/null)"
       outcome=""
