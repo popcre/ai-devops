@@ -33,7 +33,12 @@ reject() {
 
 check 'a complete code pull request closes' bash "$TOOL" pull_request success true success success success success success
 check 'a classified prose-only pull request closes with the declared Linux skip' bash "$TOOL" pull_request success false success success skipped success success
-check 'a complete merge group closes without repeating Windows suites' bash "$TOOL" merge_group success true success success success skipped success
+check 'a verified merge group closes without repeating Windows suites' bash "$TOOL" merge_group success true success success success skipped success verified
+for state in pending '' unknown; do
+  reject "merge group cannot close with evidence state '$state'" bash "$TOOL" merge_group success true success success success skipped success "$state"
+done
+reject 'merge group cannot close without an evidence state' bash "$TOOL" merge_group success true success success success skipped success
+reject 'fallback verified cannot mask a failed evidence job' bash "$TOOL" merge_group success true success failure success skipped success verified
 
 # closure_fast_failure_blocks: a known terminal fast-validation failure is the
 # signal that stopped every expensive suite before it started. Those suites are

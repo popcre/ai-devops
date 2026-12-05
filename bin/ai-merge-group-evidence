@@ -35,13 +35,13 @@
 #
 # `--accept-pending` reports a pull-request run that has not finished as
 # "evidence pending" instead of a failure: the note goes to the job summary and
-# the command exits 0. A finished run that failed, and a mismatched commit,
+# the command exits 0 only when no job was required. A failed run and a mismatched commit
 # still fail with the flag set. Without the flag an unfinished run is never
 # evidence, so direct callers keep the fail-closed exit codes.
 #
 # Exit status:
 #   0  the queued commit carries matching, complete, successful evidence
-#      (or, with --accept-pending, matching evidence is still pending)
+#      (or, with --accept-pending and no --require, matching evidence is pending)
 #   1  evidence is missing, stale, mismatched, or unsuccessful
 #   2  usage or environment error (never treated as evidence)
 set -uo pipefail
@@ -55,6 +55,14 @@ ACCEPT_PENDING=false
 
 die() { printf 'ai-merge-group-evidence: %s\n' "$1" >&2; exit 2; }
 reject() { printf 'ai-merge-group-evidence: %s\n' "$1" >&2; exit 1; }
+
+emit_state() {
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then
+    printf 'state=%s\n' "$1" >> "$GITHUB_OUTPUT" || die 'could not write the evidence state'
+  elif [ "${GITHUB_ACTIONS:-}" = true ]; then
+    die 'GitHub Actions did not provide an output file for the evidence state'
+  fi
+}
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -298,9 +306,8 @@ if [ -z "$RUN_ID" ]; then
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
       printf '### ai-merge-group-evidence: evidence pending\n\n%s\n' "$PENDING_NOTE" >> "$GITHUB_STEP_SUMMARY"
     fi
-    if [ -n "${GITHUB_OUTPUT:-}" ]; then
-      printf 'state=pending\n' >> "$GITHUB_OUTPUT"
-    fi
+    emit_state pending
+    [ "${#REQUIRED_JOBS[@]}" -eq 0 ] || reject "required job evidence is still pending: ${REQUIRED_JOBS[*]}"
     exit 0
   fi
   reject "no usable $WORKFLOW run for head commit $HEAD_SHA"
@@ -333,6 +340,4 @@ if [ "${#REQUIRED_JOBS[@]}" -gt 0 ]; then
 fi
 
 printf 'ai-merge-group-evidence: pull request %s head %s verified by %s run %s\n' "$PR_NUMBER" "$HEAD_SHA" "$WORKFLOW" "$RUN_ID"
-if [ -n "${GITHUB_OUTPUT:-}" ]; then
-  printf 'state=verified\n' >> "$GITHUB_OUTPUT"
-fi
+emit_state verified

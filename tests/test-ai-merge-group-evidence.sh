@@ -99,6 +99,7 @@ STUB
 }
 write_stubs
 export STUB_DIR="$TMP"
+export GITHUB_OUTPUT="$TMP/job-output"
 RUN() { (cd "$TMP/repo" && PATH="$TMP/bin:$PATH" bash "$CMD" "$@" 2>&1); }
 
 REF='refs/heads/gh-readonly-queue/main/pr-357-b418c2c25ffe877fd3c3987b0aad68483f382078'
@@ -167,6 +168,9 @@ check "the pending note reaches the job summary" \
   "grep -q 'evidence pending' '$TMP/step-summary'"
 unset GITHUB_STEP_SUMMARY
 
+OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --accept-pending --require windows-offline)"; RC=$?
+check "pending evidence cannot satisfy required Windows coverage" "test '$RC' -eq 1 && grep -qx 'state=pending' '$GITHUB_OUTPUT'"
+
 set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tcompleted\tfailure\n')" ''
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --accept-pending)"; RC=$?
 check "a finished run that failed stays red even with --accept-pending" \
@@ -180,6 +184,9 @@ set_world "$GOOD_HEAD" deadbeef "$(printf '9002\tin_progress\t\n9001\tcompleted\
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline --accept-pending)"; RC=$?
 check "a completed run on the same head commit is used instead of a pending rerun" \
   "test '$RC' -eq 0 && printf '%s' \"\$OUT\" | grep -q 'verified by'"
+check "verified evidence reaches the workflow" "tail -1 '$GITHUB_OUTPUT' | grep -qx 'state=verified'"
+OUT="$(GITHUB_ACTIONS=true GITHUB_OUTPUT='' RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --require windows-offline --accept-pending)"; RC=$?
+check "missing Actions output fails the evidence job before the workflow fallback" "test '$RC' -eq 2"
 
 set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tcompleted\tfailure\n')" ''
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops)"; RC=$?
