@@ -50,6 +50,8 @@ class Transport(unittest.TestCase):
             db.parent.mkdir(parents=True)
             make_db(db).close()
             (home / '.zcode/cli/rollout').mkdir()
+            (home / '.codex').mkdir()
+            (home / '.codex/session_index.jsonl').write_text('{}\n')
             fake = home / 'rclone'
             fake.write_text('#!/bin/bash\nprintf "%s\\n" "$*" >> "$HOME/calls"\nexit "${FAIL:-0}"\n')
             fake.chmod(0o700)
@@ -64,9 +66,12 @@ class Transport(unittest.TestCase):
             self.assertIn('hetz/claude', calls)
             self.assertIn('hetz/codex', calls)
             self.assertIn('model-io-sess_', calls)
-            raw_copies = [s for s in calls.splitlines() if '/claude ' in s or '/codex/' in s]
-            self.assertTrue(raw_copies)
-            self.assertTrue(all('--min-age 15m' in s for s in raw_copies))
+            for source in ('.claude/projects', '.codex/sessions', '.codex', '.zcode/cli/rollout'):
+                with self.subTest(source=source):
+                    call, = [s for s in calls.splitlines() if s.startswith(f'copy {home / source} ')]
+                    self.assertIn('--min-age 15m', call)
+            export_call, = [s for s in calls.splitlines() if '/zcode-export ' in s]
+            self.assertNotIn('--min-age', export_call)
             self.assertNotIn('db.sqlite', calls)
             self.assertNotIn('--delete', calls)
             self.assertNotEqual(subprocess.run(['bash', str(launcher)], env=dict(env, FAIL='1')).returncode, 0)

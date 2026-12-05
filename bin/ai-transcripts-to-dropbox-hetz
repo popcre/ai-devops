@@ -54,7 +54,7 @@ else
 fi
 if [[ -d "$HOME/.zcode/cli/rollout" ]]; then
   copy copy "$HOME/.zcode/cli/rollout" "$base/zcode/rollout" \
-    --include 'model-io-session_*.jsonl' --include 'model-io-sess_*.jsonl'
+    --include 'model-io-session_*.jsonl' --include 'model-io-sess_*.jsonl' --min-age 15m
 fi
 printf 'errors=%s\n' "$errors"
 (( errors == 0 ))
