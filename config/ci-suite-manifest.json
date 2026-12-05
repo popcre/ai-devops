@@ -209,6 +209,9 @@
       "tests/test_ai_review_rule.py": [
         "test-ai-review-simple.sh"
       ],
+      "tests/test_hetz_transcript_transport.py": [
+        "test-transcript-store.sh"
+      ],
       "tests/test_transcript_build.py": [
         "test-transcript-store.sh"
       ],
@@ -261,6 +264,9 @@
       "tools/reviewer_usage.py": [
         "test-ai-deepseek-agent.sh",
         "test-ai-lock-doctor.sh"
+      ],
+      "bin/ai-transcripts-to-dropbox-hetz": [
+        "test-transcript-store.sh"
       ],
       "bin/ai-transcript-envcheck*": [
         "test-transcript-store.sh"

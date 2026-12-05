@@ -12,6 +12,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Transport(unittest.TestCase):
+    def test_missing_flock_fails_and_logs_the_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            for command in ('dirname', 'mkdir'):
+                (home / command).symlink_to(shutil.which(command))
+            state = home / 'state'
+            env = dict(os.environ, HOME=tmp, PATH=tmp, AI_HETZ_TRANSCRIPT_STATE=str(state))
+            script = ROOT / 'bin/ai-transcripts-to-dropbox-hetz'
+            result = subprocess.run([shutil.which('bash'), str(script)], env=env)
+            self.assertEqual(result.returncode, 127)
+            self.assertIn('lock_failed=127', (home / 'logs/transcripts-to-dropbox.log').read_text())
+
     @unittest.skipUnless(shutil.which('rclone'), 'rclone not installed')
     def test_real_rclone_local_transport_copies_the_quiet_index(self):
         with tempfile.TemporaryDirectory() as tmp:
