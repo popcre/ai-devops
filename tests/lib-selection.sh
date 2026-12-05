@@ -152,17 +152,11 @@ selection_manifest_rules() {
 # sorted and deduplicated. Prints every available suite when the change is too
 # broad or too unknown to narrow safely. Prints nothing when the change cannot
 # affect any Bash suite.
-# selection_affected_suites <root>
-# Reads newline-delimited changed paths on stdin. The remaining arguments are
-# the available suite file names. Prints the selected suites, one per line,
-# sorted and deduplicated. Prints every available suite when the change is too
-# broad or too unknown to narrow safely. Prints nothing when the change cannot
-# affect any Bash suite.
 #
 # Pattern-based derivation replaces the old hand-maintained path_suites map
 # (plan step 1.3). Three layers, evaluated per path:
-#   1. select_all_globs  — shared surfaces keep every suite (fail-closed).
-#   2. companion_suites  — glob patterns give authoritative narrow mappings.
+#   1. companion_suites  — explicit mappings plus launcher and script guards.
+#   2. select_all_globs  — remaining shared surfaces keep every suite.
 #   3. Convention         — bin/<name> -> test-<name>.sh, tests/test-*.sh -> self,
 #                          tools/<dir>/ -> test-<dir>.sh, plus category rules.
 # Anything that matches no layer selects every suite rather than dropping cover.
@@ -199,7 +193,7 @@ selection_affected_suites() {
       else
         companion_map[$raw]+=$'\n'"$suite"
       fi
-    done < <(jq -r '.affected_suite_rules.companion_suites // {} | to_entries[] | .key as $k | .value[] | "\($k)\t\(.)"' <<<"$rules" 2>/dev/null)
+    done < <(jq -r '.affected_suite_rules.companion_suites // {} | to_entries[] | .key as $k | (.value[]? // "") | "\($k)\t\(.)"' <<<"$rules" 2>/dev/null)
   fi
 
   local select_all=false
@@ -249,14 +243,19 @@ selection_affected_suites() {
       if selection_glob_match "$cglob" "$path"; then
         companion_hit=true
         while IFS= read -r suite; do
-          [ -n "$suite" ] && add_suite "$suite"
+          if [ -z "$suite" ] || [ -z "${avail_set[$suite]:-}" ]; then
+            select_all=true
+            break
+          fi
+          add_suite "$suite"
         done <<<"${companion_map[$cglob]}"
       fi
     done
     if [ "$companion_hit" = true ]; then
-      # A .cmd launcher proves the launcher suite too (same as the convention).
+      # Keep file-type guards alongside explicit mappings.
       case "$path" in
         *.cmd) add_suite "test-bin-cmd-launchers.sh" ;;
+        *.ps1) add_suite "test-windows-scripts.sh" ;;
       esac
       continue
     fi
