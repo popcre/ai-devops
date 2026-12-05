@@ -99,6 +99,14 @@ printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/tests/test-newsuite.sh"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/tests/test-other.sh"
 printf '# PowerShell suite\n' >"$TMP/tests/test-newpowershell.ps1"
 new_rc=0; new_out="$(load)" || new_rc=$?
+standalone="$(AI_CI_SUITE_MANIFEST="$TMP/global.json" bash "$LOADER")"
+check 'an external manifest alone uses only its declared suites' \
+  '[ "$(jq ".bash | length" <<< "$standalone")" = 3 ]'
+mkdir "$TMP/mock-bin"
+echo -e '#!/usr/bin/env bash\nexit 1' >"$TMP/mock-bin/find"
+chmod +x "$TMP/mock-bin/find"
+find_rc=0; PATH="$TMP/mock-bin:$PATH" load >/dev/null 2>&1 || find_rc=$?
+check 'failed discovery rejects the manifest' '[ "$find_rc" -eq 2 ]'
 check 'a suite with no manifest entry is still assembled' '[ "$new_rc" -eq 0 ]'
 check 'an unlisted suite runs on Linux' \
   "printf '%s' \"\$new_out\" | jq -e '.bash | index(\"test-newsuite.sh\") != null'"
