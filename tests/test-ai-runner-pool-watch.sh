@@ -96,7 +96,7 @@ case "$*" in
     echo '{"ok":true}' ;;
   *"workflows/verify.yml/runs"*) cat "$RUNS_FILE" ;;
   *"actions/runs/"*"/jobs"*) cat "$JOBS_FILE" ;;
-  *"workflow run windows-host-canary.yml"*) echo '' ;;
+  *"workflows/windows-host-canary.yml/dispatches"*) echo "${DISPATCH_RESPONSE}" ;;
   *"run list"*) cat "$RUN_LIST_JSON" ;;
   *"run view"*) cat "$RUN_VIEW_JSON" ;;
   *"actions/runners --paginate"*) cat "$ROSTER_FILE" ;;
@@ -108,8 +108,9 @@ chmod +x "$TMP/bin/ai-gh"
 cat > "$RUNS_FILE" <<'EOF'
 {"workflow_runs":[{"id":100}]}
 EOF
+export DISPATCH_RESPONSE='{"workflow_run_id":777}'
 cat > "$RUN_LIST_JSON" <<'EOF'
-[{"databaseId":777}]
+[{"databaseId":888,"displayTitle":"canary other-host"},{"databaseId":901,"displayTitle":"canary win-new"}]
 EOF
 cat > "$RUN_VIEW_JSON" <<'EOF'
 {"status":"completed","conclusion":"success"}
@@ -155,7 +156,7 @@ check 'no label write without enough evidence' "[ ! -f '$PUT_BODY' ]"
 
 reset_calls
 host_roster win-restored 9 '["ai-devops-windows","ai-devops-windows-paused","was-ai-devops-windows-qualified","canary-win-restored"]'
-printf '{"run_id": "901", "dispatched_at": 0}\n' > "$TMP/home/canary-win-restored.json"
+printf '{"dispatch_bound": true, "run_id": "901", "dispatched_at": 0}\n' > "$TMP/home/canary-win-restored.json"
 cat > "$JOBS_FILE" <<'EOF'
 {"jobs":[]}
 EOF
@@ -169,8 +170,19 @@ reset_calls
 host_roster win-new 10 '["ai-devops-windows","ai-devops-windows-paused","was-ai-devops-windows-qualified","canary-win-new"]'
 check 'a paused host with no canary gets one dispatched' "AI_RUNNER_POOL_WATCH_SETTLE=0 bash $SCRIPT health; [ \$? -eq 0 ]"
 check 'the canary dispatch names the per-host label' \
-  "grep -q 'workflow run windows-host-canary.yml --repo popcre/ai-devops -f host_label=canary-win-new' '$CALL_LOG'"
+  "grep -Fq 'windows-host-canary.yml/dispatches -f ref=main -f inputs[host_label]=canary-win-new -F return_run_details=true' '$CALL_LOG'"
 check 'the canary run id is recorded' "grep -q '\"run_id\": \"777\"' '$TMP/home/canary-win-new.json'"
+
+reset_calls
+printf '{"run_id":"901","dispatched_at":0}\n' > "$TMP/home/canary-win-new.json"
+check 'legacy run IDs get replaced by a fresh dispatch' "bash $SCRIPT health && ! grep -q 'run view 901' '$CALL_LOG' && grep -q '777' '$TMP/home/canary-win-new.json'"
+
+reset_calls
+check 'missing dispatch ID never adopts a listed run' "DISPATCH_RESPONSE='{}' bash $SCRIPT health && [ ! -f '$TMP/home/canary-win-new.json' ] && ! grep -q 'run list' '$CALL_LOG'"
+
+reset_calls
+host_roster win-manual 11 '["ai-devops-windows","ai-devops-windows-paused"]'
+check 'manual pause stays intact without dispatching' "bash $SCRIPT health && ! grep -Eq 'dispatches|run view|api -X PUT' '$CALL_LOG' && grep -q 'win-manual remains manually paused' '$TMP/home/tick.log'"
 
 reset_calls
 host_roster win-bad 5 '["ai-devops-windows","ai-devops-windows-qualified"]'
