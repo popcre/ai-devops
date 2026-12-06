@@ -210,7 +210,7 @@ UPD_CLI="$TMP_ROOT/fake-agy-update"
 printf '#!/usr/bin/env bash\necho "UPD:${AGY_CLI_DISABLE_AUTO_UPDATE:-unset}"\n' > "$UPD_CLI"
 chmod +x "$UPD_CLI"
 out="$(AI_AGY_CLI="$UPD_CLI" "$AI_AGY" ask "hello" 2>&1 || true)"
-if printf '%s' "$out" | grep -q 'UPD:1'; then
+if printf '%s' "$out" | grep -q 'UPD:true'; then
   ok "ask disables agy self-update for the headless run"
 else
   fail "ask did not disable agy self-update: $out"
