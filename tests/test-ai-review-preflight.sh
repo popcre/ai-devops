@@ -636,6 +636,11 @@ GUARD_OTHER="$(git -C "$GUARD/c" rev-parse origin/main)"
 guard_txn() { # $1=old $2=new $3=ref
   printf '%s %s %s\n' "$1" "$2" "$3" | ( cd "$GUARD/c" && bash "$ROOT/hooks/reference-transaction" prepared ) >/dev/null 2>&1
 }
+if [ "$GUARD_OLD" != "$GUARD_VAL2" ] && guard_txn "$GUARD_OLD" "$GUARD_VAL2" refs/heads/main; then
+  ok "a stale packed commit is harmless when main already resolves to the new commit"
+else
+  bad "a stale packed commit is harmless when main already resolves to the new commit"
+fi
 if git -C "$GUARD/c" -c core.hooksPath="$GUARD/empty" update-ref refs/heads/main "$GUARD_OTHER" &&
    git -C "$GUARD/c" -c core.hooksPath="$GUARD/empty" update-ref refs/heads/main "$GUARD_VAL2" &&
    guard_txn 0000000000000000000000000000000000000000 "$GUARD_VAL2" refs/heads/main &&
