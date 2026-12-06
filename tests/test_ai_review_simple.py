@@ -4,11 +4,13 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "bin", "ai-review-simple")
@@ -155,13 +157,25 @@ class ReviewTests(unittest.TestCase):
         with open(os.path.join(secrets, "muse-api-key"), "w") as fh:
             fh.write("test-key\n")
         self.state = os.path.join(t, "calls")
+        catalogue = Path(t, "catalogue.json")
+        catalogue.write_text("{}", encoding="utf-8")
         self.env = dict(os.environ, AI_REVIEW_SIMPLE_OPENCODE=fake, AI_REVIEW_SIMPLE_SECRETS_DIR=secrets,
+                        AI_OPENCODE_MODELS_URL=catalogue.as_uri(),
+                        AI_OPENCODE_MODELS_CACHE=os.path.join(t, "models-cache", "models.json"),
                         AI_REVIEW_SIMPLE_FAKE_STATE=self.state, PYTHONDONTWRITEBYTECODE="1")
         self.env.pop("AI_MUSE_KEY", None)
         self.out = os.path.join(t, "out.json")
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_locked_catalogue_falls_back(self):
+        env = {}
+        with mock.patch.dict(os.environ, self.env), mock.patch.object(
+                ars.shutil, "copyfile", side_effect=PermissionError("locked")):
+            self.assertIsNone(ars.seed_models(self.tmp.name, env))
+        self.assertNotIn("OPENCODE_MODELS_PATH", env)
+        self.assertFalse(Path(self.tmp.name, "cache", "opencode", "models.json").exists())
 
     def run_review(self, mode, head=None, extra=()):
         with open(self.state + ".mode", "w") as fh:
