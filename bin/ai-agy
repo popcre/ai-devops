@@ -33,6 +33,9 @@ VERSION="1.0.0"
 
 AGY_HOME="${AI_AGY_HOME:-$HOME/.gemini/config}"
 AGY_CLI="${AI_AGY_CLI:-agy}"
+# A self-update mid-run replaces the binary and dumps usage text instead of an
+# answer; headless runs leave updating to `agy update`.
+export AGY_CLI_DISABLE_AUTO_UPDATE=1
 ASK_TIMEOUT="${AI_AGY_ASK_TIMEOUT:-900}"
 DEFAULT_MODE="${AI_AGY_MODE:-plan}"
 
