@@ -24,7 +24,7 @@ const ghost = (over) => ({ id: 9001, status: 'queued', created_at: '2026-11-11T2
 
 test('planGhostActions reaps only old queued runs with no jobs', () => {
   const { reap, notes } = planGhostActions([
-    ghost({}),
+    ghost({ jobsCount: 0, recordMissing: true }),
     ghost({ id: 9002, created_at: '2026-11-12T21:50:00Z' }), // 10m old: grace
     ghost({ id: 9003, status: 'in_progress' }), // progressing: never touched
     ghost({ id: 9004, jobsCount: 1 }), // created a job: not a ghost
@@ -40,11 +40,13 @@ test('runGhostSweep cancels, deletes, and reports what survived', () => {
   const calls = []
   let listingPass = 0
   const io = {
+    recordMissing: endpoint => !endpoint.endsWith("/9004"),
     readJson: (args) => {
+      if (args[1].includes("/jobs?filter=all")) return { total_count: args[1].includes("/9003/") ? 1 : 0 }
       assert.match(String(args[1]), /status=queued/)
       listingPass += 1
       // Second pass: 9001 reaped, 9002 survived every mutation.
-      return { workflow_runs: listingPass === 1 ? [ghost({}), ghost({ id: 9002, created_at: '2026-11-11T21:22:36Z' })] : [ghost({ id: 9002, created_at: '2026-11-11T21:22:36Z' })] }
+      return { workflow_runs: listingPass === 1 ? [ghost({}), ghost({ id: 9003 }), ghost({ id: 9004 }), ghost({ id: 9002, created_at: '2026-11-11T21:22:36Z' })] : [ghost({ id: 9002, created_at: '2026-11-11T21:22:36Z' })] }
     },
     cancelRun: (repo, id) => { calls.push(['cancel', repo, id]) },
     deleteRun: (repo, id) => {
@@ -65,7 +67,8 @@ test('runGhostSweep cancels, deletes, and reports what survived', () => {
 test('runGhostSweep dry-run touches nothing', () => {
   const calls = []
   const io = {
-    readJson: () => ({ workflow_runs: [ghost({})] }),
+    recordMissing: () => true,
+    readJson: args => args[1].includes("/jobs?") ? { total_count: 0 } : { workflow_runs: [ghost({})] },
     cancelRun: (...a) => { calls.push(['cancel', ...a]) },
     deleteRun: (...a) => { calls.push(['delete', ...a]) },
     log: () => {},
@@ -74,4 +77,28 @@ test('runGhostSweep dry-run touches nothing', () => {
   assert.deepEqual(calls, [])
   assert.equal(result.reap.length, 1)
   assert.deepEqual(result.remaining, [])
+})
+
+test('reads later pages during discovery and survivor verification', () => {
+  const pages = []
+  const writes = []
+  const io = {
+    readJson: ([, endpoint]) => {
+      if (endpoint.includes('/jobs?')) return { total_count: 0 }
+      const page = Number(new URLSearchParams(endpoint.split('?')[1]).get('page'))
+      pages.push(page)
+      const runs = page === 1
+        ? Array.from({ length: 100 }, (_, i) => ghost({ id: i + 1 }))
+        : [ghost({})]
+      return { total_count: 101, workflow_runs: runs }
+    },
+    recordMissing: endpoint => endpoint.endsWith('/9001'),
+    cancelRun: (_, id) => writes.push(id),
+    deleteRun: (_, id) => writes.push(id),
+    log: () => {},
+  }
+  const result = runGhostSweep({ repo: 'acme/widgets', nowMs: GHOST_NOW, io })
+  assert.deepEqual(pages, [1, 2, 1, 2])
+  assert.deepEqual(writes, [9001, 9001])
+  assert.deepEqual(result.remaining.map(run => run.id), [9001])
 })

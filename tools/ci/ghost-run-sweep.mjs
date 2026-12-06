@@ -40,10 +40,11 @@ const REPO_SLUG = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 /**
  * The reap plan. `runs` are `GET /actions/runs?status=queued` entries
  * ({id, status, created_at, name, head_branch, html_url}); `jobsCount` when
- * the caller probed the run's jobs endpoint is honoured — a run that did
- * create jobs is not a ghost however old. Returns { reap, notes }.
+ * the caller probed all attempts must be zero, and the individual record
+ * must be missing, as in the dispatch wedge. Returns { reap, notes }.
  */
 export function planGhostActions(runs, nowMs = Date.now(), minAgeMs = DEFAULT_GHOST_MIN_AGE_MS) {
+  if (!Number.isFinite(minAgeMs) || minAgeMs < 0) throw new Error('invalid --min-age-minutes')
   const reap = []
   const notes = []
   for (const run of runs ?? []) {
@@ -54,12 +55,12 @@ export function planGhostActions(runs, nowMs = Date.now(), minAgeMs = DEFAULT_GH
       continue
     }
     if (run.status !== 'queued') continue
-    if (run.jobsCount !== undefined && run.jobsCount > 0) continue
     const ageMs = nowMs - createdMs
     if (ageMs < minAgeMs) {
       notes.push({ id, action: 'skip-young-run', reason: `queued ${Math.round(ageMs / 60000)}m (< ${Math.round(minAgeMs / 60000)}m floor); still within dispatch grace` })
       continue
     }
+    if (run.jobsCount !== 0 || run.recordMissing !== true) continue
     reap.push({
       id,
       workflow: String(run?.name ?? 'unknown workflow'),
@@ -85,6 +86,15 @@ function transportIo({ log = console.log } = {}) {
   return {
     readJson(args) {
       return JSON.parse(gh(args))
+    },
+    recordMissing(endpoint) {
+      try {
+        gh(['api', endpoint, '--silent'])
+        return false
+      } catch (error) {
+        if (/\(HTTP 404\)/.test(String(error.stderr))) return true
+        throw error
+      }
     },
     cancelRun(repo, runId) {
       if (!REPO_SLUG.test(repo)) throw new Error(`refusing unsafe repo slug: ${repo}`)
@@ -118,11 +128,31 @@ export function runGhostSweep({
   if (!REPO_SLUG.test(String(repo ?? ''))) throw new Error('--repo owner/name (or GITHUB_REPOSITORY) is required')
   const log = io.log ?? console.log
   const readQueued = () => {
-    const answer = io.readJson(['api', `repos/${repo}/actions/runs?status=queued&per_page=100`])
-    if (!Array.isArray(answer?.workflow_runs)) throw new Error('queued run listing did not return workflow_runs; refusing rather than judge a partial read')
-    return answer.workflow_runs
+    const runs = new Map()
+    let expected
+    for (let page = 1; ; page++) {
+      const answer = io.readJson(['api', `repos/${repo}/actions/runs?status=queued&per_page=100&page=${page}`])
+      if (!Array.isArray(answer?.workflow_runs)) throw new Error('queued run listing did not return workflow_runs')
+      expected ??= answer.total_count
+      for (const run of answer.workflow_runs) runs.set(run.id, run)
+      if (answer.workflow_runs.length < 100 || runs.size === expected) break
+    }
+    if (expected !== undefined && runs.size !== expected) throw new Error('incomplete queued run listing')
+    return [...runs.values()]
   }
-  const { reap, notes } = planGhostActions(readQueued(), nowMs, minAgeMs)
+  if (!Number.isFinite(minAgeMs) || minAgeMs < 0) throw new Error('invalid --min-age-minutes')
+  const runs = readQueued()
+  for (const run of runs) {
+    if (run.status !== 'queued' || !Number.isSafeInteger(run.id) || run.id <= 0 ||
+        !(nowMs - Date.parse(run.created_at) >= minAgeMs)) continue
+    const endpoint = `repos/${repo}/actions/runs/${run.id}`
+    run.recordMissing = io.recordMissing(endpoint)
+    if (!run.recordMissing) continue
+    const jobs = io.readJson(['api', `${endpoint}/jobs?filter=all&per_page=1`])
+    if (!Number.isSafeInteger(jobs?.total_count) || jobs.total_count < 0) throw new Error('unreadable run jobs count')
+    run.jobsCount = jobs.total_count
+  }
+  const { reap, notes } = planGhostActions(runs, nowMs, minAgeMs)
   for (const note of notes) log(`ghost sweep: ${note.action}${note.id ? ` run ${note.id}` : ''}: ${note.reason}`)
   if (!reap.length) {
     log('ghost sweep: no wedged queued runs.')
@@ -166,10 +196,12 @@ function argValue(argv, flag) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const argv = process.argv.slice(2)
   try {
-    const minAgeMinutes = Number(argValue(argv, '--min-age-minutes') ?? 30)
+    const minAgeMinutes = argv.includes('--min-age-minutes')
+      ? Number(argValue(argv, '--min-age-minutes')?.trim() || NaN)
+      : 30
     const result = runGhostSweep({
       repo: argValue(argv, '--repo') ?? process.env.GITHUB_REPOSITORY,
-      minAgeMs: Math.max(0, minAgeMinutes) * 60000,
+      minAgeMs: minAgeMinutes * 60000,
       dryRun: argv.includes('--dry-run'),
     })
     // Red on unreaped ghosts: they hold concurrency groups and silence is
