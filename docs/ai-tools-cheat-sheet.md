@@ -69,8 +69,7 @@ repositories only; prose runs `bin/ai-doc-safety` first). Exit 4 (`NOT QUEUED`)
 means it is open, ready, unqueued and has no auto-merge, confirmed 60 seconds
 apart: queue it and wait again, or pass `--allow-unqueued` to wait on purpose
 (Albert reviews it first, check results only, or no merge queue).
-On `STILL-WAITING` rerun the printed command. Prose-only PRs do not wait for
-checks unless `--reviewer-approval` is given.
+On `STILL-WAITING` rerun the printed command.
 
 The waiter names the reason it stopped, each with one what-to-do line:
 `billing lock` (account spending limit — only the owner can fix the payment
