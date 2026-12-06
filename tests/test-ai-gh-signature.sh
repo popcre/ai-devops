@@ -14,8 +14,8 @@ py="$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)"
 run() { "$py" "$tool" "$@"; }
 
 # One fixture store per app, plus a session env that must not leak in.
-export AI_GH_SIG_MIMO_DB="$work/mimo.db"
-export AI_GH_SIG_ZCODE_DB="$work/zcode.db"
+export AI_GH_SIG_MIMO_DB="$work/mimo#test.db"
+export AI_GH_SIG_ZCODE_DB="$work/zcode#test.db"
 export AI_GH_SIG_CLAUDE_PROJECTS="$work/claude-projects"
 export AI_GH_SIG_CODEX_INDEX="$work/codex-index.jsonl"
 export AI_GH_SIG_ANTIGRAVITY_DIR="$work/antigravity"
@@ -36,12 +36,12 @@ AGY_OVERSIZE_ID="66666666-7777-4888-8999-aaaaaaaaaaaa"
 "$py" - "$work" <<'PYEOF'
 import json, os, sqlite3, sys
 work = sys.argv[1]
-con = sqlite3.connect(os.path.join(work, "mimo.db"))
+con = sqlite3.connect(os.environ["AI_GH_SIG_MIMO_DB"])
 con.execute("create table session (id text primary key, title text not null)")
 con.execute("insert into session values (?, ?)",
             ("ses_ffe5e2d8d4fcdffeS1R1pHQ7vt", 'Tracing "AI" sessions'))
 con.commit(); con.close()
-con = sqlite3.connect(os.path.join(work, "zcode.db"))
+con = sqlite3.connect(os.environ["AI_GH_SIG_ZCODE_DB"])
 con.execute("create table tasks (task_id text primary key, title text not null, cli_title text)")
 con.execute("insert into tasks values (?, ?, ?)",
             ("sess_9ed78740-9d9d-4622-9fbd-09f4b00dd4d7",
@@ -95,6 +95,8 @@ expect_sig() {
 expect_sig "mimo resolves the session title" \
   "Posted by MiMo chat \"Tracing 'AI' sessions\" (ses_ffe5e2d8)" \
   --app mimo --id "$MIMO_ID"
+expect_sig "unsafe short id falls back to unknown" \
+  "Posted by Codex chat (unknown)" --app codex --id $'a)\nb'
 expect_sig "mimo short id keeps the ses_ prefix" \
   "Posted by MiMo chat \"Tracing 'AI' sessions\" (ses_ffe5e2d8)" \
   --app mimo --id "$MIMO_ID"
