@@ -292,14 +292,17 @@ def recently_committed(repo: Path, days: int, today: dt.date) -> set[str] | None
         if git(repo, "rev-parse", "--is-shallow-repository").strip() == "true":
             return None
         since = (today - dt.timedelta(days=days)).isoformat()
-        raw = git(repo, "log", f"--since={since}T00:00:00", "--name-only", "--format=", "-z", "HEAD")
+        raw = git(repo, "log", f"--since={since}T00:00:00", "--diff-merges=first-parent", "--name-only", "--format=", "-z", "HEAD")
         dirty = git(repo, "status", "--porcelain", "-z", "--untracked-files=no")
     except ConfigError:
         return None
     seen = {normalize(p) for p in re.split(r"[\0\n]", raw) if p}
-    for entry in dirty.split("\0"):
+    entries = iter(dirty.split("\0"))
+    for entry in entries:
         if len(entry) > 3:
             seen.add(normalize(entry[3:]))
+            if "R" in entry[:2] or "C" in entry[:2]:
+                next(entries, None)  # The source path occupies a separate field.
     return seen
 
 
@@ -451,7 +454,7 @@ def main(argv: list[str] | None = None) -> int:
         if not (repo / ".git").exists():
             raise ConfigError(f"Not a Git working tree: {repo}")
         faults, wrote = run(repo, args)
-    except (ConfigError, ValueError) as exc:
+    except (ConfigError, OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     if args.json:

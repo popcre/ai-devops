@@ -303,6 +303,32 @@ class DocHealthTests(unittest.TestCase):
             ["status-stale docs/old.md status is current but no commit in 120 days; re-confirm"],
         )
 
+    def test_index_write_error_exits_two(self) -> None:
+        self.repo.write("docs", "blocks the index directory")
+        self.repo.commit()
+        result = self.repo.run("--fix-index")
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(result.stderr.startswith("ERROR:"), result.stderr)
+
+    def test_document_added_in_merge_commit_is_recent(self) -> None:
+        self.repo.fix_and_commit()
+        self.repo.git("checkout", "-b", "topic")
+        self.repo.write("topic.txt", "topic")
+        self.repo.commit()
+        self.repo.git("checkout", "main")
+        self.repo.git("merge", "--no-ff", "--no-commit", "topic")
+        self.repo.write("docs/merged.md", header())
+        self.repo.fix_and_commit()
+        self.assertEqual(self.faults(), [])
+
+    def test_rename_source_cannot_mask_a_stale_document(self) -> None:
+        self.repo.write("xxxdocs/old.md", header() + "source")
+        self.repo.write("docs/old.md", header() + "stale")
+        self.repo.fix_and_commit()
+        self.repo.git("mv", "xxxdocs/old.md", "docs/new.md")
+        faults = self.faults("--today", "2099-01-01")
+        self.assertEqual([f.split()[1] for f in faults if f.startswith("status-stale ")], ["docs/old.md"])
+
 
 if __name__ == "__main__":
     unittest.main()
