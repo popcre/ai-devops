@@ -508,7 +508,7 @@ exit 127
         # identity. Renames must not change who owns the claim.
         for body, expected in (
                 (f'Posted by Codex chat "Pull latest ai-devops repo" ({SESSION[:8]}) on edge-dev', 1),
-                (f'Posted by Codex chat "renamed session" ({SESSION[:8]}) on edge-dev', 1),
+                (f'posted by Codex chat "renamed session" ({SESSION[:8]}) on edge-dev', 1),
                 (f'Posted by Claude chat ({SESSION[:8]}) on hetz', 1),
                 (f'Posted by Codex chat "name" ({SESSION}) on edge-dev', 1),
                 (f'Posted by Codex chat "name" ({FOREIGN[:8]}) on edge-dev', 0),
@@ -546,13 +546,17 @@ exit 127
     def test_lease_free_zcode_signature_blocks_zcode_session(self):
         zcode = "sess_9ed78740-9d9d-4622-9fbd-09f4b00dd4d7"
         row = nonclaim_issue(5453, ["db-claim"])
-        row["body"] = f'Posted by ZCode chat "shared-db sweep" ({zcode[:13]}) on edge-dev'
+        row["body"] = f'Posted by ZCode chat "shared-db sweep" ({zcode[:13].upper()}) on edge-dev'
         env = self.env.copy()
         env.pop("CODEX_THREAD_ID", None)
         self.write_data({"open_pages": [[row]]})
         result = self.run_check("--session-id", zcode, env=env)
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertEqual(self.summary(result)["blocking_claims"], [{"issue": 5453}])
+        row["body"] = f"Unrecognized owner {zcode.upper()}"
+        self.write_data({"open_pages": [[row]]})
+        result = self.run_check("--session-id", zcode, env=env)
+        self.assertEqual(result.returncode, 2, result.stdout)
 
     def test_antigravity_env_vars_are_accepted_and_disagreements_fail_closed(self):
         for var in ("ANTIGRAVITY_CONVERSATION_ID", "AGY_CONVERSATION_ID"):

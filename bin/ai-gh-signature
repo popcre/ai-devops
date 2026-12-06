@@ -27,6 +27,7 @@ Store roots are overridable for tests:
 
 import json
 import os
+from pathlib import Path
 import re
 import socket
 import sqlite3
@@ -78,10 +79,12 @@ def home():
 
 
 def short_id(sid):
-    m = re.match(r"^(ses+_)(.*)$", sid)
-    if m:
-        return m.group(1) + m.group(2)[:8]
-    return sid[:8]
+    prefix = re.match(r"^sess?_", sid, re.IGNORECASE)
+    start = prefix.end() if prefix else 0
+    token = sid[start:start + 8]
+    if not re.fullmatch(r"[A-Za-z0-9]+", token):
+        return "unknown"
+    return sid[:start].lower() + token
 
 
 def sanitize_name(raw):
@@ -106,7 +109,7 @@ def lookup_mimo(sid):
     )
     if not os.path.isfile(path):
         return ""
-    uri = "file:" + path.replace("\\", "/") + "?mode=ro"
+    uri = Path(path).absolute().as_uri() + "?mode=ro"
     try:
         con = sqlite3.connect(uri, uri=True)
         try:
@@ -124,7 +127,7 @@ def lookup_zcode(sid):
     )
     if not os.path.isfile(path):
         return ""
-    uri = "file:" + path.replace("\\", "/") + "?mode=ro"
+    uri = Path(path).absolute().as_uri() + "?mode=ro"
     try:
         con = sqlite3.connect(uri, uri=True)
         try:
@@ -342,7 +345,7 @@ def lookup_antigravity(sid):
     db_path = os.path.join(root, "conversation_summaries.db")
     if not os.path.isfile(db_path):
         return ""
-    uri = "file:" + db_path.replace("\\", "/") + "?mode=ro"
+    uri = Path(db_path).absolute().as_uri() + "?mode=ro"
     try:
         con = sqlite3.connect(uri, uri=True)
         try:
