@@ -541,7 +541,7 @@ Dependencies: Phases A–D.
 
 Change:
 
-- `models_comparison_grok_kim_glm.md`: add a dated report separating Kimi's completed-work quality from Windows transport availability; document this incident and the fixed behavior.
+- `docs/archive/models_comparison_grok_kim_glm.md`: add a dated report separating Kimi's completed-work quality from Windows transport availability; document this incident and the fixed behavior.
 - `docs/model-setup.md`: document `KIMI_CODE_HOME` and its security boundary.
 - `docs/configuration.md`: document new wrapper settings and job-state location.
 - `docs/development.md` and `docs/architecture.md`: document detached lifecycle, completion, recovery, and testing.
