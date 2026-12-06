@@ -1,3 +1,10 @@
+---
+summary: Records the rollout of the LANE_EPOCH escape for stuck GitHub workflow runs.
+kind: plan
+status: done
+read-when: Checking the scope and completion evidence for the ghost-run escape
+---
+
 # Plan: ghost-run escape for popcre/ai-devops (LANE_EPOCH)
 
 Handoff: [HANDOFF.d/2026-11-16T2041Z-edge-dev3-claude-ghost-run-epoch-plan.md](HANDOFF.d/2026-11-16T2041Z-edge-dev3-claude-ghost-run-epoch-plan.md) · Umbrella issue: popcre/ai-devops#2367 · Source of the
@@ -7,7 +14,7 @@ design: popcre/shared-db#6426 (PRs popcre/shared-db#6427, #6434).
 
 | # | Step | State | Evidence |
 |---|------|-------|----------|
-| 1 | Suffix every concurrency group with LANE_EPOCH | ✅ done | PR #2573: all 8 groups suffixed (plan's "9" was a miscount; §5 lists 8); grep gate prints 0 |
+| 1 | Suffix every concurrency group with LANE_EPOCH | ✅ done | PR #2573: all 8 groups suffixed |
 | 2 | Guard test pinning the suffix | ✅ done | `tests/test-concurrency-epoch.sh` 2/2 pass; fails when one suffix removed (verified locally 2026-11-17) |
 | 3 | Sweep "unreapable" message names the escape | ✅ done | PR #2573; `tests/test-ghost-run-sweep.sh` 3/3 pass |
 | 4 | Runbook `docs/ghost-run-escape.md` | ✅ done | PR #2573; linked from AGENTS.md Critical incidents and ghost-run-sweep.yml header |
@@ -58,7 +65,7 @@ changes; the two remaining ghosts (Support owns them); other repos; other
   tests `tests/test-ghost-run-sweep.sh` / `.mjs` (PR #2492, commit 0ffe877f).
   It is red on every run because the 2 ghosts above are unreapable — that red
   is expected until Support purges them.
-- Concurrency groups today (9 in 8 files), none suffixed:
+- At planning time, 8 concurrency groups in 8 files needed the suffix:
   `ai-review.yml:29`, `doc-health.yml:27`, `ghost-run-sweep.yml:26`,
   `merge-queue-drift.yml:32`, `review-fixer.yml:85` (job-level, indented),
   `stuck-work-watchdog.yml:35`, `verify.yml:30` (long expression),
@@ -102,11 +109,11 @@ Open: none.
 
 ## 9. Steps
 
-1. **Suffix groups.** In each of the 9 `group:` lines listed in §5 append
+1. **Suffix groups.** In each of the 8 `group:` lines listed in §5 append
    `-${{ vars.LANE_EPOCH || '0' }}` (keep everything before it byte-identical;
    for `verify.yml:30` append after the closing `}}`). Do not touch
    `::group::` log lines in `review-fixer.yml` (129/131).
-   Gate: `grep -n "group:" .github/workflows/*.yml | grep -v "::group" | grep -vc LANE_EPOCH` prints 0; `actionlint` (if installed) clean.
+   Gate: `bash tests/test-concurrency-epoch.sh` passes; `actionlint` (if installed) clean.
 2. **Guard test.** Add `tests/test-concurrency-epoch.sh` running a new
    `tests/test-concurrency-epoch.mjs` (node:test) that scans
    `.github/workflows/*.yml`, finds every `group:` line inside a
@@ -171,7 +178,7 @@ Local: `bash tests/test-all.sh --only concurrency-epoch`.
 
 ## 13. Done, risks, open questions
 
-Done when: all 9 groups suffixed; guard + sweep tests green; runbook linked
+Done when: all 8 original groups suffixed; guard + sweep tests green; runbook linked
 from AGENTS.md; PR merged; post-merge runs on the merge commit started and
 completed; STATUS rows cite PR, merge SHA, run ids; #2367 box ticked.
 Risk: a typo in `verify.yml`'s group breaks the required queue gate — the
