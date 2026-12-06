@@ -186,6 +186,7 @@ def seed_models(xdg, env):
         age = None
     if age is None or age > MODELS_MAX_AGE:
         url = os.environ.get("AI_OPENCODE_MODELS_URL") or MODELS_URL
+        tmp = shared + f".{os.getpid()}.tmp"
         try:
             import urllib.request
             # models.dev refuses Python's default user agent (HTTP 403).
@@ -195,17 +196,26 @@ def seed_models(xdg, env):
             if not isinstance(json.loads(data), dict):
                 raise ValueError("not a catalogue")
             os.makedirs(os.path.dirname(shared), exist_ok=True)
-            tmp = shared + f".{os.getpid()}.tmp"
             with open(tmp, "wb") as fh:
                 fh.write(data)
             os.replace(tmp, shared)
         except Exception:  # offline or bad reply: fall back to any older copy
-            pass
+            print("Model catalogue refresh failed; using the available catalogue.", file=sys.stderr)
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
     if not os.path.isfile(shared):
         return None
     dest = os.path.join(xdg, "cache", "opencode", "models.json")
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    shutil.copyfile(shared, dest)
+    tmp = dest + f".{os.getpid()}.tmp"
+    try:
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.copyfile(shared, tmp)
+        os.replace(tmp, dest)
+    except OSError:
+        print("Model catalogue copy failed; using OpenCode's fallback.", file=sys.stderr)
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        return None
     env["OPENCODE_MODELS_PATH"] = dest
     return dest
 
