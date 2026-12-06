@@ -262,7 +262,7 @@ it to him produces a coin-flip dressed as a decision, recorded as owner
 judgement. Never expose secrets or licensed rows.
 
 After every review, append objective evidence to
-`C:\repos\ai-devops\models_comparison_grok_kim_glm.md` through an ai-devops PR:
+`C:\repos\ai-devops\docs\archive\models_comparison_grok_kim_glm.md` through an ai-devops PR:
 issue/PR, model/version requested and proven, verdict, confirmed and disproved
 findings, defects caught, false positives, policy/tool adherence, continuity,
 latency, turns, tokens/cache/cost only when reported, and final outcome. Kimi's

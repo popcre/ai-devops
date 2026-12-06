@@ -100,7 +100,7 @@ Production Supabase project: `<protected-shared-prod-ref>`. Preview branch/proje
 
 ## 3. What triggered this work
 
-Albert reported that five applications had waited for days while the shared-db orchestrator ran interminably, declared chains of dependencies, and rarely completed jobs. The full evidence is in `shared-db_orchestrator_failure_analysis.md`.
+Albert reported that five applications had waited for days while the shared-db orchestrator ran interminably, declared chains of dependencies, and rarely completed jobs. The full evidence is in `docs/archive/shared-db_orchestrator_failure_analysis.md`.
 
 The 2026-08-16 orchestrator marker ran for roughly 17 hours. Priority issues #853 and #764 crossed into later sessions. #1049 was initially treated as complete at merge although production had not run. #1090 and #1115 accumulated tooling and history prerequisites. Sample Tracking issue #975 closed while its live outcome remained unfinished. Non-database issue #1113 consumed orchestrator attention. The session opened five more handover issues while inherited application blockers remained.
 
@@ -335,7 +335,7 @@ Change in `ai-devops`:
 - `templates/system/CLAUDE-global.md`
 - `docs/skills-map.md`
 - `AGENTS.md`
-- `shared-db_orchestrator_failure_analysis.md` with a short “replacement plan” link only; preserve the postmortem text
+- `docs/archive/shared-db_orchestrator_failure_analysis.md` with a short “replacement plan” link only; preserve the postmortem text
 - add a secret-free memory fact under `memory/shared-db/` pointing to this plan’s STATUS table
 - update `bin/ai-install-skills` or drift tests only if needed to prove installed-source equality
 
