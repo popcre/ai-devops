@@ -290,7 +290,8 @@ FAKE_AGY = textwrap.dedent("""\
         a = sys.argv[1:]
         settings = open(a[a.index("--settings") + 1]).read() if "--settings" in a else None
         json.dump({"args": a, "cwd": os.getcwd(), "prompt_len": len(prompt),
-                   "prompt_head": prompt[:40], "settings": settings}, fh)
+                   "prompt_head": prompt[:40], "settings": settings,
+                   "disable_update": os.environ.get("AGY_CLI_DISABLE_AUTO_UPDATE")}, fh)
     mode = open(state + ".mode").read().strip()
     if mode == "approve":
         print(json.dumps({"conversation_id": "cid-1", "status": "SUCCESS",
@@ -364,6 +365,7 @@ class AntigravityReviewTests(unittest.TestCase):
         rc, res = self.run_review("approve")
         self.assertEqual((rc, res["verdict"], res["provider"]), (0, "APPROVE", "antigravity"))
         recorded = json.load(open(self.state + ".args"))
+        self.assertEqual(recorded["disable_update"], "true")
         self.assertIn("--mode", recorded["args"])
         self.assertEqual(recorded["args"][recorded["args"].index("--mode") + 1], "plan")
         self.assertNotEqual(os.path.realpath(recorded["cwd"]), os.path.realpath(self.repo))

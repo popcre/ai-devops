@@ -14,6 +14,7 @@ mkdir -p "$TMP/bin"
 cat > "$TMP/bin/agy" <<'EOF'
 #!/usr/bin/env bash
 set -e
+[ "${AGY_CLI_DISABLE_AUTO_UPDATE:-}" = true ]
 case "${MOCK_USAGE_CASE:-full}" in
  full) cat <<'JSON'
 {"conversation_id":"","status":"SUCCESS","response":"","duration_seconds":0,"num_turns":0,"command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.8757114410400391,"reset_time":"2036-09-11T01:34:29Z"},{"id":"gemini-5h","name":"Five Hour Limit Remaining","window":"5h","remaining_fraction":0.25,"reset_time":"2036-09-07T04:30:29Z"}]},{"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":1,"reset_time":"2036-09-14T01:21:58Z"}]}]}}}
