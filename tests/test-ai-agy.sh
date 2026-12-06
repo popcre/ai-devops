@@ -205,5 +205,16 @@ else
   fail "hook installer did not fail closed on jq error: rc=$rc leftover='$leftover_tmp' out='$out'"
 fi
 
+# Headless runs must not let agy replace itself mid-run (usage dump, no answer).
+UPD_CLI="$TMP_ROOT/fake-agy-update"
+printf '#!/usr/bin/env bash\necho "UPD:${AGY_CLI_DISABLE_AUTO_UPDATE:-unset}"\n' > "$UPD_CLI"
+chmod +x "$UPD_CLI"
+out="$(AI_AGY_CLI="$UPD_CLI" "$AI_AGY" ask "hello" 2>&1 || true)"
+if printf '%s' "$out" | grep -q 'UPD:1'; then
+  ok "ask disables agy self-update for the headless run"
+else
+  fail "ask did not disable agy self-update: $out"
+fi
+
 printf '\nSummary: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

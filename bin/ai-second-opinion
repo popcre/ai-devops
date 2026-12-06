@@ -513,7 +513,9 @@ def run_antigravity_turn(provider, sdir, meta, prompt, spec):
     agy = ars.resolve_antigravity()
     if not agy:
         die(f"{provider}: antigravity CLI (agy) not found.", 3)
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1",
+           # A mid-run agy self-update dumps usage text instead of an answer.
+           "AGY_CLI_DISABLE_AUTO_UPDATE": "1"}
     for n in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME",
               "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LANG", "TMPDIR",
               "TEMP", "TMP", "SYSTEMROOT", "PATHEXT", "COMSPEC", "WINDIR",

@@ -774,7 +774,10 @@ def run_antigravity_once(spec, prompt, work, timeout, observe=None):
     agy = resolve_antigravity()
     if not agy:
         return None, "", "local: antigravity CLI (agy) not found", None
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1",
+           # agy replaces its own binary mid-run when it self-updates, which turns
+           # a headless turn into a usage dump; updates stay with `agy update`.
+           "AGY_CLI_DISABLE_AUTO_UPDATE": "1"}
     for n in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME",
               "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "LANG", "TMPDIR",
               "TEMP", "TMP", "SYSTEMROOT", "COMSPEC", "PATHEXT", "WINDIR",
