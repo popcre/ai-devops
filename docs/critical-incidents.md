@@ -629,9 +629,9 @@ later run of that workflow on that ref — the 2026-11-06 case that forced a fre
 PR. Most standing ghosts sit on dead refs (merged PR branches) and block nothing;
 a schedule ghost coexisted with the same workflow running green every few hours.
 
-**Fix:** ghost sweepers reap the signature every 10 minutes and go red naming
-anything they cannot remove — shared-db `lane-watchdog.mjs --sweep-ghosts`
-(PR #6216) and ai-devops `tools/ci/ghost-run-sweep.mjs` + `ghost-run-sweep.yml`
+**Fix:** sweepers remove wedged runs when GitHub allows it and flag those that remain.
+Shared-db checks every 10 minutes with `lane-watchdog.mjs --sweep-ghosts`
+(PR #6216). Ai-devops checks every 30 minutes with `tools/ci/ghost-run-sweep.mjs` + `ghost-run-sweep.yml`
 (PR #2492). A purge of the 22 standing records was filed with GitHub Support on
 2026-11-12 ~8:05 PM EST (Actions → Stuck workflow; record IDs on
 [popcre/shared-db#6215](https://github.com/popcre/shared-db/issues/6215)) and

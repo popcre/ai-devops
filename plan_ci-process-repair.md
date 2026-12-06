@@ -48,7 +48,7 @@ read-when: Working on CI process, ci-red, or required-check repair
 | 6.0 | 2026-12-02 re-measure, Phases 0/1/3/4 | ✅ done except one outside stop | pull_request_target default block cleared by repo Actions policies 19862/19863; leftover claim shared-db #7010 closed; ai-devops #3070; shared-db #7425 (ci-red owner, live #7448), #7436 (order intake, live run 47027911918). Open: ghost run 44471863119 needs GitHub Support (shared-db #7438) |
 | 6.1 | 7-day live acceptance against the targets in section 13 | 🟡 measured, 5/10 pass | [2026-11-14 baseline](tests/verification/ci-process/acceptance-2026-11-14.md). On 2026-11-18, three consecutive green queue landings closed [#2513](https://github.com/popcre/ai-devops/issues/2513#issuecomment-6987127677). The full seven-day score still needs remeasurement after #2514. |
 
-**A fresh session starts at step 6.1** (step 5.2 is complete).
+**A fresh session starts at step 6.1** (step 5.2 is complete). Step 4.3 still needs red-run-only monitors wired through the 1.4 route.
 Phases 1 to 5 can run in parallel where open, one
 session per phase. Re-read later phases before starting each one, because the
 existing owners below keep landing work.
@@ -60,7 +60,7 @@ are recorded here so no session re-derives or re-fixes them:
 
 | Work | State | Evidence |
 |---|---|---|
-| Ghost run records (queued forever, zero jobs, GET/DELETE 404 or 403, cancel refused) get a sweeper | ✅ done | shared-db PR #6216 reaps queued runs older than 30 min every 10 min via `lane-watchdog.mjs --sweep-ghosts` and goes red naming anything it cannot remove; ai-devops PR #2492 ports it as `tools/ci/ghost-run-sweep.mjs` + `ghost-run-sweep.yml`. Tracking: popcre/shared-db#6215 (live-proof box open) |
+| Ghost run records (queued forever, zero jobs, GET/DELETE 404 or 403, cancel refused) get a sweeper | ✅ done | shared-db PR #6216 reaps queued runs older than 30 min every 10 min via `lane-watchdog.mjs --sweep-ghosts` and goes red naming anything it cannot remove; ai-devops PR #2492 ports it as `tools/ci/ghost-run-sweep.mjs` + `ghost-run-sweep.yml`, scheduled every 30 minutes. Tracking: popcre/shared-db#6215 (live-proof box open) |
 | Documents-only gate false reds ("Lightweight authorization refused" on ordinary code PRs) | ✅ done | shared-db PR #6216: status-history read retried once before a revocation verdict (a transient blip manufactured the red); an unreadable change set reports "Not applicable" green and routes to the guarded checks. Red on that gate now means revocation and nothing else (#2838 follow-through) |
 | no-progress alarm dead on arrival (`actions: read` missing) | ✅ done | shared-db PR #6216 adds the permission (review finding popcre/shared-db#5922 item 1; that issue's other findings stay open) |
 
