@@ -270,9 +270,9 @@ export AI_REVIEW_LIFECYCLE_DIR="$TMP/review-lifecycle"
 LIB_REVIEWER_APPROVAL_BIN="$ROOT/bin"
 appr_file(){ mint_reviewer_approval "$TMP" "$1" plan-review; }
 WAIT_APPROVAL="$(appr_file "$GR" pr-wait "$ROOT/bin/ai-task-gates")"
-OUT="$( cd "$GR" && AI_TASK_GATES_MODE=standard bash "$CMD" 1 --repo popcre/ai-devops --timeout-minutes 0 --reviewer-approval "$WAIT_APPROVAL" 2>&1 )"; RC=$?
+OUT="$( cd "$GR" && AI_TASK_GATES_MODE=standard AI_PR_WAIT_TEST_MARKER="$TMP/approval-called" AI_PR_WAIT_TEST_CLOCK="$TMP/approval-clock" PATH="$TMP/bin:$PATH" bash "$CMD" 1 --repo popcre/ai-devops --timeout-minutes 1 --interval 60 --reviewer-approval "$WAIT_APPROVAL" 2>&1 )"; RC=$?
 check "a wait with a reviewer approval reaches the normal checks (gate allows pr-wait)" \
-  "test '$RC' -eq 3 && printf '%s' \"$OUT\" | grep -q 'positive whole number'"
+  "test '$RC' -eq 2 && test -e '$TMP/approval-called'"
 
 printf 'select 1;\n' > "$GR/migration.sql"
 OUT="$( cd "$GR" && AI_TASK_GATES_MODE=standard bash "$CMD" 1 --repo popcre/ai-devops --timeout-minutes 1 2>&1 )"; RC=$?
