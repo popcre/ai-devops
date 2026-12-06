@@ -283,6 +283,17 @@ does not remove the separate suspended-membership restriction.
 
 ## Reviewer lookup table (wrapper → pin → reroute)
 
+On Windows host 4837, `AGY_CLI_DISABLE_AUTO_UPDATE=1` still launched the
+agy updater. With `true`, agy logged “Auto-update disabled via environment
+variable” (commit `3d882148`, #3161). The earlier incident produced usage
+text instead of an answer after agy.exe replaced itself (#3160). Those
+records omit the exact command and CLI version. The offline tests check
+which value reaches agy.
+
+The frozen `ai-gemini` wrapper still passes `1`. Correcting it requires
+a new live qualification because the existing record pins the wrapper's
+contents and automatic requalification only handles runtime changes.
+
 One unowned reference for "this reviewer is down — which wrapper do I fix,
 what pin applies, where do I go next." Membership truth stays with the
 shared-db allocator and `config/reviewer-registry.json` (rule 1). This table

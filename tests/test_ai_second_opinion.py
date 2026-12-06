@@ -392,7 +392,8 @@ FAKE_AGY = textwrap.dedent("""\
     prompt = sys.stdin.read()
     args = sys.argv[1:]
     with open(os.path.join(state, "agy-calls.jsonl"), "a") as fh:
-        fh.write(json.dumps({"args": args, "prompt": prompt, "cwd": os.getcwd()}) + "\\n")
+        fh.write(json.dumps({"args": args, "prompt": prompt, "cwd": os.getcwd(),
+                             "disable_update": os.environ.get("AGY_CLI_DISABLE_AUTO_UPDATE")}) + "\\n")
     mode = open(os.path.join(state, "mode")).read().strip() if os.path.exists(os.path.join(state, "mode")) else "ok"
     if mode == "auth":
         print(json.dumps({"conversation_id": "", "status": "ERROR", "response": "",
@@ -464,6 +465,7 @@ class AntigravitySecondOpinion(unittest.TestCase):
         self.assertIn("--conversation", calls[1]["args"])
         self.assertEqual(calls[1]["args"][calls[1]["args"].index("--conversation") + 1], "cid_fake1")
         for call in calls:
+            self.assertEqual(call["disable_update"], "true")
             args = call["args"]
             with open(args[args.index("--settings") + 1], encoding="utf-8") as fh:
                 allow = json.load(fh)["permissions"]["allow"]
