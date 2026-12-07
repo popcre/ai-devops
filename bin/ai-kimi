@@ -979,7 +979,7 @@ build_prompt_file() {
   [ -s "$body" ] || die "the prompt is empty."
   # A review gets the packet preamble first; an implement run does not (it has a
   # shell and works in its own worktree, so there is nothing to hand it).
-  if [ -n "$PACKET_HASH" ]; then { printf '%s' "$PACKET_PREAMBLE"; review_rules_text; echo; echo '---'; echo; } > "$dest"; else : > "$dest"; fi
+  if [ -n "$PACKET_HASH" ]; then { printf '%s' "$PACKET_PREAMBLE"; if [ "${OPT_REVIEW_KIND:-diff}" = diff ]; then review_rules_text; echo; echo '---'; echo; fi; } > "$dest"; else : > "$dest"; fi
   cat "$body" >> "$dest"
   rm -f "$body"
   if [ "${OPT_REVIEW_KIND:-diff}" = diff ]; then printf '%s' "$PROMPT_FOOTER" >> "$dest"

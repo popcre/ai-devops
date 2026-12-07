@@ -646,9 +646,30 @@ def sandbox_work_dir(spec):
         path = os.path.join(root, "ai-review-work-" + secrets.token_hex(8))
         if os.path.exists(path):
             continue
-        create_review_dir(path)
+        try:
+            create_review_dir(path)
+        except OSError as exc:
+            # A fresh machine: Codex creates its sandbox accounts on its first
+            # sandboxed run, not at install. Make that run once, then retry.
+            if "no Codex sandbox accounts" not in str(exc) or not provision_codex_sandbox():
+                raise
+            create_review_dir(path)
         return path
     raise FileExistsError("no unused review checkout name")
+
+
+def provision_codex_sandbox():
+    """One trivial read-only Codex run, which sets up its Windows sandbox accounts."""
+    codex = resolve_codex()
+    if not codex:
+        return False
+    try:
+        subprocess.run([codex, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only",
+                        "-"], input="Reply with exactly: PONG\n", capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=300, cwd=tempfile.gettempdir())
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return True
 
 
 def make_workspace(repo, head, provider, tmp, spec=None, cache=None, affinity_id=None, work_root=None):
