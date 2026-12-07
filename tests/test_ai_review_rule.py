@@ -142,6 +142,8 @@ class RuleTests(unittest.TestCase):
                      "[Security.Principal.SecurityIdentifier]'S-1-5-32-545','ReadAndExecute','None','None','Allow'));"
                      "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
                      "[Security.Principal.SecurityIdentifier]'S-1-5-32-546','ReadData','ObjectInherit','None','Deny'));"
+                     "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
+                     "[Security.Principal.SecurityIdentifier]'S-1-5-21-1-2-3-4242','ReadAndExecute','ContainerInherit,ObjectInherit','None','Allow'));"
                      "if($ext){$ext::SetAccessControl($d,$a)}else{$d.SetAccessControl($a)}")
             subprocess.run([shell, "-NoProfile", "-Command", setup], env=dict(os.environ, P=parent),
                            check=True, capture_output=True)
@@ -159,6 +161,11 @@ class RuleTests(unittest.TestCase):
             # Codex sandbox gets no access at all (a shared TEMP's Everyone/Users).
             self.assertNotIn("S-1-1-0", rights)
             self.assertNotIn("S-1-5-32-545", rights)           # folder-only grant not inherited
+            self.assertNotIn("S-1-5-21-1-2-3-4242", rights)    # unresolved account gets nothing
+            me = subprocess.run([shell, "-NoProfile", "-Command",
+                                 "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value"],
+                                capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(int(rights[me]) & 0x1F01FF, 0x1F01FF)  # creator keeps full control
             # The file-only deny for Guests still reaches a file inside the copy.
             fpath = os.path.join(child, "f.txt")
             with open(fpath, "w", encoding="utf-8") as fh:

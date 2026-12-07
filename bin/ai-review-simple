@@ -572,6 +572,11 @@ $ext = 'System.IO.FileSystemAclExtensions' -as [type]
 if ($ext) { $from = $ext::GetAccessControl($parent, $sections) } else { $from = $parent.GetAccessControl($sections) }
 # SYSTEM, Administrators, OWNER RIGHTS (the creator: this user), this user.
 $trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-3-4', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+# Codex's local sandbox accounts and group, by SID (names never trusted alone).
+$codexSids = @()
+foreach ($n in @('CodexSandboxUsers', 'CodexSandboxOffline', 'CodexSandboxOnline')) {
+  try { $codexSids += ([Security.Principal.NTAccount]::new($env:COMPUTERNAME, $n)).Translate([Security.Principal.SecurityIdentifier]).Value } catch { }
+}
 $readMask = [int]([Security.AccessControl.FileSystemRights]'ReadAndExecute,Synchronize')
 $ci = [Security.AccessControl.InheritanceFlags]::ContainerInherit
 $oi = [Security.AccessControl.InheritanceFlags]::ObjectInherit
@@ -599,19 +604,21 @@ foreach ($r in @($from.GetAccessRules($true, $true, $sidType))) {
   $sid = $r.IdentityReference
   $rights = [int]$r.FileSystemRights
   if ($r.AccessControlType -eq 'Allow' -and $trusted -notcontains $sid.Value) {
-    # Read only, and only for the Codex sandbox identities that need it: a
-    # group whose name starts with CodexSandbox, or Codex's own per-machine
-    # sandbox SID, which has no account name. A named account such as Users
-    # (a shared TEMP) gets nothing.
-    $name = $null
-    try { $name = $sid.Translate([Security.Principal.NTAccount]).Value } catch { }
-    if ($name -and $name.Substring($name.LastIndexOf([char]92) + 1) -notlike 'CodexSandbox*') { continue }
+    # Read only, and only for Codex's own sandbox accounts and group (the
+    # local CodexSandbox* identities, matched by SID). Any other account,
+    # including one whose name cannot be resolved, gets nothing.
+    if ($codexSids -notcontains $sid.Value) { continue }
     $rights = $rights -band $readMask
   }
   if ($rights -eq 0) { continue }
   $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid, [Security.AccessControl.FileSystemRights]$rights, $flags, $prop, $r.AccessControlType)
   $sec.AddAccessRule($rule)
 }
+# This user always keeps full control of its own review copy, whatever the
+# temp folder relied on (CREATOR OWNER, for example), so the clone can be
+# written and removed.
+$me = [Security.Principal.SecurityIdentifier][Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$sec.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me, [Security.AccessControl.FileSystemRights]::FullControl, [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit', [Security.AccessControl.PropagationFlags]::None, 'Allow'))
 $dir = [IO.DirectoryInfo]::new($path)
 if ($dir.Exists) { throw "review folder already exists: $path" }
 if ($ext) { $ext::Create($dir, $sec) } else { $dir.Create($sec) }
