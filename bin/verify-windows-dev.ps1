@@ -10,7 +10,7 @@ function Check-Command([string]$Name) {
   $command = Get-Command $Name -ErrorAction SilentlyContinue
   $checks.Add([pscustomobject]@{ Check="command:$Name"; Passed=[bool]$command; Detail=$(if($command){$command.Source}else{'not found'}) })
 }
-@('winget','git','pwsh','node','python','gh','op','gcloud','az','cloudflared','wsl','claude','grok','kimi','vercel','trigger.dev','railway','supabase') | ForEach-Object { Check-Command $_ }
+@('winget','git','pwsh','node','python','gh','op','gcloud','az','cloudflared','wsl','claude','codex','grok','kimi','vercel','trigger.dev','railway','supabase') | ForEach-Object { Check-Command $_ }
 
 $codexApp = Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object {
   $_.Name -like '*Codex*' -or $_.PackageFamilyName -like '*Codex*'
@@ -18,6 +18,13 @@ $codexApp = Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object {
 $checks.Add([pscustomobject]@{
   Check='app:CodexDesktop'; Passed=[bool]$codexApp
   Detail=$(if($codexApp){$codexApp.PackageFullName}else{'Microsoft Store app not found'})
+})
+
+$claudeApp = Get-AppxPackage -Name 'Claude' -ErrorAction SilentlyContinue |
+  Where-Object { $_.PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' } | Select-Object -First 1
+$checks.Add([pscustomobject]@{
+  Check='app:ClaudeDesktop'; Passed=[bool]$claudeApp
+  Detail=$(if($claudeApp){$claudeApp.PackageFullName}else{'Claude desktop app not registered for this user'})
 })
 
 # ZCode desktop app (Windows-only client; machine-wide install). Presence only --

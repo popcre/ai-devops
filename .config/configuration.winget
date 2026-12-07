@@ -59,6 +59,14 @@ properties:
     directives: { description: Install the supported Claude Code package }
     settings: { id: Anthropic.ClaudeCode, source: winget, version: 2.1.229 }
   - resource: Microsoft.WinGet.DSC/WinGetPackage
+    id: ClaudeDesktop
+    directives: { description: Install the Claude Windows desktop app }
+    settings: { id: Anthropic.Claude, source: winget, version: 18.19841.1 }
+  - resource: Microsoft.WinGet.DSC/WinGetPackage
+    id: CodexCLI
+    directives: { description: Install the standalone Codex CLI }
+    settings: { id: OpenAI.Codex, source: winget, version: 0.174.0 }
+  - resource: Microsoft.WinGet.DSC/WinGetPackage
     id: CodexDesktop
     directives: { description: Install the Codex Windows desktop app from Microsoft Store }
     settings: { id: 9PLM9XGG6VKS, source: msstore, version: 26.818.3698.0 }
