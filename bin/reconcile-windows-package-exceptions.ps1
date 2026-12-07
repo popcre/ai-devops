@@ -18,10 +18,38 @@ if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
   throw 'npm is unavailable. The WinGet configuration must install Node.js first.'
 }
 
+# npm global CLIs live in the npm prefix (normally %APPDATA%\npm). The Node.js
+# installer usually adds it to PATH, but not always; add it to the user PATH.
+$npmBin = (& npm.cmd prefix --global | Out-String).Trim()
+if ($npmBin) {
+  $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+  if ($TestOnly) {
+    if (-not (($userPath -split ';') -contains $npmBin) -and
+        -not (([Environment]::GetEnvironmentVariable('Path','Machine') -split ';') -contains $npmBin)) {
+      Result 'npm global bin on PATH' 'MISSING' $npmBin
+    }
+  } elseif (-not (($userPath -split ';') -contains $npmBin)) {
+    [Environment]::SetEnvironmentVariable('Path', (($userPath.TrimEnd(';'), $npmBin) -join ';').TrimStart(';'), 'User')
+    Refresh-Path
+  }
+}
+
+# Codex CLI comes from npm, not WinGet: @latest so every bootstrap run updates
+# it. Remove a WinGet copy so only one codex is on PATH.
+if (-not $TestOnly) {
+  $wingetCodex = @(winget list --id OpenAI.Codex -e --disable-interactivity 2>$null) -match 'OpenAI\.Codex'
+  if ($wingetCodex) {
+    winget uninstall --id OpenAI.Codex -e --disable-interactivity
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not remove the WinGet Codex CLI package (close running codex sessions and rerun).' }
+    Refresh-Path
+  }
+}
+
 foreach ($package in @(
   @{ Name='Vercel CLI'; Npm='vercel@54.15.1'; Command='vercel' },
   @{ Name='Trigger.dev CLI'; Npm='trigger.dev@4.4.6'; Command='trigger.dev' },
-  @{ Name='Railway CLI'; Npm='@railway/cli@5.43.1'; Command='railway' }
+  @{ Name='Railway CLI'; Npm='@railway/cli@5.43.1'; Command='railway' },
+  @{ Name='Codex CLI'; Npm='@openai/codex@latest'; Command='codex' }
 )) {
   if ($TestOnly) {
     $present = [bool](Get-Command $package.Command -ErrorAction SilentlyContinue)

@@ -55,17 +55,9 @@ properties:
     directives: { description: Install Ubuntu for WSL; first-run account creation remains interactive }
     settings: { id: Canonical.Ubuntu, source: winget }
   - resource: Microsoft.WinGet.DSC/WinGetPackage
-    id: ClaudeCode
-    directives: { description: Install the supported Claude Code package }
-    settings: { id: Anthropic.ClaudeCode, source: winget }
-  - resource: Microsoft.WinGet.DSC/WinGetPackage
     id: ClaudeDesktop
     directives: { description: Install the Claude Windows desktop app }
     settings: { id: Anthropic.Claude, source: winget }
-  - resource: Microsoft.WinGet.DSC/WinGetPackage
-    id: CodexCLI
-    directives: { description: Install the standalone Codex CLI }
-    settings: { id: OpenAI.Codex, source: winget }
   - resource: Microsoft.WinGet.DSC/WinGetPackage
     id: CodexDesktop
     directives: { description: Install the Codex Windows desktop app from Microsoft Store }
