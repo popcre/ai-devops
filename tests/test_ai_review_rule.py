@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "bin", "ai-review-simple")
@@ -135,11 +136,42 @@ class RuleTests(unittest.TestCase):
         self.assertIn('spec.get("engine") not in ("antigravity", "codex")', src)
         self.assertIsNone(ars.PROVIDERS["codex"]["key_file"])
 
+    def test_missing_sandbox_accounts_provision_then_retry(self):
+        # Both outcomes, on any OS, with no live Codex run: provisioning that
+        # works gives a review folder; provisioning that fails refuses.
+        missing = OSError("could not create the protected review copy: no Codex sandbox accounts on this machine")
+        for provisioned in (True, False):
+            made = []
+
+            def create(path, _first=[True]):
+                if _first[0]:
+                    _first[0] = False
+                    raise missing
+                made.append(path)
+
+            with mock.patch.object(ars.os, "name", "nt"), \
+                    mock.patch.object(ars, "create_review_dir", side_effect=create), \
+                    mock.patch.object(ars, "provision_codex_sandbox", return_value=provisioned) as prov:
+                if provisioned:
+                    self.assertEqual(ars.sandbox_work_dir({"engine": "codex"}), made[0])
+                else:
+                    with self.assertRaises(OSError):
+                        ars.sandbox_work_dir({"engine": "codex"})
+                    self.assertEqual(made, [])
+            self.assertEqual(prov.call_count, 1)
+
     def test_windows_codex_checkout_outside_private_tmp(self):
         if os.name == "nt" and not CODEX_SANDBOX:
-            # No Codex sandbox accounts: refuse plainly instead of a copy nobody can read.
-            with self.assertRaises(OSError):
-                ars.sandbox_work_dir({"engine": "codex"})
+            # No Codex sandbox accounts: provisioning runs once; if it fails, or
+            # the accounts still do not appear, refuse plainly instead of
+            # making a copy nobody can read. No live Codex run in this test.
+            for provisioned in (False, True):
+                calls = []
+                with mock.patch.object(ars, "provision_codex_sandbox",
+                                       side_effect=lambda: calls.append(1) or provisioned):
+                    with self.assertRaises(OSError):
+                        ars.sandbox_work_dir({"engine": "codex"})
+                self.assertEqual(len(calls), 1)
             return
         outside = ars.sandbox_work_dir({"engine": "codex"})
         if os.name != "nt":

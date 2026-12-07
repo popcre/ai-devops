@@ -76,7 +76,9 @@ state_file_for(){
 
 make_approved_report(){
   local dir="$1" target="$2" operation="${3:-}" exclude digest report report_hash key state_dir
-  local reviewed="${dir}-reviewed"
+  local reviewed="${dir}-reviewed" installed_base
+  # The root commit: at or behind any installed HEAD in these fixtures.
+  installed_base="$(git -C "$dir" rev-list --max-parents=0 "$target" | tail -1)" || return 1
   if [ ! -d "$reviewed" ]; then git -C "$dir" worktree add -q --detach "$reviewed" "$target" || return 1; fi
   [ "$(git -C "$reviewed" rev-parse HEAD)" = "$target" ] || return 1
   dir="$reviewed"
@@ -90,7 +92,9 @@ make_approved_report(){
   case "$operation" in
     legacy-managed-launcher-refresh|first-managed-install|partial-managed-launcher-recovery)
       # The review wrapper records the requested operation in the report table.
-      sed -i "/^| source digest | /a | operation | $(printf '\140')$operation$(printf '\140') |" "$report" ;;
+      sed -i "/^| source digest | /a | operation | $(printf '\140')$operation$(printf '\140') |" "$report"
+      # ...and the installed (base) commit the review covered from.
+      sed -i "/^| reviewed commit | /a | base commit | $(printf '\140')$installed_base$(printf '\140') |" "$report" ;;
   esac
   # Resolve with pwd -P (not realpath) so the stored path matches what
   # reviewer_approval_summary computes via cd+pwd -P on Windows CI runners.
@@ -511,7 +515,7 @@ check 'mentioning a sensitive install mode is not approval' \
   "rc 3 '$TMP/first-install' authorize-install $first_proof --first-install"
 # A report that also approves a sibling operation, or records no operation or a
 # different one, must not authorize the requested operation (issue #658).
-for op_case in sibling missing-row other-row body-row; do
+for op_case in sibling missing-row other-row body-row base-target no-base; do
   cp "$TMP/first-report-backup" "$first_report"
   case "$op_case" in
     sibling) sed -i 's/^Approved first-managed-install\.$/&\nApproved legacy-managed-launcher-refresh./' "$first_report" ;;
@@ -519,6 +523,9 @@ for op_case in sibling missing-row other-row body-row; do
     other-row) sed -i 's/^| operation | .*$/| operation | `partial-managed-launcher-recovery` |/' "$first_report" ;;
     # Reviewer text below "## Result" cannot supply the wrapper's operation row.
     body-row) sed -i '/^| operation | /d; s/^## Result$/&\n\n| operation | `first-managed-install` |/' "$first_report" ;;
+    # The review must start at or before the installed commit (no partial scope).
+    base-target) sed -i "s/^| base commit | .*\$/| base commit | \`$first_target\` |/" "$first_report" ;;
+    no-base) sed -i '/^| base commit | /d' "$first_report" ;;
   esac
   op_hash="$(sha256sum "$first_report" | cut -d' ' -f1)"
   jq --arg hash "$op_hash" '.report_sha256=$hash' "$first_lifecycle" > "$TMP/first-lifecycle-updated"
