@@ -111,10 +111,11 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(real(os.path.dirname(outside)), real(tempfile.gettempdir()))
             self.assertFalse(real(outside).startswith(real(tmp) + os.sep))
             # Explicit ACL: no account outside this user, SYSTEM and Administrators may write.
-            shell = shutil.which("pwsh")
+            shell = shutil.which("pwsh") or shutil.which("powershell")
             check = ("$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;"
-                     "$t=@('S-1-5-18','S-1-5-32-544',$me);$bad=0;"
-                     "$a=[IO.FileSystemAclExtensions]::GetAccessControl([IO.DirectoryInfo]::new($env:D),'Access'); if(-not $a.AreAccessRulesProtected){$bad++};"
+                     "$t=@('S-1-5-18','S-1-5-32-544','S-1-3-4',$me);$bad=0;"
+                     "$d=[IO.DirectoryInfo]::new($env:D);$ext='System.IO.FileSystemAclExtensions' -as [type];"
+                     "$a= if($ext){$ext::GetAccessControl($d,'Access')}else{$d.GetAccessControl('Access')}; if(-not $a.AreAccessRulesProtected){$bad++};"
                      "foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){$s=$r.IdentityReference.Value;"
                      "if($t -notcontains $s -and $r.AccessControlType -eq 'Allow' -and "
                      "($r.FileSystemRights -band [Security.AccessControl.FileSystemRights]'Write,Delete,ChangePermissions,TakeOwnership')){$bad++}};$bad")
@@ -139,6 +140,8 @@ class RuleTests(unittest.TestCase):
                      "[Security.Principal.SecurityIdentifier]'S-1-1-0','Traverse','ContainerInherit,ObjectInherit','None','Allow'));"
                      "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
                      "[Security.Principal.SecurityIdentifier]'S-1-5-32-545','ReadAndExecute','None','None','Allow'));"
+                     "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
+                     "[Security.Principal.SecurityIdentifier]'S-1-5-32-546','ReadData','ObjectInherit','None','Deny'));"
                      "if($ext){$ext::SetAccessControl($d,$a)}else{$d.SetAccessControl($a)}")
             subprocess.run([shell, "-NoProfile", "-Command", setup], env=dict(os.environ, P=parent),
                            check=True, capture_output=True)
@@ -155,6 +158,17 @@ class RuleTests(unittest.TestCase):
             # Traverse (0x20) only; .NET adds Synchronize (0x100000) to every allow rule.
             self.assertEqual(int(rights["S-1-1-0"]) & ~0x100000, 0x20)
             self.assertNotIn("S-1-5-32-545", rights)           # folder-only grant not inherited
+            # The file-only deny for Guests still reaches a file inside the copy.
+            fpath = os.path.join(child, "f.txt")
+            with open(fpath, "w", encoding="utf-8") as fh:
+                fh.write("x")
+            fshow = ("$f=[IO.FileInfo]::new($env:P);$ext='System.IO.FileSystemAclExtensions' -as [type];"
+                     "$a= if($ext){$ext::GetAccessControl($f,'Access')}else{$f.GetAccessControl('Access')};"
+                     "foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){"
+                     "'{0}={1}' -f $r.IdentityReference.Value,$r.AccessControlType}")
+            fout = subprocess.run([shell, "-NoProfile", "-Command", fshow], env=dict(os.environ, P=fpath),
+                                  check=True, capture_output=True, text=True).stdout.split()
+            self.assertIn("S-1-5-32-546=Deny", fout)
         finally:
             ars._force_rmtree(parent)
 
