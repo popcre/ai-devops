@@ -618,10 +618,25 @@ foreach ($r in @($from.GetAccessRules($true, $true, $sidType))) {
 # temp folder relied on (CREATOR OWNER, for example), so the clone can be
 # written and removed.
 $me = [Security.Principal.SecurityIdentifier][Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-$sec.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me, [Security.AccessControl.FileSystemRights]::FullControl, [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit', [Security.AccessControl.PropagationFlags]::None, 'Allow'))
+$all = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
+$sec.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me, [Security.AccessControl.FileSystemRights]::FullControl, $all, [Security.AccessControl.PropagationFlags]::None, 'Allow'))
+# Codex's sandbox group always gets read access, even where the temp folder
+# reached it only through some other group.
+foreach ($c in $codexSids) {
+  $sec.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]$c, [Security.AccessControl.FileSystemRights]$readMask, $all, [Security.AccessControl.PropagationFlags]::None, 'Allow'))
+}
 $dir = [IO.DirectoryInfo]::new($path)
 if ($dir.Exists) { throw "review folder already exists: $path" }
 if ($ext) { $ext::Create($dir, $sec) } else { $dir.Create($sec) }
+# Create succeeds on an existing folder without applying the ACL. Accept the
+# folder only if this user owns it and its rules are the protected set just
+# written; otherwise another account made it first, so refuse it.
+$dir.Refresh()
+if ($ext) { $got = $ext::GetAccessControl($dir, [Security.AccessControl.AccessControlSections]'Access,Owner') } else { $got = $dir.GetAccessControl([Security.AccessControl.AccessControlSections]'Access,Owner') }
+$owner = $got.GetOwner($sidType).Value
+if (-not $got.AreAccessRulesProtected -or ($owner -ne $me.Value -and $owner -ne 'S-1-5-32-544')) {
+  throw "review folder was not created with the expected owner and ACL: $path"
+}
 """
 
 
