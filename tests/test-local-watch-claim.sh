@@ -47,7 +47,7 @@ chmod +x "$TMP/bin/ai-gh"
 cat > "$TMP/config.json" <<'EOF'
 {
   "repo": "o/r",
-  "watch_hosts": ["edge-dev", "edge-dev3", "hetz"],
+  "watch_hosts": ["edge-dev", "edge-dev4", "hetz"],
   "claim_issue": 0,
   "claim_issue_title": "local-watch-leader",
   "lease_ttl_minutes": 15,
@@ -105,18 +105,18 @@ check 'own lease renews (exit 0)' "[ $rc -eq 0 ] && grep -q 'renewed_at=2026-10-
 # Another host with a fresh lease
 cat > "$TMP/state/body" <<'EOF'
 <!-- local-watch-claim -->
-leader=edge-dev3
+leader=edge-dev4
 lease_until=2026-10-02T12:30:00Z
 renewed_at=2026-10-02T12:00:00Z
 EOF
 run claim 2>/dev/null; rc=$?
 check 'a fresh other lease skips (exit 3)' "[ $rc -eq 3 ]"
-check 'skip logs the leader' "grep -q 'skip: leader=edge-dev3' <(run claim 2>&1)"
+check 'skip logs the leader' "grep -q 'skip: leader=edge-dev4' <(run claim 2>&1)"
 
 # Expired other lease
 cat > "$TMP/state/body" <<'EOF'
 <!-- local-watch-claim -->
-leader=edge-dev3
+leader=edge-dev4
 lease_until=2026-10-02T11:00:00Z
 renewed_at=2026-10-02T10:45:00Z
 EOF
@@ -126,7 +126,7 @@ check 'an expired lease can be stolen (exit 0)' "[ $rc -eq 0 ] && grep -q 'leade
 # Unparsable lease must expire (never stall duty)
 cat > "$TMP/state/body" <<'EOF'
 <!-- local-watch-claim -->
-leader=edge-dev3
+leader=edge-dev4
 lease_until=not-a-date
 renewed_at=2026-10-02T10:45:00Z
 EOF
@@ -215,7 +215,7 @@ chmod +x "$TMP/demo-watch"
 cat > "$TMP/config.json" <<EOF
 {
   "repo": "o/r",
-  "watch_hosts": ["edge-dev", "edge-dev3", "hetz"],
+  "watch_hosts": ["edge-dev", "edge-dev4", "hetz"],
   "claim_issue": 42,
   "claim_issue_title": "local-watch-leader",
   "lease_ttl_minutes": 15,

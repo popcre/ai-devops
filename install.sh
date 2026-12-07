@@ -809,7 +809,7 @@ run_user_stage optional "Transcript upload" "$REPO_ROOT/bin/ai-transcript-upload
 
 # Optional: nightly off-GitHub backup of every repository (code, issues, PRs)
 # to the local drive, the Synology NAS and Dropbox. Installs only on the
-# backup host (edge-dev3); SKIP elsewhere.
+# backup host (edge-dev4); SKIP elsewhere.
 run_user_stage optional "GitHub backup" "$REPO_ROOT/bin/ai-github-backup" --install
 
 publish_install_manifest() {

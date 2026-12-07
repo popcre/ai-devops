@@ -61,7 +61,7 @@ touch "$EDGE_DEV3_RUNNER_TEMPLATE"/{.credentials,.credentials_rsaparams,.credent
 cat > "$EDGE_DEV3_RUNNER_TEMPLATE/config.sh" <<'EOF'
 #!/usr/bin/env bash
 set -eu
-[[ "$*" == '--unattended --url https://github.com/o/a --token fixture-token --name edge-dev3-linux --labels custom --work _work --replace' ]]
+[[ "$*" == '--unattended --url https://github.com/o/a --token fixture-token --name edge-dev4-linux --labels custom --work _work --replace' ]]
 touch .runner
 EOF
 chmod +x "$EDGE_DEV3_RUNNER_TEMPLATE/config.sh"

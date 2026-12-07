@@ -12,6 +12,21 @@ is no cloud release, container, or CI/CD. Canonical guide:
 [`../AGENTS.md`](../AGENTS.md). First-time / disaster restore:
 [`restore-from-zero.md`](restore-from-zero.md).
 
+## Host history
+
+- **edge-dev3 → edge-dev4 (2026-12-06).** The edge-dev3 desktop (Ubuntu) was
+  wiped and reinstalled as Windows 11 under the name `edge-dev4`. It is now a
+  Windows dev host (install with `bin/install-ai-devops-windows.ps1`). Its
+  Linux-only duties (the self-hosted Linux CI runners `edge-dev4-linux*`, the
+  transcript-store writer, the GitHub off-site backup, the runner heartbeat)
+  run inside WSL2 Ubuntu on the same box, whose hostname is also `edge-dev4`.
+  Interface names other repositories call are kept unchanged: the reusable
+  workflow `edge-dev3-route.yml`, the repository variable
+  `EDGE_DEV3_RUNNER_HEARTBEAT`, the `tools/ci/*edge-dev3*` scripts,
+  `config/edge-dev3-runners.tsv`, and the theoracle runner label `edge-dev3`.
+  `chat_transcripts/edge-dev3/` in Dropbox is history and is never rewritten.
+  Dated notes below that name edge-dev3 describe the old Ubuntu install.
+
 For the dated edge-dev3 HTS continuation, see the
 [visible maintenance-route feasibility record](verification/hts-maintenance-route-feasibility-20261011.md).
 It distinguishes the supported visible installer from this session's unavailable
@@ -189,7 +204,7 @@ cd /worksp/ai-devops
    for claim/lease rotation and how to add a machine; never paid GitHub-hosted.
    The installer schedules `ai-local-watch tick-all` (Task Scheduler / user
    crontab) only on hosts listed in `config/local-watch.json` `watch_hosts`
-   (edge-dev, edge-dev3, hetz). That single entry claims the duty lease and
+   (edge-dev, edge-dev4, hetz). That single entry claims the duty lease and
    runs the four watchdog ticks. GitHub Actions stay as a free weekly backup.
    The installer (and `bin/install-ai-devops-windows.ps1`) also schedules
    `ai-reviewer-logs-sync` hourly on every machine: it uploads that machine's

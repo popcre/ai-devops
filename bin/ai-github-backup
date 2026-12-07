@@ -20,7 +20,7 @@
 #   ai-github-backup run         back up now (what the nightly timer runs)
 #   ai-github-backup --install   install the nightly systemd user timer (only on
 #                                the backup host, $GITHUB_BACKUP_HOST, default
-#                                edge-dev3; elsewhere prints SKIP)
+#                                edge-dev4; elsewhere prints SKIP)
 #   ai-github-backup --check     report last successful run; nonzero if stale
 #   ai-github-backup --uninstall remove the timer (backups are left in place)
 #
@@ -33,7 +33,7 @@ set -uo pipefail
 ROOT="${GITHUB_BACKUP_ROOT:-/mnt/secondary-hdd/github-backup}"
 NAS="${GITHUB_BACKUP_NAS:-edgesynology1:/volume1/homes/ai/github-backup}"
 DROPBOX="${GITHUB_BACKUP_DROPBOX:-$HOME/Dropbox/backups/github}"
-BACKUP_HOST="${GITHUB_BACKUP_HOST:-edge-dev3}"
+BACKUP_HOST="${GITHUB_BACKUP_HOST:-edge-dev4}"
 GIT_BASE="${GITHUB_BACKUP_GIT_BASE:-https://github.com}"
 STALE_HOURS="${GITHUB_BACKUP_STALE_HOURS:-36}"
 unit=ai-github-backup

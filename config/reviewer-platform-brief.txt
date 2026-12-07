@@ -1,6 +1,6 @@
 PLATFORM CHECK (reviewer tooling runs on two operating systems):
-  Ubuntu  - hetz (server), edge-dev3 (desktop). Install: update.sh.
-  Windows - 4837 (al8960ofc), 916, edge-dev; 916's checkout is on D:.
+  Ubuntu  - hetz (server). Install: update.sh.
+  Windows - 4837 (al8960ofc), 916, edge-dev, edge-dev4 (Linux runners in WSL); 916's checkout is on D:.
             Git Bash + PowerShell 5.1/7; StepFun via OpenCode folder shell.
             Install: the Windows installer, install-ai-devops-windows.ps1.
 Before you change anything, write down (1) the OS the problem happened on and

@@ -2,7 +2,7 @@
 # ai-local-watch — watchdog duty-pool claim/lease and tick-all.
 #
 # WHY THIS EXISTS. Routine CI watchdogs run as local timed tasks on Albert's
-# machines (edge-dev / edge-dev3 / hetz). Those machines do not all stay up, so
+# machines (edge-dev / edge-dev4 / hetz). Those machines do not all stay up, so
 # duty is not pinned to one host: a short claim/lease on one standing GitHub
 # issue names who may post public alarms. Whichever pool member is alive and
 # holds the claim runs the ticks; the others skip. Free GitHub Actions stay

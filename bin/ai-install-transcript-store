@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ai-install-transcript-store — install the daily transcript-store writer on
-# the single writer host, edge-dev3 (plan_transcript-store.md step 7):
+# the single writer host, edge-dev4 (plan_transcript-store.md step 7):
 #   * copies bin/ai-transcript-store-run and tools/transcript_store/ to
 #     ~/.config/ai-devops so the unit never points into a movable checkout;
 #   * stores the ScaleDown key once in ~/.config/ai-devops/secrets (mode 600),
@@ -26,7 +26,7 @@ while (($#)); do
   esac
 done
 
-if [ "$(uname -s)" != Linux ]; then echo "SKIP transcript store writer is Linux-only (edge-dev3)"; exit 0; fi
+if [ "$(uname -s)" != Linux ]; then echo "SKIP transcript store writer is Linux-only (edge-dev4)"; exit 0; fi
 
 cfg_dir="$HOME/.config/ai-devops"
 inst_dir="$cfg_dir/transcript-store"
