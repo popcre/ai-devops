@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report edge-dev3 runner folder and service drift without changing state."""
+"""Report edge-dev4 runner folder and service drift without changing state."""
 
 import json
 import subprocess

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Registers one edge-dev3 GitHub Actions runner for a repository and runs it as
+# Registers one edge-dev4 GitHub Actions runner for a repository and runs it as
 # a systemd user service (owner request 2026-11-03: every repository's CI runs
-# on edge-dev3 first). Idempotent: an already-configured folder is left alone.
+# on edge-dev4 first). Idempotent: an already-configured folder is left alone.
 # Usage: install-edge-dev3-runner.sh <owner/repo> [labels]
 # Then add the repository to config/edge-dev3-runners.tsv.
 set -euo pipefail
@@ -31,12 +31,12 @@ if [ ! -f "$dir/.runner" ]; then
     --exclude='./bin.*' --exclude='./externals.*' -cf - . | tar -C "$dir" -xf -
   token="$("$ROOT/bin/ai-gh" api -X POST "repos/$repo/actions/runners/registration-token" --jq .token)"
   (cd "$dir" && ./config.sh --unattended --url "https://github.com/$repo" --token "$token" \
-    --name edge-dev3-linux --labels "$labels" --work _work --replace >/dev/null)
+    --name edge-dev4-linux --labels "$labels" --work _work --replace >/dev/null)
 fi
 mkdir -p "$HOME/.config/systemd/user"
 cat > "$HOME/.config/systemd/user/$unit" <<EOF
 [Unit]
-Description=GitHub Actions Runner ($repo edge-dev3-linux)
+Description=GitHub Actions Runner ($repo edge-dev4-linux)
 After=network-online.target
 [Service]
 WorkingDirectory=$dir

@@ -8,6 +8,8 @@ repo: popcre/ai-devops
 
 Consolidated 2026-12-06 from 2026-11-26T1518Z-edge-dev3-claude-github-backup.md (no tracking issue existed; open failure alert https://github.com/popcre/ai-devops/issues/3114 is used as the issue).
 
+> **Update 2026-12-07:** edge-dev3 was rebuilt as Windows and renamed `edge-dev4` (name stays). Its old disk is gone unless its contents were copied off first; check the NAS and Dropbox copies. `bin/ai-github-backup` now defaults to host `edge-dev4`; running the job in WSL on edge-dev4 requires the WSL hostname to be `edge-dev4` too.
+
 ## Goal
 Albert asked (2026-11-25) that every GitHub repo (u2giants + popcre, now 50) is backed up somewhere separate so a GitHub catastrophe loses nothing (code, issues, PRs). Keep that running nightly and provable on all three copies, including after edge-dev3 is replaced by Windows 11.
 

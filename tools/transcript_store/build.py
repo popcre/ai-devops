@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The single transcript-store writer (plan step 4). Runs on edge-dev3 only.
+"""The single transcript-store writer (plan step 4). Runs on edge-dev4 only.
 
 Issue popcre/ai-devops#2050 (stage B, #2060). Python 3.10+, stdlib only.
 
@@ -799,7 +799,7 @@ def stats(conn) -> dict:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Transcript-store writer (edge-dev3 only).")
+    ap = argparse.ArgumentParser(description="Transcript-store writer (edge-dev4 only).")
     ap.add_argument("--db", type=Path, default=DEFAULT_DB)
     ap.add_argument("--archive", type=Path, default=DEFAULT_ARCHIVE)
     ap.add_argument("--store-root", type=Path, default=DEFAULT_STORE_ROOT)

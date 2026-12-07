@@ -170,7 +170,7 @@ if [ "$mode" = check ]; then
 fi
 if [ "$mode" = install ]; then
   mkdir -p "$cfg_dir" "$unit_dir" || exit 1
-  # A reinstall must not lose this host's pull (edge-dev3 is the only route for hetz).
+  # A reinstall must not lose this host's pull (edge-dev4 is the only route for hetz).
   if [ -z "$with_pull" ] && [ -f "$unit_dir/$unit.service" ]; then
     with_pull="$(sed -n 's/.* --pull \([A-Za-z0-9._-]*\) --map none$/\1/p' "$unit_dir/$unit.service" | head -n 1)"
   fi

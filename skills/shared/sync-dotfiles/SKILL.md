@@ -124,7 +124,7 @@ skills,” run the full procedure below.
    needs only its signed-in CLI, so the review does not depend on the reviewers
    this sync is about to install. Then issue `authorize-install --first-install`
    and rerun the installer with `-ExpectedHead`.
-   **Ubuntu sudo password (edge-dev3 and any host where `sudo -n true` fails):**
+   **Ubuntu sudo password (edge-dev4 and any host where `sudo -n true` fails):**
    AI never has or resets the login password. Run `sudo -n true` first; ask for
    the password only if it fails. Write the candidate-worktree
    `update.sh` steps to a script, then dry-check it (`bash -n`, `set -u` with
@@ -136,7 +136,7 @@ skills,” run the full procedure below.
    `ssh -i ~/.ssh/916-alien -o IdentitiesOnly=yes ai@hetz` (passwordless sudo;
    installed checkout `/worksp/ai-devops`).
    **All hosts:** when Albert asks to update "everywhere", "all machines", or
-   names more than one host, update every development host (edge-dev, edge-dev3,
+   names more than one host, update every development host (edge-dev, edge-dev4,
    hetz, 4837) in one run: this machine locally, the others over SSH, each by its
    own OS route, then prove each installed HEAD. Never touch the networking-only
    hosts (edge-alien, edge-runn-envy, edge-runn-xps). Report any host you could

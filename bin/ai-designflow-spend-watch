@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # ai-designflow-spend-watch — keep the six private DesignFlow repositories off
-# paid GitHub machines and keep their checks moving when edge-dev3 is down
+# paid GitHub machines and keep their checks moving when edge-dev4 is down
 # (popcre/designflow-backend#590).
 #
-# Since 2026-11-25 their checks run only on the edge-dev3 self-hosted runner.
+# Since 2026-11-25 their checks run only on the edge-dev4 self-hosted runner.
 # Two things can go wrong, and this tool watches both:
-#   1. edge-dev3 is off, so a "DesignFlow checks" run sits queued. After
+#   1. edge-dev4 is off, so a "DesignFlow checks" run sits queued. After
 #      QUEUE_MINUTES the tool starts the same workflow on the same branch with
 #      hosted=true (a paid GitHub machine) once per stuck run, so nothing waits
 #      on the desktop. The central release check has its own timer and needs no
@@ -117,7 +117,7 @@ for r in $REPOS; do
       findings+=("$repo: run $id on $branch queued ${age} min; would start the hosted fallback")
     elif "$GH" workflow run designflow-checks.yml -R "$repo" --ref "$branch" -f hosted=true >/dev/null 2>&1; then
       printf '%s %s\n' "$repo" "$id" >> "$DISPATCHED"
-      findings+=("$repo: run $id on $branch queued ${age} min (edge-dev3 down?); started the hosted fallback")
+      findings+=("$repo: run $id on $branch queued ${age} min (edge-dev4 down?); started the hosted fallback")
     else
       findings+=("$repo: run $id on $branch queued ${age} min; starting the hosted fallback FAILED")
     fi
@@ -149,7 +149,7 @@ if ! open="$("$GH" issue list -R "$ISSUE_REPO" --state open --search "\"$TITLE\"
   exit 2
 fi
 if [ "${#findings[@]}" -gt 0 ]; then
-  body="$(printf '%s\nKept by ai-designflow-spend-watch on the watchdog duty pool; replaced on every alarm. Last alarm: %s.\n\n' "$MARKER" "$(TZ=America/New_York date -d "@$NOW" '+%B %-d, %Y %-I:%M %p %Z')"; for f in "${findings[@]}"; do printf -- '- %s\n' "$f"; done; printf '\nWhat to do: if edge-dev3 is off, turn it back on (checks fall back to GitHub machines meanwhile). If paid minutes rose with edge-dev3 up, find the workflow that left the self-hosted runner. Background: popcre/designflow-backend#590. This issue closes itself after a clean check.\n')"
+  body="$(printf '%s\nKept by ai-designflow-spend-watch on the watchdog duty pool; replaced on every alarm. Last alarm: %s.\n\n' "$MARKER" "$(TZ=America/New_York date -d "@$NOW" '+%B %-d, %Y %-I:%M %p %Z')"; for f in "${findings[@]}"; do printf -- '- %s\n' "$f"; done; printf '\nWhat to do: if edge-dev4 is off, turn it back on (checks fall back to GitHub machines meanwhile). If paid minutes rose with edge-dev4 up, find the workflow that left the self-hosted runner. Background: popcre/designflow-backend#590. This issue closes itself after a clean check.\n')"
   if [ -n "$open" ]; then "$GH" issue edit "$open" -R "$ISSUE_REPO" --body "$body" >/dev/null 2>&1
   else "$GH" issue create -R "$ISSUE_REPO" --title "$TITLE" --body "$body" >/dev/null 2>&1; fi
   [ "$read_error" -eq 1 ] && exit 2

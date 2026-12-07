@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Picks a job's runner for .github/workflows/edge-dev3-route.yml (owner request
-# 2026-11-03: every repository's CI runs on edge-dev3 first and free
+# 2026-11-03: every repository's CI runs on edge-dev4 first and free
 # GitHub-hosted runners as fallback, so nothing waits on one machine).
 #
 # Prints a JSON runs-on value. It is the self-hosted label list only when the
-# calling repository's edge-dev3 runner is proven online and idle by a fresh
+# calling repository's edge-dev4 runner is proven online and idle by a fresh
 # heartbeat ("<online|offline>,<idle|busy>,<unix-seconds>", written by
 # tools/ci/edge-dev3-heartbeat.sh on the host). Every other outcome - fork pull
 # request, pull_request_target, missing, malformed or stale heartbeat, busy or

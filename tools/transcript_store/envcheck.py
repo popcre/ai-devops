@@ -4,7 +4,7 @@
 Prints one PASS/FAIL line per check and exits 1 when a check required for
 the chosen role fails.
 
-  writer (edge-dev3): Python >= 3.10, sqlite3 with FTS5, Dropbox folder,
+  writer (edge-dev4): Python >= 3.10, sqlite3 with FTS5, Dropbox folder,
                       chat_transcripts/ readable, free local disk >= 10 GB.
   reader (default elsewhere): Python >= 3.10, sqlite3 (FTS5 only needed for
                       --text, reported but not required), Dropbox folder.
@@ -76,12 +76,12 @@ def run(role: str, dropbox: Path, free_path: Path) -> list[tuple[str, bool, bool
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--role", choices=("writer", "reader"), default=None,
-                    help="default: writer on edge-dev3, reader elsewhere")
+                    help="default: writer on edge-dev4, reader elsewhere")
     ap.add_argument("--dropbox", help="Dropbox root (default ~/Dropbox or AI_DROPBOX_ROOT)")
     ap.add_argument("--free-path", help="local path whose free space is checked")
     a = ap.parse_args(argv)
     host = socket.gethostname().split(".")[0].lower()
-    role = a.role or ("writer" if host == "edge-dev3" else "reader")
+    role = a.role or ("writer" if host == "edge-dev4" else "reader")
     free_path = Path(a.free_path) if a.free_path else Path.home() / ".local/share/ai-devops"
     rows = run(role, dropbox_root(a.dropbox), free_path)
     failed = False

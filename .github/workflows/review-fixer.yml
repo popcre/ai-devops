@@ -2,7 +2,7 @@ name: review-fixer
 
 # Automatic fixer for `review-finding` issues opened by ai-review.yml
 # (plan_simple-reviewer-rebuild.md REVISION phase A). A headless Codex run on
-# edge-dev3 judges each finding, fixes the real ones on review-fix/<issue> and
+# edge-dev4 judges each finding, fixes the real ones on review-fix/<issue> and
 # opens a PR, or closes the issue as not planned. Fix PRs are never reviewed
 # (ai-review skips review-fix/* heads), so this cannot loop. Agent credentials
 # stay in the runner user's own login, never here.

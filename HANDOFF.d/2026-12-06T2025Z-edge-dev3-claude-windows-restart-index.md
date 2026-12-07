@@ -2,11 +2,11 @@
 
 Start with #1 (machine setup). Then start one session per remaining row, each with its Next-session prompt (copied below).
 
-## 1. edge-dev3 rebuilt as Windows: restore Linux build runners in WSL and the machine's scheduled jobs
+## 1. edge-dev3 rebuilt as Windows (now named edge-dev4): restore Linux build runners in WSL and the machine's scheduled jobs
 Repo: popcre/ai-devops — https://github.com/popcre/ai-devops/blob/main/HANDOFF.d/2026-12-06T2000Z-edge-dev3-claude-windows-rebuild-wsl-runners.md
 
 ```
-In popcre/ai-devops, read HANDOFF.d/2026-12-06T2000Z-edge-dev3-claude-windows-rebuild-wsl-runners.md on main and execute it on this freshly installed Windows edge-dev3: set up WSL2 Ubuntu 24.04 with systemd and Docker, re-register every listed GitHub runner with its labels, prove one job per label, delete the stale offline registrations, then restore and prove the scheduled jobs.
+In popcre/ai-devops, read HANDOFF.d/2026-12-06T2000Z-edge-dev3-claude-windows-rebuild-wsl-runners.md on main and execute it on this freshly installed Windows edge-dev4 (the rebuilt edge-dev3): set up WSL2 Ubuntu 24.04 with systemd and Docker, re-register every listed GitHub runner with its labels, prove one job per label, delete the stale offline registrations, then restore and prove the scheduled jobs.
 ```
 
 ## 2. ColdLion vs Google Sheet merch-group reconciliation (#118): waiting on Carlos

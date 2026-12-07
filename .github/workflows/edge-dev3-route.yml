@@ -1,5 +1,5 @@
 # Reusable runner router for every popcre and u2giants repository (owner
-# request 2026-11-03: CI runs on edge-dev3 first, free GitHub-hosted runners as
+# request 2026-11-03: CI runs on edge-dev4 first, free GitHub-hosted runners as
 # fallback, so nothing waits on one machine). Logic and tests:
 # tools/ci/edge-dev3-route.sh, tests/test-ci-edge-dev3-route.sh. The host
 # heartbeat is tools/ci/edge-dev3-heartbeat.sh.
@@ -19,7 +19,7 @@
 #       runs-on: ${{ fromJSON(needs.route.outputs.runs_on || '"ubuntu-24.04"') }}
 #
 # Fork pull requests and pull_request_target always get the fallback.
-name: edge-dev3 route
+name: edge-dev4 route
 on:
   workflow_call:
     inputs:
@@ -29,12 +29,12 @@ on:
         type: string
         default: ''
       fallback:
-        description: hosted runner label used whenever edge-dev3 is not proven idle
+        description: hosted runner label used whenever edge-dev4 is not proven idle
         required: false
         type: string
         default: ubuntu-24.04
       self_hosted:
-        description: JSON array of the caller's edge-dev3 runner labels
+        description: JSON array of the caller's edge-dev4 runner labels
         required: false
         type: string
         default: '["self-hosted","Linux","X64","ai-devops-linux"]'

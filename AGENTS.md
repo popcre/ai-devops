@@ -6,7 +6,7 @@ Read this first. A new or moved document needs the four-key header; then run `ai
 
 - GitHub outage recovery, shared PR status and check delays: read the [pilot STATUS](plan_github-continuity-pilot.md) first.
 - Retire superseded skills or remove duplicate dotfiles sync work: read the [cleanup plan STATUS](plan_skill-dotfiles-cleanup.md) first.
-- edge-dev3 heartbeat rebuild (one shared note, timer currently off): [plan and STATUS](plan_heartbeat-shared-note.md).
+- edge-dev4 (formerly edge-dev3) heartbeat rebuild (one shared note, timer currently off): [plan and STATUS](plan_heartbeat-shared-note.md).
 - Ghost-run escape (LANE_EPOCH): [plan and STATUS](plan_ghost-run-epoch.md).
 - DeepSeek reviewer consolidation: [plan and STATUS](plan_deepseek-harness-openrouter.md).
 - Reviewer savings without quality loss: [plan and STATUS](plan_reviewer-quality-cost.md).
@@ -136,7 +136,7 @@ with [`docs/ghost-run-escape.md`](docs/ghost-run-escape.md) (drain, bump `LANE_E
 - **The reviewer safety path** (reviewer wrappers, evidence tools, safety
   tests, installed routing rules) no longer needs a review before merge: owner
   ruling 2026-10-15 limits required review to `popcre/shared-db`.
-- **Two operating systems, one toolkit** (#1783): reviewer tooling runs on Ubuntu (hetz, edge-dev3) and Windows (4837/al8960ofc, 916, edge-dev). Before changing it, write down the OS the problem happened on and every OS the change will run on; design for both, prove both, install on both by each OS's route. Brief: [`config/reviewer-platform-brief.txt`](config/reviewer-platform-brief.txt) (printed by `ai-task-gates start` and `ai-reviewer-issue show`).
+- **Two operating systems, one toolkit** (#1783): reviewer tooling runs on Ubuntu (hetz, WSL on edge-dev4) and Windows (4837/al8960ofc, 916, edge-dev, edge-dev4). Before changing it, write down the OS the problem happened on and every OS the change will run on; design for both, prove both, install on both by each OS's route. Brief: [`config/reviewer-platform-brief.txt`](config/reviewer-platform-brief.txt) (printed by `ai-task-gates start` and `ai-reviewer-issue show`).
 - **One code path for every reviewer** (#1834): in shared review code, a step that decides whether evidence, a receipt, a record, cleanup or qualification happens never branches on a provider name — declare the exception as a capability in `config/review-runner-doors.json` (inventory: [`docs/reviewer-harness-consolidation.md`](docs/reviewer-harness-consolidation.md)).
 - **AI review is advice only** (owner ruling 2026-10-29, #2041; see
   `docs/owner-rulings.md`). CI's `ai-review` check runs Codex (`gpt-6.2-astra`, low reasoning effort;

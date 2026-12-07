@@ -1,5 +1,5 @@
 PLATFORM CHECK (reviewer tooling runs on two operating systems):
-  Ubuntu  - hetz (server), edge-dev3 (desktop). Install: update.sh.
+  Ubuntu  - hetz (server), edge-dev4 (WSL Ubuntu on the Windows desktop). Install: update.sh.
   Windows - 4837 (al8960ofc), 916, edge-dev; 916's checkout is on D:.
             Git Bash + PowerShell 5.1/7; StepFun via OpenCode folder shell.
             Install: the Windows installer, install-ai-devops-windows.ps1.

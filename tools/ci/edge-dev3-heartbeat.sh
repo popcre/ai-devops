@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs every minute on edge-dev3 (systemd user timer edge-dev3-heartbeat.timer).
+# Runs every minute on edge-dev4 (systemd user timer edge-dev3-heartbeat.timer).
 # For each repository in config/edge-dev3-runners.tsv it publishes that
-# repository's edge-dev3 runner state to the repository variable
+# repository's edge-dev4 runner state to the repository variable
 # EDGE_DEV3_RUNNER_HEARTBEAT as "<online|offline>,<idle|busy>,<unix-seconds>"
 # for tools/ci/edge-dev3-route.sh. State is read locally (runner service active,
 # a Runner.Worker under that runner's folder), so only writes reach the API: on
