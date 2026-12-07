@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -99,55 +100,52 @@ class RuleTests(unittest.TestCase):
         self.assertIsNone(ars.PROVIDERS["codex"]["key_file"])
 
     def test_windows_codex_checkout_outside_private_tmp(self):
+        outside = ars.sandbox_work_dir({"engine": "codex"})
+        if os.name != "nt":
+            self.assertIsNone(outside)
+            return
         tmp = tempfile.mkdtemp(prefix="ai-review-simple-test-")
         try:
-            outside = ars.sandbox_work_dir({"engine": "codex"})
-            if os.name != "nt":
-                self.assertIsNone(outside)
-                return
-            # Not inside the owner-only mkdtemp folder; directly under the temp folder.
-            from pathlib import Path
-            self.assertFalse(Path(outside).resolve().is_relative_to(Path(tmp).resolve()))
-            self.assertEqual(Path(outside).resolve().parent, Path(tempfile.gettempdir()).resolve())
-            # A temp folder outside the user profile (possibly shared) is refused.
-            saved = tempfile.tempdir
-            try:
-                tempfile.tempdir = os.environ.get("SystemRoot", r"C:\Windows")
-                with self.assertRaises(OSError):
-                    ars.sandbox_work_dir({"engine": "codex"})
-            finally:
-                tempfile.tempdir = saved
-            with open(os.path.join(tmp, "work-path"), "w", encoding="utf-8") as fh:
-                fh.write(outside)
-            ars.remove_review_dirs(tmp)
-            self.assertFalse(os.path.exists(outside))
-            self.assertFalse(os.path.exists(tmp))
+            real = lambda p: os.path.normcase(os.path.realpath(p))
+            # Directly under the temp folder, so not inside the owner-only mkdtemp folder.
+            self.assertEqual(real(os.path.dirname(outside)), real(tempfile.gettempdir()))
+            self.assertFalse(real(outside).startswith(real(tmp) + os.sep))
+            # Explicit ACL: no account outside this user, SYSTEM and Administrators may write.
+            shell = shutil.which("pwsh")
+            check = ("$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;"
+                     "$t=@('S-1-5-18','S-1-5-32-544',$me);$bad=0;"
+                     "$a=[IO.FileSystemAclExtensions]::GetAccessControl([IO.DirectoryInfo]::new($env:D),'Access'); if(-not $a.AreAccessRulesProtected){$bad++};"
+                     "foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){$s=$r.IdentityReference.Value;"
+                     "if($t -notcontains $s -and $r.AccessControlType -eq 'Allow' -and "
+                     "($r.FileSystemRights -band [Security.AccessControl.FileSystemRights]'Write,Delete,ChangePermissions,TakeOwnership')){$bad++}};$bad")
+            out = subprocess.run([shell, "-NoProfile", "-Command", check], env=dict(os.environ, D=outside),
+                                 capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(out, "0")
             self.assertIsNone(ars.sandbox_work_dir({"engine": "opencode"}))
         finally:
-            if os.path.exists(tmp):
-                ars._force_rmtree(tmp)
+            ars._force_rmtree(outside)
+            ars._force_rmtree(tmp)
 
     @unittest.skipUnless(os.name == "nt" and os.environ.get("AI_REVIEW_LIVE_CODEX") == "1",
                          "live Windows Codex sandbox check; set AI_REVIEW_LIVE_CODEX=1")
     def test_live_codex_sandbox_reads_checkout(self):
         # The real regression: the sandbox identity must read a file in the checkout.
         tmp = tempfile.mkdtemp(prefix="ai-review-simple-test-")
+        outside = ars.sandbox_work_dir({"engine": "codex"})
         try:
-            outside = ars.sandbox_work_dir({"engine": "codex"})
-            with open(os.path.join(tmp, "work-path"), "w", encoding="utf-8") as fh:
-                fh.write(outside)
             marker = "canary-" + os.urandom(4).hex()
             with open(os.path.join(outside, "fixture.txt"), "w", encoding="utf-8") as fh:
                 fh.write(marker + "\n")
             spec_ = {"engine": "codex", "model": ars.PROVIDERS["codex"]["model"],
                      "effort": ars.PROVIDERS["codex"]["effort"]}
             ars.run_codex_once(spec_, ("Run a shell command in the working directory that prints fixture.txt, "
-                                "report its output exactly, then end with VERDICT: APPROVE."),
+                                       "report its output exactly, then end with VERDICT: APPROVE."),
                                outside, tmp, 300)
             with open(os.path.join(tmp, "codex-last-message.txt"), encoding="utf-8") as fh:
                 self.assertIn(marker, fh.read())
         finally:
-            ars.remove_review_dirs(tmp)
+            ars._force_rmtree(outside)
+            ars._force_rmtree(tmp)
 
     def test_docs_only_classifier(self):
         yes = [["README.md"], ["docs/x.json", "HANDOFF.d/a.txt", "a/b/NOTES.md"], ["docs/plan_x.md"]]
