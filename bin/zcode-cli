@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Launch the standalone ZCode Agent CLI provisioned by setup-zcode-cli.sh.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+read -r revision _ < <(sed -n '2p' "$repo_root/config/zcode-cli.tsv")
+profile_root="$HOME"
+suffix=""
+case "${OSTYPE:-}" in
+  msys*|cygwin*) profile_root="$(cygpath -u "$USERPROFILE")"; suffix=".exe" ;;
+esac
+runtime="$profile_root/.local/share/ai-devops/zcode-cli/$revision"
+node="$runtime/node$suffix"
+
+if [[ ! -x "$node" || ! -f "$runtime/dist/zcode.cjs" ]]; then
+  printf 'ZCode CLI is missing. Run %s/bin/setup-zcode-cli.sh\n' "$repo_root" >&2
+  exit 1
+fi
+exec "$node" "$runtime/dist/zcode.cjs" "$@"

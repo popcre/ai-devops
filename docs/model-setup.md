@@ -89,7 +89,18 @@ model) until the provider installer is rerun.
 
 Never call `grok` directly for these jobs.
 
-## ZCode (Windows)
+## Standalone ZCode CLI (Windows and Ubuntu)
+
+Full dotfiles sync installs `zcode-cli` from pinned Z.ai source. Fresh Windows
+setup calls the same installer. Use `zcode-cli --version` to check installation.
+On a fresh account profile, run `zcode-cli login zai --no-browser`, complete
+browser authorization, then open `zcode-cli` and select a model.
+
+For a manual read-only second opinion, use `zcode-cli --mode plan
+--disallowed-tools "Bash Edit Write ApplyPatch" --prompt "<review request>"`.
+The registered GLM reviewer continues to use OpenCode.
+
+## ZCode desktop integration (Windows)
 
 ZCode is the third INTERACTIVE client (a Z.AI GLM-5.3 desktop agent, winget
 `ZhipuAI.ZCode`), not a reviewer and not a pipeline stage. It receives the

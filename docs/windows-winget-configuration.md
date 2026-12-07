@@ -92,6 +92,8 @@ and Railway through npm and Supabase CLI through the official Scoop bucket.
 The bootstrap also runs the official Windows installers for Grok Build and Kimi
 Code. Their first login remains an intentional one-time browser step owned by
 each provider; no provider password or API key is stored by this repository.
+Machine setup also runs the standalone ZCode CLI installer used by full
+dotfiles sync.
 
 Grok Build has a version floor. `config/provider-cli-versions.json` names the
 minimum build this repository has qualified (`version_match: minimum`); a newer

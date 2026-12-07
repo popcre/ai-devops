@@ -1014,8 +1014,7 @@ if ($ZCodeInstall) {
   Note "Verify the full integration when needed with: ai-zcode doctor"
   Note "First-run login when needed: zcode login --no-browser (prints the URL; Windows auto-open truncates it at '&')."
 } else {
-  Warn "ZCode desktop app not found at the expected machine-wide install path."
-  Warn "  Install it with: winget install ZhipuAI.ZCode   (then 'zcode login' once inside the app), and re-run this script."
+  Note "Optional ZCode desktop app absent. Standalone CLI setup runs separately below."
 }
 
 # MiMo Desktop (Xiaomi MiMo AI). Presence-only policy: the app self-updates, so
@@ -1478,6 +1477,10 @@ if ($agyPresent -and (Test-Path -LiteralPath $agyMcpSetup)) {
 # --------------------------------------------------------------------------
 # Done + validation checklist
 # --------------------------------------------------------------------------
+Step "Standalone ZCode CLI"
+& $gitBash (Join-Path $RepoPath "bin\setup-zcode-cli.sh")
+if ($LASTEXITCODE -ne 0) { throw "Standalone ZCode CLI setup failed ($LASTEXITCODE)." }
+
 Step "GLM server (local OpenCode, loopback only)"
 # Installs the pinned OpenCode build, the canonical agents, the scheduled task, and
 # the `ai-glm` command for PowerShell. It installs its own prerequisites (Git, Node,
