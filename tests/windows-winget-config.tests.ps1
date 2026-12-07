@@ -30,7 +30,7 @@ Assert ($yaml -match 'Microsoft\.WinGet\.DSC/WinGetPackage') 'configuration must
 Assert ($yaml -match 'Microsoft\.Windows\.Developer/EnableLongPathSupport') 'configuration must include a DSC Windows setting'
 Assert ($yaml -notmatch '(?m)(?:^\s+|,\s*)version\s*:') 'WinGet configuration must use the package sources without exact version constraints'
 Assert ($yaml -match 'id:\s+Python\.Python\.3\.13,\s+source:\s+winget') 'configuration must select the Python 3.13 package family'
-Assert ($yaml -match 'Anthropic\.ClaudeCode') 'configuration must include Claude Code'
+Assert ($yaml -notmatch 'Anthropic\.ClaudeCode') 'Claude Code must use the self-updating native installer, not WinGet'
 Assert ($yaml -match 'id:\s+Anthropic\.Claude,\s+source:\s+winget') 'configuration must include Claude Desktop'
 Assert ($yaml -match 'id:\s+OpenAI\.Codex,\s+source:\s+winget') 'configuration must include Codex CLI'
 Assert ($yaml -match '9PLM9XGG6VKS') 'configuration must include the Codex desktop Store app'
@@ -46,6 +46,8 @@ foreach ($script in @($bootstrap,$verify,$exceptions,$providerClis,$smartAppCont
 $bootstrapText = Get-Content -Raw $bootstrap
 $machineSetupText = Get-Content -Raw $machineSetup
 $exceptionsText = Get-Content -Raw $exceptions
+Assert ($bootstrapText -match 'https://claude\.ai/install\.ps1') 'bootstrap must install Claude Code with the native installer'
+Assert ($bootstrapText -match 'winget uninstall --id Anthropic\.ClaudeCode') 'bootstrap must replace a WinGet Claude Code copy'
 Assert ($bootstrapText -match 'setup-machine\.ps1') 'bootstrap must delegate repo-specific configuration'
 Assert ($bootstrapText -match 'TestOnly') 'bootstrap must expose a non-installing test path'
 Assert ($bootstrapText -match '-SourceGateOnly -ExpectedHead \$sourceSha') 'bootstrap must pass the selected revision to the installer source gate'

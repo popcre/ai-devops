@@ -165,6 +165,27 @@ try {
     Refresh-Path
   }
 
+  # Claude Code uses Anthropic's native installer, which self-updates. The
+  # WinGet package lags each release and never auto-updates, so a WinGet copy
+  # is replaced: native first, then the WinGet package is removed.
+  $nativeClaude = Join-Path $HOME '.local\bin\claude.exe'
+  $wingetClaude = @(winget list --id Anthropic.ClaudeCode -e --disable-interactivity 2>$null) -match 'Anthropic\.ClaudeCode'
+  if ($TestOnly) {
+    $claudeOk = (Test-Path -LiteralPath $nativeClaude) -and -not $wingetClaude
+    Add-Result 'Claude Code' $(if ($claudeOk) { 'COMPLIANT' } else { 'DRIFT' }) $(if ($claudeOk) { $nativeClaude } else { 'Native install missing or WinGet copy present.' })
+  } else {
+    if (-not (Test-Path -LiteralPath $nativeClaude)) {
+      Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
+      if (-not (Test-Path -LiteralPath $nativeClaude)) { throw "Claude Code native installer finished but $nativeClaude is missing." }
+    }
+    if ($wingetClaude) {
+      winget uninstall --id Anthropic.ClaudeCode -e --disable-interactivity
+      if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not remove the WinGet Claude Code package (close running claude sessions and rerun).' }
+    }
+    Refresh-Path
+    Add-Result 'Claude Code' 'APPLIED' "Native self-updating install at $nativeClaude"
+  }
+
   $exceptions = Join-Path $RepoPath 'bin\reconcile-windows-package-exceptions.ps1'
   if ($TestOnly) {
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $exceptions -TestOnly
