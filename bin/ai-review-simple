@@ -7,6 +7,7 @@
   ai-review-simple --combine [--head SHA] [--comment-out FILE] RESULT.json...
   ai-review-simple --rotation PR_NUMBER | --candidate-plan PR_NUMBER
   ai-review-simple --docs-only FILE_LIST
+  ai-review-simple --provider P ... --prompt-appendix FILE   (single review only)
 
 Review exits 0 for a verdict, 3 unavailable, 2 refused. The verdict comes from
 the reviewer's own words only. Review is advisory (plan REVISION rule 1):
@@ -892,6 +893,10 @@ def review(args):
     tmp = None
     try:
         prompt = build_prompt(args.repo, base, head, variant)
+        appendix = getattr(args, "prompt_appendix", None)
+        if appendix:  # bin/ai-review-install: the installation operation request
+            with open(appendix, encoding="utf-8") as fh:
+                prompt += "\n" + fh.read()
         tmp = tempfile.mkdtemp(prefix=f"ai-review-simple-{result['provider']}-")
         cache_fields = RR.cache_fields(route, args.repo, head) if route else None
         if cache_fields and variant:
@@ -1097,6 +1102,8 @@ def main(argv=None):
                     help="candidate mode: run this ordered route/reviewer plan, one result file each")
     ap.add_argument("--results-dir", default="results")
     ap.add_argument("--docs-only", metavar="FILE_LIST")
+    ap.add_argument("--prompt-appendix", metavar="FILE",
+                    help="append FILE to a single review's prompt (bin/ai-review-install)")
     args = ap.parse_args(argv)
     if args.rotation is not None:
         print(" ".join(rotation(args.rotation)))
@@ -1108,6 +1115,8 @@ def main(argv=None):
         with open(args.docs_only, encoding="utf-8") as fh:
             print("true" if is_docs_only(fh.read().splitlines()) else "false")
         return 0
+    if args.prompt_appendix and (args.run_plan is not None or args.combine):
+        ap.error("--prompt-appendix applies to a single review only")
     if args.run_plan is not None:
         if not (args.repo and args.base and args.head):
             ap.error("--run-plan needs --repo, --base and --head")

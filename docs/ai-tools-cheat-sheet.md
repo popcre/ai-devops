@@ -23,6 +23,18 @@ ai-review doctor
 `--implementer ENGINE` records the implementing engine; `final-check` needs a
 real `--tests` command. Pick the reviewer per `docs/reviewer-rotation-rules.md`.
 
+## ai-review-install (`bin/ai-review-install`)
+
+```text
+ai-review-install --provider P --implementer ENGINE --operation NAME --base REF --tests CMD [--repo DIR] [--timeout S]
+```
+
+The exact-head review for one `authorize-install` operation
+(`first-managed-install`, `legacy-managed-launcher-refresh`,
+`partial-managed-launcher-recovery`, `stale-linux-manifest-recovery`). Prints
+the report path for `--review-report` and `--reviewer-approval`. Procedure:
+`docs/deployment.md`.
+
 ## ai-task-gates (`bin/ai-task-gates`)
 
 ```text

@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# ai-review-install — the exact-head review that approves ONE reviewed
+# installation operation (first-managed-install and its siblings) for
+# `ai-task-gates authorize-install` and bin/install-ai-devops-windows.ps1.
+#
+# Replaces the operation support of the retired `ai-review <provider>
+# final-check --operation NAME` (deleted in #2131). It writes nothing the
+# gates do not already check, and it cannot approve anything by itself:
+#   1. runs the repository tests (--tests) in the clean exact-head checkout;
+#   2. opens a final-check review-lifecycle run (provider != implementer) and
+#      records the passing test output digest;
+#   3. asks one independent reviewer through bin/ai-review-simple, with the
+#      operation request from tools/lib/review-operation.sh appended; only the
+#      reviewer's own words may contain "Approved <operation>.";
+#   4. writes the report under <checkout>/.ai/reviews/ with the wrapper-owned
+#      header (reviewed commit, source digest, operation, host evidence) above
+#      "## Result", the reviewer text, and a terminal "## Verdict" / verdict;
+#   5. finishes the lifecycle run with that report.
+# Any refusal, failure, or non-APPROVE verdict exits non-zero.
+#
+# Needs Git Bash on Windows, jq, a working python3 (bin/ai-review-simple), and
+# the reviewer's provider runtime and key, as every ai-review-simple call does.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REAL_DIR="$SCRIPT_DIR"
+if command -v readlink >/dev/null 2>&1; then
+  real_source="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || true)"
+  [ -z "$real_source" ] || REAL_DIR="$(cd "$(dirname "$real_source")" && pwd)"
+fi
+LIFECYCLE="$REAL_DIR/ai-review-lifecycle"
+SANDBOX="$REAL_DIR/ai-review-sandbox"
+REVIEWER="${AI_REVIEW_INSTALL_REVIEWER_BIN:-$REAL_DIR/ai-review-simple}"
+PYTHON="${AI_REVIEW_INSTALL_PYTHON:-python3}"
+CALLER=ai-review-install
+
+die(){ printf 'ai-review-install: %s\n' "$*" >&2; exit 2; }
+usage(){
+  cat <<'EOF'
+usage: ai-review-install --provider P --operation NAME --implementer ENGINE
+                         --base REF --tests CMD [--repo DIR] [--timeout SECONDS]
+
+  NAME: first-managed-install | legacy-managed-launcher-refresh |
+        partial-managed-launcher-recovery | stale-linux-manifest-recovery
+  Run from (or --repo) the clean exact-target review worktree of the
+  installed checkout. --base is the installed (pre-update) commit; the
+  reviewer still examines the full target source. Prints the report path.
+EOF
+}
+
+provider="" operation="" implementer="" base="" tests="" repo="." timeout=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --provider|--operation|--implementer|--base|--tests|--repo|--timeout)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || die "$1 requires a value."
+      case "$1" in
+        --provider) provider="$2" ;; --operation) operation="$2" ;;
+        --implementer) implementer="$2" ;; --base) base="$2" ;;
+        --tests) tests="$2" ;; --repo) repo="$2" ;; --timeout) timeout="$2" ;;
+      esac; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; die "unknown option: $1" ;;
+  esac
+done
+[ -n "$provider" ] && [ -n "$operation" ] && [ -n "$implementer" ] && [ -n "$base" ] && [ -n "$tests" ] \
+  || { usage >&2; die 'missing a required option; no reviewer was started.'; }
+case "$timeout" in ''|*[!0-9]*) [ -z "$timeout" ] || die '--timeout must be a whole number of seconds.' ;; esac
+
+OP_LIB="$REAL_DIR/../tools/lib/review-operation.sh"
+[ -f "$OP_LIB" ] || die 'cannot load the review operation list.'
+# shellcheck source=../tools/lib/review-operation.sh
+. "$OP_LIB"
+review_operation_valid "$operation" || die "unknown installation operation '$operation'; no reviewer was started."
+[[ "$implementer" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || die '--implementer must be a plain engine name.'
+[ "${implementer,,}" != "${provider,,}" ] || die 'the reviewer must differ from the implementer; no reviewer was started.'
+command -v jq >/dev/null 2>&1 || die 'jq is required.'
+# The Windows Store alias for python3 exists but cannot run; fail before any state.
+"$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1 \
+  || die "a working Python 3.8+ is required for bin/ai-review-simple ('$PYTHON' did not run). On Windows install it first, for example: winget install -e --id Python.Python.3.12"
+
+repo="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || die 'not inside a Git checkout.'
+repo="$(cd "$repo" && pwd -P)"
+head="$(git -C "$repo" rev-parse --verify HEAD^{commit})"
+base="$(git -C "$repo" rev-parse --verify "$base^{commit}" 2>/dev/null)" || die "--base does not name a commit: $base"
+git -C "$repo" merge-base --is-ancestor "$base" "$head" || die '--base is not an ancestor of the reviewed head.'
+[ -z "$(git -C "$repo" --no-optional-locks status --porcelain=v1 --untracked-files=all)" ] \
+  || die 'the review checkout is dirty; review only a clean exact-head checkout.'
+evidence="$(review_operation_evidence "$operation")" || die "cannot read host evidence for $operation; no reviewer was started."
+request="$(review_operation_request "$operation" "$evidence")" || die "cannot build the request for $operation."
+
+work="$(mktemp -d)"; state=""; started="$(date +%s)"
+cleanup(){
+  local rc=$?
+  if [ -n "$state" ] && [ "$(jq -r .status "$state" 2>/dev/null || true)" = running ]; then
+    "$LIFECYCLE" fail --state "$state" --elapsed "$(( $(date +%s) - started ))" --failure provider-failed >/dev/null 2>&1 || true
+  fi
+  rm -rf "$work"; exit "$rc"
+}
+trap cleanup EXIT INT TERM
+
+# 1. Tests run before any reviewer is dispatched; a failing run stops here.
+set +e; ( cd "$repo" && bash -c "$tests" ) >"$work/tests.out" 2>&1; tests_rc=$?; set -e
+if [ "$tests_rc" -ne 0 ]; then
+  tail -40 "$work/tests.out" >&2
+  die "tests failed (exit $tests_rc); no reviewer was started."
+fi
+[ -z "$(git -C "$repo" --no-optional-locks status --porcelain=v1 --untracked-files=all)" ] \
+  || die 'the tests changed the review checkout; no reviewer was started.'
+tests_sha="$(sha256sum "$work/tests.out" | cut -d' ' -f1)"
+
+# 2. Lifecycle run: final-check, named independent implementer.
+run_id="install-$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM"
+state="$(AI_REVIEW_GATE_MODE=final-check AI_REVIEW_IMPLEMENTER="$implementer" \
+  "$LIFECYCLE" begin --provider "$provider" --repo "$repo" --run-id "$run_id" --caller "$CALLER" \
+  --base "$base" --preflight "${AI_REVIEW_INSTALL_PREFLIGHT:-standard}" | tail -1)" \
+  || { state=""; die 'the review lifecycle refused to start; no reviewer was dispatched.'; }
+[ -f "$state" ] || { state=""; die 'the review lifecycle returned no state.'; }
+"$LIFECYCLE" record-tests --state "$state" --command "$tests" --exit 0 --output-sha256 "$tests_sha" >/dev/null
+digest="$(jq -r .source_digest "$state")"
+[ "$digest" = "$("$SANDBOX" digest "$repo")" ] || die 'source changed after the lifecycle started.'
+
+# 3. One reviewer, exact head, operation request appended.
+printf '\n## Installation operation\n\n%s\n' "$request" > "$work/appendix.md"
+reviewer_args=(--provider "$provider" --repo "$repo" --base "$base" --head "$head" --out "$work/result.json" --prompt-appendix "$work/appendix.md")
+[ -z "$timeout" ] || reviewer_args+=(--timeout "$timeout")
+set +e; "$PYTHON" "$REVIEWER" "${reviewer_args[@]}" >&2; reviewer_rc=$?; set -e
+verdict="$(jq -r '.verdict // ""' "$work/result.json" 2>/dev/null || true)"
+case "$verdict" in APPROVE|REVISE|REJECT) ;; *)
+  err="$(jq -r '.error // "no result"' "$work/result.json" 2>/dev/null || printf 'no result')"
+  die "reviewer returned no verdict (exit $reviewer_rc): $err" ;;
+esac
+[ "$(git -C "$repo" rev-parse HEAD)" = "$head" ] || die 'the review checkout moved during the review.'
+
+# 4. Report: wrapper-owned header above "## Result"; the reviewer's text below.
+mkdir -p "$repo/.ai/reviews"
+report="$repo/.ai/reviews/$provider-final-check-$operation-$run_id.md"
+elapsed=$(( $(date +%s) - started ))
+{
+  printf '# Installation operation review\n\n| field | value |\n|---|---|\n'
+  printf '| provider | `%s` |\n| implementer | `%s` |\n| repository | `%s` |\n' "$provider" "$implementer" "$repo"
+  printf '| reviewed commit | `%s` |\n| base commit | `%s` |\n| source digest | `%s` |\n' "$head" "$base" "$digest"
+  printf '| operation | `%s` |\n' "$operation"
+  [ -z "$evidence" ] || printf '%s\n' "$evidence"
+  printf '| tests | `%s` |\n| tests output sha256 | `%s` |\n' "$(tr '`|\n' "'/ " <<<"$tests")" "$tests_sha"
+  printf '| run | `%s` |\n| caller | `%s` |\n| elapsed seconds | `%s` |\n\n## Result\n\n' "$run_id" "$CALLER" "$elapsed"
+  jq -r '.findings // ""' "$work/result.json"
+  printf '\n\n## Verdict\n\n%s\n' "$verdict"
+} > "$report"
+[ -z "$(git -C "$repo" --no-optional-locks status --porcelain=v1 --untracked-files=all)" ] \
+  || die "the report dirtied the checkout; add .ai/ to its ignore rules. Report: $report"
+
+# 5. Terminal lifecycle record bound to this report.
+"$LIFECYCLE" finish --state "$state" --verdict "$verdict" --report "$report" --elapsed "$elapsed" >"$work/finish.json" \
+  || die "could not record the review result. Report: $report"
+recorded="$(jq -r '.verdict' "$work/finish.json")"
+printf '%s\n' "$report"
+if [ "$recorded" != APPROVE ]; then
+  printf 'ai-review-install: verdict %s (%s); this report does not authorize %s.\n' \
+    "$recorded" "$(jq -r '.failure_class // "reviewer verdict"' "$work/finish.json")" "$operation" >&2
+  exit 1
+fi
+grep -Fqx "Approved $operation." "$report" || {
+  printf 'ai-review-install: the reviewer approved the head but did not write "Approved %s."; installation will refuse this report.\n' "$operation" >&2
+  exit 1
+}
