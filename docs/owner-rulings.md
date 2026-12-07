@@ -335,7 +335,7 @@ Current rule:
 
 - Every reviewer (`ai-review-simple` and its rotation, `ai-second-opinion`,
   `ai-gemini`, `ai-qwen`, `ai-kimi`, `ai-deepseek-agent`, and the reviewer
-  global) gets `templates/review-rules.md`: report every finding in one
+  global) gets the [shared reviewer rules](../templates/review-rules.md): report every finding in one
   pass, mark each Blocking or Note, use REVISE/REJECT only for Blocking
   findings, and on a re-review check the earlier findings first
   (`--prior-findings`, `AI_REVIEW_PRIOR_FINDINGS`, `ai-review-install
