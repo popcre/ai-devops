@@ -27,18 +27,16 @@ $checks.Add([pscustomobject]@{
   Detail=$(if($claudeApp){$claudeApp.PackageFullName}else{'Claude desktop app not registered for this user'})
 })
 
-# ZCode desktop app (Windows-only client; machine-wide install). Presence only --
-# the app self-updates, so no version is pinned or asserted here.
-$zcodeAppExe = Join-Path $env:ProgramFiles 'ZCode\ZCode.exe'
-$zcodeCliCore = Join-Path $env:ProgramFiles 'ZCode\resources\glm\zcode.cjs'
-$zcodePassed = (Test-Path -LiteralPath $zcodeAppExe) -and (Test-Path -LiteralPath $zcodeCliCore)
+# The standalone CLI installs for the development user.
+$zcodeCli = Join-Path $env:USERPROFILE '.local\bin\zcode-cli.cmd'
+$zcodeVersion = if (Test-Path -LiteralPath $zcodeCli) { & $zcodeCli --version }
+$zcodePassed = [bool]$zcodeVersion -and $LASTEXITCODE -eq 0
 $checks.Add([pscustomobject]@{
-  Check='app:ZCode'; Passed=$zcodePassed
+  Check='command:zcode-cli'; Passed=$zcodePassed
   Detail=$(if($zcodePassed){
-    $v = (Get-Item -LiteralPath $zcodeAppExe).VersionInfo.ProductVersion
-    "desktop $v; cli core present"
+    "standalone CLI $zcodeVersion"
   }else{
-    "not found at $zcodeAppExe (winget install ZhipuAI.ZCode)"
+    'Standalone CLI unavailable. Run sync my dotfiles.'
   })
 })
 

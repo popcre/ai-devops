@@ -32,6 +32,7 @@ ai-transcript-destination-check	bin/ai-transcript-destination-check	bash+cmd	yes
 ai-transcript-envcheck	bin/ai-transcript-envcheck	bash+cmd	yes	none	install-machine-tools.ps1
 ai-transcript-query	bin/ai-transcript-query	bash+cmd	yes	none	install-machine-tools.ps1
 ai-zcode	bin/ai-zcode	bash+cmd	none	zcode	install-machine-tools.ps1
+zcode-cli	bin/zcode-cli	bash+cmd	yes	none	install-machine-tools.ps1
 ai-mimo	bin/ai-mimo	bash+cmd	none	mimo	install-machine-tools.ps1
 ai-agy	bin/ai-agy	bash+cmd	none	antigravity	install-machine-tools.ps1
 ai-antigravity	bin/ai-antigravity	bash+cmd	yes	none	install-machine-tools.ps1

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Launch the standalone ZCode Agent CLI provisioned by setup-zcode-cli.sh.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+read -r revision _ < <(sed -n '2p' "$repo_root/config/zcode-cli.tsv")
+profile_root="$HOME"
+suffix=""
+case "${OSTYPE:-}" in
+  msys*|cygwin*) profile_root="$(cygpath -u "$USERPROFILE")"; suffix=".exe" ;;
+esac
+root="$profile_root/.local/share/ai-devops/zcode-cli"
+runtime="$root/$revision"
+node="$runtime/node$suffix"
+
+if [[ ! -x "$node" || ! -f "$runtime/dist/zcode.cjs" ]]; then
+  printf 'ZCode CLI is missing. Run %s/bin/setup-zcode-cli.sh\n' "$repo_root" >&2
+  exit 1
+fi
+
+# Keep standalone credentials separate from the desktop app. The vendor CLI
+# supports a per-user encryption secret where OS keychain access is unavailable.
+state_dir="$root/state"
+if [[ -n "$suffix" ]]; then state_dir="$(cygpath -m "$state_dir")"; fi
+export ZCODE_DATA_BASE_DIR="${ZCODE_DATA_BASE_DIR:-$state_dir}"
+if [[ -z "${ZCODE_CREDENTIAL_SECRET:-}" && -z "${ZCODE_CREDENTIAL_SECRET_FILE:-}" ]]; then
+  export ZCODE_CREDENTIAL_SECRET_FILE="$state_dir/credential-secret"
+  if [[ ! -f "$ZCODE_CREDENTIAL_SECRET_FILE" ]]; then
+    ( umask 077; mkdir -p "$state_dir" )
+    "$node" -e '
+      const { randomBytes } = require("node:crypto");
+      const { writeFileSync } = require("node:fs");
+      try {
+        writeFileSync(process.argv[1], randomBytes(32).toString("hex"), { flag: "wx", mode: 0o600 });
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
+    ' "$ZCODE_CREDENTIAL_SECRET_FILE"
+  fi
+fi
+exec "$node" "$runtime/dist/zcode.cjs" "$@"

@@ -38,6 +38,7 @@ Assert ($exceptionsSource -match '@openai/codex@latest') 'package exceptions mus
 Assert ($exceptionsSource -match 'winget uninstall --id OpenAI\.Codex') 'package exceptions must replace a WinGet Codex CLI copy'
 Assert ($exceptionsSource -match "npm\.cmd prefix --global") 'package exceptions must put the npm global bin folder on the user PATH'
 Assert ($yaml -match '9PLM9XGG6VKS') 'configuration must include the Codex desktop Store app'
+Assert ($yaml -notmatch 'ZhipuAI\.ZCode') 'fresh setup must install the standalone ZCode CLI without ZCode Desktop'
 Assert ($yaml -notmatch '(?i)(ops_[A-Za-z0-9]|password\s*:|token\s*:)') 'configuration appears to contain a secret'
 
 foreach ($script in @($bootstrap,$verify,$exceptions,$providerClis,$smartAppControl,$remoteAccess,$ansibleController)) {
@@ -54,6 +55,8 @@ Assert ($bootstrapText -match 'https://claude\.ai/install\.ps1') 'bootstrap must
 Assert ($bootstrapText -match "SetEnvironmentVariable\('Path'.*'User'\)") 'bootstrap must put the native Claude Code bin folder on the user PATH'
 Assert ($bootstrapText -match 'winget uninstall --id Anthropic\.ClaudeCode') 'bootstrap must replace a WinGet Claude Code copy'
 Assert ($bootstrapText -match 'setup-machine\.ps1') 'bootstrap must delegate repo-specific configuration'
+Assert ($machineSetupText -match 'bin\\setup-zcode-cli\.sh') 'machine setup must call the shared standalone ZCode CLI installer'
+Assert ((Get-Content -Raw $verify) -match 'command:zcode-cli') 'machine verification must check the standalone ZCode CLI'
 Assert ($bootstrapText -match 'TestOnly') 'bootstrap must expose a non-installing test path'
 Assert ($bootstrapText -match '-SourceGateOnly -ExpectedHead \$sourceSha') 'bootstrap must pass the selected revision to the installer source gate'
 Assert ($bootstrapText -notmatch "Invoke-GitCommand @\([^\r\n]*'(pull|merge|reset)'") 'bootstrap must leave checkout changes to the protected installer'
