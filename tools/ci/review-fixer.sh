@@ -90,8 +90,9 @@ Rules you must follow:
 
 Do this:
 1. Read the code each finding points at and decide whether it is real.
-2. Fix every real finding with the smallest correct change. Do not touch
-   anything unrelated. Do not commit, push, or open PRs; the caller does that.
+2. Fix every real finding marked Blocking with the smallest correct change.
+   Do not change code for a finding marked Note; list each Note in your final
+   summary so it is tracked as a follow-up. Do not touch anything unrelated. Do not commit, push, or open PRs; the caller does that.
 3. Run only the tests that exercise the files you changed (see the tests/
    folder) and make sure they pass. Use PYTHONDONTWRITEBYTECODE=1 for Python.
    You run in a sandbox with no network and no installed toolkit, so suites

@@ -18,6 +18,10 @@ ars = importlib.util.module_from_spec(spec)
 loader.exec_module(ars)
 
 HEAD = "a" * 40
+# Codex creates its local sandbox accounts on its first sandboxed run, not at
+# install; test the account prerequisite itself.
+CODEX_SANDBOX = os.name == "nt" and subprocess.run(
+    ["net", "localgroup", "CodexSandboxUsers"], capture_output=True).returncode == 0
 
 
 def r(provider, verdict, head=HEAD):
@@ -132,7 +136,7 @@ class RuleTests(unittest.TestCase):
         self.assertIsNone(ars.PROVIDERS["codex"]["key_file"])
 
     def test_windows_codex_checkout_outside_private_tmp(self):
-        if os.name == "nt" and not shutil.which("codex"):
+        if os.name == "nt" and not CODEX_SANDBOX:
             # No Codex sandbox accounts: refuse plainly instead of a copy nobody can read.
             with self.assertRaises(OSError):
                 ars.sandbox_work_dir({"engine": "codex"})
@@ -164,8 +168,8 @@ class RuleTests(unittest.TestCase):
             ars._force_rmtree(outside)
             ars._force_rmtree(tmp)
 
-    @unittest.skipUnless(os.name == "nt" and shutil.which("codex"),
-                         "Windows host with Codex (its sandbox accounts)")
+    @unittest.skipUnless(CODEX_SANDBOX,
+                         "Windows host with Codex sandbox accounts")
     def test_review_dir_has_only_the_fixed_acl(self):
         # Whatever the parent grants (Everyone, Users), the copy gets only:
         # this user / SYSTEM / Administrators full, Codex sandbox accounts read.

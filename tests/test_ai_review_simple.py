@@ -103,8 +103,10 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(final, "Findings: x\nVERDICT: REJECT")
         self.assertIn("Let me look around.", full)
         self.assertEqual(ars.final_report(final, full), "Findings: x")
-        long = ars.final_report("y" * 9000 + "\nVERDICT: APPROVE", "")
-        self.assertLessEqual(len(long), ars.MAX_FINDINGS + 30)
+        long = ars.final_report("y" * 9000 + "z\nVERDICT: APPROVE", "")
+        self.assertTrue(long.endswith("z"))  # the saved report keeps its tail
+        huge = ars.final_report("y" * (ars.MAX_SAVED_FINDINGS + 99), "")
+        self.assertLessEqual(len(huge), ars.MAX_SAVED_FINDINGS + 30)
 
     def test_402_and_429_map_to_credit(self):
         self.assertTrue(ars.is_credit_error('{"status": 402, "message": "Insufficient Balance"}'))

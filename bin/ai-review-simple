@@ -69,7 +69,7 @@ MAX_DIFF, MAX_STAT, MAX_FINDINGS = 300_000, 20_000, 4000
 # Saved findings keep the whole one-pass report (a re-review's prior report and
 # ai-review-install's "Approved" line read them); MAX_FINDINGS caps only the
 # rendered PR comment.
-MAX_SAVED_FINDINGS = 100_000
+MAX_SAVED_FINDINGS = 60_000  # under GitHub's 65,536-character issue body
 
 # Provider facts for the advisory CI reviewer and bin/ai-second-opinion
 # (ai-glm, ai-muse, ai-stepfun), from config/opencode-*/opencode.json. GLM uses
