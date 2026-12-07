@@ -1339,7 +1339,11 @@ class CacheQualificationTests(SecondOpinionRouteTests):
     def test_concise_report_preserves_findings_and_verdict(self):
         original = self.ars.build_prompt(self.repo, self.base, self.head)
         concise = self.ars.build_prompt(self.repo, self.base, self.head, "concise")
-        self.assertTrue(concise.endswith(original))
+        # Both start with the shared reviewer rules; concise then adds its
+        # paragraph in front of the unchanged standard prompt.
+        rules = self.ars.review_rules()
+        self.assertTrue(original.startswith(rules) and concise.startswith(rules))
+        self.assertTrue(concise.endswith(original[len(rules):]))
         self.assertIn("Include every material finding", concise)
         self.assertIn("file and line, defect, and impact", concise)
 

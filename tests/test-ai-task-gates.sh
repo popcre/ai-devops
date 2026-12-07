@@ -515,7 +515,7 @@ check 'mentioning a sensitive install mode is not approval' \
   "rc 3 '$TMP/first-install' authorize-install $first_proof --first-install"
 # A report that also approves a sibling operation, or records no operation or a
 # different one, must not authorize the requested operation (issue #658).
-for op_case in sibling missing-row other-row body-row base-target no-base; do
+for op_case in sibling missing-row other-row body-row base-later no-base; do
   cp "$TMP/first-report-backup" "$first_report"
   case "$op_case" in
     sibling) sed -i 's/^Approved first-managed-install\.$/&\nApproved legacy-managed-launcher-refresh./' "$first_report" ;;
@@ -524,7 +524,8 @@ for op_case in sibling missing-row other-row body-row base-target no-base; do
     # Reviewer text below "## Result" cannot supply the wrapper's operation row.
     body-row) sed -i '/^| operation | /d; s/^## Result$/&\n\n| operation | `first-managed-install` |/' "$first_report" ;;
     # The review must start at or before the installed commit (no partial scope).
-    base-target) sed -i "s/^| base commit | .*\$/| base commit | \`$first_target\` |/" "$first_report" ;;
+    base-later) later_base="$(git -C "$TMP/first-primary" commit-tree "$first_target^{tree}" -p "$first_target" -m later-base)"
+      sed -i "s/^| base commit | .*\$/| base commit | \`$later_base\` |/" "$first_report" ;;
     no-base) sed -i '/^| base commit | /d' "$first_report" ;;
   esac
   op_hash="$(sha256sum "$first_report" | cut -d' ' -f1)"
