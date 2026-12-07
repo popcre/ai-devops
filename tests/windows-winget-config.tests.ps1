@@ -47,6 +47,7 @@ $bootstrapText = Get-Content -Raw $bootstrap
 $machineSetupText = Get-Content -Raw $machineSetup
 $exceptionsText = Get-Content -Raw $exceptions
 Assert ($bootstrapText -match 'https://claude\.ai/install\.ps1') 'bootstrap must install Claude Code with the native installer'
+Assert ($bootstrapText -match "SetEnvironmentVariable\('Path'.*'User'\)") 'bootstrap must put the native Claude Code bin folder on the user PATH'
 Assert ($bootstrapText -match 'winget uninstall --id Anthropic\.ClaudeCode') 'bootstrap must replace a WinGet Claude Code copy'
 Assert ($bootstrapText -match 'setup-machine\.ps1') 'bootstrap must delegate repo-specific configuration'
 Assert ($bootstrapText -match 'TestOnly') 'bootstrap must expose a non-installing test path'

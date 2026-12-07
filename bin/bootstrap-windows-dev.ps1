@@ -178,6 +178,12 @@ try {
       Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
       if (-not (Test-Path -LiteralPath $nativeClaude)) { throw "Claude Code native installer finished but $nativeClaude is missing." }
     }
+    # The installer only warns when its bin folder is off PATH; add it.
+    $claudeBin = Split-Path -Parent $nativeClaude
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    if (-not (($userPath -split ';') -contains $claudeBin)) {
+      [Environment]::SetEnvironmentVariable('Path', (($userPath.TrimEnd(';'), $claudeBin) -join ';').TrimStart(';'), 'User')
+    }
     if ($wingetClaude) {
       winget uninstall --id Anthropic.ClaudeCode -e --disable-interactivity
       if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not remove the WinGet Claude Code package (close running claude sessions and rerun).' }
