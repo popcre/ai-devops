@@ -548,6 +548,50 @@ check 'first managed installation binds clean source with absent launchers' \
 check 'first-install authority records target source hash' \
   "jq -e '.first_install==true and (.installed_source_sha256|length)==64' '$AI_TASK_GATES_DIR/install-authorizations/$first_target.json'"
 rm -f "$AI_TASK_GATES_DIR/install-authorizations/$first_target.json"
+
+# bin/ai-review-install is the supported producer of that report (#2131 removed
+# `ai-review --operation`). A stub reviewer stands in for the provider; the
+# wrapper's own header, lifecycle record and test evidence must satisfy the
+# real gate, and only the reviewer's words may carry the approval line.
+install_reviewed="$TMP/first-install-reviewed"
+cat > "$TMP/stub-reviewer.py" <<'PY'
+import json, os, sys
+a = sys.argv[1:]; out = a[a.index("--out") + 1]
+appendix = open(a[a.index("--prompt-appendix") + 1], encoding="utf-8").read()
+verdict = os.environ.get("STUB_VERDICT", "APPROVE")
+line = os.environ.get("STUB_LINE", "")
+findings = ("The stub reviewer read the full target source, the installer routes and the "
+            "operation request below, and found no blocking problem in this fixture release. "
+            "It confirms the request named the operation: " + ("yes" if "first-managed-install" in appendix else "no") + ".\n" + line)
+json.dump({"provider": "glm", "verdict": verdict, "findings": findings, "error": None}, open(out, "w"))
+PY
+review_install(){
+  ( cd "$install_reviewed" && AI_DEVOPS_TEST_MODE=1 AI_TASK_GATES_MODE=none AI_REVIEW_INSTALL_PREFLIGHT=none \
+    AI_REVIEW_SCOREBOARD_DIR="$TMP/scoreboard" AI_REVIEW_INSTALL_REVIEWER_BIN="$TMP/stub-reviewer.py" \
+    "$ROOT/bin/ai-review-install" --provider glm --implementer claude --base "$first_target" --tests true "$@" )
+}
+check 'install review refuses an operation outside the installation list' \
+  "! review_install --operation deploy-anything >/dev/null 2>&1"
+check 'install review refuses a reviewer equal to the implementer' \
+  "! review_install --operation first-managed-install --implementer GLM >/dev/null 2>&1"
+check 'install review refuses failing tests before any lifecycle run' \
+  "! review_install --operation first-managed-install --tests false >/dev/null 2>&1 && [ -z \"\$(find '$AI_REVIEW_LIFECYCLE_DIR/runs' -path '*/glm/*' -name '*.json' 2>/dev/null)\" ]"
+check 'install review without the reviewer approval line is not an approval' \
+  "! review_install --operation first-managed-install >/dev/null 2>&1"
+wrapper_report="$(STUB_LINE='Approved first-managed-install.' review_install --operation first-managed-install 2>/dev/null | tail -1)"
+check 'install review writes the wrapper header, operation row and terminal verdict' \
+  "grep -Fqx '| reviewed commit | \`$first_target\` |' '$wrapper_report' && grep -Fqx '| operation | \`first-managed-install\` |' '$wrapper_report' && grep -Fqx 'Approved first-managed-install.' '$wrapper_report' && [ \"\$(grep -v '^\$' '$wrapper_report' | tail -2 | tr '\n' ' ')\" = '## Verdict APPROVE ' ]"
+check 'install review records a final-check lifecycle run with test evidence' \
+  "find '$AI_REVIEW_LIFECYCLE_DIR/runs' -path '*/glm/ai-review-install/*.json' -exec jq -e --arg r '$wrapper_report' 'select(.report_path==\$r) | .status==\"completed\" and .verdict==\"APPROVE\" and .review_mode==\"final-check\" and .implementer_engine==\"claude\" and .tests.exit==0' {} + | grep -qx true"
+wrapper_proof="--target-head $first_target --installed-checkout $TMP/first-primary --installed-launcher $class_launcher --review-report $wrapper_report --reviewer-approval $wrapper_report"
+check 'install review report authorizes the first managed installation' \
+  "rc 0 '$TMP/first-install' authorize-install $wrapper_proof --first-install"
+rm -f "$AI_TASK_GATES_DIR/install-authorizations/$first_target.json"
+check 'install review report for one operation does not authorize another' \
+  "rc 3 '$TMP/first-install' authorize-install $wrapper_proof --recover-launchers"
+rm -f "$AI_TASK_GATES_DIR/install-authorizations/$first_target.json"
+check 'install review refuses REVISE as approval' \
+  "! STUB_VERDICT=REVISE STUB_LINE='Approved first-managed-install.' review_install --operation first-managed-install >/dev/null 2>&1"
 retired_launcher="$(dirname "$class_launcher")/retired-tool"
 printf '# Managed by ai-devops install-machine-tools.ps1.\n' > "$retired_launcher"
 recovery_report="$(make_approved_report "$TMP/first-install" "$first_target" partial-managed-launcher-recovery)"

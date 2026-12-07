@@ -39,8 +39,9 @@ Ansible previously needed SSH before it could configure SSH.
 This split is intentional:
 
 - WinGet Configuration and DSC own ordinary packages and non-secret Windows
-  settings. Every recovery-critical package is pinned to the reviewed version
-  in `config/tool-versions.json`; re-running repairs drift to that version.
+  settings. The bootstrap uses the releases available from the declared
+  sources. The package ID `Python.Python.3.13` keeps Python on the 3.13 line
+  and allows patch releases.
 - `bin/reconcile-smart-app-control.ps1` owns the runner compatibility state.
   Only an explicitly designated runner host uses
   `bootstrap-windows-dev.ps1 -GitHubRunnerHost`; ordinary Windows setup leaves
@@ -76,19 +77,17 @@ The bootstrap is authoritative for:
   1Password runtime wiring.
 
 Matching state should be left alone, missing state installed, and declared
-drift repaired. Versions change only through a reviewed catalog update with
-tests, rather than silently during a restore. Dirty Git checkouts must fail loudly rather than be
+drift repaired. Dirty Git checkouts must fail loudly rather than be
 overwritten. The workflow does not own unrelated application repositories,
 user documents, undeclared Windows personalization, Tailscale ACL policy, or
 cloud credentials outside the documented 1Password flow.
 
 The declarative file covers Git, PowerShell, Node.js, Python, GitHub CLI,
 VS Code, 1Password CLI, Google Cloud SDK, Azure CLI, cloudflared, Tailscale,
-WSL, Ubuntu, Claude Code, the Codex desktop Store app, and Win32 long-path
-support. Vercel, Trigger.dev, and Railway (npm) and Supabase CLI (Scoop) are not
-WinGet packages. The bootstrap calls `bin/reconcile-windows-package-exceptions.ps1`
-internally for those four, keeping one user-facing command while leaving the
-declarative WinGet file honest about package ownership.
+WSL, Ubuntu, Claude Code, Claude Desktop, the standalone Codex CLI, the Codex
+desktop Store app, and Win32 long-path support. The same bootstrap also calls
+`bin/reconcile-windows-package-exceptions.ps1` to install Vercel, Trigger.dev,
+and Railway through npm and Supabase CLI through the official Scoop bucket.
 
 The bootstrap also runs the official Windows installers for Grok Build and Kimi
 Code. Their first login remains an intentional one-time browser step owned by
@@ -104,11 +103,11 @@ out-of-policy build as `STALE` and exits 2, so a machine that merely has a
 runnable `grok` no longer counts as ready. Credentials, sessions and logs under
 `%USERPROFILE%\.grok` are never read or copied.
 
-`config/tool-versions.json` is the one inventory for WinGet packages, npm CLIs,
-MCP packages, and production model pins. `tests/test-tool-version-pins.sh`
-rejects drift between that catalog and every recovery path. Upgrade a version
-by changing the catalog and all named consumers together, running the focused
-test, and proving the two-run restore gate before rolling it to other machines.
+`config/tool-versions.json` records the npm CLI, MCP package, and model pins.
+`tests/test-tool-version-pins.sh` checks the pins against their consumers.
+Upgrade a pin by changing the catalog and its consumers together, running the
+focused test, and proving the two-run restore gate before rolling it to other
+machines.
 
 ## Run it
 

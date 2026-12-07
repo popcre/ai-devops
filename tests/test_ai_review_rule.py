@@ -44,14 +44,52 @@ class RuleTests(unittest.TestCase):
         s = ars.combine([r("deepseek", None), r("stepfun", "APPROVE"), r("muse", "REJECT")], HEAD)
         self.assertEqual((s["state"], s["reviewer"]), ("pass", "stepfun"))
 
-    def test_rotation_is_pr_mod_5_with_fallthrough(self):
-        self.assertEqual(ars.rotation(10), ["muse", "glm", "deepseek", "stepfun", "antigravity"])
-        self.assertEqual(ars.rotation(2046), ["glm", "deepseek", "stepfun", "antigravity", "muse"])
-        self.assertEqual(ars.rotation(3)[0], "stepfun")
-        self.assertEqual(ars.rotation(4)[0], "antigravity")
+    def test_rotation_is_codex_for_every_review(self):
+        # Owner decision 2026-12-07: every review uses Codex (gpt-6.2-astra, low effort).
+        for pr in (0, 3, 7, 2046):
+            self.assertEqual(ars.rotation(pr), ["codex"])
         out = subprocess.run([sys.executable, SCRIPT, "--rotation", "7"], capture_output=True,
                              text=True, check=True).stdout.split()
-        self.assertEqual(out, ["deepseek", "stepfun", "antigravity", "muse", "glm"])
+        self.assertEqual(out, ["codex"])
+        self.assertEqual(ars.PROVIDERS["codex"]["engine"], "codex")
+        if not os.environ.get("AI_CODEX_MODEL"):
+            self.assertEqual(ars.PROVIDERS["codex"]["model"], "gpt-6.2-astra")
+        if not os.environ.get("AI_CODEX_EFFORT"):
+            self.assertEqual(ars.PROVIDERS["codex"]["effort"], "low")
+
+    def test_codex_engine_runs_read_only_and_reads_last_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            args_file = os.path.join(tmp, "args.json")
+            fake = os.path.join(tmp, "fake_codex.py")
+            with open(fake, "w", encoding="utf-8") as fh:
+                fh.write("import json, sys\n"
+                         f"json.dump(sys.argv[1:], open({args_file!r}, 'w'))\n"
+                         "sys.stdin.read()\n"
+                         "out = sys.argv[sys.argv.index('-o') + 1]\n"
+                         "open(out, 'w').write('Looks fine.\\n\\nVERDICT: APPROVE\\n')\n")
+            launcher = os.path.join(tmp, "codex.cmd" if os.name == "nt" else "codex")
+            with open(launcher, "w", encoding="utf-8") as fh:
+                if os.name == "nt":
+                    fh.write(f'@"{sys.executable}" "{fake}" %*\r\n')
+                else:
+                    fh.write(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')
+            os.chmod(launcher, 0o755)
+            old = os.environ.get("AI_REVIEW_SIMPLE_CODEX")
+            os.environ["AI_REVIEW_SIMPLE_CODEX"] = launcher
+            try:
+                spec_ = {"engine": "codex", "model": "gpt-6.2-astra", "effort": "low"}
+                verdict, text, err, _ = ars.run_codex_once(spec_, "review this", tmp, tmp, 60)
+            finally:
+                if old is None:
+                    os.environ.pop("AI_REVIEW_SIMPLE_CODEX", None)
+                else:
+                    os.environ["AI_REVIEW_SIMPLE_CODEX"] = old
+            self.assertEqual((verdict, err), ("APPROVE", None))
+            with open(args_file, encoding="utf-8") as fh:
+                argv = json.load(fh)
+            self.assertEqual(argv[argv.index("--sandbox") + 1], "read-only")
+            self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.2-astra")
+            self.assertIn("model_reasoning_effort=low", argv)
 
     def test_docs_only_classifier(self):
         yes = [["README.md"], ["docs/x.json", "HANDOFF.d/a.txt", "a/b/NOTES.md"], ["docs/plan_x.md"]]

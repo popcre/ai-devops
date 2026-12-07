@@ -221,11 +221,11 @@ cd /worksp/ai-devops
     installing stays a deliberate act; a closeout reads this before calling a
     toolkit change live (#2367 step 5.2).
 
-Recovery-critical WinGet, npm/MCP, and model versions are governed by
-`config/tool-versions.json`. The install and Windows bootstrap paths use those
-reviewed pins; `tests/test-tool-version-pins.sh` prevents a mutable `latest`
-specifier or a consumer/catalog mismatch. Upgrades are deliberate repository
-changes, not an incidental side effect of deployment.
+The Windows bootstrap selects WinGet packages by source and package ID.
+`Python.Python.3.13` selects the Python 3.13 release line and permits patch
+updates. Recovery-critical npm/MCP and model versions are governed by
+`config/tool-versions.json`. `tests/test-tool-version-pins.sh` checks the pinned
+consumers and guards against mutable npm `latest` specifiers.
 
 Every operation is an explicit required, optional, or skipped stage. The final
 summary names every result, and any required failure makes the installer
@@ -311,18 +311,7 @@ without a receipt need the same one-time path. If both managed gate launchers
 are absent, use `authorize-install --first-install` with a separate exact-head
 review whose approved report contains the exact line `Approved first-managed-install.`. This applies even
 to a newly cloned checkout: a clone reflog does not establish installation
-history. When the host already has a protected DeepSeek key but no provider
-executable, the same native review can explicitly select
-`AI_DEEPSEEK_ENGINE=attachment-api ai-review deepseek final-check --operation
-first-managed-install --implementer codex --assert-head <full SHA>`.
-This uses the existing DeepSeek API reviewer and its complete disposable source
-copy, repository read tools, and tracked-source inventory. It retains the
-shared runner's native lifecycle and exact-head approval; it cannot be selected
-for an ordinary review, another operation, or implementation. There is no
-automatic fallback. Windows commands requiring bubblewrap remain unavailable;
-the reviewer must not infer test success. Credentials must already be in the
-host's protected store, and installation still requires its normal one-use
-authority after an approving review.
+history.
 If another managed launcher remains, or just one gate launcher remains,
 use `authorize-install
 --recover-launchers` with a review naming
@@ -347,13 +336,32 @@ This route refuses launchers that already have a receipt. Receipted Windows
 updates bind the actual old checkout and the original receipt SHA separately,
 so a clean checkout that is ahead of its receipt is never substituted for the
 receipt's release range. An altered receipt or original-source binding refuses.
-Ask for an operation's approval line with `ai-review <provider> final-check
---operation <name>` (`legacy-managed-launcher-refresh`,
-`first-managed-install`, `partial-managed-launcher-recovery`, or
-`stale-linux-manifest-recovery`); the reviewer request then names the exact
-`Approved <name>.` line, and the report records the operation. For
-`stale-linux-manifest-recovery`, run the review on the affected Linux host: the
-review wrapper itself reads `/usr/local/bin/ai-task-gates` and
+Produce an operation's review with `bin/ai-review-install` (the retired
+`ai-review <provider> final-check --operation` was deleted in #2131). Run it
+from the clean exact-target review worktree that shares the installed
+checkout's Git ownership:
+
+```bash
+bin/ai-review-install --provider glm --implementer claude   --operation first-managed-install --base <installed commit> --tests 'tests/run-parallel.sh'
+```
+
+It accepts only `legacy-managed-launcher-refresh`, `first-managed-install`,
+`partial-managed-launcher-recovery`, and `stale-linux-manifest-recovery`. It
+runs `--tests` first (a failure starts no reviewer), opens a `final-check`
+review-lifecycle run whose provider differs from `--implementer`, records the
+passing test-output digest, and asks one reviewer through
+`bin/ai-review-simple --prompt-appendix` with the operation request from
+`tools/lib/review-operation.sh`. Only the reviewer's own text may contain
+`Approved <name>.`. The wrapper writes the report under `.ai/reviews/` with
+its own header (`reviewed commit`, `source digest`, `operation`) above
+`## Result` and a terminal `## Verdict`, then finishes the lifecycle run with
+that report. It prints the report path; pass it as both `--review-report` and
+`--reviewer-approval`. It exits non-zero unless the verdict is `APPROVE` and the
+approval line is present. It needs Git Bash on Windows, `jq`, a working
+Python 3.8+ (the Microsoft Store `python3` alias is refused; install with
+`winget install -e --id Python.Python.3.12`), and the reviewer's runtime and
+key. For `stale-linux-manifest-recovery`, run it on the affected Linux host:
+the wrapper itself reads `/usr/local/bin/ai-task-gates` and
 `/etc/ai-devops/install-manifest.tsv` (no caller input) and writes the stale
 manifest SHA and hash plus the live installed SHA and gate hash into both the
 reviewer request and the wrapper-written report header. If that host evidence

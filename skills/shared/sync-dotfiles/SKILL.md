@@ -176,7 +176,9 @@ skills,” run the full procedure below.
      legitimate reference `op://vibe_coding/designflow-mcp/devops_token` contains the
      substring `ops_` and produced a false "plaintext token found" on 2026-07-26.
      A real service-account token is ~866 characters.
-   - Windows: `~/.ssh/ai-devops.conf` exists and `~/.ssh/config` `Include`s it.
+   - Windows: run `pwsh -NoProfile -File <repo>\bin\sync-windows-ssh-client-config.ps1 -Check`.
+     It must return `True` for the managed aliases, the `916-alien` key file,
+     and the `Host *` default identity. Treat `False` as missing SSH wiring.
      Ubuntu: `~/.config/ai-devops/shellrc` exists and `.bashrc` sources it, and
      `<repo>/bin/ai-ssh-setup` reports the 916-alien key and `ai-devops.conf`
      Include as current (it is idempotent; run it directly to repair only SSH).
@@ -197,7 +199,8 @@ skills,” run the full procedure below.
    the 1Password MCP or an already-signed-in `op` session only; if neither can read
    it, report it `Blocked —` (never ask Albert).
    A plaintext token or a missing launcher is a security/regression condition — fix
-   it. If the only gap is cosmetic (e.g. the memory-sync task), fix it yourself. The installer rewrites the live Claude Desktop MCP config (backing up to
+   it. On Windows, run the SSH check again after repair and report a remaining
+   `False` as incomplete. If the only gap is cosmetic (e.g. the memory-sync task), fix it yourself. The installer rewrites the live Claude Desktop MCP config (backing up to
    `*.aidevops.bak` first), so say so before running it.
    **If everything is present, say "Phase 2 wiring already current" explicitly** —
    the report must distinguish *checked and fine* from *not checked*.

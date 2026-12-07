@@ -28,7 +28,15 @@ $yaml = Get-Content -Raw $config
 Assert ($yaml -match 'configurationVersion:\s+0\.2\.0') 'configuration must declare the supported WinGet DSC schema version'
 Assert ($yaml -match 'Microsoft\.WinGet\.DSC/WinGetPackage') 'configuration must use WinGet DSC package resources'
 Assert ($yaml -match 'Microsoft\.Windows\.Developer/EnableLongPathSupport') 'configuration must include a DSC Windows setting'
-Assert ($yaml -match 'Anthropic\.ClaudeCode') 'configuration must include Claude Code'
+Assert ($yaml -notmatch '(?m)(?:^\s+|,\s*)version\s*:') 'WinGet configuration must use the package sources without exact version constraints'
+Assert ($yaml -match 'id:\s+Python\.Python\.3\.13,\s+source:\s+winget') 'configuration must select the Python 3.13 package family'
+Assert ($yaml -notmatch 'Anthropic\.ClaudeCode') 'Claude Code must use the self-updating native installer, not WinGet'
+Assert ($yaml -match 'id:\s+Anthropic\.Claude,\s+source:\s+winget') 'configuration must include Claude Desktop'
+Assert ($yaml -notmatch 'OpenAI\.Codex') 'Codex CLI must come from npm, not WinGet'
+$exceptionsSource = Get-Content -Raw (Join-Path $root 'bin\reconcile-windows-package-exceptions.ps1')
+Assert ($exceptionsSource -match '@openai/codex@latest') 'package exceptions must install the Codex CLI from npm'
+Assert ($exceptionsSource -match 'winget uninstall --id OpenAI\.Codex') 'package exceptions must replace a WinGet Codex CLI copy'
+Assert ($exceptionsSource -match "npm\.cmd prefix --global") 'package exceptions must put the npm global bin folder on the user PATH'
 Assert ($yaml -match '9PLM9XGG6VKS') 'configuration must include the Codex desktop Store app'
 Assert ($yaml -notmatch '(?i)(ops_[A-Za-z0-9]|password\s*:|token\s*:)') 'configuration appears to contain a secret'
 
@@ -42,9 +50,13 @@ foreach ($script in @($bootstrap,$verify,$exceptions,$providerClis,$smartAppCont
 $bootstrapText = Get-Content -Raw $bootstrap
 $machineSetupText = Get-Content -Raw $machineSetup
 $exceptionsText = Get-Content -Raw $exceptions
+Assert ($bootstrapText -match 'https://claude\.ai/install\.ps1') 'bootstrap must install Claude Code with the native installer'
+Assert ($bootstrapText -match "SetEnvironmentVariable\('Path'.*'User'\)") 'bootstrap must put the native Claude Code bin folder on the user PATH'
+Assert ($bootstrapText -match 'winget uninstall --id Anthropic\.ClaudeCode') 'bootstrap must replace a WinGet Claude Code copy'
 Assert ($bootstrapText -match 'setup-machine\.ps1') 'bootstrap must delegate repo-specific configuration'
 Assert ($bootstrapText -match 'TestOnly') 'bootstrap must expose a non-installing test path'
-Assert ($bootstrapText.Contains("'merge', '--ff-only', 'origin/main'")) 'bootstrap must update without rewriting local history'
+Assert ($bootstrapText -match '-SourceGateOnly -ExpectedHead \$sourceSha') 'bootstrap must pass the selected revision to the installer source gate'
+Assert ($bootstrapText -notmatch "Invoke-GitCommand @\([^\r\n]*'(pull|merge|reset)'") 'bootstrap must leave checkout changes to the protected installer'
 Assert ($bootstrapText.Contains("'fetch', 'origin', 'main'")) 'bootstrap must fetch the canonical branch before machine changes'
 Assert ($bootstrapText -match 'reconcile-windows-package-exceptions\.ps1') 'bootstrap must own non-WinGet package exceptions'
 Assert ($bootstrapText -match 'reconcile-smart-app-control\.ps1') 'bootstrap must reconcile Smart App Control for runner compatibility'
@@ -57,6 +69,7 @@ Assert ($smartAppText -match 'CiToolPath.*-r') 'Smart App Control reconciliation
 Assert ($smartAppText -match 'TestOnly') 'Smart App Control reconciliation must expose a non-mutating verification path'
 Assert ($bootstrapText -match 'setup.*-SkipRailwayCliReconcile') 'bootstrap must not install Railway twice'
 Assert ($exceptionsText -match '@railway/cli@5\.43\.1') 'package exceptions must install the pinned official Railway CLI'
+Assert ($exceptionsText -match '& scoop install supabase') 'package exceptions must install Supabase CLI through Scoop'
 Assert ($machineSetupText -match "https://mcp\.railway\.com") 'machine setup must configure Railway hosted MCP for Codex'
 Assert ($machineSetupText -match "args = @\('mcp', 'proxy'\)") 'Codex must use Railway CLI authenticated proxy'
 Assert ($machineSetupText -match '(?s)reconciling Railway CLI via npm.*npm\.cmd install --global ''@railway/cli@5\.43\.1''') 'direct machine setup must reconcile the pinned Railway CLI on every run'

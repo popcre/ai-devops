@@ -289,3 +289,18 @@ runners"
 Current rule: CI runs only on the self-hosted runners edge-runn-envy,
 edge-runn-xps and edge-dev3, plus GitHub-hosted runners. The open
 Blacksmith-versus-WarpBuild cost choice is settled: neither is used.
+
+## 2026-12-07 — Codex gpt-6.2-astra (light) for all reviews
+
+Verbatim, from Albert's chat: "codex cli is installed on this machine. use
+gpt-6.2-astra light for all reviews"
+
+Current rule: every AI review (`bin/ai-review-simple` rotation, CI
+`ai-review`, and installation reviews through `bin/ai-review-install`) uses
+the Codex CLI with model `gpt-6.2-astra` at `model_reasoning_effort=low`
+("light" is not a valid Codex value; `low` is its lightest review setting),
+read-only, signed in with the host's own Codex login. `AI_CODEX_MODEL` and
+`AI_CODEX_EFFORT` override per call. `hy4-openrouter` stays only as the
+automatic fallback when Codex is unavailable. The implementer must still
+differ from the reviewer, so a Codex-implemented change cannot be
+Codex-reviewed.
