@@ -297,8 +297,10 @@ gpt-6.2-astra light for all reviews"
 
 Current rule: every AI review (`bin/ai-review-simple` rotation, CI
 `ai-review`, and installation reviews through `bin/ai-review-install`) uses
-the Codex CLI with model `gpt-6.2-astra` at `model_reasoning_effort=low`
-("light" is not a valid Codex value; `low` is its lightest review setting),
+the Codex CLI with model `gpt-6.2-astra` at `model_reasoning_effort=medium`
+(raised from `low` later on 2026-12-07: at low effort Codex stopped after the
+first finding, so one change took many review rounds; see "Review rounds"
+below),
 read-only, signed in with the host's own Codex login. `AI_CODEX_MODEL` and
 `AI_CODEX_EFFORT` override per call. `hy4-openrouter` stays only as the
 automatic fallback when Codex is unavailable. The implementer must still
@@ -316,8 +318,30 @@ every computer gets that" and "the cheapest model on openrouter changes
 day-to-day. don't pin it to Sail, have it choose live"
 
 Current rule: every review tries, in this fixed order, Codex
-(`gpt-6.2-astra`, low effort), then `glm` (GLM 5.4 high), then `muse-meta`,
+(`gpt-6.2-astra`, medium effort), then `glm` (GLM 5.4 high), then `muse-meta`,
 then `muse-openrouter`, then `deepseek-openrouter`. The DeepSeek route uses
 the model slug `deepseek/deepseek-v4.1-flash-1017:floor`, so OpenRouter
 picks the lowest-priced provider live on every request; no provider is
 pinned. Hy4 is no longer an automatic fallback (still callable by name).
+
+## Review rounds: one complete pass, smallest fix (2026-12-07)
+
+Albert asked why reviews went many rounds, one finding at a time. Causes:
+low reasoning effort, no instruction to report everything at once, no
+severity bar, and each round starting fresh; the implementer also answered
+each finding with new code, which gave the next round new code to pick at.
+
+Current rule:
+
+- Every reviewer (`ai-review-simple` and its rotation, `ai-second-opinion`,
+  `ai-gemini`, `ai-qwen`, `ai-kimi`, `ai-deepseek-agent`, and the reviewer
+  global) gets the [shared reviewer rules](../templates/review-rules.md): report every finding in one
+  pass, mark each Blocking or Note, use REVISE/REJECT only for Blocking
+  findings, and on a re-review check the earlier findings first
+  (`--prior-findings`, `AI_REVIEW_PRIOR_FINDINGS`, `ai-review-install
+  --prior-report`).
+- Default Codex reasoning effort is `medium` for reviews and second opinions.
+- Implementers fix only Blocking findings, with the least new code, file Notes
+  as follow-up issues, pass the prior report on re-review, and stop and report
+  after two rounds without APPROVE (global instructions).
+

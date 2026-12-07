@@ -139,7 +139,7 @@ with [`docs/ghost-run-escape.md`](docs/ghost-run-escape.md) (drain, bump `LANE_E
 - **Two operating systems, one toolkit** (#1783): reviewer tooling runs on Ubuntu (hetz, edge-dev3) and Windows (4837/al8960ofc, 916, edge-dev). Before changing it, write down the OS the problem happened on and every OS the change will run on; design for both, prove both, install on both by each OS's route. Brief: [`config/reviewer-platform-brief.txt`](config/reviewer-platform-brief.txt) (printed by `ai-task-gates start` and `ai-reviewer-issue show`).
 - **One code path for every reviewer** (#1834): in shared review code, a step that decides whether evidence, a receipt, a record, cleanup or qualification happens never branches on a provider name — declare the exception as a capability in `config/review-runner-doors.json` (inventory: [`docs/reviewer-harness-consolidation.md`](docs/reviewer-harness-consolidation.md)).
 - **AI review is advice only** (owner ruling 2026-10-29, #2041; see
-  `docs/owner-rulings.md`). CI's `ai-review` check runs Codex (`gpt-6.2-astra`, low reasoning effort;
+  `docs/owner-rulings.md`). CI's `ai-review` check runs Codex (`gpt-6.2-astra`, medium reasoning effort;
   owner ruling 2026-12-07) once per code or plan PR; when Codex is unavailable it falls
   back, in order, to GLM 5.4 high (z.ai plan), Muse Spark 1.3 (direct, then
   OpenRouter) and DeepSeek 4.1 Flash on the cheapest OpenRouter provider

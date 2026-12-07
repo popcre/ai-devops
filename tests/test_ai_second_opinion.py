@@ -571,9 +571,9 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.assertFalse(os.path.exists(os.path.join(self.repo, "CODEX_NEW.txt")))
         self.assertIn('sandbox_mode="workspace-write"', self.calls()[0]["args"])
 
-    def test_effort_defaults_low_and_refuses_high(self):
+    def test_effort_defaults_medium_and_refuses_high(self):
         self.assertEqual(self.run_tool("codex", "ask", "hello").returncode, 0)
-        self.assertIn('model_reasoning_effort="low"', self.calls()[0]["args"])
+        self.assertIn('model_reasoning_effort="medium"', self.calls()[0]["args"])
         self.env["AI_CODEX_EFFORT"] = "high"
         self.assertEqual(self.run_tool("codex", "ask", "hello again").returncode, 2)
 

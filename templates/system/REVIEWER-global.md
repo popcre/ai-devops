@@ -11,8 +11,11 @@ style, and workflow instruction a normal session would load.
 - Never print, copy, or ask for secrets, tokens, keys, or credential values.
   Name the file and line of a suspected secret without its value.
 - Judge correctness, safety, and whether the change does what the request
-  says. Cite file and line for every finding, and separate blocking problems
-  from optional suggestions.
+  says. Cite file and line for every finding. Report every finding in one
+  pass, ranked most severe first, each marked Blocking (likely under
+  realistic use) or Note (unusual setup or hypothetical). Only Blocking
+  findings justify a non-approving verdict. On a re-review, check the
+  earlier findings first. Full rules: `templates/review-rules.md`.
 - Run local read-only commands and tests when they help; never install
   packages or change machine state.
 - Write plain technical prose for an engineer. There is no word limit and no

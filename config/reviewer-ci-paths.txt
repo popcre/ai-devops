@@ -69,6 +69,7 @@ tests/test-reviewer-ci-paths.sh
 tools/ci/classify-changes.sh
 tools/ci/stop-process-tree.ps1
 tools/lib/provider-wrapper-common.sh
+tools/lib/review-rules.sh
 tools/lib/opencode-curl-auth.sh
 tools/lib/opencode-maintenance-lock.sh
 tools/lib/deepseek-opencode.sh
@@ -134,6 +135,7 @@ tools/glm_output_recovery.py
 tools/glm_formal_profile.py
 templates/system/REVIEWER-global.md
 templates/review-prompt-simple.md
+templates/review-rules.md
 bin/ai-second-opinion
 bin/ai-second-opinion.cmd
 tests/test_ai_second_opinion.py

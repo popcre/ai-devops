@@ -310,7 +310,8 @@ update must be followed by a full install before beginning another release.
 For Windows four-line launchers, use the explicit
 `authorize-install --legacy-migration` route, including a reviewed cross-commit
 update. Linux legacy migration remains an unchanged-checkout operation. The
-independent exact-head review must examine the full target source and the
+independent exact-head review must examine the change since the installed
+commit (untouched code blocks only if it makes the installation unsafe) and the
 `legacy-managed-launcher-refresh` operation; its approved report must contain the exact line `Approved legacy-managed-launcher-refresh.` for that
 operation. The one-use authority records hashes of both launcher files and
 the original installed gate source, which the installer checks again before
