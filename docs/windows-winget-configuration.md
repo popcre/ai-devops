@@ -84,11 +84,10 @@ cloud credentials outside the documented 1Password flow.
 
 The declarative file covers Git, PowerShell, Node.js, Python, GitHub CLI,
 VS Code, 1Password CLI, Google Cloud SDK, Azure CLI, cloudflared, Tailscale,
-WSL, Ubuntu, Claude Code, the Codex desktop Store app, and Win32 long-path
-support. Vercel, Trigger.dev, and Railway (npm) and Supabase CLI (Scoop) are not
-WinGet packages. The bootstrap calls `bin/reconcile-windows-package-exceptions.ps1`
-internally for those four, keeping one user-facing command while leaving the
-declarative WinGet file honest about package ownership.
+WSL, Ubuntu, Claude Code, Claude Desktop, the standalone Codex CLI, the Codex
+desktop Store app, and Win32 long-path support. The same bootstrap also calls
+`bin/reconcile-windows-package-exceptions.ps1` to install Vercel, Trigger.dev,
+and Railway through npm and Supabase CLI through the official Scoop bucket.
 
 The bootstrap also runs the official Windows installers for Grok Build and Kimi
 Code. Their first login remains an intentional one-time browser step owned by

@@ -16,6 +16,8 @@
     "Microsoft.WSL": "2.7.8.0",
     "Canonical.Ubuntu": "2204.1.8.0",
     "Anthropic.ClaudeCode": "2.1.229",
+    "Anthropic.Claude": "18.19841.1",
+    "OpenAI.Codex": "0.174.0",
     "9PLM9XGG6VKS": "26.818.3698.0"
   },
   "npm": {
