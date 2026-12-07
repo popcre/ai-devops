@@ -779,14 +779,13 @@ if ($LASTEXITCODE -eq 0 -and $priv) {
 }
 
 # --------------------------------------------------------------------------
-# 5c. SSH config - host aliases (ssh vps / vps2 / coolify / seafile / ...)
+# 5c. SSH config - host aliases and default outbound identity
 # --------------------------------------------------------------------------
 # Installed as ~/.ssh/ai-devops.conf and Included FIRST from ~/.ssh/config.
 # OpenSSH uses the first value it finds for each setting, so placing this Include
 # last allowed stale blocks left by the old Dropbox script to override it.
 Step "SSH config (host aliases: vps, vps2, coolify, seafile, ...)"
 $aidevConf = Join-Path $sshDir "ai-devops.conf"
-$mainConf  = Join-Path $sshDir "config"
 if (Test-Path $sshTmpl) {
   New-Item -ItemType Directory -Force -Path $sshDir | Out-Null
   Copy-Item $sshTmpl $aidevConf -Force
@@ -796,23 +795,9 @@ if (Test-Path $sshTmpl) {
   foreach ($probe in 'ai-lan-probe', 'ai-lan-probe.cmd') {
     Copy-Item (Join-Path $RepoPath "config\ssh\$probe") (Join-Path $sshDir $probe) -Force
   }
-  $incLine = "Include ai-devops.conf"
-  if (-not (Test-Path $mainConf)) {
-    Set-Content -Path $mainConf -Value $incLine -Encoding ascii
-    try { icacls $mainConf /inheritance:r | Out-Null; icacls $mainConf /grant:r "$($env:USERNAME):(R,W)" | Out-Null } catch {}
-    Ok "Created ~/.ssh/config with Include ai-devops.conf"
-  } else {
-    $mainText = [System.IO.File]::ReadAllText($mainConf)
-    $withoutManagedInclude = [regex]::Replace(
-      $mainText,
-      '(?im)^\s*#\s*ai-devops managed host aliases[^\r\n]*\r?\n\s*Include\s+ai-devops\.conf\s*\r?\n?|^\s*Include\s+ai-devops\.conf\s*\r?\n?',
-      ''
-    ).TrimStart("`r", "`n")
-    $newMainText = if ($withoutManagedInclude) { "$incLine`r`n`r`n$withoutManagedInclude" } else { "$incLine`r`n" }
-    [System.IO.File]::WriteAllText($mainConf, $newMainText, [System.Text.Encoding]::ASCII)
-    try { icacls $mainConf /inheritance:r | Out-Null; icacls $mainConf /grant:r "$($env:USERNAME):(R,W)" | Out-Null } catch {}
-    Ok "Placed 'Include ai-devops.conf' first in ~/.ssh/config (managed aliases are authoritative)"
-  }
+  $sshConfigBackup = & (Join-Path $RepoPath 'bin\sync-windows-ssh-client-config.ps1') -SshDirectory $sshDir
+  Ok "SSH aliases and default 916-alien identity configured in ~/.ssh/config"
+  if ($sshConfigBackup) { Note "Previous SSH config retained at $sshConfigBackup" }
 } else {
   Warn "Missing $sshTmpl - skipping SSH config."
 }
