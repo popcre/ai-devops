@@ -25,7 +25,9 @@ doctor(){
   "$codex" login status >/dev/null 2>&1 || die 'Codex is not signed in; run `codex login`.'
   if [ "$live" = 1 ]; then
     local out
-    out="$(printf 'Reply with exactly: PONG\n' | "$codex" exec --skip-git-repo-check --ephemeral --sandbox read-only - 2>/dev/null)" \
+    # Same model and effort as bin/ai-review-simple uses for real reviews.
+    out="$(printf 'Reply with exactly: PONG\n' | "$codex" exec --skip-git-repo-check --ephemeral --sandbox read-only \
+      -m "${AI_CODEX_MODEL:-gpt-6.2-astra}" -c "model_reasoning_effort=${AI_CODEX_EFFORT:-low}" - 2>/dev/null)" \
       || die 'Codex live probe failed.'
     printf '%s' "$out" | grep -q PONG || die 'Codex live probe returned no answer.'
   fi

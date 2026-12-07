@@ -98,17 +98,47 @@ class RuleTests(unittest.TestCase):
         self.assertIn('spec.get("engine") not in ("antigravity", "codex")', src)
         self.assertIsNone(ars.PROVIDERS["codex"]["key_file"])
 
-    def test_review_tmp_is_readable_and_removable(self):
-        tmp = ars.make_review_tmp("ai-review-simple-test-")
+    def test_windows_codex_checkout_outside_private_tmp(self):
+        tmp = tempfile.mkdtemp(prefix="ai-review-simple-test-")
         try:
-            self.assertTrue(os.path.isdir(tmp))
-            if os.name == "nt":
-                acl = subprocess.run(["icacls", tmp], capture_output=True, text=True).stdout
-                # Inherited from the user temp folder: names this user, not only
-                # OWNER RIGHTS as mkdtemp on Python 3.13+ does.
-                self.assertIn("\\" + os.environ.get("USERNAME", "").lower() + ":", acl.lower())
+            outside = ars.sandbox_work_dir({"engine": "codex"})
+            if os.name != "nt":
+                self.assertIsNone(outside)
+                return
+            # Not inside the owner-only mkdtemp folder; under the per-user profile.
+            self.assertNotEqual(os.path.commonpath([outside, tmp]), tmp)
+            local = os.environ["LOCALAPPDATA"]
+            self.assertEqual(os.path.commonpath([outside, local]), local)
+            with open(os.path.join(tmp, "work-path"), "w", encoding="utf-8") as fh:
+                fh.write(outside)
+            ars.remove_review_dirs(tmp)
+            self.assertFalse(os.path.exists(outside))
+            self.assertFalse(os.path.exists(tmp))
+            self.assertIsNone(ars.sandbox_work_dir({"engine": "opencode"}))
         finally:
-            ars._force_rmtree(tmp)
+            if os.path.exists(tmp):
+                ars._force_rmtree(tmp)
+
+    @unittest.skipUnless(os.name == "nt" and os.environ.get("AI_REVIEW_LIVE_CODEX") == "1",
+                         "live Windows Codex sandbox check; set AI_REVIEW_LIVE_CODEX=1")
+    def test_live_codex_sandbox_reads_checkout(self):
+        # The real regression: the sandbox identity must read a file in the checkout.
+        tmp = tempfile.mkdtemp(prefix="ai-review-simple-test-")
+        try:
+            outside = ars.sandbox_work_dir({"engine": "codex"})
+            with open(os.path.join(tmp, "work-path"), "w", encoding="utf-8") as fh:
+                fh.write(outside)
+            marker = "canary-" + os.urandom(4).hex()
+            with open(os.path.join(outside, "fixture.txt"), "w", encoding="utf-8") as fh:
+                fh.write(marker + "\n")
+            spec_ = {"engine": "codex", "model": ars.PROVIDERS["codex"]["model"],
+                     "effort": ars.PROVIDERS["codex"]["effort"]}
+            ars.run_codex_once(spec_, "Print the contents of fixture.txt, then end with VERDICT: APPROVE.",
+                               outside, tmp, 300)
+            with open(os.path.join(tmp, "codex-last-message.txt"), encoding="utf-8") as fh:
+                self.assertIn(marker, fh.read())
+        finally:
+            ars.remove_review_dirs(tmp)
 
     def test_docs_only_classifier(self):
         yes = [["README.md"], ["docs/x.json", "HANDOFF.d/a.txt", "a/b/NOTES.md"], ["docs/plan_x.md"]]

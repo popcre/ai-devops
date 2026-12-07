@@ -555,30 +555,52 @@ def _force_rmtree(path):
     shutil.rmtree(path, onerror=onerror)
 
 
-def make_review_tmp(prefix):
-    """A private review directory a sandboxed reviewer can still read.
+def remove_review_dirs(tmp):
+    """Remove the private tmp and any checkout placed outside it."""
+    try:
+        with open(os.path.join(tmp, "work-path"), encoding="utf-8") as fh:
+            outside = fh.read().strip()
+    except OSError:
+        outside = ""
+    if outside and os.path.isdir(outside):
+        _force_rmtree(outside)
+    _force_rmtree(tmp)
+
+
+def sandbox_work_dir(spec):
+    """Where the review checkout goes: inside the private tmp, except Windows Codex.
 
     On Windows, Python 3.13+ gives mkdtemp an owner-only ACL. The Codex
     read-only sandbox runs under a separate sandbox identity, so it could not
-    read the review copy and returned "checkout inaccessible". There, create
-    the directory with os.mkdir so it inherits the user temp folder's ACL,
-    which is already private to this account.
+    read a checkout inside it and answered "checkout inaccessible". There, only
+    the checkout goes under %LOCALAPPDATA%/ai-devops/review-work, which
+    inherits the per-user profile ACL (this user, SYSTEM, Administrators) no
+    matter where TEMP points. Codex's answer file and home stay in the private
+    mkdtemp folder. Returns None to keep the checkout inside tmp.
     """
-    if os.name != "nt":
-        return tempfile.mkdtemp(prefix=prefix)
-    base = tempfile.gettempdir()
+    if os.name != "nt" or spec.get("engine") != "codex":
+        return None
+    local = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
+    root = os.path.join(local, "ai-devops", "review-work")
+    os.makedirs(root, exist_ok=True)
     for _ in range(100):
-        path = os.path.join(base, prefix + secrets.token_hex(6))
+        path = os.path.join(root, secrets.token_hex(8))
         try:
             os.mkdir(path)
             return path
         except FileExistsError:
             continue
-    raise FileExistsError("no unused review directory name")
+    raise FileExistsError("no unused review checkout name")
 
 
 def make_workspace(repo, head, provider, tmp, spec=None, cache=None, affinity_id=None):
-    work = os.path.join(tmp, "work")
+    spec = spec or PROVIDERS[provider]
+    outside = sandbox_work_dir(spec)
+    if outside:
+        # Record it first so the caller's cleanup finds it even if the clone fails.
+        with open(os.path.join(tmp, "work-path"), "w", encoding="utf-8") as fh:
+            fh.write(outside)
+    work = os.path.join(outside, "work") if outside else os.path.join(tmp, "work")
     subprocess.run(["git", "clone", "--quiet", "--no-checkout", "--no-hardlinks", repo, work],
                    check=True, capture_output=True)
     subprocess.run(["git", "-C", work, "checkout", "--quiet", "--detach", head],
@@ -589,7 +611,6 @@ def make_workspace(repo, head, provider, tmp, spec=None, cache=None, affinity_id
             p = os.path.join(d, f)
             if not os.path.islink(p):
                 os.chmod(p, stat.S_IRUSR | stat.S_IRGRP)
-    spec = spec or PROVIDERS[provider]
     home = os.path.join(tmp, "home")
     os.makedirs(home)
     if spec.get("engine") in ("antigravity", "codex"):
@@ -982,7 +1003,7 @@ def review(args):
         if appendix:  # bin/ai-review-install: the installation operation request
             with open(appendix, encoding="utf-8") as fh:
                 prompt += "\n" + fh.read()
-        tmp = make_review_tmp(f"ai-review-simple-{result['provider']}-")
+        tmp = tempfile.mkdtemp(prefix=f"ai-review-simple-{result['provider']}-")
         cache_fields = RR.cache_fields(route, args.repo, head) if route else None
         if cache_fields and variant:
             cache_fields["prompt_cache_key"] += "-" + variant
@@ -1009,7 +1030,7 @@ def review(args):
         return finish(3)
     finally:
         if tmp:
-            _force_rmtree(tmp)
+            remove_review_dirs(tmp)
     result["findings"] = text
     result["verdict"], result["error"] = verdict, error
     if error and error.startswith("out-of-credit"):
