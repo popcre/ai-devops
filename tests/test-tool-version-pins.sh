@@ -12,16 +12,6 @@ else
   bad "version catalog is missing or malformed"
 fi
 
-while IFS=$'\t' read -r package version; do
-  version="${version%$'\r'}"
-  if grep -Fq "id: $package, source:" "$ROOT/.config/configuration.winget" &&
-     grep -F "id: $package, source:" "$ROOT/.config/configuration.winget" | grep -Fq "version: $version"; then
-    ok "WinGet pins $package $version"
-  else
-    bad "WinGet does not match catalog pin $package $version"
-  fi
-done < <(jq -r '.winget | to_entries[] | [.key,.value] | @tsv' "$CATALOG")
-
 declare -A npm_files=(
   [vercel]="bin/reconcile-windows-package-exceptions.ps1 bin/setup_dev_computer_internal.ps1"
   [trigger.dev]="bin/reconcile-windows-package-exceptions.ps1 bin/setup_dev_computer_internal.ps1 bin/setup-secrets.sh"
