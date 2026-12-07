@@ -304,3 +304,20 @@ read-only, signed in with the host's own Codex login. `AI_CODEX_MODEL` and
 automatic fallback when Codex is unavailable. The implementer must still
 differ from the reviewer, so a Codex-implemented change cannot be
 Codex-reviewed.
+
+## 2026-12-07 — Review fallback order after Codex
+
+Verbatim, from Albert's chat (answering whether these are automatic fallbacks
+after Codex: GLM 5.4 high via the z.ai subscription, Muse Spark 1.3
+contributor via the Muse direct API, Muse Spark 1.3 contributor via
+OpenRouter, DeepSeek 4.1 Flash 1017 via the cheapest provider on OpenRouter):
+"yes, set that up on this computer, but also in the ai-devops toolkit so that
+every computer gets that" and "the cheapest model on openrouter changes
+day-to-day. don't pin it to Sail, have it choose live"
+
+Current rule: every review tries, in this fixed order, Codex
+(`gpt-6.2-astra`, low effort), then `glm` (GLM 5.4 high), then `muse-meta`,
+then `muse-openrouter`, then `deepseek-openrouter`. The DeepSeek route uses
+the model slug `deepseek/deepseek-v4.1-flash-1017:floor`, so OpenRouter
+picks the lowest-priced provider live on every request; no provider is
+pinned. Hy4 is no longer an automatic fallback (still callable by name).

@@ -111,7 +111,7 @@ def candidate_plan(rotation_order):
 
     Each reviewer's slot uses its candidate routes when it has any (muse:
     meta first then OpenRouter; deepseek: the OpenRouter route) and stays the
-    legacy reviewer otherwise; the final Hy4 fallback runs only after the
+    legacy reviewer otherwise; an optional automatic_fallback.final route (none since 2026-12-07) runs only after the
     whole primary rotation is exhausted."""
     plan = []
     for reviewer in rotation_order:
