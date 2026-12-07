@@ -5,7 +5,7 @@
     "deepseek-openrouter": {
       "engine": "deepseek-harness",
       "reviewer": "deepseek",
-      "model": "deepseek/deepseek-v4.1-flash-1017",
+      "model": "deepseek/deepseek-v4.1-flash-1017:floor",
       "base_url": "https://openrouter.ai/api/v1",
       "key_file": "openrouter-reviewer-key",
       "key_env": "OPENROUTER_API_KEY",
@@ -43,7 +43,6 @@
     }
   },
   "automatic_fallback": {
-    "muse": ["muse-meta", "muse-openrouter"],
-    "final": "hy4-openrouter"
+    "muse": ["muse-meta", "muse-openrouter"]
   }
 }

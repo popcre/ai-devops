@@ -1000,13 +1000,15 @@ def review(args):
     return finish(0 if verdict else 3)
 
 
-ROTATION = ("codex",)  # owner decision 2026-12-07: Codex for every review
+ROTATION = ("codex", "glm", "muse", "deepseek")  # owner decision 2026-12-07
 
 
 def rotation(pr):
-    """REVISION rule 2: one reviewer per PR, PR number mod len(ROTATION), then fall through."""
-    start = int(pr) % len(ROTATION)
-    return list(ROTATION[start:] + ROTATION[:start])
+    """Owner decision 2026-12-07: Codex first for every PR, then GLM 5.4 high,
+    Muse (direct, then OpenRouter) and DeepSeek on the cheapest OpenRouter
+    provider, in that fixed order. The PR number no longer picks the start."""
+    int(pr)
+    return list(ROTATION)
 
 
 def run_plan(args):

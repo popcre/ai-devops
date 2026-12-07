@@ -140,8 +140,10 @@ with [`docs/ghost-run-escape.md`](docs/ghost-run-escape.md) (drain, bump `LANE_E
 - **One code path for every reviewer** (#1834): in shared review code, a step that decides whether evidence, a receipt, a record, cleanup or qualification happens never branches on a provider name — declare the exception as a capability in `config/review-runner-doors.json` (inventory: [`docs/reviewer-harness-consolidation.md`](docs/reviewer-harness-consolidation.md)).
 - **AI review is advice only** (owner ruling 2026-10-29, #2041; see
   `docs/owner-rulings.md`). CI's `ai-review` check runs Codex (`gpt-6.2-astra`, low reasoning effort;
-  owner ruling 2026-12-07) once per code or plan PR, with `hy4-openrouter` only
-  as the fallback when Codex is unavailable, never fails, and
+  owner ruling 2026-12-07) once per code or plan PR; when Codex is unavailable it falls
+  back, in order, to GLM 5.4 high (z.ai plan), Muse Spark 1.3 (direct, then
+  OpenRouter) and DeepSeek 4.1 Flash on the cheapest OpenRouter provider
+  chosen live per request (`:floor`), never fails, and
   skips docs-only PRs; REJECT/REVISE findings open a `review-finding` issue
   for the automatic fixer. No work waits for a review. Wrappers stay callable
   by name for second opinions. Plan: [`plan_skinny-review.md`](plan_skinny-review.md).
