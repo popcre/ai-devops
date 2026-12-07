@@ -105,10 +105,18 @@ class RuleTests(unittest.TestCase):
             if os.name != "nt":
                 self.assertIsNone(outside)
                 return
-            # Not inside the owner-only mkdtemp folder; under the per-user profile.
-            self.assertNotEqual(os.path.commonpath([outside, tmp]), tmp)
-            local = os.environ["LOCALAPPDATA"]
-            self.assertEqual(os.path.commonpath([outside, local]), local)
+            # Not inside the owner-only mkdtemp folder; directly under the temp folder.
+            from pathlib import Path
+            self.assertFalse(Path(outside).resolve().is_relative_to(Path(tmp).resolve()))
+            self.assertEqual(Path(outside).resolve().parent, Path(tempfile.gettempdir()).resolve())
+            # A temp folder outside the user profile (possibly shared) is refused.
+            saved = tempfile.tempdir
+            try:
+                tempfile.tempdir = os.environ.get("SystemRoot", r"C:\Windows")
+                with self.assertRaises(OSError):
+                    ars.sandbox_work_dir({"engine": "codex"})
+            finally:
+                tempfile.tempdir = saved
             with open(os.path.join(tmp, "work-path"), "w", encoding="utf-8") as fh:
                 fh.write(outside)
             ars.remove_review_dirs(tmp)
@@ -133,7 +141,8 @@ class RuleTests(unittest.TestCase):
                 fh.write(marker + "\n")
             spec_ = {"engine": "codex", "model": ars.PROVIDERS["codex"]["model"],
                      "effort": ars.PROVIDERS["codex"]["effort"]}
-            ars.run_codex_once(spec_, "Print the contents of fixture.txt, then end with VERDICT: APPROVE.",
+            ars.run_codex_once(spec_, ("Run a shell command in the working directory that prints fixture.txt, "
+                                "report its output exactly, then end with VERDICT: APPROVE."),
                                outside, tmp, 300)
             with open(os.path.join(tmp, "codex-last-message.txt"), encoding="utf-8") as fh:
                 self.assertIn(marker, fh.read())

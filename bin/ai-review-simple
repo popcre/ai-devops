@@ -572,19 +572,28 @@ def sandbox_work_dir(spec):
 
     On Windows, Python 3.13+ gives mkdtemp an owner-only ACL. The Codex
     read-only sandbox runs under a separate sandbox identity, so it could not
-    read a checkout inside it and answered "checkout inaccessible". There, only
-    the checkout goes under %LOCALAPPDATA%/ai-devops/review-work, which
-    inherits the per-user profile ACL (this user, SYSTEM, Administrators) no
-    matter where TEMP points. Codex's answer file and home stay in the private
-    mkdtemp folder. Returns None to keep the checkout inside tmp.
+    read a checkout inside it and answered "checkout inaccessible". The sandbox
+    can enter only the user's own temp folder (elsewhere, such as
+    %LOCALAPPDATA%, Windows refuses the working directory with error 267).
+    So only the checkout goes directly under the temp folder with its
+    inherited ACL; Codex's answer file and home stay in the private mkdtemp
+    folder. The temp folder must sit inside the user's profile, so a shared
+    TEMP that other accounts can write is refused rather than used.
+    Returns None to keep the checkout inside tmp.
     """
     if os.name != "nt" or spec.get("engine") != "codex":
         return None
-    local = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
-    root = os.path.join(local, "ai-devops", "review-work")
-    os.makedirs(root, exist_ok=True)
+    root = os.path.realpath(tempfile.gettempdir())
+    profile = os.path.realpath(os.environ.get("USERPROFILE") or os.path.expanduser("~"))
+    try:
+        inside = os.path.commonpath([root.lower(), profile.lower()]) == profile.lower()
+    except ValueError:  # different drives
+        inside = False
+    if not inside:
+        raise OSError(f"temp folder {root} is outside the user profile {profile}; "
+                      "set TEMP to a per-user folder for Codex reviews")
     for _ in range(100):
-        path = os.path.join(root, secrets.token_hex(8))
+        path = os.path.join(root, "ai-review-work-" + secrets.token_hex(8))
         try:
             os.mkdir(path)
             return path
