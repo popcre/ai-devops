@@ -31,6 +31,7 @@ import signal
 import stat
 import subprocess
 import sys
+import secrets
 import tempfile
 import time
 
@@ -554,6 +555,28 @@ def _force_rmtree(path):
     shutil.rmtree(path, onerror=onerror)
 
 
+def make_review_tmp(prefix):
+    """A private review directory a sandboxed reviewer can still read.
+
+    On Windows, Python 3.13+ gives mkdtemp an owner-only ACL. The Codex
+    read-only sandbox runs under a separate sandbox identity, so it could not
+    read the review copy and returned "checkout inaccessible". There, create
+    the directory with os.mkdir so it inherits the user temp folder's ACL,
+    which is already private to this account.
+    """
+    if os.name != "nt":
+        return tempfile.mkdtemp(prefix=prefix)
+    base = tempfile.gettempdir()
+    for _ in range(100):
+        path = os.path.join(base, prefix + secrets.token_hex(6))
+        try:
+            os.mkdir(path)
+            return path
+        except FileExistsError:
+            continue
+    raise FileExistsError("no unused review directory name")
+
+
 def make_workspace(repo, head, provider, tmp, spec=None, cache=None, affinity_id=None):
     work = os.path.join(tmp, "work")
     subprocess.run(["git", "clone", "--quiet", "--no-checkout", "--no-hardlinks", repo, work],
@@ -945,7 +968,8 @@ def review(args):
         return finish(2)
     result["head"] = head
     key = None
-    if spec.get("engine") != "antigravity":
+    # Antigravity and Codex use the host's own sign-in, not an API key file.
+    if spec.get("engine") not in ("antigravity", "codex"):
         key = read_key(spec)
         if not key:
             result["error"] = "local: credential missing"
@@ -958,7 +982,7 @@ def review(args):
         if appendix:  # bin/ai-review-install: the installation operation request
             with open(appendix, encoding="utf-8") as fh:
                 prompt += "\n" + fh.read()
-        tmp = tempfile.mkdtemp(prefix=f"ai-review-simple-{result['provider']}-")
+        tmp = make_review_tmp(f"ai-review-simple-{result['provider']}-")
         cache_fields = RR.cache_fields(route, args.repo, head) if route else None
         if cache_fields and variant:
             cache_fields["prompt_cache_key"] += "-" + variant

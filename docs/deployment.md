@@ -330,6 +330,13 @@ checkout's Git ownership:
 bin/ai-review-install --provider glm --implementer claude   --operation first-managed-install --base <installed commit> --tests 'tests/run-parallel.sh'
 ```
 
+**New machine (no reviewer installed yet).** The managed reviewers (GLM, Muse,
+DeepSeek) arrive with the install this review authorizes, so a first install
+cannot use them. Use `--provider codex`: it needs only the Codex CLI on `PATH`
+and signed in (`codex login status`), and it runs from the review worktree's
+own `bin/` with no managed launcher, key file, or prior install. Install the
+CLI with `npm install -g @openai/codex` if it is absent.
+
 It accepts only `legacy-managed-launcher-refresh`, `first-managed-install`,
 `partial-managed-launcher-recovery`, and `stale-linux-manifest-recovery`. It
 runs `--tests` first (a failure starts no reviewer), opens a `final-check`

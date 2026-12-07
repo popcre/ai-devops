@@ -92,6 +92,24 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.2-astra")
             self.assertIn("model_reasoning_effort=low", argv)
 
+    def test_codex_needs_no_key_file(self):
+        # Codex signs in through its own CLI; requiring a key blocked first installs.
+        src = open(SCRIPT, encoding="utf-8").read()
+        self.assertIn('spec.get("engine") not in ("antigravity", "codex")', src)
+        self.assertIsNone(ars.PROVIDERS["codex"]["key_file"])
+
+    def test_review_tmp_is_readable_and_removable(self):
+        tmp = ars.make_review_tmp("ai-review-simple-test-")
+        try:
+            self.assertTrue(os.path.isdir(tmp))
+            if os.name == "nt":
+                acl = subprocess.run(["icacls", tmp], capture_output=True, text=True).stdout
+                # Inherited from the user temp folder: names this user, not only
+                # OWNER RIGHTS as mkdtemp on Python 3.13+ does.
+                self.assertIn("\\" + os.environ.get("USERNAME", "").lower() + ":", acl.lower())
+        finally:
+            ars._force_rmtree(tmp)
+
     def test_docs_only_classifier(self):
         yes = [["README.md"], ["docs/x.json", "HANDOFF.d/a.txt", "a/b/NOTES.md"], ["docs/plan_x.md"]]
         no = [[], ["plan_simple-reviewer-rebuild.md"], ["IMPLEMENTATION-PLAN.md"],
