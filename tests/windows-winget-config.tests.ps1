@@ -32,7 +32,11 @@ Assert ($yaml -notmatch '(?m)(?:^\s+|,\s*)version\s*:') 'WinGet configuration mu
 Assert ($yaml -match 'id:\s+Python\.Python\.3\.13,\s+source:\s+winget') 'configuration must select the Python 3.13 package family'
 Assert ($yaml -notmatch 'Anthropic\.ClaudeCode') 'Claude Code must use the self-updating native installer, not WinGet'
 Assert ($yaml -match 'id:\s+Anthropic\.Claude,\s+source:\s+winget') 'configuration must include Claude Desktop'
-Assert ($yaml -match 'id:\s+OpenAI\.Codex,\s+source:\s+winget') 'configuration must include Codex CLI'
+Assert ($yaml -notmatch 'OpenAI\.Codex') 'Codex CLI must come from npm, not WinGet'
+$exceptionsSource = Get-Content -Raw (Join-Path $root 'bin\reconcile-windows-package-exceptions.ps1')
+Assert ($exceptionsSource -match '@openai/codex@latest') 'package exceptions must install the Codex CLI from npm'
+Assert ($exceptionsSource -match 'winget uninstall --id OpenAI\.Codex') 'package exceptions must replace a WinGet Codex CLI copy'
+Assert ($exceptionsSource -match "npm\.cmd prefix --global") 'package exceptions must put the npm global bin folder on the user PATH'
 Assert ($yaml -match '9PLM9XGG6VKS') 'configuration must include the Codex desktop Store app'
 Assert ($yaml -notmatch '(?i)(ops_[A-Za-z0-9]|password\s*:|token\s*:)') 'configuration appears to contain a secret'
 
