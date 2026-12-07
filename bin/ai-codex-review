@@ -41,7 +41,9 @@ doctor(){
     fi
     rm -f "$err"
     # The final answer must be exactly PONG, not a sentence that mentions it.
-    [ "$(printf '%s' "$out" | tr -d '\r' | sed '/^[[:space:]]*$/d' | tail -1 | tr -d '[:space:]`*')" = PONG ] \
+    local reply
+    reply="$(printf '%s' "$out" | tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | sed '/^$/d')"
+    [ "$reply" = PONG ] \
       || die 'Codex live probe did not answer exactly PONG.'
   fi
   printf 'PASS provider=codex sandbox=read-only command=%s\n' "$codex"

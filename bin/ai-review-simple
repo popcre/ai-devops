@@ -574,11 +574,17 @@ if ($ext) { $from = $ext::GetAccessControl($parent, $sections) } else { $from = 
 $trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-3-4', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
 # Codex's local sandbox accounts and group, by SID (names never trusted alone).
 $codexSids = @()
-foreach ($n in @('CodexSandboxUsers', 'CodexSandboxOffline', 'CodexSandboxOnline')) {
-  try { $codexSids += ([Security.Principal.NTAccount]::new($env:COMPUTERNAME, $n)).Translate([Security.Principal.SecurityIdentifier]).Value } catch { }
+if ($env:AI_REVIEW_CODEX_SANDBOX_SIDS) {
+  # Tests only: fixture identities in place of the machine's Codex accounts.
+  $codexSids = @($env:AI_REVIEW_CODEX_SANDBOX_SIDS -split ',' | Where-Object { $_ })
+} else {
+  foreach ($n in @('CodexSandboxUsers', 'CodexSandboxOffline', 'CodexSandboxOnline')) {
+    try { $codexSids += ([Security.Principal.NTAccount]::new($env:COMPUTERNAME, $n)).Translate([Security.Principal.SecurityIdentifier]).Value } catch { }
+  }
 }
 if ($codexSids.Count -eq 0) {
-  throw "Codex's Windows sandbox accounts (CodexSandboxUsers) do not exist yet; run one 'codex exec --sandbox read-only' command so Codex sets them up, then retry."
+  [Console]::Error.WriteLine('codex-sandbox-missing')
+  exit 3
 }
 $readMask = [int]([Security.AccessControl.FileSystemRights]'ReadAndExecute,Synchronize')
 $ci = [Security.AccessControl.InheritanceFlags]::ContainerInherit
@@ -657,8 +663,20 @@ def create_review_dir(path):
     if not shell:
         raise OSError("PowerShell is required to create the Windows review copy")
     env = dict(os.environ, AI_REVIEW_WORK_DIR=path)
-    proc = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", _CREATE_REVIEW_DIR_PS],
-                          env=env, capture_output=True, text=True, timeout=120)
+    cmd = [shell, "-NoProfile", "-NonInteractive", "-Command", _CREATE_REVIEW_DIR_PS]
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120)
+    if proc.returncode == 3 and "codex-sandbox-missing" in (proc.stderr or ""):
+        # A fresh machine: Codex creates its sandbox accounts on its first
+        # sandboxed command. Run one harmless read-only command, then retry.
+        codex = resolve_codex()
+        if codex:
+            subprocess.run([codex, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox",
+                            "read-only", "-"], input="Reply with OK.", capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=300)
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120)
+        if proc.returncode == 3:
+            raise OSError("Codex's Windows sandbox accounts (CodexSandboxUsers) do not exist; "
+                          "run one `codex exec --sandbox read-only` command to set them up")
     if proc.returncode != 0 or not os.path.isdir(path):
         raise OSError("could not create the protected review copy: "
                       + (proc.stderr or proc.stdout or "").strip()[-300:])

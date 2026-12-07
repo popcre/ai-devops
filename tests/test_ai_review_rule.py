@@ -25,6 +25,9 @@ def r(provider, verdict, head=HEAD):
             "error": None if verdict else "out-of-credit", "elapsed": 1.0, "findings": ""}
 
 
+FIXTURE_CODEX_SID = "S-1-5-21-9-9-9-9001"
+
+
 class RuleTests(unittest.TestCase):
     def test_approve_passes(self):
         s = ars.combine([r("glm", "APPROVE")], HEAD)
@@ -100,6 +103,9 @@ class RuleTests(unittest.TestCase):
         self.assertIsNone(ars.PROVIDERS["codex"]["key_file"])
 
     def test_windows_codex_checkout_outside_private_tmp(self):
+        # A fixture identity stands in for the machine's Codex sandbox accounts.
+        os.environ["AI_REVIEW_CODEX_SANDBOX_SIDS"] = FIXTURE_CODEX_SID
+        self.addCleanup(os.environ.pop, "AI_REVIEW_CODEX_SANDBOX_SIDS", None)
         outside = ars.sandbox_work_dir({"engine": "codex"})
         if os.name != "nt":
             self.assertIsNone(outside)
@@ -129,6 +135,9 @@ class RuleTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows ACL behavior")
     def test_review_dir_never_widens_untrusted_access(self):
+        # A fixture identity stands in for the machine's Codex sandbox accounts.
+        os.environ["AI_REVIEW_CODEX_SANDBOX_SIDS"] = FIXTURE_CODEX_SID
+        self.addCleanup(os.environ.pop, "AI_REVIEW_CODEX_SANDBOX_SIDS", None)
         # Everyone: traverse-only (inheritable); Users: folder-only read (not inherited).
         parent = tempfile.mkdtemp(prefix="ai-review-acl-parent-")
         shell = shutil.which("pwsh") or shutil.which("powershell")
@@ -162,6 +171,7 @@ class RuleTests(unittest.TestCase):
             self.assertNotIn("S-1-1-0", rights)
             self.assertNotIn("S-1-5-32-545", rights)           # folder-only grant not inherited
             self.assertNotIn("S-1-5-21-1-2-3-4242", rights)    # unresolved account gets nothing
+            self.assertEqual(int(rights[FIXTURE_CODEX_SID]) & ~0x100000, 0x200A9)  # Codex: read and execute only
             me = subprocess.run([shell, "-NoProfile", "-Command",
                                  "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value"],
                                 capture_output=True, text=True, check=True).stdout.strip()
@@ -200,6 +210,32 @@ class RuleTests(unittest.TestCase):
         finally:
             ars._force_rmtree(outside)
             ars._force_rmtree(tmp)
+
+    def _probe(self, reply):
+        with tempfile.TemporaryDirectory() as t:
+            fake = os.path.join(t, "fake_codex.py")
+            with open(fake, "w", encoding="utf-8") as fh:
+                fh.write("import sys\n"
+                         "if sys.argv[1:2] == ['exec']:\n"
+                         "    sys.stdin.read()\n"
+                         "    sys.stdout.write(%r)\n" % reply)
+            launcher = os.path.join(t, "codex.cmd" if os.name == "nt" else "codex")
+            with open(launcher, "w", encoding="utf-8") as fh:
+                if os.name == "nt":
+                    fh.write(f'@"{sys.executable}" "{fake}" %*\r\n')
+                else:
+                    fh.write(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')
+            os.chmod(launcher, 0o755)
+            return subprocess.run([shutil.which("bash"), os.path.join(ROOT, "bin", "ai-codex-review"),
+                                   "doctor", "--live"],
+                                  env=dict(os.environ, AI_REVIEW_SIMPLE_CODEX=launcher),
+                                  capture_output=True, text=True).returncode
+
+    def test_codex_probe_needs_exact_pong(self):
+        self.assertEqual(self._probe("PONG\n"), 0)
+        self.assertNotEqual(self._probe("P O N G\n"), 0)
+        self.assertNotEqual(self._probe("I could not reply.\nPONG\n"), 0)
+        self.assertNotEqual(self._probe("I could not return PONG\n"), 0)
 
     def test_docs_only_classifier(self):
         yes = [["README.md"], ["docs/x.json", "HANDOFF.d/a.txt", "a/b/NOTES.md"], ["docs/plan_x.md"]]
