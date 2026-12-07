@@ -117,6 +117,13 @@ skills,” run the full procedure below.
    stages agree with the pinned release, including supported capacity deferrals.
    Preserve capacity holds; installation does not prove
    provider credit availability. On failure, STOP and report — never force or reset.
+   **New machine:** if the installer refuses with "needs a pinned target and
+   one-use task gate authorization" and no managed launchers exist yet, this
+   is a first managed install. Run the `first-managed-install` route in
+   `docs/deployment.md` with `bin/ai-review-install --provider codex`: Codex
+   needs only its signed-in CLI, so the review does not depend on the reviewers
+   this sync is about to install. Then issue `authorize-install --first-install`
+   and rerun the installer with `-ExpectedHead`.
    **Ubuntu sudo password (edge-dev3 and any host where `sudo -n true` fails):**
    AI never has or resets the login password. Run `sudo -n true` first; ask for
    the password only if it fails. Write the candidate-worktree

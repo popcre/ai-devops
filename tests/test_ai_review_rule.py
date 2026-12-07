@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -91,6 +92,107 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(argv[argv.index("--sandbox") + 1], "read-only")
             self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.2-astra")
             self.assertIn("model_reasoning_effort=low", argv)
+
+    def test_codex_needs_no_key_file(self):
+        # Codex signs in through its own CLI; requiring a key blocked first installs.
+        src = open(SCRIPT, encoding="utf-8").read()
+        self.assertIn('spec.get("engine") not in ("antigravity", "codex")', src)
+        self.assertIsNone(ars.PROVIDERS["codex"]["key_file"])
+
+    def test_windows_codex_checkout_outside_private_tmp(self):
+        outside = ars.sandbox_work_dir({"engine": "codex"})
+        if os.name != "nt":
+            self.assertIsNone(outside)
+            return
+        tmp = tempfile.mkdtemp(prefix="ai-review-simple-test-")
+        try:
+            real = lambda p: os.path.normcase(os.path.realpath(p))
+            # Directly under the temp folder, so not inside the owner-only mkdtemp folder.
+            self.assertEqual(real(os.path.dirname(outside)), real(tempfile.gettempdir()))
+            self.assertFalse(real(outside).startswith(real(tmp) + os.sep))
+            # Explicit ACL: no account outside this user, SYSTEM and Administrators may write.
+            shell = shutil.which("pwsh") or shutil.which("powershell")
+            check = ("$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;"
+                     "$t=@('S-1-5-18','S-1-5-32-544','S-1-3-4',$me);$bad=0;"
+                     "$d=[IO.DirectoryInfo]::new($env:D);$ext='System.IO.FileSystemAclExtensions' -as [type];"
+                     "$a= if($ext){$ext::GetAccessControl($d,'Access')}else{$d.GetAccessControl('Access')}; if(-not $a.AreAccessRulesProtected){$bad++};"
+                     "foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){$s=$r.IdentityReference.Value;"
+                     "if($t -notcontains $s -and $r.AccessControlType -eq 'Allow' -and "
+                     "($r.FileSystemRights -band [Security.AccessControl.FileSystemRights]'Write,Delete,ChangePermissions,TakeOwnership')){$bad++}};$bad")
+            out = subprocess.run([shell, "-NoProfile", "-Command", check], env=dict(os.environ, D=outside),
+                                 capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(out, "0")
+            self.assertIsNone(ars.sandbox_work_dir({"engine": "opencode"}))
+        finally:
+            ars._force_rmtree(outside)
+            ars._force_rmtree(tmp)
+
+    @unittest.skipUnless(os.name == "nt", "Windows ACL behavior")
+    def test_review_dir_never_widens_untrusted_access(self):
+        # Everyone: traverse-only (inheritable); Users: folder-only read (not inherited).
+        parent = tempfile.mkdtemp(prefix="ai-review-acl-parent-")
+        shell = shutil.which("pwsh") or shutil.which("powershell")
+        try:
+            setup = ("$d=[IO.DirectoryInfo]::new($env:P);"
+                     "$ext='System.IO.FileSystemAclExtensions' -as [type];"
+                     "$a= if($ext){$ext::GetAccessControl($d,'Access')}else{$d.GetAccessControl('Access')};"
+                     "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
+                     "[Security.Principal.SecurityIdentifier]'S-1-1-0','Traverse','ContainerInherit,ObjectInherit','None','Allow'));"
+                     "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
+                     "[Security.Principal.SecurityIdentifier]'S-1-5-32-545','ReadAndExecute','None','None','Allow'));"
+                     "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
+                     "[Security.Principal.SecurityIdentifier]'S-1-5-32-546','ReadData','ObjectInherit','None','Deny'));"
+                     "if($ext){$ext::SetAccessControl($d,$a)}else{$d.SetAccessControl($a)}")
+            subprocess.run([shell, "-NoProfile", "-Command", setup], env=dict(os.environ, P=parent),
+                           check=True, capture_output=True)
+            child = os.path.join(parent, "ai-review-work-test")
+            ars.create_review_dir(child)
+            show = ("$d=[IO.DirectoryInfo]::new($env:P);"
+                    "$ext='System.IO.FileSystemAclExtensions' -as [type];"
+                    "$a= if($ext){$ext::GetAccessControl($d,'Access')}else{$d.GetAccessControl('Access')};"
+                    "foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){"
+                    "'{0}={1}' -f $r.IdentityReference.Value,[int]$r.FileSystemRights}")
+            out = subprocess.run([shell, "-NoProfile", "-Command", show], env=dict(os.environ, P=child),
+                                 check=True, capture_output=True, text=True).stdout.split()
+            rights = dict(line.split("=") for line in out)
+            # A named account other than this user, SYSTEM, Administrators or the
+            # Codex sandbox gets no access at all (a shared TEMP's Everyone/Users).
+            self.assertNotIn("S-1-1-0", rights)
+            self.assertNotIn("S-1-5-32-545", rights)           # folder-only grant not inherited
+            # The file-only deny for Guests still reaches a file inside the copy.
+            fpath = os.path.join(child, "f.txt")
+            with open(fpath, "w", encoding="utf-8") as fh:
+                fh.write("x")
+            fshow = ("$f=[IO.FileInfo]::new($env:P);$ext='System.IO.FileSystemAclExtensions' -as [type];"
+                     "$a= if($ext){$ext::GetAccessControl($f,'Access')}else{$f.GetAccessControl('Access')};"
+                     "foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){"
+                     "'{0}={1}' -f $r.IdentityReference.Value,$r.AccessControlType}")
+            fout = subprocess.run([shell, "-NoProfile", "-Command", fshow], env=dict(os.environ, P=fpath),
+                                  check=True, capture_output=True, text=True).stdout.split()
+            self.assertIn("S-1-5-32-546=Deny", fout)
+        finally:
+            ars._force_rmtree(parent)
+
+    @unittest.skipUnless(os.name == "nt" and os.environ.get("AI_REVIEW_LIVE_CODEX") == "1",
+                         "live Windows Codex sandbox check; set AI_REVIEW_LIVE_CODEX=1")
+    def test_live_codex_sandbox_reads_checkout(self):
+        # The real regression: the sandbox identity must read a file in the checkout.
+        tmp = tempfile.mkdtemp(prefix="ai-review-simple-test-")
+        outside = ars.sandbox_work_dir({"engine": "codex"})
+        try:
+            marker = "canary-" + os.urandom(4).hex()
+            with open(os.path.join(outside, "fixture.txt"), "w", encoding="utf-8") as fh:
+                fh.write(marker + "\n")
+            spec_ = {"engine": "codex", "model": ars.PROVIDERS["codex"]["model"],
+                     "effort": ars.PROVIDERS["codex"]["effort"]}
+            ars.run_codex_once(spec_, ("Run a shell command in the working directory that prints fixture.txt, "
+                                       "report its output exactly, then end with VERDICT: APPROVE."),
+                               outside, tmp, 300)
+            with open(os.path.join(tmp, "codex-last-message.txt"), encoding="utf-8") as fh:
+                self.assertIn(marker, fh.read())
+        finally:
+            ars._force_rmtree(outside)
+            ars._force_rmtree(tmp)
 
     def test_docs_only_classifier(self):
         yes = [["README.md"], ["docs/x.json", "HANDOFF.d/a.txt", "a/b/NOTES.md"], ["docs/plan_x.md"]]
