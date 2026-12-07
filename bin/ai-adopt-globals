@@ -114,7 +114,9 @@ source "$REPO_ROOT/tools/lib/globals-common.sh"
 filter_section() {
   local section=$1 template=$2 report=$3
   grep -E '^#{1,6} ' "$template" > "$WORK/template-headings.txt" || true
-  awk -v reportfile="$report" -v terminated_lines="$(wc -l < "$section")" '
+  # BINMODE=3: Git for Windows gawk 5.4 otherwise drops CR from CRLF lines,
+  # rewriting the machine section. Other platforms ignore it.
+  awk -v BINMODE=3 -v reportfile="$report" -v terminated_lines="$(wc -l < "$section")" '
     function norm(s) {
       sub(/^#+[[:space:]]*/, "", s)
       gsub(/[`*_]/, "", s)
