@@ -556,46 +556,57 @@ def _force_rmtree(path):
 
 
 
-# Windows: who keeps full control of a Codex review copy. Every other account
-# that the temp folder grants access to (the Codex sandbox identities among
-# them) is reduced to read and execute.
-_TRUSTED_SIDS_PS = "@('S-1-5-18','S-1-5-32-544',[Security.Principal.WindowsIdentity]::GetCurrent().User.Value)"
-_LOCK_ACL_PS = r"""
+# Windows: create a Codex review-copy folder with its final ACL in one call.
+# Start from the rules the folder would inherit from the temp folder (the same
+# Windows inheritance rules), keep this user, SYSTEM and Administrators as
+# they are, and intersect every other account's rights with read-only. Scope
+# (inheritance flags) is kept, so a traverse-only or folder-only grant never
+# widens. Works in Windows PowerShell 5.1 and PowerShell 7.
+_CREATE_REVIEW_DIR_PS = r"""
 $ErrorActionPreference = 'Stop'
-$p = $env:AI_REVIEW_WORK_DIR
-$trusted = __TRUSTED__
-$dir = [IO.DirectoryInfo]::new($p)
+$path = $env:AI_REVIEW_WORK_DIR
+$parent = [IO.DirectoryInfo]::new([IO.Path]::GetDirectoryName($path))
+$sidType = [Security.Principal.SecurityIdentifier]
 $sections = [Security.AccessControl.AccessControlSections]::Access
-$acl = [IO.FileSystemAclExtensions]::GetAccessControl($dir, $sections)
-$acl.SetAccessRuleProtection($true, $true)
-[IO.FileSystemAclExtensions]::SetAccessControl($dir, $acl)
-$acl = [IO.FileSystemAclExtensions]::GetAccessControl($dir, $sections)
-$flags = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
-$read = [Security.AccessControl.FileSystemRights]'ReadAndExecute,Synchronize'
-foreach ($rule in @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))) {
-  $sid = $rule.IdentityReference
-  if ($trusted -contains $sid.Value) { continue }
-  [void]$acl.RemoveAccessRule($rule)
-  if ($rule.AccessControlType -eq 'Allow') {
-    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid, $read, $flags, 'None', 'Allow'))
+$ext = 'System.IO.FileSystemAclExtensions' -as [type]
+if ($ext) { $from = $ext::GetAccessControl($parent, $sections) } else { $from = $parent.GetAccessControl($sections) }
+$trusted = @('S-1-5-18', 'S-1-5-32-544', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+$readMask = [int]([Security.AccessControl.FileSystemRights]'ReadAndExecute,Synchronize')
+$ci = [Security.AccessControl.InheritanceFlags]::ContainerInherit
+$noProp = [Security.AccessControl.PropagationFlags]::NoPropagateInherit
+$sec = [Security.AccessControl.DirectorySecurity]::new()
+$sec.SetAccessRuleProtection($true, $false)
+foreach ($r in @($from.GetAccessRules($true, $true, $sidType))) {
+  if (($r.InheritanceFlags -band $ci) -eq 0) { continue }   # would not reach a child folder
+  $sid = $r.IdentityReference
+  $rights = [int]$r.FileSystemRights
+  if ($r.AccessControlType -eq 'Allow' -and $trusted -notcontains $sid.Value) { $rights = $rights -band $readMask }
+  if ($rights -eq 0) { continue }
+  if (($r.PropagationFlags -band $noProp) -ne 0) {
+    $flags = [Security.AccessControl.InheritanceFlags]::None
   } else {
-    [void]$acl.AddAccessRule($rule)
+    $flags = $r.InheritanceFlags
   }
+  $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid, [Security.AccessControl.FileSystemRights]$rights, $flags, [Security.AccessControl.PropagationFlags]::None, $r.AccessControlType)
+  $sec.AddAccessRule($rule)
 }
-[IO.FileSystemAclExtensions]::SetAccessControl($dir, $acl)
-""".replace("__TRUSTED__", _TRUSTED_SIDS_PS)
+$dir = [IO.DirectoryInfo]::new($path)
+if ($dir.Exists) { throw "review folder already exists: $path" }
+if ($ext) { $ext::Create($dir, $sec) } else { $dir.Create($sec) }
+"""
 
 
-def lock_review_dir(path):
-    """Keep inherited readers but allow writes only to this user, SYSTEM, Administrators."""
-    shell = shutil.which("pwsh")
+def create_review_dir(path):
+    """Create `path` atomically with the review-copy ACL described above."""
+    shell = shutil.which("pwsh") or shutil.which("powershell")
     if not shell:
-        raise OSError("PowerShell 7 (pwsh) is required to protect the Windows review copy")
+        raise OSError("PowerShell is required to create the Windows review copy")
     env = dict(os.environ, AI_REVIEW_WORK_DIR=path)
-    proc = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", _LOCK_ACL_PS],
+    proc = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", _CREATE_REVIEW_DIR_PS],
                           env=env, capture_output=True, text=True, timeout=120)
-    if proc.returncode != 0:
-        raise OSError("could not protect the review copy: " + (proc.stderr or proc.stdout).strip()[-300:])
+    if proc.returncode != 0 or not os.path.isdir(path):
+        raise OSError("could not create the protected review copy: "
+                      + (proc.stderr or proc.stdout or "").strip()[-300:])
 
 
 def sandbox_work_dir(spec):
@@ -606,26 +617,20 @@ def sandbox_work_dir(spec):
     read a checkout inside it and answered "checkout inaccessible". The sandbox
     can enter only the user's temp folder (elsewhere, such as %LOCALAPPDATA%,
     Windows refuses the working directory with error 267). So the checkout goes
-    directly under the temp folder, and its ACL is then made explicit: this
-    user, SYSTEM and Administrators keep full control and every other account
-    the temp folder grants is reduced to read, so no other identity can alter
-    the files under review. Codex's answer file and home stay in the private
-    mkdtemp folder. The caller keeps the returned path in memory and removes it.
+    directly under the temp folder, created in one call with an explicit ACL:
+    this user, SYSTEM and Administrators keep their access and every other
+    account is limited to read within its original scope, so no other identity
+    can alter the files under review. Codex's answer file and home stay in the
+    private mkdtemp folder. The caller keeps the returned path and removes it.
     """
     if os.name != "nt" or spec.get("engine") != "codex":
         return None
     root = os.path.realpath(tempfile.gettempdir())
     for _ in range(100):
         path = os.path.join(root, "ai-review-work-" + secrets.token_hex(8))
-        try:
-            os.mkdir(path)
-        except FileExistsError:
+        if os.path.exists(path):
             continue
-        try:
-            lock_review_dir(path)
-        except Exception:
-            _force_rmtree(path)
-            raise
+        create_review_dir(path)
         return path
     raise FileExistsError("no unused review checkout name")
 

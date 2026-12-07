@@ -334,8 +334,9 @@ bin/ai-review-install --provider glm --implementer claude   --operation first-ma
 DeepSeek) arrive with the install this review authorizes, so a first install
 cannot use them. Use `--provider codex`: it needs only the Codex CLI on `PATH`
 and signed in (`codex login status`), and it runs from the review worktree's
-own `bin/` with no managed launcher, key file, or prior install. Install the
-CLI with `npm install -g @openai/codex` if it is absent.
+own `bin/` with no managed launcher, key file, or prior install (on Windows it
+also uses the built-in Windows PowerShell, or PowerShell 7 when present).
+Install the CLI with `npm install -g @openai/codex` if it is absent.
 
 It accepts only `legacy-managed-launcher-refresh`, `first-managed-install`,
 `partial-managed-launcher-recovery`, and `stale-linux-manifest-recovery`. It

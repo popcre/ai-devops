@@ -126,6 +126,38 @@ class RuleTests(unittest.TestCase):
             ars._force_rmtree(outside)
             ars._force_rmtree(tmp)
 
+    @unittest.skipUnless(os.name == "nt", "Windows ACL behavior")
+    def test_review_dir_never_widens_untrusted_access(self):
+        # Everyone: traverse-only (inheritable); Users: folder-only read (not inherited).
+        parent = tempfile.mkdtemp(prefix="ai-review-acl-parent-")
+        shell = shutil.which("pwsh") or shutil.which("powershell")
+        try:
+            setup = ("$d=[IO.DirectoryInfo]::new($env:P);"
+                     "$ext='System.IO.FileSystemAclExtensions' -as [type];"
+                     "$a= if($ext){$ext::GetAccessControl($d,'Access')}else{$d.GetAccessControl('Access')};"
+                     "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
+                     "[Security.Principal.SecurityIdentifier]'S-1-1-0','Traverse','ContainerInherit,ObjectInherit','None','Allow'));"
+                     "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
+                     "[Security.Principal.SecurityIdentifier]'S-1-5-32-545','ReadAndExecute','None','None','Allow'));"
+                     "if($ext){$ext::SetAccessControl($d,$a)}else{$d.SetAccessControl($a)}")
+            subprocess.run([shell, "-NoProfile", "-Command", setup], env=dict(os.environ, P=parent),
+                           check=True, capture_output=True)
+            child = os.path.join(parent, "ai-review-work-test")
+            ars.create_review_dir(child)
+            show = ("$d=[IO.DirectoryInfo]::new($env:P);"
+                    "$ext='System.IO.FileSystemAclExtensions' -as [type];"
+                    "$a= if($ext){$ext::GetAccessControl($d,'Access')}else{$d.GetAccessControl('Access')};"
+                    "foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){"
+                    "'{0}={1}' -f $r.IdentityReference.Value,[int]$r.FileSystemRights}")
+            out = subprocess.run([shell, "-NoProfile", "-Command", show], env=dict(os.environ, P=child),
+                                 check=True, capture_output=True, text=True).stdout.split()
+            rights = dict(line.split("=") for line in out)
+            # Traverse (0x20) only; .NET adds Synchronize (0x100000) to every allow rule.
+            self.assertEqual(int(rights["S-1-1-0"]) & ~0x100000, 0x20)
+            self.assertNotIn("S-1-5-32-545", rights)           # folder-only grant not inherited
+        finally:
+            ars._force_rmtree(parent)
+
     @unittest.skipUnless(os.name == "nt" and os.environ.get("AI_REVIEW_LIVE_CODEX") == "1",
                          "live Windows Codex sandbox check; set AI_REVIEW_LIVE_CODEX=1")
     def test_live_codex_sandbox_reads_checkout(self):
