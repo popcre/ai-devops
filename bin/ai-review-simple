@@ -94,10 +94,13 @@ PROVIDERS = {
         "key_file": None, "key_env": None, "override": None,
         "timeout": 1200, "provider": None,
     },
-    # Second opinions only (ask-codex); never in ROTATION, so never a CI reviewer.
+    # Owner decision 2026-12-07: every review uses Codex on gpt-6.2-astra at
+    # low reasoning effort ("light"). Runs read-only with the host's own
+    # Codex sign-in; AI_CODEX_MODEL / AI_CODEX_EFFORT override per call.
     "codex": {
         "engine": "codex",
-        "model": os.environ.get("AI_CODEX_MODEL") or "",
+        "model": os.environ.get("AI_CODEX_MODEL") or "gpt-6.2-astra",
+        "effort": os.environ.get("AI_CODEX_EFFORT") or "low",
         "key_file": None, "key_env": None, "override": None,
         "timeout": 1200, "provider": None,
     },
@@ -566,7 +569,7 @@ def make_workspace(repo, head, provider, tmp, spec=None, cache=None, affinity_id
     spec = spec or PROVIDERS[provider]
     home = os.path.join(tmp, "home")
     os.makedirs(home)
-    if spec.get("engine") == "antigravity":
+    if spec.get("engine") in ("antigravity", "codex"):
         return work, home
     if spec.get("engine") == "deepseek-harness":
         # A fresh private harness profile: only this route's adapter and model.
@@ -596,6 +599,8 @@ def run_once(provider, prompt, work, home, tmp, key, timeout, spec=None, observe
     spec = spec or PROVIDERS[provider]
     if spec.get("engine") == "antigravity":
         return run_antigravity_once(spec, prompt, work, timeout, observe=observe)
+    if spec.get("engine") == "codex":
+        return run_codex_once(spec, prompt, work, tmp, timeout, observe=observe)
     if spec.get("engine") == "deepseek-harness":
         return run_harness_once(spec, prompt, work, tmp, key, timeout, observe=observe)
     oc = resolve_opencode()
@@ -770,6 +775,62 @@ def run_harness_once(spec, prompt, work, tmp, key, timeout, observe=None):
                                               + problem[:500]).strip(), harness_cache_receipts(out)
 
 
+CODEX_READONLY_RULE = (
+    "Read-only review: read and search files only. Do not edit, create or "
+    "delete files and do not run commands that change anything.\n\n"
+)
+
+
+def run_codex_once(spec, prompt, work, tmp, timeout, observe=None):
+    """One read-only OpenAI Codex CLI attempt (`codex exec --sandbox read-only`)."""
+    codex = resolve_codex()
+    if not codex:
+        return None, "", "local: codex CLI not found", None
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1"}
+    for n in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "CODEX_HOME", "LANG",
+              "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "COMSPEC", "PATHEXT", "WINDIR",
+              "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS",
+              "AI_REVIEW_SIMPLE_FAKE_STATE"):
+        if os.environ.get(n):
+            env[n] = os.environ[n]
+    last = os.path.join(tmp, "codex-last-message.txt")
+    cmd = [codex, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only",
+           "-m", spec["model"], "-c", f"model_reasoning_effort={spec.get('effort') or 'low'}",
+           "-o", last, "-"]
+    proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding="utf-8", errors="replace",
+                            start_new_session=hasattr(os, "killpg"))
+    try:
+        out, err = proc.communicate(CODEX_READONLY_RULE + prompt, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            if hasattr(os, "killpg"):
+                os.killpg(proc.pid, signal.SIGKILL)
+            elif os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                               capture_output=True)
+            else:
+                proc.kill()
+        except OSError:
+            pass
+        if observe:
+            observe("", "timeout")
+        return None, "", f"timeout after {timeout}s", None
+    try:
+        with open(last, encoding="utf-8", errors="replace") as fh:
+            response = fh.read()
+    except OSError:
+        response = ""
+    verdict = parse_verdict(response)
+    if observe:
+        observe(out, "verdict" if verdict else "failed")
+    if verdict:
+        return verdict, final_report(response, response), None, {"read": None, "write": None}
+    problem = redact("\n".join(x for x in ((err or "")[-2000:], (out or "")[-1000:]) if x.strip()))
+    return None, "", problem or f"codex exited {proc.returncode} with no verdict", None
+
+
 def run_antigravity_once(spec, prompt, work, timeout, observe=None):
     """One read-only Google Antigravity + Gemini attempt via `agy`."""
     agy = resolve_antigravity()
@@ -939,7 +1000,7 @@ def review(args):
     return finish(0 if verdict else 3)
 
 
-ROTATION = ("muse", "glm", "deepseek", "stepfun", "antigravity")
+ROTATION = ("codex",)  # owner decision 2026-12-07: Codex for every review
 
 
 def rotation(pr):
@@ -1088,7 +1149,7 @@ def render_comment(summary, head):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="ai-review-simple", description=__doc__.split("\n")[0])
     ap.add_argument("--combine", nargs="+", metavar="JSON")
-    ap.add_argument("--provider", choices=sorted(p for p in PROVIDERS if p != "codex"))
+    ap.add_argument("--provider", choices=sorted(PROVIDERS))
     ap.add_argument("--route", choices=sorted(RR.routes()),
                     help="candidate route (opt-in, #2549/#2550); overrides the provider spec")
     ap.add_argument("--repo", default=".")
