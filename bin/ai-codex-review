@@ -40,7 +40,9 @@ doctor(){
       die "Codex live probe failed (exit $rc)."
     fi
     rm -f "$err"
-    printf '%s' "$out" | grep -q PONG || die 'Codex live probe returned no answer.'
+    # The final answer must be exactly PONG, not a sentence that mentions it.
+    [ "$(printf '%s' "$out" | tr -d '\r' | sed '/^[[:space:]]*$/d' | tail -1 | tr -d '[:space:]`*')" = PONG ] \
+      || die 'Codex live probe did not answer exactly PONG.'
   fi
   printf 'PASS provider=codex sandbox=read-only command=%s\n' "$codex"
 }

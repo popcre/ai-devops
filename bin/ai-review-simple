@@ -577,6 +577,9 @@ $codexSids = @()
 foreach ($n in @('CodexSandboxUsers', 'CodexSandboxOffline', 'CodexSandboxOnline')) {
   try { $codexSids += ([Security.Principal.NTAccount]::new($env:COMPUTERNAME, $n)).Translate([Security.Principal.SecurityIdentifier]).Value } catch { }
 }
+if ($codexSids.Count -eq 0) {
+  throw "Codex's Windows sandbox accounts (CodexSandboxUsers) do not exist yet; run one 'codex exec --sandbox read-only' command so Codex sets them up, then retry."
+}
 $readMask = [int]([Security.AccessControl.FileSystemRights]'ReadAndExecute,Synchronize')
 $ci = [Security.AccessControl.InheritanceFlags]::ContainerInherit
 $oi = [Security.AccessControl.InheritanceFlags]::ObjectInherit
@@ -636,6 +639,14 @@ if ($ext) { $got = $ext::GetAccessControl($dir, [Security.AccessControl.AccessCo
 $owner = $got.GetOwner($sidType).Value
 if (-not $got.AreAccessRulesProtected -or ($owner -ne $me.Value -and $owner -ne 'S-1-5-32-544')) {
   throw "review folder was not created with the expected owner and ACL: $path"
+}
+# And no account outside this user, SYSTEM, Administrators and OWNER RIGHTS
+# may write: compare the actual rules, not just the owner.
+$writeMask = [int]([Security.AccessControl.FileSystemRights]'Write,AppendData,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership')
+foreach ($r in @($got.GetAccessRules($true, $true, $sidType))) {
+  if ($r.AccessControlType -eq 'Allow' -and $trusted -notcontains $r.IdentityReference.Value -and (([int]$r.FileSystemRights) -band $writeMask)) {
+    throw "review folder grants write access to $($r.IdentityReference.Value): $path"
+  }
 }
 """
 
