@@ -31,9 +31,10 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File C:\repos\ai-devops\bin\bootstrap-w
 ```
 
 The bootstrap proves the source is clean canonical `main` exactly equal to
-`origin/main` before any machine change. Recovery-critical WinGet, npm, MCP,
-and model versions come from the reviewed `config/tool-versions.json` catalog,
-so a restore cannot silently pick a newer release. It then obtains one-time
+`origin/main` before applying the machine configuration. WinGet installs from
+the declared package sources, with Python selected from the 3.13 release line.
+Recovery-critical npm, MCP, and model pins come from `config/tool-versions.json`.
+The bootstrap then obtains one-time
 GitHub authorization for the private restore-input repository, installs skills,
 restores protected SSH and MCP wiring, fixes the Codex executable path, and registers background memory
 sync (the schedule stays disabled until explicitly qualified). If the protected service-account token file is absent, supply the token

@@ -206,11 +206,11 @@ cd /worksp/ai-devops
     installing stays a deliberate act; a closeout reads this before calling a
     toolkit change live (#2367 step 5.2).
 
-Recovery-critical WinGet, npm/MCP, and model versions are governed by
-`config/tool-versions.json`. The install and Windows bootstrap paths use those
-reviewed pins; `tests/test-tool-version-pins.sh` prevents a mutable `latest`
-specifier or a consumer/catalog mismatch. Upgrades are deliberate repository
-changes, not an incidental side effect of deployment.
+The Windows bootstrap selects WinGet packages by source and package ID.
+`Python.Python.3.13` selects the Python 3.13 release line and permits patch
+updates. Recovery-critical npm/MCP and model versions are governed by
+`config/tool-versions.json`. `tests/test-tool-version-pins.sh` checks the pinned
+consumers and guards against mutable npm `latest` specifiers.
 
 Every operation is an explicit required, optional, or skipped stage. The final
 summary names every result, and any required failure makes the installer
