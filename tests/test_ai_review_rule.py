@@ -132,6 +132,11 @@ class RuleTests(unittest.TestCase):
         self.assertIsNone(ars.PROVIDERS["codex"]["key_file"])
 
     def test_windows_codex_checkout_outside_private_tmp(self):
+        if os.name == "nt" and not shutil.which("codex"):
+            # No Codex sandbox accounts: refuse plainly instead of a copy nobody can read.
+            with self.assertRaises(OSError):
+                ars.sandbox_work_dir({"engine": "codex"})
+            return
         outside = ars.sandbox_work_dir({"engine": "codex"})
         if os.name != "nt":
             self.assertIsNone(outside)
@@ -159,7 +164,8 @@ class RuleTests(unittest.TestCase):
             ars._force_rmtree(outside)
             ars._force_rmtree(tmp)
 
-    @unittest.skipUnless(os.name == "nt", "Windows ACL behavior")
+    @unittest.skipUnless(os.name == "nt" and shutil.which("codex"),
+                         "Windows host with Codex (its sandbox accounts)")
     def test_review_dir_has_only_the_fixed_acl(self):
         # Whatever the parent grants (Everyone, Users), the copy gets only:
         # this user / SYSTEM / Administrators full, Codex sandbox accounts read.

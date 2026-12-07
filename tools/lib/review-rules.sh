@@ -5,5 +5,7 @@
 review_rules_text() {
   local f
   f="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)/templates/review-rules.md"
-  [ -f "$f" ] && cat "$f"
+  # A missing file prints nothing and never fails a `set -e` wrapper.
+  if [ -f "$f" ]; then cat "$f"; fi
+  return 0
 }

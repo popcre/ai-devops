@@ -318,7 +318,7 @@ every computer gets that" and "the cheapest model on openrouter changes
 day-to-day. don't pin it to Sail, have it choose live"
 
 Current rule: every review tries, in this fixed order, Codex
-(`gpt-6.2-astra`, low effort), then `glm` (GLM 5.4 high), then `muse-meta`,
+(`gpt-6.2-astra`, medium effort), then `glm` (GLM 5.4 high), then `muse-meta`,
 then `muse-openrouter`, then `deepseek-openrouter`. The DeepSeek route uses
 the model slug `deepseek/deepseek-v4.1-flash-1017:floor`, so OpenRouter
 picks the lowest-priced provider live on every request; no provider is

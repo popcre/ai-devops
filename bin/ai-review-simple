@@ -59,13 +59,17 @@ def prior_findings_section(path):
     if not path:
         return ""
     with open(path, encoding="utf-8", errors="replace") as fh:
-        text = fh.read().strip()[:20000]
+        text = fh.read().strip()[:MAX_SAVED_FINDINGS]
     return ("\n\n## Earlier findings (prior round)\n\nCheck each of these first and say "
             "whether it is fixed, then review the rest of the change.\n\n" + text + "\n")
 
 
 VERDICTS = ("APPROVE", "REJECT", "REVISE")
 MAX_DIFF, MAX_STAT, MAX_FINDINGS = 300_000, 20_000, 4000
+# Saved findings keep the whole one-pass report (a re-review's prior report and
+# ai-review-install's "Approved" line read them); MAX_FINDINGS caps only the
+# rendered PR comment.
+MAX_SAVED_FINDINGS = 100_000
 
 # Provider facts for the advisory CI reviewer and bin/ai-second-opinion
 # (ai-glm, ai-muse, ai-stepfun), from config/opencode-*/opencode.json. GLM uses
@@ -352,7 +356,7 @@ def final_report(final, full):
     text = final if parse_verdict(final) or not parse_verdict(full) else full
     lines = [ln for ln in (text or "").splitlines() if not VERDICT_RE.match(ln)]
     out = redact("\n".join(lines).strip())
-    return out if len(out) <= MAX_FINDINGS else out[:MAX_FINDINGS] + "\n[findings truncated]"
+    return out if len(out) <= MAX_SAVED_FINDINGS else out[:MAX_SAVED_FINDINGS] + "\n[findings truncated]"
 
 
 def git(repo, *args):
@@ -1138,7 +1142,8 @@ def run_plan(args):
             continue
         one = argparse.Namespace(provider=RR.route(rid)["reviewer"] if rid else entry,
                                  route=rid, repo=args.repo, base=args.base, head=args.head,
-                                 out=out, timeout=args.timeout)
+                                 out=out, timeout=args.timeout,
+                                 prior_findings=args.prior_findings)
         try:
             code = review(one)
         except RR.RouteError as exc:
