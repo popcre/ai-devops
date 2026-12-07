@@ -47,7 +47,7 @@ LOCAL_OR_TEXT = {
         'Write-Note "GitHub CLI not found. Install when needed: winget install GitHub.cli"',
     },
     "promote-windows-runner-to-service.ps1": {"foreach ($tool in @('git', 'gh', 'jq', 'pwsh', 'node', 'python')) {"},
-    "verify-windows-dev.ps1": {"@('winget','git','pwsh','node','python','gh','op','gcloud','az','cloudflared','wsl','claude','grok','kimi','vercel','trigger.dev','railway','supabase') | ForEach-Object { Check-Command $_ }"},
+    "verify-windows-dev.ps1": {"@('winget','git','pwsh','node','python','gh','op','gcloud','az','cloudflared','wsl','claude','codex','grok','kimi','vercel','trigger.dev','railway','supabase') | ForEach-Object { Check-Command $_ }"},
 }
 
 
