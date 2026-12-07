@@ -598,7 +598,16 @@ foreach ($r in @($from.GetAccessRules($true, $true, $sidType))) {
   }
   $sid = $r.IdentityReference
   $rights = [int]$r.FileSystemRights
-  if ($r.AccessControlType -eq 'Allow' -and $trusted -notcontains $sid.Value) { $rights = $rights -band $readMask }
+  if ($r.AccessControlType -eq 'Allow' -and $trusted -notcontains $sid.Value) {
+    # Read only, and only for the Codex sandbox identities that need it: a
+    # group whose name starts with CodexSandbox, or Codex's own per-machine
+    # sandbox SID, which has no account name. A named account such as Users
+    # (a shared TEMP) gets nothing.
+    $name = $null
+    try { $name = $sid.Translate([Security.Principal.NTAccount]).Value } catch { }
+    if ($name -and $name.Substring($name.LastIndexOf([char]92) + 1) -notlike 'CodexSandbox*') { continue }
+    $rights = $rights -band $readMask
+  }
   if ($rights -eq 0) { continue }
   $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid, [Security.AccessControl.FileSystemRights]$rights, $flags, $prop, $r.AccessControlType)
   $sec.AddAccessRule($rule)

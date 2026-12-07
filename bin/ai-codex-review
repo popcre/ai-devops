@@ -24,11 +24,22 @@ doctor(){
   "$codex" --version >/dev/null 2>&1 || die "Codex command did not run: $codex"
   "$codex" login status >/dev/null 2>&1 || die 'Codex is not signed in; run `codex login`.'
   if [ "$live" = 1 ]; then
-    local out
+    local out err rc
+    err="$(mktemp)"
     # Same model and effort as bin/ai-review-simple uses for real reviews.
+    set +e
     out="$(printf 'Reply with exactly: PONG\n' | "$codex" exec --skip-git-repo-check --ephemeral --sandbox read-only \
-      -m "${AI_CODEX_MODEL:-gpt-6.2-astra}" -c "model_reasoning_effort=${AI_CODEX_EFFORT:-low}" - 2>/dev/null)" \
-      || die 'Codex live probe failed.'
+      -m "${AI_CODEX_MODEL:-gpt-6.2-astra}" -c "model_reasoning_effort=${AI_CODEX_EFFORT:-low}" - 2>"$err")"
+    rc=$?
+    set -e
+    if [ "$rc" -ne 0 ]; then
+      # Keep Codex's own last error lines: preflight classifies quota and
+      # authentication failures from this text. Strip anything token-shaped.
+      tail -5 "$err" | sed -E 's/(sk-|eyJ)[A-Za-z0-9._-]{8,}/[redacted]/g' >&2
+      rm -f "$err"
+      die "Codex live probe failed (exit $rc)."
+    fi
+    rm -f "$err"
     printf '%s' "$out" | grep -q PONG || die 'Codex live probe returned no answer.'
   fi
   printf 'PASS provider=codex sandbox=read-only command=%s\n' "$codex"

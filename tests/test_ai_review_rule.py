@@ -155,8 +155,9 @@ class RuleTests(unittest.TestCase):
             out = subprocess.run([shell, "-NoProfile", "-Command", show], env=dict(os.environ, P=child),
                                  check=True, capture_output=True, text=True).stdout.split()
             rights = dict(line.split("=") for line in out)
-            # Traverse (0x20) only; .NET adds Synchronize (0x100000) to every allow rule.
-            self.assertEqual(int(rights["S-1-1-0"]) & ~0x100000, 0x20)
+            # A named account other than this user, SYSTEM, Administrators or the
+            # Codex sandbox gets no access at all (a shared TEMP's Everyone/Users).
+            self.assertNotIn("S-1-1-0", rights)
             self.assertNotIn("S-1-5-32-545", rights)           # folder-only grant not inherited
             # The file-only deny for Guests still reaches a file inside the copy.
             fpath = os.path.join(child, "f.txt")
