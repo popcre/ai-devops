@@ -59,3 +59,6 @@ provider_wrapper_resolve_caller() {
   detected="$(provider_wrapper_detect_caller)" || return 1
   printf '%s\n' "$detected"
 }
+
+# Shared review rules (templates/review-rules.md).
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/review-rules.sh"

@@ -29,7 +29,7 @@ doctor(){
     # Same model and effort as bin/ai-review-simple uses for real reviews.
     set +e
     out="$(printf 'Reply with exactly: PONG\n' | "$codex" exec --skip-git-repo-check --ephemeral --sandbox read-only \
-      -m "${AI_CODEX_MODEL:-gpt-6.2-astra}" -c "model_reasoning_effort=${AI_CODEX_EFFORT:-low}" - 2>"$err")"
+      -m "${AI_CODEX_MODEL:-gpt-6.2-astra}" -c "model_reasoning_effort=${AI_CODEX_EFFORT:-medium}" - 2>"$err")"
     rc=$?
     set -e
     if [ "$rc" -ne 0 ]; then

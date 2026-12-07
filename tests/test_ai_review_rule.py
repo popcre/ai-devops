@@ -57,7 +57,39 @@ class RuleTests(unittest.TestCase):
         if not os.environ.get("AI_CODEX_MODEL"):
             self.assertEqual(ars.PROVIDERS["codex"]["model"], "gpt-6.2-astra")
         if not os.environ.get("AI_CODEX_EFFORT"):
-            self.assertEqual(ars.PROVIDERS["codex"]["effort"], "low")
+            self.assertEqual(ars.PROVIDERS["codex"]["effort"], "medium")
+
+    def test_every_prompt_carries_the_shared_review_rules(self):
+        with tempfile.TemporaryDirectory() as t:
+            subprocess.run(["git", "init", "-q", t], check=True)
+            for i in (1, 2):
+                with open(os.path.join(t, "f.txt"), "w") as fh:
+                    fh.write(str(i))
+                subprocess.run(["git", "-C", t, "add", "."], check=True)
+                subprocess.run(["git", "-C", t, "-c", "user.name=t", "-c", "user.email=t@t",
+                                "commit", "-qm", str(i)], check=True)
+            for variant in (None, "lean", "concise"):
+                p = ars.build_prompt(t, "HEAD~1", "HEAD", variant)
+                self.assertIn("One complete pass", p, variant)
+                self.assertIn("Blocking", p, variant)
+        with tempfile.TemporaryDirectory() as t:
+            prior = os.path.join(t, "prior.md")
+            with open(prior, "w", encoding="utf-8") as fh:
+                fh.write("1. ACL drops CREATOR OWNER")
+            sec = ars.prior_findings_section(prior)
+            self.assertIn("Earlier findings", sec)
+            self.assertIn("CREATOR OWNER", sec)
+            self.assertEqual(ars.prior_findings_section(None)
+                             if not os.environ.get("AI_REVIEW_PRIOR_FINDINGS") else "", "")
+
+    def test_bash_wrappers_read_the_same_rules(self):
+        out = subprocess.run(["bash", "-c", ". tools/lib/review-rules.sh; review_rules_text"],
+                             cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        with open(os.path.join(ROOT, "templates", "review-rules.md"), encoding="utf-8") as fh:
+            self.assertEqual(out.strip(), fh.read().strip())
+        for name in ("ai-gemini", "ai-qwen", "ai-kimi", "ai-deepseek-agent"):
+            with open(os.path.join(ROOT, "bin", name), encoding="utf-8") as fh:
+                self.assertIn("review_rules_text", fh.read(), name)
 
     def test_codex_engine_runs_read_only_and_reads_last_message(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -128,8 +160,9 @@ class RuleTests(unittest.TestCase):
             ars._force_rmtree(tmp)
 
     @unittest.skipUnless(os.name == "nt", "Windows ACL behavior")
-    def test_review_dir_never_widens_untrusted_access(self):
-        # Everyone: traverse-only (inheritable); Users: folder-only read (not inherited).
+    def test_review_dir_has_only_the_fixed_acl(self):
+        # Whatever the parent grants (Everyone, Users), the copy gets only:
+        # this user / SYSTEM / Administrators full, Codex sandbox accounts read.
         parent = tempfile.mkdtemp(prefix="ai-review-acl-parent-")
         shell = shutil.which("pwsh") or shutil.which("powershell")
         try:
@@ -137,11 +170,7 @@ class RuleTests(unittest.TestCase):
                      "$ext='System.IO.FileSystemAclExtensions' -as [type];"
                      "$a= if($ext){$ext::GetAccessControl($d,'Access')}else{$d.GetAccessControl('Access')};"
                      "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
-                     "[Security.Principal.SecurityIdentifier]'S-1-1-0','Traverse','ContainerInherit,ObjectInherit','None','Allow'));"
-                     "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
-                     "[Security.Principal.SecurityIdentifier]'S-1-5-32-545','ReadAndExecute','None','None','Allow'));"
-                     "$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new("
-                     "[Security.Principal.SecurityIdentifier]'S-1-5-32-546','ReadData','ObjectInherit','None','Deny'));"
+                     "[Security.Principal.SecurityIdentifier]'S-1-1-0','Modify','ContainerInherit,ObjectInherit','None','Allow'));"
                      "if($ext){$ext::SetAccessControl($d,$a)}else{$d.SetAccessControl($a)}")
             subprocess.run([shell, "-NoProfile", "-Command", setup], env=dict(os.environ, P=parent),
                            check=True, capture_output=True)
@@ -150,26 +179,24 @@ class RuleTests(unittest.TestCase):
             show = ("$d=[IO.DirectoryInfo]::new($env:P);"
                     "$ext='System.IO.FileSystemAclExtensions' -as [type];"
                     "$a= if($ext){$ext::GetAccessControl($d,'Access')}else{$d.GetAccessControl('Access')};"
+                    "'protected=' + $a.AreAccessRulesProtected;"
                     "foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){"
                     "'{0}={1}' -f $r.IdentityReference.Value,[int]$r.FileSystemRights}")
             out = subprocess.run([shell, "-NoProfile", "-Command", show], env=dict(os.environ, P=child),
                                  check=True, capture_output=True, text=True).stdout.split()
-            rights = dict(line.split("=") for line in out)
-            # A named account other than this user, SYSTEM, Administrators or the
-            # Codex sandbox gets no access at all (a shared TEMP's Everyone/Users).
+            self.assertIn("protected=True", out)
+            rights = dict(line.split("=") for line in out if not line.startswith("protected="))
+            me = subprocess.run([shell, "-NoProfile", "-Command",
+                                 "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value"],
+                                capture_output=True, text=True, check=True).stdout.strip()
+            full = 0x1F01FF
+            for sid in (me, "S-1-5-18", "S-1-5-32-544"):
+                self.assertEqual(int(rights.pop(sid)) & full, full, sid)
             self.assertNotIn("S-1-1-0", rights)
-            self.assertNotIn("S-1-5-32-545", rights)           # folder-only grant not inherited
-            # The file-only deny for Guests still reaches a file inside the copy.
-            fpath = os.path.join(child, "f.txt")
-            with open(fpath, "w", encoding="utf-8") as fh:
-                fh.write("x")
-            fshow = ("$f=[IO.FileInfo]::new($env:P);$ext='System.IO.FileSystemAclExtensions' -as [type];"
-                     "$a= if($ext){$ext::GetAccessControl($f,'Access')}else{$f.GetAccessControl('Access')};"
-                     "foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){"
-                     "'{0}={1}' -f $r.IdentityReference.Value,$r.AccessControlType}")
-            fout = subprocess.run([shell, "-NoProfile", "-Command", fshow], env=dict(os.environ, P=fpath),
-                                  check=True, capture_output=True, text=True).stdout.split()
-            self.assertIn("S-1-5-32-546=Deny", fout)
+            self.assertTrue(rights, "no Codex sandbox read grant")
+            write_bits = 0x2 | 0x4 | 0x10000 | 0x40000 | 0x80000  # write, append, delete, WRITE_DAC, WRITE_OWNER
+            for sid, r in rights.items():
+                self.assertEqual(int(r) & write_bits, 0, sid)
         finally:
             ars._force_rmtree(parent)
 

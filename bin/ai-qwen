@@ -1341,6 +1341,7 @@ build_prompt_file() {
     printf '%s\n\n' "$(review_workspace_note)" >> "$dest"
     cat "$body" >> "$dest"; rm -f "$body"
   else mv -f "$body" "$dest"; fi
+  { echo; echo; review_rules_text; } >> "$dest"
   if [ -n "${OPT_GOVERNED_VERDICT:-}" ]; then governed_prompt_footer >> "$dest"
   else printf '%s' "$STANDARD_PROMPT_FOOTER" >> "$dest"
   fi

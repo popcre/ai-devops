@@ -39,24 +39,29 @@ usage(){
   cat <<'EOF'
 usage: ai-review-install --provider P --operation NAME --implementer ENGINE
                          --base REF --tests CMD [--repo DIR] [--timeout SECONDS]
+                         [--prior-report FILE]
 
   NAME: first-managed-install | legacy-managed-launcher-refresh |
         partial-managed-launcher-recovery | stale-linux-manifest-recovery
   Run from (or --repo) the clean exact-target review worktree of the
   installed checkout. --base is the installed (pre-update) commit; the
-  reviewer still examines the full target source. Prints the report path.
+  reviewer judges the change since it and the operation (untouched code
+  blocks only if it makes this installation unsafe). Prints the report path.
+  --prior-report: the previous round's report; the reviewer checks those
+  findings first, then reviews everything else in the same pass.
 EOF
 }
 
-provider="" operation="" implementer="" base="" tests="" repo="." timeout=""
+provider="" operation="" implementer="" base="" tests="" repo="." timeout="" prior=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --provider|--operation|--implementer|--base|--tests|--repo|--timeout)
+    --provider|--operation|--implementer|--base|--tests|--repo|--timeout|--prior-report)
       [ "$#" -ge 2 ] && [ -n "$2" ] || die "$1 requires a value."
       case "$1" in
         --provider) provider="$2" ;; --operation) operation="$2" ;;
         --implementer) implementer="$2" ;; --base) base="$2" ;;
         --tests) tests="$2" ;; --repo) repo="$2" ;; --timeout) timeout="$2" ;;
+        --prior-report) [ -f "$2" ] || die "--prior-report is not a file: $2"; prior="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")" ;;
       esac; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "unknown option: $1" ;;
@@ -123,6 +128,7 @@ digest="$(jq -r .source_digest "$state")"
 printf '\n## Installation operation\n\n%s\n' "$request" > "$work/appendix.md"
 reviewer_args=(--provider "$provider" --repo "$repo" --base "$base" --head "$head" --out "$work/result.json" --prompt-appendix "$work/appendix.md")
 [ -z "$timeout" ] || reviewer_args+=(--timeout "$timeout")
+[ -z "$prior" ] || reviewer_args+=(--prior-findings "$prior")
 set +e; "$PYTHON" "$REVIEWER" "${reviewer_args[@]}" >&2; reviewer_rc=$?; set -e
 verdict="$(jq -r '.verdict // ""' "$work/result.json" 2>/dev/null || true)"
 case "$verdict" in APPROVE|REVISE|REJECT) ;; *)

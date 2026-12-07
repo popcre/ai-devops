@@ -40,6 +40,30 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import reviewer_routes as RR  # shared candidate routes (#2549/#2550)
 
 TEMPLATE = os.path.join(ROOT, "templates", "review-prompt-simple.md")
+RULES = os.path.join(ROOT, "templates", "review-rules.md")
+
+
+def review_rules():
+    """The shared rules every reviewer gets: one complete pass, Blocking vs
+    Note, verdict follows the Blocking list, prior findings checked first."""
+    try:
+        with open(RULES, encoding="utf-8") as fh:
+            return fh.read().strip() + "\n\n"
+    except OSError:
+        return ""
+
+
+def prior_findings_section(path):
+    """Earlier findings for a re-review (--prior-findings or AI_REVIEW_PRIOR_FINDINGS)."""
+    path = path or os.environ.get("AI_REVIEW_PRIOR_FINDINGS")
+    if not path:
+        return ""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        text = fh.read().strip()[:20000]
+    return ("\n\n## Earlier findings (prior round)\n\nCheck each of these first and say "
+            "whether it is fixed, then review the rest of the change.\n\n" + text + "\n")
+
+
 VERDICTS = ("APPROVE", "REJECT", "REVISE")
 MAX_DIFF, MAX_STAT, MAX_FINDINGS = 300_000, 20_000, 4000
 
@@ -96,12 +120,13 @@ PROVIDERS = {
         "timeout": 1200, "provider": None,
     },
     # Owner decision 2026-12-07: every review uses Codex on gpt-6.2-astra at
-    # low reasoning effort ("light"). Runs read-only with the host's own
-    # Codex sign-in; AI_CODEX_MODEL / AI_CODEX_EFFORT override per call.
+    # medium reasoning effort (raised from low the same day: low stopped after
+    # the first finding, so reviews took many rounds). Runs read-only with the
+    # host's own Codex sign-in; AI_CODEX_MODEL / AI_CODEX_EFFORT override per call.
     "codex": {
         "engine": "codex",
         "model": os.environ.get("AI_CODEX_MODEL") or "gpt-6.2-astra",
-        "effort": os.environ.get("AI_CODEX_EFFORT") or "low",
+        "effort": os.environ.get("AI_CODEX_EFFORT") or "medium",
         "key_file": None, "key_env": None, "override": None,
         "timeout": 1200, "provider": None,
     },
@@ -531,6 +556,7 @@ def build_prompt(repo, base, head, variant=None):
         tpl = LEAN_REVIEW + heading + scope
     if variant == "concise":
         tpl = CONCISE_REVIEW + tpl
+    tpl = review_rules() + tpl
     if len(diff) > MAX_DIFF:
         diff = diff[:MAX_DIFF] + "\n[diff truncated; read the files directly]\n"
     stat_text = git(repo, "diff", "--stat", f"{base}...{head}")
@@ -556,64 +582,29 @@ def _force_rmtree(path):
 
 
 
-# Windows: create a Codex review-copy folder with its final ACL in one call.
-# Start from the rules the folder would inherit from the temp folder (the same
-# Windows inheritance rules), keep this user, SYSTEM and Administrators as
-# they are, and intersect every other account's rights with read-only. Scope
-# (inheritance flags) is kept, so a traverse-only or folder-only grant never
-# widens. Works in Windows PowerShell 5.1 and PowerShell 7.
+# Windows: create a Codex review-copy folder with a fixed ACL in one call.
+# Full control: this user, SYSTEM, Administrators. Read only: Codex's local
+# sandbox accounts and group (by SID). Nobody else, whatever the temp folder
+# grants. Works in Windows PowerShell 5.1 and PowerShell 7.
 _CREATE_REVIEW_DIR_PS = r"""
 $ErrorActionPreference = 'Stop'
-$path = $env:AI_REVIEW_WORK_DIR
-$parent = [IO.DirectoryInfo]::new([IO.Path]::GetDirectoryName($path))
-$sidType = [Security.Principal.SecurityIdentifier]
-$sections = [Security.AccessControl.AccessControlSections]::Access
-$ext = 'System.IO.FileSystemAclExtensions' -as [type]
-if ($ext) { $from = $ext::GetAccessControl($parent, $sections) } else { $from = $parent.GetAccessControl($sections) }
-# SYSTEM, Administrators, OWNER RIGHTS (the creator: this user), this user.
-$trusted = @('S-1-5-18', 'S-1-5-32-544', 'S-1-3-4', [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
-$readMask = [int]([Security.AccessControl.FileSystemRights]'ReadAndExecute,Synchronize')
-$ci = [Security.AccessControl.InheritanceFlags]::ContainerInherit
-$oi = [Security.AccessControl.InheritanceFlags]::ObjectInherit
-$noProp = [Security.AccessControl.PropagationFlags]::NoPropagateInherit
-$inheritOnly = [Security.AccessControl.PropagationFlags]::InheritOnly
 $sec = [Security.AccessControl.DirectorySecurity]::new()
 $sec.SetAccessRuleProtection($true, $false)
-foreach ($r in @($from.GetAccessRules($true, $true, $sidType))) {
-  # What Windows would hand a new child folder: a container-inheritable rule
-  # applies to it (and keeps inheriting unless NoPropagateInherit); an
-  # object-inherit-only rule does not apply to it but passes on, inherit-only,
-  # to the files below it (unless NoPropagateInherit stops it here).
-  $hasCi = ($r.InheritanceFlags -band $ci) -ne 0
-  $hasOi = ($r.InheritanceFlags -band $oi) -ne 0
-  $stop = ($r.PropagationFlags -band $noProp) -ne 0
-  if ($hasCi) {
-    $prop = [Security.AccessControl.PropagationFlags]::None
-    if ($stop) { $flags = [Security.AccessControl.InheritanceFlags]::None } else { $flags = $r.InheritanceFlags }
-  } elseif ($hasOi -and -not $stop) {
-    $prop = $inheritOnly
-    $flags = $oi
-  } else {
-    continue
-  }
-  $sid = $r.IdentityReference
-  $rights = [int]$r.FileSystemRights
-  if ($r.AccessControlType -eq 'Allow' -and $trusted -notcontains $sid.Value) {
-    # Read only, and only for the Codex sandbox identities that need it: a
-    # group whose name starts with CodexSandbox, or Codex's own per-machine
-    # sandbox SID, which has no account name. A named account such as Users
-    # (a shared TEMP) gets nothing.
-    $name = $null
-    try { $name = $sid.Translate([Security.Principal.NTAccount]).Value } catch { }
-    if ($name -and $name.Substring($name.LastIndexOf([char]92) + 1) -notlike 'CodexSandbox*') { continue }
-    $rights = $rights -band $readMask
-  }
-  if ($rights -eq 0) { continue }
-  $rule = [Security.AccessControl.FileSystemAccessRule]::new($sid, [Security.AccessControl.FileSystemRights]$rights, $flags, $prop, $r.AccessControlType)
-  $sec.AddAccessRule($rule)
+$all = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
+$none = [Security.AccessControl.PropagationFlags]::None
+function Grant($sid, $rights) {
+  $sec.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+    [Security.Principal.SecurityIdentifier]$sid, [Security.AccessControl.FileSystemRights]$rights, $all, $none, 'Allow'))
 }
-$dir = [IO.DirectoryInfo]::new($path)
-if ($dir.Exists) { throw "review folder already exists: $path" }
+foreach ($sid in @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-18', 'S-1-5-32-544')) { Grant $sid 'FullControl' }
+$codex = 0
+foreach ($n in @('CodexSandboxUsers', 'CodexSandboxOffline', 'CodexSandboxOnline')) {
+  try { Grant ([Security.Principal.NTAccount]::new($env:COMPUTERNAME, $n).Translate([Security.Principal.SecurityIdentifier]).Value) 'ReadAndExecute'; $codex++ } catch { }
+}
+if ($codex -eq 0) { throw 'no Codex sandbox accounts on this machine; run Codex once to set up its sandbox' }
+$dir = [IO.DirectoryInfo]::new($env:AI_REVIEW_WORK_DIR)
+if ($dir.Exists) { throw "review folder already exists: $($dir.FullName)" }
+$ext = 'System.IO.FileSystemAclExtensions' -as [type]
 if ($ext) { $ext::Create($dir, $sec) } else { $dir.Create($sec) }
 """
 
@@ -639,10 +630,9 @@ def sandbox_work_dir(spec):
     read a checkout inside it and answered "checkout inaccessible". The sandbox
     can enter only the user's temp folder (elsewhere, such as %LOCALAPPDATA%,
     Windows refuses the working directory with error 267). So the checkout goes
-    directly under the temp folder, created in one call with an explicit ACL:
-    this user, SYSTEM and Administrators keep their access and every other
-    account is limited to read within its original scope, so no other identity
-    can alter the files under review. Codex's answer file and home stay in the
+    directly under the temp folder, created in one call with a fixed ACL:
+    full control for this user, SYSTEM and Administrators, read-only for the
+    Codex sandbox accounts, nothing for anyone else. Codex's answer file and home stay in the
     private mkdtemp folder. The caller keeps the returned path and removes it.
     """
     if os.name != "nt" or spec.get("engine") != "codex":
@@ -898,7 +888,7 @@ def run_codex_once(spec, prompt, work, tmp, timeout, observe=None):
             env[n] = os.environ[n]
     last = os.path.join(tmp, "codex-last-message.txt")
     cmd = [codex, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only",
-           "-m", spec["model"], "-c", f"model_reasoning_effort={spec.get('effort') or 'low'}",
+           "-m", spec["model"], "-c", f"model_reasoning_effort={spec.get('effort') or 'medium'}",
            "-o", last, "-"]
     proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -1063,6 +1053,7 @@ def review(args):
         if appendix:  # bin/ai-review-install: the installation operation request
             with open(appendix, encoding="utf-8") as fh:
                 prompt += "\n" + fh.read()
+        prompt += prior_findings_section(getattr(args, "prior_findings", None))
         tmp = tempfile.mkdtemp(prefix=f"ai-review-simple-{result['provider']}-")
         work_root = sandbox_work_dir(spec)
         cache_fields = RR.cache_fields(route, args.repo, head) if route else None
@@ -1276,6 +1267,9 @@ def main(argv=None):
     ap.add_argument("--docs-only", metavar="FILE_LIST")
     ap.add_argument("--prompt-appendix", metavar="FILE",
                     help="append FILE to a single review's prompt (bin/ai-review-install)")
+    ap.add_argument("--prior-findings", metavar="FILE",
+                    help="a previous round's findings, checked first in this review "
+                         "(also AI_REVIEW_PRIOR_FINDINGS)")
     args = ap.parse_args(argv)
     if args.rotation is not None:
         print(" ".join(rotation(args.rotation)))
