@@ -14,6 +14,10 @@ if run /k echo x 2>/dev/null; then echo 'FAIL: non-/c form accepted'; exit 1; fi
 if run /c 'other.cmd' 2>/dev/null; then echo 'FAIL: unknown .cmd accepted'; exit 1; fi
 echo 'PASS: cmd-compat routes shared MCP launch lines on Linux'
 
+# The shim is installed only on Linux, where no native cmd exists; Windows
+# has cmd and cannot make the dangling symlink this half needs.
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) echo 'SKIP: shim installation is Linux-only'; exit 0 ;; esac
+
 # Exercise the install block without running credential setup.
 sed -n '/^  CMD_SHIM=/,/^fi$/{ /^fi$/!p; }' "$ROOT/bin/setup-secrets.sh" > "$TMP/install-shim.sh"
 install_shim() (
