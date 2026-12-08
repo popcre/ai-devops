@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" CALLS="$tmp/calls" NOW=1800000000 WORKERS=1
-export EDGE_DEV4_HEARTBEAT_VARS=EDGE_DEV4_RUNNER_HEARTBEAT EDGE_DEV4_RUNNERS="$tmp/runners" EDGE_DEV4_STATE_DIR="$tmp/state"
+export EDGE_DEV4_RUNNERS="$tmp/runners" EDGE_DEV4_STATE_DIR="$tmp/state"
 mkdir -p "$tmp/tools/ci" "$tmp/bin" "$HOME"
 cp "$ROOT"/tools/ci/{edge-dev4-heartbeat,install-edge-dev4-runner}.sh "$tmp/tools/ci/"
 export PATH="$tmp/bin:$PATH"
@@ -33,27 +33,38 @@ chmod +x "$tmp/bin/"*
 printf '%s\n' '# repo folder unit' > "$EDGE_DEV4_RUNNERS"
 printf '%s\t%s\t%s\n' o/a '~/idle' idle.service o/b '~/busy' busy.service o/c '~/off' offline.service >> "$EDGE_DEV4_RUNNERS"
 heartbeat() { bash "$tmp/tools/ci/edge-dev4-heartbeat.sh"; }
+remote="$tmp/remote.git"; git init -q --bare "$remote"
+export EDGE_DEV4_STATUS_REMOTE="$remote"
+REF=refs/runner-status/edge-dev4
+tip() { git -C "$remote" rev-parse -q --verify "$REF" || true; }
+shown() { git -C "$remote" show "$REF:edge-dev4.tsv"; }
 heartbeat
-diff -u - "$CALLS" <<EOF
-variable set EDGE_DEV4_RUNNER_HEARTBEAT -R o/a --body online,idle,$NOW
-variable set EDGE_DEV4_RUNNER_HEARTBEAT -R o/b --body online,busy,$NOW
-variable set EDGE_DEV4_RUNNER_HEARTBEAT -R o/c --body offline,busy,$NOW
+diff -u - <(shown) <<EOF
+o/a	online,idle,$NOW
+o/b	online,busy,$NOW
+o/c	offline,busy,$NOW
 EOF
-: > "$CALLS"
-NOW=$((NOW + 119))
-heartbeat
-[[ ! -s "$CALLS" ]]
-NOW=$((NOW + 1))
-if FAIL_REPO=o/b heartbeat; then exit 1; fi
-[[ "$(wc -l < "$CALLS")" -eq 3 ]]
-[[ "$(cat "$EDGE_DEV4_STATE_DIR/o_b")" == online,busy,1800000000 ]]
-: > "$CALLS"
-heartbeat
-[[ "$(cat "$CALLS")" == "variable set EDGE_DEV4_RUNNER_HEARTBEAT -R o/b --body online,busy,$NOW" ]]
-: > "$CALLS"
-WORKERS=3
-heartbeat
-[[ "$(cat "$CALLS")" == "variable set EDGE_DEV4_RUNNER_HEARTBEAT -R o/a --body online,busy,$NOW" ]]
+[[ ! -s "$CALLS" ]]   # no ai-gh call at all
+first="$(tip)"
+NOW=$((NOW + 119)); heartbeat
+[[ "$(tip)" == "$first" ]]   # unchanged state inside REFRESH: no push
+WORKERS=3; heartbeat          # host saturated: o/a turns busy, pushed at once
+shown | grep -Fxq "o/a	online,busy,$NOW"
+WORKERS=1
+NOW=$((NOW + 1)); heartbeat   # back to idle: pushed
+shown | grep -Fxq "o/a	online,idle,$NOW"
+WORKERS=3   # a change to publish, while pushes fail
+EDGE_DEV4_STATUS_REMOTE="$tmp/missing.git" heartbeat 2>/dev/null && exit 1
+[[ "$(cat "$EDGE_DEV4_STATE_DIR/backoff")" == "1 $((NOW + 60))" ]]
+before="$(tip)"; NOW=$((NOW + 59)); heartbeat
+[[ "$(tip)" == "$before" ]]   # inside back-off: nothing tried
+NOW=$((NOW + 1)); EDGE_DEV4_STATUS_REMOTE="$tmp/missing.git" heartbeat 2>/dev/null && exit 1
+[[ "$(cat "$EDGE_DEV4_STATE_DIR/backoff")" == "2 $((NOW + 120))" ]]
+NOW=$((NOW + 120)); heartbeat
+[[ ! -e "$EDGE_DEV4_STATE_DIR/backoff" ]]
+shown | grep -Fxq "o/a	online,busy,$NOW"
+[[ "$(git -C "$remote" rev-list --count "$REF")" -eq 1 ]]   # parentless note
+WORKERS=1
 
 export EDGE_DEV4_RUNNER_TEMPLATE="$tmp/template"
 mkdir -p "$EDGE_DEV4_RUNNER_TEMPLATE"

@@ -70,7 +70,25 @@ jobs:
           HEARTBEAT: ${{ inputs.heartbeat }}
           FALLBACK: ${{ inputs.fallback }}
           SELF_HOSTED: ${{ inputs.self_hosted }}
+          NOTE_TOKEN: ${{ github.token }}
+          HEARTBEAT_FILE: ${{ runner.temp }}/edge-dev4.tsv
+          GIT_TERMINAL_PROMPT: '0'
         run: |
+          # Shared runner note (#2346): one ref written by the host heartbeat.
+          # Any failure leaves no file, and the router then uses the old
+          # repository variable; this block can never fail the step.
+          fetch_note() {
+            d="$(mktemp -d "$RUNNER_TEMP/note.XXXXXX")" &&
+            git -C "$d" init -q &&
+            timeout 20 git -C "$d" -c credential.helper= fetch --quiet --no-tags --depth 1 \
+              https://github.com/popcre/ai-devops.git refs/runner-status/edge-dev4 &&
+            git -C "$d" show FETCH_HEAD:edge-dev4.tsv > "$HEARTBEAT_FILE"
+          }
+          {
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$NOTE_TOKEN" | base64 -w0)" \
+              fetch_note 2>/dev/null || fetch_note 2>/dev/null || rm -f "$HEARTBEAT_FILE"
+          } || true
           out="$(bash .edge-dev4-route/tools/ci/edge-dev4-route.sh)" || out=""
           [ -n "$out" ] || out="$(jq -cn --arg l "$FALLBACK" '$l')"
           echo "runs-on: $out"

@@ -32,4 +32,31 @@ check 'custom fallback is honored' '"ubuntu-22.04"' EVENT_NAME=push FALLBACK=ubu
 check 'custom labels are honored' '["self-hosted","edge-dev4"]' EVENT_NAME=push HEARTBEAT=online,idle,1799999900 'SELF_HOSTED=["self-hosted","edge-dev4"]'
 check 'labels without self-hosted stay hosted' '"ubuntu-24.04"' EVENT_NAME=push HEARTBEAT=online,idle,1799999900 'SELF_HOSTED=["ubuntu-24.04"]'
 check 'non-array labels stay hosted' '"ubuntu-24.04"' EVENT_NAME=push HEARTBEAT=online,idle,1799999900 'SELF_HOSTED=nope'
+# Shared note (#2346): one well-formed line for the repository wins; a damaged
+# note falls back to the HEARTBEAT input; fork and pull_request_target ignore it.
+N="$(mktemp -d)"; trap 'rm -rf "$N"' EXIT
+note() { local f="$N/$1"; shift; printf "$@" > "$f"; printf '%s' "HEARTBEAT_FILE=$f"; }
+T=$'\t'
+good="$(note good 'x/y\tonline,busy,1799999900\no/r\tonline,idle,1799999900\n')"
+check 'shared note routes to edge-dev4' "$SH" EVENT_NAME=push "$good"
+check 'no shared note uses repository variable' "$SH" EVENT_NAME=push HEARTBEAT_FILE="$N/missing" HEARTBEAT=online,idle,1799999900
+head -c 70000 /dev/zero | tr '\0' 'x' > "$N/big"; printf 'o/r\tonline,idle,1799999900\n' >> "$N/big"
+check 'oversized shared note is ignored' '"ubuntu-24.04"' EVENT_NAME=push HEARTBEAT_FILE="$N/big"
+check 'shared note without this repository falls back' "$SH" EVENT_NAME=push "$(note none 'x/y\tonline,idle,1799999900\n')" HEARTBEAT=online,idle,1799999900
+check 'duplicate repository lines are ignored' '"ubuntu-24.04"' EVENT_NAME=push "$(note dup 'o/r\tonline,idle,1799999900\no/r\tonline,idle,1799999900\n')"
+check 'empty lines in shared note are skipped' "$SH" EVENT_NAME=push "$(note empty '\n\no/r\tonline,idle,1799999900\n\n')"
+check 'repository match is case-sensitive' '"ubuntu-24.04"' EVENT_NAME=push "$(note case 'O/R\tonline,idle,1799999900\n')"
+check 'repository prefix does not match' '"ubuntu-24.04"' EVENT_NAME=push "$(note prefix 'o/r2\tonline,idle,1799999900\n')"
+check 'malformed shared note line falls back' '"ubuntu-24.04"' EVENT_NAME=push "$(note bad1 'o/r\tonline,idle,abc\n')"
+check 'extra fields in shared note line fall back' '"ubuntu-24.04"' EVENT_NAME=push "$(note bad2 'o/r\tonline,idle,1799999900\tx\n')"
+check 'corrupt shared note with fresh variable uses variable' "$SH" EVENT_NAME=push "$(note bad3 'o/r\tonline, idle,1799999900\n')" HEARTBEAT=online,idle,1799999900
+check 'corrupt shared note with stale variable stays hosted' '"ubuntu-24.04"' EVENT_NAME=push "$(note bad4 'o/r\tnope\n')" HEARTBEAT=online,idle,1799999000
+check 'stale shared note stays hosted' '"ubuntu-24.04"' EVENT_NAME=push "$(note stale 'o/r\tonline,idle,1799999000\n')" HEARTBEAT=online,idle,1799999900
+check 'future shared note stays hosted' '"ubuntu-24.04"' EVENT_NAME=push "$(note future 'o/r\tonline,idle,1800000100\n')"
+check 'CRLF shared note is accepted' "$SH" EVENT_NAME=push "$(note crlf 'o/r\tonline,idle,1799999900\r\n')"
+check 'busy shared note stays hosted' '"ubuntu-24.04"' EVENT_NAME=push "$(note busy 'o/r\tonline,busy,1799999900\n')" HEARTBEAT=online,idle,1799999900
+check 'fork pull request ignores shared note' '"ubuntu-24.04"' EVENT_NAME=pull_request HEAD_REPO=f/r "$good"
+check 'pull_request_target ignores shared note' '"ubuntu-24.04"' EVENT_NAME=pull_request_target HEAD_REPO=o/r "$good"
+check 'same-repository pull request routes the same by note' "$SH" EVENT_NAME=pull_request HEAD_REPO=o/r "$good"
+
 [ "$fail" -eq 0 ] && echo 'PASS test-ci-edge-dev4-route' || exit 1

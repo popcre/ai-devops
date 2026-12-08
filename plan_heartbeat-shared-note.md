@@ -7,21 +7,19 @@ read-when: Rebuilding or re-enabling the edge-dev3 runner heartbeat, or fixing i
 
 # Implementation plan — edge-dev3 heartbeat as one quiet shared note (popcre/ai-devops#2346)
 
-## STATUS (2026-11-18 4:55 PM EST)
+## STATUS (2026-12-08, edge-dev4)
+
+Host renamed edge-dev3 → edge-dev4 (#3203); every name below means the
+`edge-dev4` equivalent: `refs/runner-status/edge-dev4`, file `edge-dev4.tsv`,
+`tools/ci/edge-dev4-*`. Unit files were already in the repository.
 
 | Step | State | Evidence |
 |---|---|---|
-| 0. Prove the shared-note transport on the real host | ⬜ open | |
-| 1. Router reads the shared note | ⬜ open | |
-| 2. Heartbeat publishes one note by git push, with back-off | ⬜ open | |
-| 3. Unit files in the repository | ⬜ open | |
-| 4. Land the pull request | ⬜ open | |
-| 5. Install on edge-dev3 and turn the timer back on | ⬜ open | |
-| 6. Live proof, close #2346, retire the old plan | ⬜ open | |
-
-**A fresh session starts at step 0.** The heartbeat timer on edge-dev3 is
-**currently switched off** (owner instruction, 2026-11-18 2:42 PM EST); see §5.
-Until step 5 every routed job in 28 repositories runs on GitHub's machines.
+| 0. Transport | done (short form) | 5 pushes from the host's `ai` user at 1–2 s each via `gh auth git-credential`; anonymous fetch read the note; no workflow run triggered. Soak replaced by the live run. |
+| 1. Router reads the note | done | `tests/test-ci-edge-dev4-route.sh` (old cases + 19 note cases) |
+| 2. Heartbeat pushes one note | done | `tests/test-ci-edge-dev4-host.sh` |
+| 3. Unit files | done | service no longer needs the ai-gh lock wait |
+| 4–6. Land, install, live proof | see the pull request and #2346 | |
 
 Handoff: [HANDOFF.d/2026-11-18T1957Z-edge-dev-claude-heartbeat-shared-note-plan.md](HANDOFF.d/2026-11-18T1957Z-edge-dev-claude-heartbeat-shared-note-plan.md).
 This plan supersedes [plan_issue-2346.md](plan_issue-2346.md) (same issue,
