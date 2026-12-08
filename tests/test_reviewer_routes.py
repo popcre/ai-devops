@@ -638,31 +638,19 @@ class SecondOpinionRouteTests(Base):
         self.assertEqual(r.returncode, 3)
         self.assertEqual(self.meta("deepseek", "ds2")["session"], "session-unknown-9")
 
-    def test_deepseek_default_and_rollback_preserve_conversation_routes(self):
+    def test_deepseek_ignores_legacy_rollback(self):
+        # The direct DeepSeek account is retired (2026-12-08): every conversation,
+        # including one started with the old "legacy" setting, uses OpenRouter.
         self.mode("approve")
-        result = self.run_so("deepseek", "new", "ds-default", "hello")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.meta("deepseek", "ds-default")["route"], "deepseek-openrouter")
         setting = self.muse_default.with_name("deepseek-second-opinion-default")
         setting.write_text("legacy\n")
-        legacy = self.run_so("deepseek", "new", "ds-legacy", "hello")
-        self.assertEqual(legacy.returncode, 0, legacy.stderr)
-        self.assertNotIn("route", self.meta("deepseek", "ds-legacy"))
-        resumed = self.run_so("deepseek", "ask", "ds-default", "again")
-        self.assertEqual(resumed.returncode, 0, resumed.stderr)
-        self.assertIn("--session-id", self.dsh_calls()[-1]["args"])
-        setting.unlink()
-        resumed_legacy = self.run_so("deepseek", "ask", "ds-legacy", "again")
-        self.assertEqual(resumed_legacy.returncode, 0, resumed_legacy.stderr)
-        self.assertNotIn("route", self.meta("deepseek", "ds-legacy"))
-
-    def test_invalid_deepseek_default_refuses_before_contact(self):
-        setting = self.muse_default.with_name("deepseek-second-opinion-default")
+        result = self.run_so("deepseek", "new", "ds-legacy", "hello")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.meta("deepseek", "ds-legacy")["route"], "deepseek-openrouter")
         setting.write_text("bad value")
         result = self.run_so("deepseek", "new", "ds-invalid", "hello")
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn("invalid DeepSeek default", result.stderr)
-        self.assertEqual(self.dsh_calls(), [])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.meta("deepseek", "ds-invalid")["route"], "deepseek-openrouter")
 
     def test_implement_rejects_route(self):
         self.mode("ok")
@@ -907,9 +895,10 @@ class DeepseekAgentHarnessTests(Base):
                               PYTHONDONTWRITEBYTECODE="1")
         for k in ("DEEPSEEK_API_KEY", "AI_MUSE_KEY", "AI_OPENROUTER_KEY"):
             self.agent_env.pop(k, None)
-        # The direct store is populated through the script's own protected flow.
+        # The direct DeepSeek account is retired (2026-12-08): store-key only reports it.
         stored = self.agent("store-key")
         self.assertEqual(stored.returncode, 0, stored.stdout + stored.stderr)
+        self.assertIn("retired", stored.stderr)
         self.or_store = os.path.join(self.fx, "home", ".config", "ai-devops", "secrets",
                                      "openrouter-reviewer-key")
 
@@ -919,10 +908,11 @@ class DeepseekAgentHarnessTests(Base):
             fh.write("or-agent-key-123456789012345\n")
         if os.name == "nt":
             helper = os.path.join(ROOT, "bin", "windows-private-file.ps1")
-            protected = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                                        "-Command", ". '%s'; Protect-AiDevOpsPrivatePath -Path '%s'"
-                                        % (helper, self.or_store)], capture_output=True, text=True)
-            self.assertEqual(protected.returncode, 0, protected.stdout + protected.stderr)
+            for path in (os.path.dirname(self.or_store), self.or_store):
+                protected = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                                            "-Command", ". '%s'; Protect-AiDevOpsPrivatePath -Path '%s'"
+                                            % (helper, path)], capture_output=True, text=True)
+                self.assertEqual(protected.returncode, 0, protected.stdout + protected.stderr)
         else:
             os.chmod(os.path.dirname(self.or_store), 0o700)
             os.chmod(self.or_store, 0o600)
@@ -980,7 +970,6 @@ class DeepseekAgentHarnessTests(Base):
 
     def test_harness_is_default_and_resumes_without_route_flag(self):
         self.protect_or_store()
-        pathlib.Path(self.or_store).with_name("deepseek-api-key").unlink()
         result = self.agent("send", "hello there")
         self.assertEqual(result.returncode, 0, result.stderr)
         session_id = next(line.split(":", 1)[1].strip() for line in result.stdout.splitlines()
@@ -1461,14 +1450,16 @@ class CacheQualificationTests(SecondOpinionRouteTests):
         self.assertEqual(attempt["adapter_counters"]["cache_read"], {"subtotal": 480, "reported_steps": 1})
         self.assertEqual(attempt["adapter_counters"]["reasoning"], {"subtotal": 10, "reported_steps": 1})
 
-    def test_opencode_deepseek_context_limits_match_model_capacity(self):
-        cfg_path = os.path.join(ROOT, "config", "opencode-deepseek", "opencode.json")
-        with open(cfg_path, encoding="utf-8") as fh:
-            models = json.load(fh)["provider"]["deepseek-api"]["models"]
-        for model_id in ("deepseek-flash", "deepseek-v4-pro"):
-            self.assertEqual(models[model_id]["limit"], {"context": 1048576, "output": 65536})
-        legacy = self.ars.PROVIDERS["deepseek"]["provider"]["deepseek-api"]["models"]["deepseek-flash"]
-        self.assertEqual(legacy["limit"], {"context": 1048576, "output": 65536})
+    def test_deepseek_provider_is_openrouter_only(self):
+        # The direct DeepSeek account is retired (2026-12-08).
+        spec = self.ars.PROVIDERS["deepseek"]
+        self.assertEqual(spec["route"], "deepseek-openrouter")
+        self.assertEqual(spec["base_url"], "https://openrouter.ai/api/v1")
+        self.assertEqual(spec["key_file"], "openrouter-reviewer-key")
+        impl = self.ars.DEEPSEEK_IMPLEMENT
+        self.assertEqual(impl["engine"], "opencode")
+        self.assertEqual(impl["base_url"], "https://openrouter.ai/api/v1")
+        self.assertTrue(impl["model"].startswith("openrouter-deepseek/deepseek/"))
 
 
 if __name__ == "__main__":

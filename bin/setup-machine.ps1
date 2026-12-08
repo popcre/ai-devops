@@ -1525,16 +1525,21 @@ if ($storeExit -ne 0) { throw "ai-muse store-key exited $storeExit" }
 if ($LASTEXITCODE -ne 0) { throw "ai-muse doctor exited $LASTEXITCODE" }
 Ok "Muse protected reviewer is ready"
 
-# The Windows installer precedes service-account token setup. Seed DeepSeek's
-# protected store now, outside a review turn, using the wrapper's shared lock.
-Step "DeepSeek protected reviewer"
-$deepseekWrapper = Join-Path $RepoPath "bin\ai-deepseek-agent"
-if (-not (Test-Path -LiteralPath $deepseekWrapper)) { throw "Missing DeepSeek wrapper: $deepseekWrapper" }
-& $gitBash $deepseekWrapper store-key --if-missing
-if ($LASTEXITCODE -ne 0) { throw "ai-deepseek-agent store-key exited $LASTEXITCODE" }
-& $gitBash $deepseekWrapper doctor --live
-if ($LASTEXITCODE -ne 0) { throw "DeepSeek live doctor exited $LASTEXITCODE" }
-Ok "DeepSeek protected reviewer is ready"
+Step "DeepSeek reviewer (OpenRouter)"
+# DeepSeek runs only through OpenRouter's cheapest reliable provider (route
+# deepseek-openrouter); the direct DeepSeek API account is retired (2026-12-08).
+# A provider or credit failure is a warning: the review chain falls back.
+$deepseekReady = $true
+foreach ($script in @("setup-deepseek-harness.sh", "setup-openrouter-registry.sh")) {
+  & $gitBash (Join-Path $RepoPath "bin\$script")
+  if ($LASTEXITCODE -ne 0) { $deepseekReady = $false; Warn "$script exited $LASTEXITCODE" }
+}
+if ($deepseekReady) {
+  & $gitBash (Join-Path $RepoPath "bin\ai-second-opinion") deepseek doctor --route deepseek-openrouter --live
+  if ($LASTEXITCODE -ne 0) { $deepseekReady = $false; Warn "DeepSeek via OpenRouter live check exited $LASTEXITCODE" }
+}
+if ($deepseekReady) { Ok "DeepSeek reviewer (OpenRouter, cheapest reliable provider) is ready" }
+else { Warn "DeepSeek reviewer is not ready; reviews fall back to other reviewers" }
 
 # Retired: bin\ai-glm-agent.ps1 (GLM inside a Claude Code child process). Remove any
 # leftover PATH shim so a stale command cannot linger.

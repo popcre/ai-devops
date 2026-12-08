@@ -74,6 +74,13 @@ an hour and uses the last good policy on refresh errors. On an initial read
 failure, the request stops before OpenRouter. Direct provider routes do not
 use this connection.
 
+Machine setup does this automatically with `bin/setup-openrouter-registry.sh`
+(both OSes): it installs the client for `python3`, writes the read-only login
+from 1Password, and uses the Supabase root CA pinned in
+`config/openrouter-registry/`. The DeepSeek reviewer goes through OpenRouter to
+the cheapest reliable provider and needs this picker; the direct DeepSeek API
+account is retired (owner ruling 2026-12-08). The manual steps below remain for runners.
+
 Provision `tools/openrouter-provider-registry-requirements.txt` in the Python
 runtime that launches the tool on Ubuntu, Windows and reviewer runners.
 Use a dedicated dependency directory for each runtime account and expose it
@@ -353,14 +360,8 @@ so a narrowed run is a fast first signal, never a substitute for the complete
 run before shipping. `tests/lib-selection.sh` holds the logic and
 `tests/test-test-selection.sh` proves it in the fast workflow.
 
-Provider wrapper suites carry their own bounded subsets for iterating on one
-concern without paying for the whole file. For the DeepSeek wrapper:
-
-```bash
-AI_DEEPSEEK_MODEL_TESTS_ONLY=1 bash tests/test-ai-deepseek-agent.sh
-AI_DEEPSEEK_RECOVERY_TESTS_ONLY=1 bash tests/test-ai-deepseek-agent.sh
-AI_DEEPSEEK_SOURCE_TESTS_ONLY=1 bash tests/test-ai-deepseek-agent.sh
-```
+The DeepSeek wrapper suite is short since the direct account was retired
+(2026-12-08); the OpenRouter path is tested in `tests/test_reviewer_routes.py`.
 
 `MODEL_TESTS_ONLY` runs the credential-boundary, doctor, and model/flag-operand
 checks (the natural scope for a comment-only or model-adjacent delta);

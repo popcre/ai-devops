@@ -53,6 +53,9 @@ def db_connection():
     url = runtime_secret("AI_OPENROUTER_REGISTRY_DATABASE_URL")
     ca = os.environ.get("AI_OPENROUTER_REGISTRY_CA_FILE",
                         secret_dir() / "ai-openrouter-registry-ca.crt")
+    if not Path(ca).is_file():
+        # Supabase's public root CA, pinned in the repo (bin/setup-openrouter-registry.sh).
+        ca = Path(__file__).resolve().parent.parent / "config" / "openrouter-registry" / "supabase-root-2021-ca.crt"
     address = urlsplit(url)
     if address.scheme != "postgresql" or address.query or address.fragment:
         raise ValueError("Registry must use a Postgres URL without options")

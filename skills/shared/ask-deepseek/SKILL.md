@@ -1,6 +1,6 @@
 ---
 name: ask-deepseek
-description: "DeepSeek (V4.1 Flash; V4 Pro for hard builds) second opinion, debate, review, or scoped implementation. Opinions run through `ai-deepseek-agent`; code changes run through `ai-deepseek` in a private clone you land yourself. Use for \"ask DeepSeek\", \"run this by DeepSeek\", \"what does DeepSeek think\", \"debate DeepSeek\", \"have DeepSeek build/fix X\", or delegating repository work to DeepSeek."
+description: "DeepSeek (V4.1 Flash; V4 Pro for hard builds) second opinion, debate, review, or scoped implementation. Opinions run through `ai-deepseek-agent`; code changes run through `ai-second-opinion deepseek implement` in a private copy you apply yourself. Everything goes through OpenRouter; the direct DeepSeek account is retired. Use for \"ask DeepSeek\", \"run this by DeepSeek\", \"what does DeepSeek think\", \"debate DeepSeek\", \"have DeepSeek build/fix X\", or delegating repository work to DeepSeek."
 ---
 
 # Ask DeepSeek
@@ -8,45 +8,42 @@ description: "DeepSeek (V4.1 Flash; V4 Pro for hard builds) second opinion, deba
 DeepSeek gives second opinions, debates, and delegated changes. Review is
 advice only (owner ruling 2026-10-29, #2104): nothing waits on DeepSeek.
 
+Every DeepSeek call goes through OpenRouter to the cheapest reliable provider
+(route `deepseek-openrouter`). The direct DeepSeek API account is retired
+(owner ruling 2026-12-08): never top it up, store its key, or call it.
+
 ## Opinions and debates: `ai-deepseek-agent`
 
-A thread-preserving wrapper. Ordinary `send` and `reply` run the read-only
-DeepSeek Harness (OpenRouter) with built-in repository inspection in a
-disposable, remote-less copy of the repo (no network, no credentials); your
-checkout is never touched. Attach anything the tools cannot reach with
-`--file`.
+A thread-preserving wrapper over the read-only DeepSeek Harness. It inspects a
+disposable, remote-less copy of the repo; your checkout is never touched.
+Attach anything the tools cannot reach with `--file`.
 
 ```bash
-ai-deepseek-agent send "<brief>" [--file plan.md]                 # prints SESSION_ID (read-only harness)
+ai-deepseek-agent send "<brief>" [--file plan.md]                 # prints SESSION_ID
 ai-deepseek-agent reply <session-id> "<rebuttal>"                 # same thread, full memory
 ai-deepseek-agent show <session-id> | list
-ai-deepseek-agent send --review "<brief>"                         # direct API; must end in ## Verdict
+ai-deepseek-agent doctor --live                                  # one real OpenRouter turn
 ```
 
-Do not pass `--repo-tools` on ordinary `send` unless you explicitly want the
-legacy direct-API tool loop instead of the default DeepSeek Harness. A formal
-assigned review adds `--governed-verdict <exact-head-sha> --model
-deepseek-flash` and ends in one `VERDICT: <word> <sha>` line; `--system`
-cannot combine with `--review`. Set `AI_DEEPSEEK_CALLER` (`claude` or
-`codex`). A nonzero exit is incomplete evidence, never approval. Missing or
-rejected key: run `ai-deepseek-agent store-key` outside a review.
+The direct-account modes (`--review`, `--governed-verdict`, `--system`,
+`--repo-tools`, `balance`, `store-key`) are retired; formal reviews run through
+the review rotation. A nonzero exit is incomplete evidence, never approval.
 
-## Implementation: `ai-deepseek`
+## Implementation: `ai-second-opinion deepseek implement`
 
-DeepSeek edits, commits and runs shell commands in a private clone with no
-remote; you land and ship it. Never use this harness for a review verdict.
+DeepSeek edits files in a private copy with no remote, through OpenCode on the
+same OpenRouter model; you apply and ship it. `ai-deepseek` now only forwards
+`doctor`.
 
 ```bash
-ai-deepseek doctor --live                                        # proves harness, key, one real turn
-ai-deepseek implement <task> --repo <path> --prompt-file <brief> [--model deepseek-v4-pro]
-ai-deepseek ask <task> --prompt "..."                            # continue, full memory
-ai-deepseek diff <task>                                          # read it; rerun the tests yourself
-ai-deepseek land <task>                                          # fetches branch deepseek/<task>
-ai-deepseek cleanup <task>                                       # refuses unlanded commits without --force
+ai-second-opinion deepseek implement <task> --repo <path> --prompt-file <brief>
+ai-second-opinion deepseek ask <task> --prompt "..."            # continue, full memory
+ai-second-opinion deepseek diff <task> | git apply               # read it; rerun the tests yourself
+ai-second-opinion deepseek delete <task>
 ```
 
-Ship the landed branch from your own worktree under the repository's normal
-rules. DeepSeek's report is a claim, not proof.
+Ship the change from your own worktree under the repository's normal rules.
+DeepSeek's report is a claim, not proof.
 
 ## Debate is the default
 

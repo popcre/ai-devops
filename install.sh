@@ -932,21 +932,22 @@ else
   run_stage optional "Qwen key store" qwen_key_store
 fi
 
-# DeepSeek provider turns read only this protected store. A missing store
-# leaves formal reviews unavailable until this explicit install-time refresh.
+# DeepSeek runs only through OpenRouter's cheapest reliable provider (route
+# deepseek-openrouter); the direct DeepSeek API account is retired (2026-12-08).
+# Optional: a provider or credit failure only warns; the review chain falls back.
 if [ "$(id -u)" -eq 0 ]; then
-  stage_results+=("SKIP\toptional\tDeepSeek key store (root install)")
+  stage_results+=("SKIP\toptional\tDeepSeek via OpenRouter (root install)")
 elif ! command -v op >/dev/null 2>&1; then
-  stage_results+=("SKIP\toptional\tDeepSeek key store (1Password CLI not on PATH)")
+  stage_results+=("SKIP\toptional\tDeepSeek via OpenRouter (1Password CLI not on PATH)")
 elif [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] && [ ! -s "$HOME/.config/ai-devops/op-service-account" ]; then
-  stage_results+=("SKIP\toptional\tDeepSeek key store (no 1Password service-account token yet)")
+  stage_results+=("SKIP\toptional\tDeepSeek via OpenRouter (no 1Password service-account token yet)")
 else
-  deepseek_key_store() {
-    local token="${OP_SERVICE_ACCOUNT_TOKEN:-}"
-    [ -n "$token" ] || token="$(cat "$HOME/.config/ai-devops/op-service-account")"
-    OP_SERVICE_ACCOUNT_TOKEN="$token" "$REPO_ROOT/bin/ai-deepseek-agent" store-key --if-missing </dev/null
+  run_stage optional "OpenRouter provider picker (cheapest reliable)" \
+    "$REPO_ROOT/bin/setup-openrouter-registry.sh"
+  deepseek_openrouter_live() {
+    "$REPO_ROOT/bin/ai-second-opinion" deepseek doctor --route deepseek-openrouter --live </dev/null
   }
-  run_stage optional "DeepSeek key store" deepseek_key_store
+  run_stage optional "DeepSeek reviewer via OpenRouter (live)" deepseek_openrouter_live
 fi
 
 # Muse Code on Linux: when the pinned binary is absent, run Meta's official

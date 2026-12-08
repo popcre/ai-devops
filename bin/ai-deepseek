@@ -30,6 +30,14 @@ _ai_st="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../tools/lib/session-tmp
 SELF="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")"
 ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
 source "$ROOT/tools/reviewer_event_guard.sh"
+# The direct DeepSeek API account is retired (owner ruling 2026-12-08). DeepSeek
+# implementation runs now go through OpenRouter's cheapest reliable provider via
+# `ai-second-opinion deepseek implement`; this tool only forwards its doctor.
+case "${1:-}" in
+  doctor) shift; exec "$ROOT/bin/ai-second-opinion" deepseek doctor "$@" ;;
+  ""|-h|--help|help) ;;
+  *) echo "ai-deepseek: the direct DeepSeek API account is retired (2026-12-08). Use: ai-second-opinion deepseek implement <name> --repo <path> --prompt-file <file> (OpenRouter, cheapest reliable provider)." >&2; exit 2 ;;
+esac
 IS_WINDOWS=0
 case "$(uname -s 2>/dev/null || echo unknown)" in MINGW*|MSYS*|CYGWIN*) IS_WINDOWS=1;; esac
 # On Windows the managed files live under the Windows profile, not Git Bash's HOME.
