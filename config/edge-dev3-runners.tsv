@@ -27,3 +27,5 @@ popcre/designflow-tracking	~/actions-runners/actions-runner-popcre-designflow-tr
 popcre/designflow-bff	~/actions-runners/actions-runner-popcre-designflow-bff	actions-runner-popcre-designflow-bff.service
 popcre/designflow-item-master	~/actions-runners/actions-runner-popcre-designflow-item-master	actions-runner-popcre-designflow-item-master.service
 popcre/designflow-data-syncing	~/actions-runners/actions-runner-popcre-designflow-data-syncing	actions-runner-popcre-designflow-data-syncing.service
+# Not a heartbeat row (one row per repository; theoracle is above): u2giants/theoracle also has a docker runner,
+# ~/actions-runners/actions-runner-u2giants-theoracle-docker, unit actions-runner-u2giants-theoracle-docker.service, name edge-dev4, labels edge-dev4,edge-dev3,docker.
