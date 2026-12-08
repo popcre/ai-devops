@@ -1427,20 +1427,21 @@ if ($SkillsDryRun) {
     exit 0
 }
 
-# DeepSeek formal reviews must never ask 1Password for a key. Prepare the
-# protected store before the installer's live qualification pass.
-$deepseekBash = Get-GitBash
-if ($deepseekBash) {
-    $deepseekWrapper = (Join-Path $RepoPath 'bin\ai-deepseek-agent') -replace '\\', '/'
-    # The direct DeepSeek account is retired (2026-12-08); store-key only reports that.
-    $deepseekKeyProbe = Invoke-NativeProbe -Command $deepseekBash.Source -Arguments @('--noprofile', '--norc', $deepseekWrapper, 'store-key', '--if-missing')
-    if ($deepseekKeyProbe.ExitCode -eq 0) {
-        Write-Note 'DeepSeek protected per-user key store is ready.'
+# DeepSeek formal reviews must never ask 1Password for a key. DeepSeek runs only
+# through OpenRouter; store the shared OpenRouter reviewer key (the
+# muse-openrouter route's key file) before the installer's live qualification pass.
+$deepseekPython = Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($deepseekPython) {
+    $deepseekKeyProbe = Invoke-NativeProbe -Command $deepseekPython.Source -Arguments @((Join-Path $RepoPath 'bin\ai-second-opinion'), 'muse', 'store-key', '--route', 'muse-openrouter', '--if-missing')
+    $deepseekSecrets = if ($env:AI_REVIEW_SIMPLE_SECRETS_DIR) { $env:AI_REVIEW_SIMPLE_SECRETS_DIR } else { Join-Path $HOME '.config\ai-devops\secrets' }
+    $deepseekKeyFile = Join-Path $deepseekSecrets 'openrouter-reviewer-key'
+    if ($deepseekKeyProbe.ExitCode -eq 0 -and (Test-Path -LiteralPath $deepseekKeyFile) -and (Get-Item -LiteralPath $deepseekKeyFile).Length -gt 0) {
+        Write-Note 'DeepSeek (OpenRouter) protected key store is ready.'
     } else {
-        Write-Note 'DeepSeek key store setup failed; review qualification remains unavailable until ai-deepseek-agent store-key succeeds.'
+        Write-Note 'DeepSeek (OpenRouter) key store setup failed; review qualification remains unavailable until ai-second-opinion muse store-key --route muse-openrouter succeeds.'
     }
 } else {
-    Write-Note 'Git Bash is needed to prepare the DeepSeek key store.'
+    Write-Note 'Python is needed to prepare the DeepSeek (OpenRouter) key store.'
 }
 
 # Repo-level managed hook plus the update's one reviewer-requalification gate.

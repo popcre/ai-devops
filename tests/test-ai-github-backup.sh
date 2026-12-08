@@ -131,6 +131,21 @@ if [ "$(id -u)" != 0 ]; then
   check "unreadable tree keeps the NAS stamp" '[ "$(stat -c %Y "$work/root/.nas-stamp")" = "$before" ]'
 fi
 
+# An incomplete run never prunes Dropbox; a complete one does.
+mkdir -p "$work/dropbox/bundles/old"; : > "$work/dropbox/bundles/old/gone.bundle"
+GITHUB_BACKUP_FAIL_META=1 bash "$tool" run >/dev/null 2>&1
+check "incomplete run keeps existing Dropbox bundles" '[ -f "$work/dropbox/bundles/old/gone.bundle" ]'
+bash "$tool" run >/dev/null 2>&1
+check "complete run prunes Dropbox" '[ ! -e "$work/dropbox/bundles/old/gone.bundle" ]'
+
+# The default Dropbox folder must be the real, synced one.
+mkdir -p "$HOME/Dropbox"
+env -u GITHUB_BACKUP_DROPBOX bash "$tool" run >"$work/out-nodbx" 2>&1; rc=$?
+check "unsynced default Dropbox folder fails the run" '[ $rc -ne 0 ] && grep -q "not a synced Dropbox folder" "$work/out-nodbx" && [ ! -e "$HOME/Dropbox/backups" ]'
+: > "$HOME/Dropbox/.dropbox"
+env -u GITHUB_BACKUP_DROPBOX bash "$tool" run >/dev/null 2>&1
+check "synced default Dropbox folder receives the copy" '[ $? -eq 0 ] && [ -f "$HOME/Dropbox/backups/github/bundles/acme/app.bundle" ]'
+
 check "install skips on another host" 'GITHUB_BACKUP_HOST=not-this-host bash "$tool" --install | grep -q "^SKIP"'
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]

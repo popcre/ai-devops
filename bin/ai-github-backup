@@ -32,7 +32,8 @@ set -uo pipefail
 
 ROOT="${GITHUB_BACKUP_ROOT:-/mnt/d/github-backup}"
 NAS="${GITHUB_BACKUP_NAS:-edgesynology1:/volume1/homes/ai/github-backup}"
-DROPBOX="${GITHUB_BACKUP_DROPBOX:-$HOME/Dropbox/backups/github}"
+DROPBOX_ROOT="${GITHUB_BACKUP_DROPBOX_ROOT:-$HOME/Dropbox}"
+DROPBOX="${GITHUB_BACKUP_DROPBOX:-$DROPBOX_ROOT/backups/github}"
 BACKUP_HOST="${GITHUB_BACKUP_HOST:-edge-dev4}"
 GIT_BASE="${GITHUB_BACKUP_GIT_BASE:-https://github.com}"
 STALE_HOURS="${GITHUB_BACKUP_STALE_HOURS:-36}"
@@ -189,13 +190,22 @@ do_run() {
   fi
   # The Dropbox client can briefly lock a file it is uploading (rename gets
   # "Permission denied" on a Windows-mounted folder), so retry the copy.
-  local dtry dbx_ok=0
+  # Prune Dropbox only after a complete local backup, so an incomplete run
+  # (for example the first one on a rebuilt host) never deletes good copies.
+  local dtry dbx_ok=0 del=()
+  [ "$failed" -eq 0 ] && del=(--delete-after)
+  # The default folder must be the real Dropbox (its .dropbox marker), never
+  # an unsynced folder that happens to share the name.
+  if [ -z "${GITHUB_BACKUP_DROPBOX:-}" ] && [ ! -e "$DROPBOX_ROOT/.dropbox" ]; then
+    log "ERROR $DROPBOX_ROOT is not a synced Dropbox folder (no .dropbox marker); link it to the Windows Dropbox folder"
+  else
   for dtry in 1 2 3; do
-    if mkdir -p "$DROPBOX" && rsync -a --delete-after "$ROOT/bundles/" "$DROPBOX/bundles/" &&
-       rsync -a --delete-after "$ROOT/meta/" "$DROPBOX/meta/" &&
+    if mkdir -p "$DROPBOX" && rsync -a "${del[@]}" "$ROOT/bundles/" "$DROPBOX/bundles/" &&
+       rsync -a "${del[@]}" "$ROOT/meta/" "$DROPBOX/meta/" &&
        { [ ! -d "$ROOT/lfs" ] || rsync -a "$ROOT/lfs/" "$DROPBOX/lfs/"; }; then dbx_ok=1; break; fi
     [ "$dtry" -lt 3 ] && sleep "$API_RETRY_DELAY"
   done
+  fi
   if [ "$dbx_ok" = 1 ]; then log "Dropbox copy: ok"; else log "ERROR Dropbox copy failed"; copies_ok=0; fi
 
   local status=ok
@@ -227,6 +237,9 @@ do_alert() {
 
 do_install() {
   [ "$(hostname)" = "$BACKUP_HOST" ] || { echo "SKIP GitHub backup runs only on $BACKUP_HOST"; return 0; }
+  # Link the WSL Dropbox folder to the Windows Dropbox (D:\Dropbox) when it is missing.
+  if [ ! -e "$DROPBOX_ROOT" ] && [ -e /mnt/d/Dropbox/.dropbox ]; then ln -s /mnt/d/Dropbox "$DROPBOX_ROOT"; fi
+  [ -e "$DROPBOX_ROOT/.dropbox" ] || echo "WARN $DROPBOX_ROOT is not a synced Dropbox folder; backups will report a Dropbox failure"
   mkdir -p "$unit_dir"
   printf '[Unit]\nDescription=Nightly backup of all GitHub repositories (ai-devops)\nOnFailure=%s-alert.service\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/env bash "%s" run\nNice=19\nIOSchedulingClass=idle\nTimeoutStartSec=6h\n' "$unit" "$self" > "$unit_dir/$unit.service"
   printf '[Unit]\nDescription=Report a failed GitHub backup\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/env bash "%s" --alert\n' "$self" > "$unit_dir/$unit-alert.service"
