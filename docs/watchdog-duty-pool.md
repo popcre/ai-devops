@@ -155,16 +155,15 @@ of the plan’s STATUS turns done, update §7 here in the same PR.
 
 ## edge-dev4 (WSL) runner housekeeping
 
-edge-dev3 is retired; its Linux runners now run in WSL on edge-dev4. Script
-names keep `edge-dev3` for callers.
+edge-dev3 is retired; its Linux runners now run in WSL on edge-dev4.
 
 Keep new runner installations under `~/actions-runners/` using
-`tools/ci/install-edge-dev3-runner.sh`. Update the per-repository heartbeat
+`tools/ci/install-edge-dev4-runner.sh`. Update the per-repository heartbeat
 roster when relocating a service. For a move, wait for the runner's current
 job to finish, preserve its registration and service settings, and verify
 that it reconnects and accepts work under the new path.
 
-In edge-dev4's WSL, install `tools/ci/edge-dev3-runner-housekeeping.py` in
+In edge-dev4's WSL, install `tools/ci/edge-dev4-runner-housekeeping.py` in
 `~/.local/libexec/` and its matching service and timer in
 `~/.config/systemd/user/`. Reload the user systemd manager and enable the
 timer. Its daily check reports old paths, unowned folders, missing or unhealthy

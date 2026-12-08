@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Host: edge-dev4 (the former edge-dev3, reinstalled as Windows 2026-12-06);
-# this runs in its WSL Ubuntu. The edge-dev3 names in files, variables and
-# labels are a stable interface for calling repositories. docs/deployment.md#host-history
-# Registers one edge-dev3 GitHub Actions runner for a repository and runs it as
+# Host: edge-dev4 (Windows; the former edge-dev3), this runs in its WSL Ubuntu.
+# docs/deployment.md#host-history
+# Registers one edge-dev4 GitHub Actions runner for a repository and runs it as
 # a systemd user service (owner request 2026-11-03: every repository's CI runs
-# on edge-dev3 first). Idempotent: an already-configured folder is left alone.
-# Usage: install-edge-dev3-runner.sh <owner/repo> [labels]
-# Then add the repository to config/edge-dev3-runners.tsv.
+# on edge-dev4 first). Idempotent: an already-configured folder is left alone.
+# Usage: install-edge-dev4-runner.sh <owner/repo> [labels]
+# Then add the repository to config/edge-dev4-runners.tsv.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 repo="$1"
@@ -16,12 +15,12 @@ root="$HOME/actions-runners"
 dir="$root/actions-runner-$name"
 legacy="$HOME/actions-runner-$name"
 unit="actions-runner-$name.service"
-template="${EDGE_DEV3_RUNNER_TEMPLATE:-$root/actions-runner-ai-devops}"
+template="${EDGE_DEV4_RUNNER_TEMPLATE:-$root/actions-runner-ai-devops}"
 if [ -e "$legacy" ] || [ -L "$legacy" ]; then
   printf 'Move the existing runner at %s before installing %s\n' "$legacy" "$repo" >&2
   exit 1
 fi
-if [ ! -d "$template" ] && [ -z "${EDGE_DEV3_RUNNER_TEMPLATE:-}" ]; then
+if [ ! -d "$template" ] && [ -z "${EDGE_DEV4_RUNNER_TEMPLATE:-}" ]; then
   template="$HOME/actions-runner-ai-devops"
 fi
 if [ ! -f "$dir/.runner" ]; then

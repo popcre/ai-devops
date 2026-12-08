@@ -20,10 +20,10 @@ is no cloud release, container, or CI/CD. Canonical guide:
   Linux-only duties (the self-hosted Linux CI runners `edge-dev4-linux*`, the
   transcript-store writer, the GitHub off-site backup, the runner heartbeat)
   run inside WSL2 Ubuntu on the same box, whose hostname is also `edge-dev4`.
-  Interface names other repositories call are kept unchanged: the reusable
-  workflow `edge-dev3-route.yml`, the repository variable
-  `EDGE_DEV3_RUNNER_HEARTBEAT`, the `tools/ci/*edge-dev3*` scripts,
-  `config/edge-dev3-runners.tsv`, and the theoracle runner label `edge-dev3`.
+  The router is `edge-dev4-route.yml` with the repository variable
+  `EDGE_DEV4_RUNNER_HEARTBEAT`; `edge-dev3-route.yml` and
+  `EDGE_DEV3_RUNNER_HEARTBEAT` remain only as a forwarder until every caller
+  has moved (popcre/ai-devops#3203).
   `chat_transcripts/edge-dev3/` in Dropbox is history and is never rewritten.
   Dated notes below that name edge-dev3 describe the old Ubuntu install.
 
