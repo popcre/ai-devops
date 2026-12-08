@@ -35,7 +35,26 @@ if ! "$PY" -c "import pg8000, dateutil" >/dev/null 2>&1; then
 fi
 echo "registry client ready"
 
+# One secrets directory: the same default one ai-deepseek-agent reads.
 SECRETS="$HOME_DIR/.config/ai-devops/secrets"
+# Owner-only access, as the reviewer key store requires. Windows ignores the
+# Unix mode bits, so it uses the shared private-file helper (which re-checks).
+protect_private() { # path [dir]
+  if [ -n "${SYSTEMROOT:-}" ]; then
+    local ps
+    ps="$(command -v pwsh.exe 2>/dev/null || command -v pwsh 2>/dev/null || command -v powershell.exe 2>/dev/null || true)"
+    [ -n "$ps" ] || { echo "PowerShell is required to protect $1" >&2; return 1; }
+    AI_DEVOPS_PRIVATE_HELPER="$(cygpath -w "$ROOT/bin/windows-private-file.ps1")" AI_DEVOPS_PRIVATE_TARGET="$(cygpath -w "$1")" \
+    AI_DEVOPS_PRIVATE_DIR="${2:-}" "$ps" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \
+      '. $env:AI_DEVOPS_PRIVATE_HELPER; if ($env:AI_DEVOPS_PRIVATE_DIR) { Protect-AiDevOpsPrivatePath -Path $env:AI_DEVOPS_PRIVATE_TARGET -Directory } else { Protect-AiDevOpsPrivatePath -Path $env:AI_DEVOPS_PRIVATE_TARGET }' >/dev/null \
+      || { echo "could not make $1 owner-only" >&2; return 1; }
+  else
+    chmod "$([ -n "${2:-}" ] && echo 700 || echo 600)" "$1" || { echo "could not make $1 owner-only" >&2; return 1; }
+  fi
+}
+mkdir -p "$SECRETS"
+# Before any secret is written, so new files inherit owner-only access.
+protect_private "$SECRETS" dir
 URL_FILE="$SECRETS/ai-openrouter-registry-database-url"
 if [ ! -s "$URL_FILE" ]; then
   token="${OP_SERVICE_ACCOUNT_TOKEN:-}"
@@ -46,7 +65,6 @@ if [ ! -s "$URL_FILE" ]; then
   # Item: "Supabase DB login ai_readonly_reader - shared POP database (production, read-only)".
   ref="$("$ROOT/bin/ai-private-config" value supabase_shared_prod_ref | tr -d '\r\n')"
   [ -n "$ref" ] || { echo "shared database project ref unavailable (ai-private-config)" >&2; exit 1; }
-  mkdir -p "$SECRETS"; chmod 700 "$SECRETS" 2>/dev/null || true
   tmp="$URL_FILE.tmp.$$"
   ( umask 077
     OP_SERVICE_ACCOUNT_TOKEN="$token" op item get tfjjww3u5vmaawzl5uf4d7vsfm --vault vibe_coding \
@@ -56,6 +74,8 @@ if [ ! -s "$URL_FILE" ]; then
   [ -s "$tmp" ] || { rm -f -- "$tmp"; echo "could not read the registry login from 1Password" >&2; exit 1; }
   mv -f -- "$tmp" "$URL_FILE"
 fi
+# A rerun also repairs and re-checks an existing login.
+protect_private "$URL_FILE"
 echo "registry login present"
 
 # Report-only token for provider observations (item "OpenRouter observation
@@ -72,3 +92,4 @@ if [ ! -s "$OBS_FILE" ]; then
     if [ -s "$tmp" ]; then mv -f -- "$tmp" "$OBS_FILE"; else rm -f -- "$tmp"; echo "observation token unavailable (optional)" >&2; fi
   fi
 fi
+[ ! -e "$OBS_FILE" ] || protect_private "$OBS_FILE"

@@ -13,6 +13,9 @@ import textwrap
 import time
 import unittest
 
+from opencode_engine_seam import production_env, use_opencode_engines
+
+use_opencode_engines()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "bin", "ai-second-opinion")
 
@@ -242,6 +245,40 @@ class SecondOpinion(unittest.TestCase):
             self.assertEqual(fh.read(), "new-key-value\n")
         if os.name != "nt":  # NTFS has no POSIX mode bits to check
             self.assertEqual(os.stat(p).st_mode & 0o777, 0o600)
+
+    def assert_owner_only(self, path):
+        """The same check ai-deepseek-agent's key_store_ok makes before a turn."""
+        if os.name != "nt":
+            self.assertEqual(os.stat(os.path.dirname(path)).st_mode & 0o777, 0o700)
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+            return
+        ps = shutil.which("pwsh") or shutil.which("powershell")
+        helper = os.path.join(ROOT, "bin", "windows-private-file.ps1")
+        r = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                            f". '{helper}'; Assert-AiDevOpsPrivateAcl -Path '{os.path.dirname(path)}'; "
+                            f"Assert-AiDevOpsPrivateAcl -Path '{path}'"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_store_key_protects_new_and_existing_route_key(self):
+        secrets = self.env["AI_REVIEW_SIMPLE_SECRETS_DIR"]
+        p = os.path.join(secrets, "openrouter-reviewer-key")
+        r = self.run_tool("muse", "store-key", "--route", "muse-openrouter", stdin="or-key\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assert_owner_only(p)
+        # An existing key left readable by others is protected, not just accepted.
+        if os.name == "nt":
+            subprocess.run(["icacls", secrets, "/grant", "*S-1-5-32-545:(OI)(CI)(RX)"], check=True,
+                           capture_output=True)
+            subprocess.run(["icacls", p, "/grant", "*S-1-5-32-545:(RX)"], check=True, capture_output=True)
+        else:
+            os.chmod(secrets, 0o755)
+            os.chmod(p, 0o644)
+        r = self.run_tool("muse", "store-key", "--route", "muse-openrouter", "--if-missing")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("already present", r.stdout)
+        self.assert_owner_only(p)
+        with open(p) as fh:
+            self.assertEqual(fh.read(), "or-key\n")
 
     def test_shims_route_to_provider(self):
         for prov in ("glm", "muse"):
@@ -713,6 +750,216 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.assertEqual(r.returncode, 0, r.stderr)
         r = self.run_tool("codex", "doctor")
         self.assertIn("doctor: OK", r.stdout)
+
+
+
+FAKE_ZCODE = textwrap.dedent("""\
+    #!/usr/bin/env python3
+    import json, os, sys
+    state = os.environ["AI_REVIEW_SIMPLE_FAKE_STATE"]
+    args = sys.argv[1:]
+    request = open(args[args.index("--attach") + 1], encoding="utf-8").read()
+    with open(os.path.join(state, "zcode-calls.jsonl"), "a") as fh:
+        fh.write(json.dumps({"args": args, "request": request, "cwd": os.getcwd(),
+                             "keys": sorted(k for k in os.environ if "KEY" in k)}) + "\\n")
+    if "edit" in args:
+        with open("NEW.txt", "w") as fh:
+            fh.write("made by zcode\\n")
+    sid = args[args.index("--resume") + 1] if "--resume" in args else "sess_fake1"
+    text = "READY" if "READY" in request else "ZCODE ANSWER\\nVERDICT: APPROVE"
+    print(json.dumps({"sessionId": sid, "response": text, "projection": {"status": "idle"}}, indent=2))
+""")
+
+FAKE_MUSE_CODE = textwrap.dedent("""\
+    #!/usr/bin/env python3
+    import json, os, sys
+    state = os.environ["AI_REVIEW_SIMPLE_FAKE_STATE"]
+    args = sys.argv[1:]
+    key = sys.stdin.readline().strip()
+    request = open(args[args.index("--prompt-file") + 1], encoding="utf-8").read()
+    model = args[args.index("--model") + 1]
+    sid = args[args.index("--session-id") + 1]
+    catalog = os.path.join(os.environ["XDG_DATA_HOME"], "muse", "model-catalog")
+    with open(os.path.join(state, "muse-calls.jsonl"), "a") as fh:
+        fh.write(json.dumps({"args": args, "key": key, "request": request,
+                             "catalog": sorted(os.listdir(catalog)) if os.path.isdir(catalog) else []}) + "\\n")
+    def ev(kind, payload):
+        print(json.dumps({"stream": {"kind": "session", "id": sid}, "payload_type": kind, "payload": payload}))
+    ev("run.model.configured", {"model_id": model})
+    mode = open(os.path.join(state, "muse-mode")).read().strip() if os.path.exists(os.path.join(state, "muse-mode")) else "ok"
+    if mode == "fail-meta" and not any(a.startswith("endpoint_transport=") for a in args):
+        ev("run.terminal.failed", {"terminal": "failed", "text": "", "reason": "API error 401: invalid api key"})
+        sys.exit(1)
+    text = "READY" if "READY" in request else "MUSE ANSWER\\nVERDICT: APPROVE"
+    ev("run.terminal.completed", {"terminal": "completed", "text": text, "reason": None})
+""")
+
+
+def write_fake(path, body):
+    with open(path, "w") as fh:
+        fh.write(body)
+    os.chmod(path, 0o755)
+    if os.name == "nt":
+        with open(path + ".cmd", "w") as fh:
+            fh.write('@"%s" "%s" %%*\r\n' % (sys.executable, path))
+        path += ".cmd"
+    return path
+
+
+class ProductionEngines(unittest.TestCase):
+    """Owner ruling 2026-12-08: GLM runs in the ZCode CLI, Muse in Muse Code
+    (direct Meta, then OpenRouter), DeepSeek readiness checks its harness."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        t = self.tmp
+        self.state = os.path.join(t, "fake")
+        os.makedirs(self.state)
+        secrets = os.path.join(t, "secrets")
+        os.makedirs(secrets)
+        for name, value in (("muse-api-key", "meta-key-1"), ("openrouter-reviewer-key", "or-key-2")):
+            with open(os.path.join(secrets, name), "w") as fh:
+                fh.write(value + "\n")
+        self.repo = os.path.join(t, "repo")
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        with open(os.path.join(self.repo, "a.txt"), "w") as fh:
+            fh.write("one\n")
+        g = ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@l"]
+        subprocess.run(g[:3] + ["add", "a.txt"], check=True)
+        subprocess.run(g + ["commit", "-qm", "base"], check=True)
+        self.env = production_env(dict(
+            os.environ, AI_REVIEW_SIMPLE_SECRETS_DIR=secrets, AI_REVIEW_SIMPLE_FAKE_STATE=self.state,
+            AI_REVIEW_SIMPLE_ZCODE=write_fake(os.path.join(t, "zcode"), FAKE_ZCODE),
+            AI_REVIEW_SIMPLE_MUSE_CODE=write_fake(os.path.join(t, "muse"), FAKE_MUSE_CODE),
+            AI_REVIEW_SIMPLE_OPENCODE=os.path.join(t, "no-opencode"),
+            AI_SECOND_OPINION_HOME=os.path.join(t, "so"), PYTHONDONTWRITEBYTECODE="1"))
+        for k in ("AI_MUSE_KEY", "AI_OPENROUTER_KEY", "ZAI_API_KEY"):
+            self.env.pop(k, None)
+
+    def tearDown(self):
+        for d, dirs, files in os.walk(self.tmp):
+            for x in dirs + files:
+                try:
+                    os.chmod(os.path.join(d, x), 0o700)
+                except OSError:
+                    pass
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_tool(self, *args):
+        return subprocess.run([sys.executable, TOOL, *args], cwd=self.repo, env=self.env,
+                              capture_output=True, text=True, timeout=300)
+
+    def calls(self, name):
+        with open(os.path.join(self.state, name)) as fh:
+            return [json.loads(x) for x in fh]
+
+    def test_registry_routes_both_muse_connections_through_muse_code(self):
+        with open(os.path.join(ROOT, "config", "reviewer-routes.json"), encoding="utf-8") as fh:
+            routes = json.load(fh)["routes"]
+        self.assertEqual([routes[r]["engine"] for r in ("muse-meta", "muse-openrouter")],
+                         ["muse-code", "muse-code"])
+        self.assertNotIn("base_url", routes["muse-meta"])
+
+    def test_glm_ask_runs_zcode_read_only_and_resumes(self):
+        r = self.run_tool("glm", "new", "g1", "is this bounded?")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ZCODE ANSWER", r.stdout)
+        r = self.run_tool("glm", "ask", "g1", "and now?")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        first, second = self.calls("zcode-calls.jsonl")
+        for call in (first, second):
+            args = call["args"]
+            self.assertEqual(args[args.index("--mode") + 1], "plan")
+            self.assertEqual(args[args.index("--disallowed-tools") + 1], "Bash,Edit,Write,ApplyPatch")
+            self.assertEqual(call["keys"], [])
+        self.assertIn("is this bounded?", first["request"])
+        self.assertNotIn("--resume", first["args"])
+        self.assertEqual(second["args"][second["args"].index("--resume") + 1], "sess_fake1")
+
+    def test_glm_implement_edits_private_copy_without_shell(self):
+        r = self.run_tool("glm", "implement", "gi", "add a file")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("+made by zcode", r.stdout)
+        args = self.calls("zcode-calls.jsonl")[0]["args"]
+        self.assertEqual(args[args.index("--mode") + 1], "edit")
+        self.assertEqual(args[args.index("--disallowed-tools") + 1], "Bash")
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "NEW.txt")))
+
+    def test_glm_doctor_live_uses_zcode_not_opencode(self):
+        r = self.run_tool("glm", "doctor", "--live")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("zcode:", r.stdout)
+        self.assertNotIn("opencode", r.stdout)
+        self.assertIn("live: READY", r.stdout)
+
+    def test_glm_review_in_ai_review_simple_uses_zcode(self):
+        head = subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], capture_output=True,
+                              text=True, check=True).stdout.strip()
+        out = os.path.join(self.tmp, "glm.json")
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "ai-review-simple"),
+                            "--provider", "glm", "--repo", self.repo, "--base", head, "--head", head,
+                            "--out", out], env=self.env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(json.load(open(out))["verdict"], "APPROVE")
+        self.assertIn("--attach", self.calls("zcode-calls.jsonl")[0]["args"])
+
+    def test_muse_default_runs_muse_code_direct_read_only_and_resumes(self):
+        r = self.run_tool("muse", "new", "m1", "first question")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("MUSE ANSWER", r.stdout)
+        r = self.run_tool("muse", "ask", "m1", "follow up")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        first, second = self.calls("muse-calls.jsonl")
+        for call in (first, second):
+            args = call["args"]
+            self.assertEqual(args[args.index("--model") + 1], "muse-spark-1.3-contributor")
+            self.assertIn("--disable-write", args)
+            self.assertIn("--disable-shell", args)
+            self.assertFalse(any(a.startswith("endpoint_transport=") for a in args))
+            self.assertEqual(call["key"], "meta-key-1")
+        sid = lambda c: c["args"][c["args"].index("--session-id") + 1]
+        self.assertEqual(sid(first), sid(second))
+        meta = json.load(open(os.path.join(self.tmp, "so", "muse", "m1", "meta.json")))
+        self.assertEqual((meta["route"], meta["session"]), ("muse-meta", sid(first)))
+
+    def test_muse_fails_over_to_openrouter_in_muse_code(self):
+        with open(os.path.join(self.state, "muse-mode"), "w") as fh:
+            fh.write("fail-meta")
+        r = self.run_tool("muse", "new", "f1", "question")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        direct, routed = self.calls("muse-calls.jsonl")
+        self.assertEqual(direct["key"], "meta-key-1")
+        args = routed["args"]
+        self.assertEqual(routed["key"], "or-key-2")
+        self.assertEqual(args[args.index("--model") + 1], "meta/muse-spark-1.3-contributor")
+        transport = [a for a in args if a.startswith("endpoint_transport=")]
+        self.assertEqual(json.loads(transport[0].split("=", 1)[1]),
+                         {"base_url": "https://openrouter.ai/api/v1", "auth": "bearer"})
+        self.assertEqual(routed["catalog"], ["6d657461__p746268.json"])
+        meta = json.load(open(os.path.join(self.tmp, "so", "muse", "f1", "meta.json")))
+        self.assertEqual(meta["route"], "muse-openrouter")
+
+    def test_muse_doctor_live_uses_muse_code(self):
+        for extra in ((), ("--route", "muse-openrouter")):
+            r = self.run_tool("muse", *extra, "doctor", "--live")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("muse-code:", r.stdout)
+            self.assertIn("live: READY", r.stdout)
+
+    def test_deepseek_doctor_checks_harness_and_live_turn_key(self):
+        dsh = write_fake(os.path.join(self.tmp, "dsh"), "#!/usr/bin/env python3\n")
+        self.env["AI_REVIEW_SIMPLE_DSH"] = dsh
+        r = self.run_tool("deepseek", "doctor")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"deepseek-harness: {dsh}", r.stdout)
+        self.assertIn("deepseek-openrouter key: present", r.stdout)
+        self.assertNotIn("opencode", r.stdout)
+        os.remove(os.path.join(self.tmp, "secrets", "openrouter-reviewer-key"))
+        r = self.run_tool("deepseek", "doctor")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("deepseek-openrouter key: MISSING", r.stdout)
+        self.env["AI_OPENROUTER_KEY"] = "or-override"
+        self.assertEqual(self.run_tool("deepseek", "doctor").returncode, 0)
 
 
 if __name__ == "__main__":

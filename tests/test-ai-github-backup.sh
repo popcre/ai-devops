@@ -24,7 +24,8 @@ cat > "$work/stub/gh" <<'EOF'
 if [ "$1" = issue ]; then
   case "$2" in
     list) printf '%s' "${GH_ISSUES:-[]}" | jq -r "${12}" ;;
-    *) echo "issue $2 $3" >> "$ALERT_LOG" ;;
+    *) echo "issue $2 $3" >> "$ALERT_LOG"; printf '%s
+' "$*" >> "$ALERT_LOG.body" ;;
   esac
   exit 0
 fi
@@ -131,12 +132,63 @@ if [ "$(id -u)" != 0 ]; then
   check "unreadable tree keeps the NAS stamp" '[ "$(stat -c %Y "$work/root/.nas-stamp")" = "$before" ]'
 fi
 
-# An incomplete run never prunes Dropbox; a complete one does.
+# Dropbox is pruned only by a complete run that asks for it.
 mkdir -p "$work/dropbox/bundles/old"; : > "$work/dropbox/bundles/old/gone.bundle"
-GITHUB_BACKUP_FAIL_META=1 bash "$tool" run >/dev/null 2>&1
+GITHUB_BACKUP_FAIL_META=1 GITHUB_BACKUP_DROPBOX_PRUNE=1 bash "$tool" run >/dev/null 2>&1
 check "incomplete run keeps existing Dropbox bundles" '[ -f "$work/dropbox/bundles/old/gone.bundle" ]'
 bash "$tool" run >/dev/null 2>&1
-check "complete run prunes Dropbox" '[ ! -e "$work/dropbox/bundles/old/gone.bundle" ]'
+check "complete run keeps Dropbox bundles by default" '[ -f "$work/dropbox/bundles/old/gone.bundle" ]'
+GITHUB_BACKUP_DROPBOX_PRUNE=1 bash "$tool" run >/dev/null 2>&1
+check "complete run prunes Dropbox when asked" '[ ! -e "$work/dropbox/bundles/old/gone.bundle" ]'
+
+# A rebuilt host (no mirror, no local bundle) starts from the archived bundle,
+# so a branch deleted on GitHub before the rebuild is not lost.
+m="$work/root/mirrors/acme/app.git"; heads() { (cd "$work" && git bundle list-heads "$1"); }
+git -C "$m" update-ref refs/heads/archived "$(git -C "$m" rev-parse HEAD~1)"
+bash "$tool" run >/dev/null 2>&1
+rm -rf "$m" "$work/root/bundles"
+bash "$tool" run >/dev/null 2>&1; rc=$?
+check "rebuilt mirror is seeded from the Dropbox bundle" '[ $rc -eq 0 ] && git -C "$m" rev-parse -q --verify refs/heads/archived >/dev/null'
+check "archived branch survives in the NAS bundle" 'heads "$work/nas/bundles/acme/app.bundle" | grep -q refs/heads/archived'
+rm -rf "$m" "$work/root/bundles" "$work/dropbox/bundles/acme"
+bash "$tool" run >/dev/null 2>&1; rc=$?
+check "rebuilt mirror is seeded from the NAS bundle" '[ $rc -eq 0 ] && git -C "$m" rev-parse -q --verify refs/heads/archived >/dev/null'
+if [ "$(id -u)" != 0 ]; then
+  rm -rf "$m" "$work/root/bundles" "$work/dropbox/bundles/acme"; chmod 000 "$work/nas/bundles/acme/app.bundle"
+  bash "$tool" run >"$work/out-noseed" 2>&1; rc=$?; chmod 644 "$work/nas/bundles/acme/app.bundle"
+  check "unreadable archived bundle fails the repository, not overwrites it" '[ $rc -ne 0 ] && grep -q "could not read its archived bundle" "$work/out-noseed" && [ ! -d "$m" ] && heads "$work/nas/bundles/acme/app.bundle" | grep -q refs/heads/archived'
+fi
+bash "$tool" run >/dev/null 2>&1
+
+# A failed bundle write is retried the next night even if nothing changed.
+( cd "$work/src" && echo c >> f && git commit -qam three && git push -q origin HEAD ) 2>/dev/null
+mkdir -p "$work/root/bundles/acme/app.bundle.tmp"
+bash "$tool" run >/dev/null 2>&1; rc=$?; rmdir "$work/root/bundles/acme/app.bundle.tmp"
+bash "$tool" run >/dev/null 2>&1
+check "failed bundle is rebuilt on the next run" '[ $rc -ne 0 ] && heads "$work/root/bundles/acme/app.bundle" | grep -q "^$(git -C "$work/src" rev-parse HEAD) "'
+
+# A metadata file that cannot be replaced fails the run.
+if [ "$(id -u)" != 0 ]; then
+  chmod 555 "$work/root/meta/acme/app"
+  bash "$tool" run >"$work/out-ro" 2>&1; rc=$?; chmod 755 "$work/root/meta/acme/app"
+  check "metadata that cannot be replaced fails the run" '[ $rc -ne 0 ] && grep -q "could not save issues" "$work/out-ro"'
+fi
+
+# A new mirror fetches Git LFS objects even when no branch tip uses LFS.
+( cd "$work/src" && git rm -q .gitattributes && git commit -qm nolfs && git push -q origin HEAD ) 2>/dev/null
+rm -rf "$m" "$work/root/lfs"; : > "$LFS_ARGS"
+bash "$tool" run >/dev/null 2>&1
+check "new mirror runs the all-refs LFS fetch" 'grep -q "^fetch --all " "$LFS_ARGS" && [ -f "$work/root/lfs/acme/app/objects/ab/obj" ]'
+
+# The public alert carries only failed stages and counts.
+cat > "$work/stub/journalctl" <<'EOF2'
+#!/usr/bin/env bash
+printf '%s
+' "2026-01-01 02:00:00 WARN acme/app: Git LFS fetch failed: secret-detail" "2026-01-01 02:00:01 FAIL acme/app" "2026-01-01 02:00:02 ERROR NAS copy failed: secret-detail"
+EOF2
+chmod +x "$work/stub/journalctl"; : > "$ALERT_LOG.body"
+GH_ISSUES='[]' bash "$tool" --alert >/dev/null 2>&1
+check "alert names the failed stage but no repository or raw output" 'grep -q "ERROR NAS copy failed" "$ALERT_LOG.body" && ! grep -q -e "acme/app" -e "secret-detail" "$ALERT_LOG.body"'
 
 # The default Dropbox folder must be the real, synced one.
 mkdir -p "$HOME/Dropbox"

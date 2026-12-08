@@ -32,10 +32,11 @@ ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
 source "$ROOT/tools/reviewer_event_guard.sh"
 # The direct DeepSeek API account is retired (owner ruling 2026-12-08). DeepSeek
 # implementation runs now go through OpenRouter's cheapest reliable provider via
-# `ai-second-opinion deepseek implement`; this tool only forwards its doctor.
+# `ai-second-opinion deepseek implement`; this tool forwards its doctor and
+# keeps the local commands that recover work from existing clones.
 case "${1:-}" in
   doctor) shift; exec "$ROOT/bin/ai-second-opinion" deepseek doctor "$@" ;;
-  ""|-h|--help|help) ;;
+  ""|-h|--help|help|list|show|diff|land|cleanup) ;;
   *) echo "ai-deepseek: the direct DeepSeek API account is retired (2026-12-08). Use: ai-second-opinion deepseek implement <name> --repo <path> --prompt-file <file> (OpenRouter, cheapest reliable provider)." >&2; exit 2 ;;
 esac
 IS_WINDOWS=0
@@ -261,7 +262,7 @@ cmd_cleanup() {
     tip="$(git -C "$wt" rev-parse HEAD)"
     [ "$tip" = "$(meta "$name" base)" ] || git -C "$repo" merge-base --is-ancestor "$tip" "$branch" 2>/dev/null \
       || die "clone has commits not landed in $repo; run 'ai-deepseek land $name' or pass --force"
-    [ -z "$(git -C "$wt" status --porcelain --untracked-files=no)" ] || die "clone has uncommitted changes; commit them or pass --force"
+    [ -z "$(git -C "$wt" status --porcelain --untracked-files=all)" ] || die "clone has uncommitted or untracked changes; commit them or pass --force"
   fi
   rm -rf "$wt" "$td"
   echo "Removed task '$name'"

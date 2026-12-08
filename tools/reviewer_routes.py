@@ -11,9 +11,12 @@ and ordinary DeepSeek second opinions select the qualified routes here.
 Engines:
   opencode        - the pinned OpenCode runtime with a fresh private profile
   deepseek-harness - the pinned DeepSeek Harness headless profile (dsh)
+  muse-code       - Meta's pinned Muse Code CLI (`muse exec`), hash-checked
 """
+import hashlib
 import json
 import os
+import platform
 import re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,7 +24,7 @@ ROUTES_FILE = os.environ.get("AI_REVIEWER_ROUTES_FILE") or os.path.join(
     ROOT, "config", "reviewer-routes.json")
 DSH_VERSION_FILE = os.path.join(ROOT, "config", "deepseek-harness", "version")
 
-ENGINES = ("opencode", "deepseek-harness")
+ENGINES = ("opencode", "deepseek-harness", "muse-code")
 from openrouter_provider_registry import transport as openrouter_transport
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
@@ -217,17 +220,23 @@ def cache_affinity_id(route_id, repo, namespace):
     return cache_session_id("\0".join((cache_scope(repo), route_id, namespace)))
 
 
-def opencode_spec(route_id):
-    """An ai-review-simple PROVIDERS-shaped spec for a route's OpenCode run."""
+def route_spec(route_id):
+    """An ai-review-simple PROVIDERS-shaped spec for one route, any engine."""
     spec = route(route_id)
-    if spec["engine"] != "opencode":
-        raise RouteError(f"route {route_id} does not use the OpenCode engine")
-    out = {"model": spec["model"], "provider": opencode_provider_block(spec),
+    out = {"model": spec["model"], "engine": spec["engine"],
+           "provider": opencode_provider_block(spec) if spec["engine"] == "opencode" else None,
            "key_file": spec["key_file"], "key_env": spec["key_env"],
            "override": spec["override"], "timeout": int(spec["timeout"])}
     out["route"] = route_id
     out["base_url"] = spec.get("base_url")
     return out
+
+
+def opencode_spec(route_id):
+    """An ai-review-simple PROVIDERS-shaped spec for a route's OpenCode run."""
+    if route(route_id)["engine"] != "opencode":
+        raise RouteError(f"route {route_id} does not use the OpenCode engine")
+    return route_spec(route_id)
 
 
 def billing_session_id():
@@ -298,6 +307,133 @@ def resolve_deepseek_harness():
             if os.access(pinned, os.X_OK):
                 return pinned
     return None
+
+
+# --- Muse Code (Meta's own CLI; owner ruling 2026-12-08). -------------------
+_muse_verified = {}
+
+
+def resolve_muse_code():
+    """The pinned Muse Code binary, or None.
+
+    Override AI_REVIEW_SIMPLE_MUSE_CODE (tests); otherwise only the exact pinned
+    file Meta's installer placed (config/muse-code version and SHA-256; Windows
+    under %LOCALAPPDATA%\\Programs\\muse, Linux beside the launcher in
+    ~/.local/bin). The auto-updating `muse` launcher is never run, and a file
+    whose hash differs from the pin is refused."""
+    override = os.environ.get("AI_REVIEW_SIMPLE_MUSE_CODE")
+    if override:
+        return override
+    if os.name == "nt":
+        pin, local = os.path.join(ROOT, "config", "muse-code"), os.environ.get("LOCALAPPDATA")
+    else:
+        pin, local = os.path.join(ROOT, "config", "muse-code", "linux-" + platform.machine()), None
+    try:
+        with open(os.path.join(pin, "version"), encoding="utf-8") as fh:
+            ver = fh.read().strip()
+        with open(os.path.join(pin, "sha256"), encoding="utf-8") as fh:
+            want = fh.read().strip().lower()
+    except OSError:
+        return None
+    if os.name == "nt":
+        if not local:
+            return None
+        binary = os.path.join(local, "Programs", "muse", f"muse-bin-{ver}.exe")
+    else:
+        binary = os.path.expanduser(f"~/.local/bin/muse-bin-{ver}")
+    if not os.path.isfile(binary) or os.path.islink(binary) or not os.access(binary, os.X_OK):
+        return None
+    st = os.stat(binary)
+    ident = (binary, st.st_size, st.st_mtime_ns)
+    if _muse_verified.get(ident) is None:
+        digest = hashlib.sha256()
+        with open(binary, "rb") as fh:
+            for block in iter(lambda: fh.read(1 << 20), b""):
+                digest.update(block)
+        _muse_verified[ident] = digest.hexdigest() == want
+    return binary if _muse_verified[ident] else None
+
+
+MUSE_CODE_OPENROUTER_CATALOG = os.path.join(ROOT, "config", "muse-code", "openrouter-model-catalog.json")
+
+
+def seed_muse_code_catalog(spec, data_home):
+    """Give an OpenRouter Muse Code run a model catalog when its store has none.
+
+    Muse Code fetches Meta's first-party catalog from the endpoint it talks to;
+    OpenRouter has no such catalog, so a fresh store fails before any model
+    call. A catalog an earlier Meta turn fetched is kept; otherwise the pinned
+    one-row catalog for the OpenRouter model id is placed."""
+    if not spec.get("base_url"):
+        return
+    with open(MUSE_CODE_OPENROUTER_CATALOG, encoding="utf-8") as fh:
+        text = fh.read()
+    data = json.loads(text)
+    name = (data["provider_id"].encode().hex() + "__p" + data["profile_id"].encode().hex()
+            + ".json")
+    target = os.path.join(data_home, "muse", "model-catalog", name)
+    if os.path.isfile(target):
+        return
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+def muse_code_command(binary, spec, workspace, prompt_file, session_id, writable=False):
+    """`muse exec` argv for one turn. The key goes on stdin (--api-key-stdin),
+    the prompt in a file. Read-only turns get no file writes and no shell;
+    implementation turns may write but still get no shell. OpenRouter is a
+    settings-pinned bearer endpoint (Muse Code refuses a bare --base-url)."""
+    cmd = [binary, "exec", "--json", "--api-key-stdin", "--model", spec["model"].split("/", 1)[1],
+           "--session-id", session_id, "--workspace", workspace, "--prompt-file", prompt_file,
+           "--disable-approval", "--disable-web-tools", "--disable-shell",
+           "--no-foreign-personal-context", "--user-input-auto-resolve"]
+    if not writable:
+        cmd.append("--disable-write")
+    if spec.get("base_url"):
+        cmd += ["-c", "endpoint_transport=" + json.dumps(
+            {"base_url": spec["base_url"], "auth": "bearer"}, separators=(",", ":"))]
+    return cmd
+
+
+def read_muse_code_events(stdout, model=None):
+    """Split `muse exec --json` JSONL into (final text, session id, error text).
+
+    Only a last run.terminal.completed event with text is an answer, and when
+    model is given the run.model.configured event must name it."""
+    final, sid, errors, configured, terminal = "", None, [], None, None
+    for line in (stdout or "").splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict):
+            continue
+        stream = ev.get("stream") or {}
+        if stream.get("kind") == "session" and stream.get("id"):
+            sid = sid or stream["id"]
+        kind = ev.get("payload_type") or ""
+        payload = ev.get("payload") if isinstance(ev.get("payload"), dict) else {}
+        if kind == "run.model.configured":
+            configured = payload.get("model_id")
+        elif kind.startswith("run.terminal."):
+            terminal = (kind, payload)
+        elif ev.get("type") == "error":
+            errors.append(json.dumps(ev.get("error", ev))[:2000])
+    if terminal is None:
+        errors.append("no terminal event")
+    elif terminal[0] != "run.terminal.completed" or terminal[1].get("terminal") != "completed":
+        errors.append(str(terminal[1].get("reason") or terminal[0])[:2000])
+    elif not (terminal[1].get("text") or "").strip():
+        errors.append("completed without text")
+    elif model and configured != model:
+        errors.append(f"Muse Code configured model {configured!r}, not the pinned {model!r}")
+    else:
+        final = terminal[1]["text"]
+    return final, sid, "\n".join(errors)
 
 
 # --- Safe outcome mapping (plan section 8). ---------------------------------
