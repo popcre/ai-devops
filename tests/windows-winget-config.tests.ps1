@@ -6,6 +6,7 @@ $verify = Join-Path $root 'bin\verify-windows-dev.ps1'
 $exceptions = Join-Path $root 'bin\reconcile-windows-package-exceptions.ps1'
 $providerClis = Join-Path $root 'bin\install-windows-ai-provider-clis.ps1'
 $smartAppControl = Join-Path $root 'bin\reconcile-smart-app-control.ps1'
+$lanPing = Join-Path $root 'bin\configure-windows-lan-ping.ps1'
 $remoteAccess = Join-Path $root 'bin\configure-windows-bootstrap-access.ps1'
 $ansibleController = Join-Path $root 'bin\configure-wsl-ansible-controller.ps1'
 $machineSetup = Join-Path $root 'bin\setup-machine.ps1'
@@ -41,7 +42,7 @@ Assert ($yaml -match '9PLM9XGG6VKS') 'configuration must include the Codex deskt
 Assert ($yaml -notmatch 'ZhipuAI\.ZCode') 'fresh setup must install the standalone ZCode CLI without ZCode Desktop'
 Assert ($yaml -notmatch '(?i)(ops_[A-Za-z0-9]|password\s*:|token\s*:)') 'configuration appears to contain a secret'
 
-foreach ($script in @($bootstrap,$verify,$exceptions,$providerClis,$smartAppControl,$remoteAccess,$ansibleController)) {
+foreach ($script in @($bootstrap,$verify,$exceptions,$providerClis,$smartAppControl,$lanPing,$remoteAccess,$ansibleController)) {
   Assert (Test-Path $script) "$script is missing"
   $tokens=$null; $errors=$null
   [void][Management.Automation.Language.Parser]::ParseFile($script,[ref]$tokens,[ref]$errors)
@@ -78,6 +79,10 @@ Assert ($machineSetupText -match "args = @\('mcp', 'proxy'\)") 'Codex must use R
 Assert ($machineSetupText -match '(?s)reconciling Railway CLI via npm.*npm\.cmd install --global ''@railway/cli@5\.43\.1''') 'direct machine setup must reconcile the pinned Railway CLI on every run'
 Assert ($machineSetupText -match '\$McpServerCatalog\["railway"\]') 'Railway MCP must be present in the shared server catalog'
 Assert ($bootstrapText -match 'install-windows-ai-provider-clis\.ps1') 'bootstrap must install the Antigravity CLI'
+Assert ($bootstrapText -match '(?s)configure-windows-lan-ping\.ps1.*?\$lanPingArgs \+= ''-TestOnly''.*?& powershell\.exe @lanPingArgs.*?if \(-not \$SkipRemoteAccess\)') 'bootstrap must reconcile wired ping independently of Tailscale, with a read-only test path'
+$lanPingText = Get-Content -Raw $lanPing
+Assert ($lanPingText -match "Protocol\s*= 'ICMPv4'" -and $lanPingText -match "IcmpType\s*= '8'" -and
+  $lanPingText -match "InterfaceType\s*= 'Wired'" -and $lanPingText -match "RemoteAddress\s*= 'LocalSubnet4'") 'the ping rule must allow only IPv4 echo requests from the local wired subnet'
 Assert ($bootstrapText -match 'configure-windows-bootstrap-access\.ps1') 'bootstrap must own first-connection Tailscale/OpenSSH setup'
 Assert ($bootstrapText -match 'configure-wsl-ansible-controller\.ps1') 'bootstrap must own WSL Ansible controller setup'
 Assert ($machineSetupText -match 'ai-private-config') 'machine setup must synchronize protected configuration'

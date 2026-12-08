@@ -243,6 +243,16 @@ try {
     Add-Result 'Antigravity CLI' 'DRIFT' 'The Antigravity CLI is missing or off-policy.'
   } else { throw "Antigravity CLI setup failed with exit code $LASTEXITCODE." }
 
+  $lanPing = Join-Path $RepoPath 'bin\configure-windows-lan-ping.ps1'
+  $lanPingArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',$lanPing)
+  if ($TestOnly) { $lanPingArgs += '-TestOnly' }
+  & powershell.exe @lanPingArgs
+  if ($LASTEXITCODE -eq 0) {
+    Add-Result 'Wired LAN ping' $(if ($TestOnly) { 'COMPLIANT' } else { 'OK' }) 'IPv4 echo requests from the local wired subnet.'
+  } elseif ($LASTEXITCODE -eq 2 -and $TestOnly) {
+    Add-Result 'Wired LAN ping' 'DRIFT' 'The local wired subnet firewall rule is missing or off-policy.'
+  } else { throw "Wired LAN ping setup failed with exit code $LASTEXITCODE." }
+
   if (-not $SkipRemoteAccess) {
     if (-not $TestOnly) {
       $gitBash = 'C:\Program Files\Git\bin\bash.exe'
