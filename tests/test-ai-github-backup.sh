@@ -12,7 +12,7 @@ work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 export HOME="$work/home"; mkdir -p "$HOME" "$work/stub"
 export GIT_CONFIG_GLOBAL="$work/gitconfig"; printf '[user]\n\tname=t\n\temail=t@t\n[credential "https://github.com"]\n\thelper=\n' > "$GIT_CONFIG_GLOBAL"
 export GITHUB_BACKUP_ROOT="$work/root" GITHUB_BACKUP_NAS="$work/nas" GITHUB_BACKUP_DROPBOX="$work/dropbox"
-export ALERT_LOG="$work/alert.log" GITHUB_BACKUP_GIT_BASE="$work/gh" GITHUB_BACKUP_GH="$work/stub/gh"
+export GITHUB_BACKUP_API_RETRY_DELAY=0 ALERT_LOG="$work/alert.log" GITHUB_BACKUP_GIT_BASE="$work/gh" GITHUB_BACKUP_GH="$work/stub/gh"
 
 # Fake GitHub: one repository with two commits and a tag.
 mkdir -p "$work/gh/acme" && git init -q --bare "$work/gh/acme/app.git"
@@ -31,6 +31,8 @@ fi
 [ "$1" = api ] || exit 1; shift
 [ "$1" = --paginate ] && shift
 [ -n "${GITHUB_BACKUP_FAIL_META:-}" ] && case "$1" in repos/*) exit 1 ;; esac
+# Transient error: the first pulls call fails once, then GitHub answers.
+if [ -n "${FLAKY_PULLS:-}" ] && [ ! -f "$FLAKY_PULLS" ]; then case "$1" in repos/acme/app/pulls\?*) : > "$FLAKY_PULLS"; exit 1 ;; esac; fi
 case "$1" in
   user/repos*) printf 'acme/app\tfalse\n' ;;
   repos/acme/app) echo '{"full_name":"acme/app"}' ;;
@@ -62,6 +64,9 @@ rm -f "$work/root/last-success"
 GITHUB_BACKUP_NAS="/proc/nope/nas" bash "$tool" run >/dev/null 2>&1; check "NAS failure exits nonzero" '[ $? -ne 0 ]'
 check "failed run records no success" '[ ! -f "$work/root/last-success" ] && jq -e ".status==\"failed\"" "$work/root/last-run.json" >/dev/null'
 check "check fails with no success" '! bash "$tool" --check >/dev/null'
+
+# One transient API error is retried and does not fail the run (#3114).
+FLAKY_PULLS="$work/flaky.once" bash "$tool" run >/dev/null 2>&1; check "transient pulls error is retried, run succeeds" '[ $? -eq 0 ] && [ -f "$work/flaky.once" ] && [ -f "$work/root/meta/acme/app/pulls.json" ]'
 
 # A failing API call must not wipe the last good metadata.
 GITHUB_BACKUP_FAIL_META=1 bash "$tool" run >/dev/null 2>&1
