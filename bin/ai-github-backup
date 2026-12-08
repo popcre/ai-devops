@@ -54,8 +54,8 @@ save_list() { # endpoint outfile
   local raw="$ROOT/.work/raw.$$" out="$ROOT/.work/out.$$"
   local try
   for try in 1 2 3; do
-    if "$GH" api --paginate "$1" > "$raw" 2>/dev/null && jq -s 'add // []' "$raw" > "$out"; then
-      mv -f "$out" "$2"; rm -f "$raw"; return 0
+    if "$GH" api --paginate "$1" > "$raw" 2>/dev/null && jq -s 'add // []' "$raw" > "$out" && mv -f "$out" "$2"; then
+      rm -f "$raw"; return 0
     fi
     [ "$try" -lt 3 ] && sleep "$API_RETRY_DELAY"
   done
@@ -65,7 +65,7 @@ save_one() { # endpoint outfile
   local out="$ROOT/.work/one.$$"
   local try
   for try in 1 2 3; do
-    if "$GH" api "$1" > "$out" 2>/dev/null && jq -e . "$out" >/dev/null 2>&1; then mv -f "$out" "$2"; return 0; fi
+    if "$GH" api "$1" > "$out" 2>/dev/null && jq -e . "$out" >/dev/null 2>&1 && mv -f "$out" "$2"; then return 0; fi
     [ "$try" -lt 3 ] && sleep "$API_RETRY_DELAY"
   done
   rm -f "$out"; return 1
@@ -73,35 +73,46 @@ save_one() { # endpoint outfile
 
 backup_repo() { # owner/name has_wiki
   local full="$1" wiki="$2" mirror="$ROOT/mirrors/$1.git" meta="$ROOT/meta/$1" bundle="$ROOT/bundles/$1.bundle"
-  local url="$GIT_BASE/$full.git" rc=0 before after
+  local url="$GIT_BASE/$full.git" rc=0 fresh=0 refs_now seed="$ROOT/.work/seed.$$"
   mkdir -p "$(dirname "$mirror")" "$meta" "$(dirname "$bundle")"
-  if [ -d "$mirror" ]; then
-    before="$(git -C "$mirror" for-each-ref --format='%(objectname) %(refname)' | sha1sum)"
-    # No --prune: a branch deleted on GitHub stays in the backup.
-    git -C "$mirror" fetch --quiet --force "$url" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*' '+refs/pull/*:refs/pull/*' || rc=1
-  else
-    before=""
-    git clone --quiet --mirror "$url" "$mirror" &&
-      git -C "$mirror" fetch --quiet --force "$url" '+refs/pull/*:refs/pull/*' || rc=1
+  if [ ! -d "$mirror" ]; then
+    # A new mirror (for example on a rebuilt host) starts from the archived
+    # bundle - local, Dropbox, then NAS - so branches deleted on GitHub before
+    # the rebuild are never dropped from the copies it replaces. An unreadable
+    # NAS fails the repository rather than risk overwriting its archive.
+    fresh=1
+    { if [ -s "$bundle" ]; then cp -f "$bundle" "$seed"
+      elif [ -s "$DROPBOX/bundles/$full.bundle" ]; then cp -f "$DROPBOX/bundles/$full.bundle" "$seed"
+      else "${sink[@]}" "f='$dest/bundles/$full.bundle'; [ ! -e \"\$f\" ] || cat \"\$f\"" > "$seed"; fi; } 2>/dev/null ||
+      { log "WARN $full: could not read its archived bundle"; rm -f "$seed"; return 1; }
+    if [ -s "$seed" ]; then git clone --quiet --mirror "$seed" "$mirror" || rc=1
+    else git clone --quiet --mirror "$url" "$mirror" || rc=1; fi
+    rm -f "$seed"
   fi
+  # No --prune: a branch deleted on GitHub stays in the backup.
+  [ "$rc" -eq 0 ] && { git -C "$mirror" fetch --quiet --force "$url" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*' '+refs/pull/*:refs/pull/*' || rc=1; }
   if [ "$rc" -eq 0 ]; then
-    after="$(git -C "$mirror" for-each-ref --format='%(objectname) %(refname)' | sha1sum)"
-    if [ ! -s "$bundle" ] || [ "$before" != "$after" ]; then
+    # The digest of the refs in the bundle is recorded only after the bundle
+    # is written, so a failed bundle is retried the next night.
+    refs_now="$(git -C "$mirror" for-each-ref --format='%(objectname) %(refname)' | sha1sum)"
+    if [ ! -s "$bundle" ] || [ "$refs_now" != "$(cat "$mirror/bundled-refs" 2>/dev/null)" ]; then
       if git -C "$mirror" rev-parse --verify -q HEAD >/dev/null || [ -n "$(git -C "$mirror" for-each-ref --count=1)" ]; then
-        git -C "$mirror" bundle create --quiet "$bundle.tmp" --all 2>/dev/null && mv -f "$bundle.tmp" "$bundle" && rm -f "$bundle.empty" || { rm -f "$bundle.tmp"; rc=1; }
+        git -C "$mirror" bundle create --quiet "$bundle.tmp" --all 2>/dev/null && mv -f "$bundle.tmp" "$bundle" && rm -f "$bundle.empty" &&
+          printf '%s\n' "$refs_now" > "$mirror/bundled-refs" || { rm -f "$bundle.tmp"; rc=1; }
       else
         : > "$bundle.empty"   # GitHub repository has no commits; nothing to bundle
       fi
     fi
     # Git LFS: bundles hold only pointers, so fetch every LFS object and keep
-    # a copy under lfs/ that goes to the NAS and Dropbox with the bundles.
+    # a copy under lfs/ that goes to the NAS and Dropbox with the bundles. A
+    # new mirror always fetches, since LFS files may live only in history.
     local refs=(); mapfile -t refs < <(git -C "$mirror" for-each-ref --format='%(objectname)' refs/heads refs/tags | sort -u)
-    if [ -d "$mirror/lfs/objects" ] || { [ "${#refs[@]}" -gt 0 ] &&
+    if [ "$fresh" = 1 ] || [ -d "$mirror/lfs/objects" ] || { [ "${#refs[@]}" -gt 0 ] &&
        git -C "$mirror" grep -q 'filter=lfs' "${refs[@]}" -- .gitattributes '**/.gitattributes' 2>/dev/null; }; then
       # git-lfs has no --quiet option; passing one makes every fetch fail.
       local lerr
       if lerr="$(git -C "$mirror" lfs fetch --all "$url" 2>&1)"; then
-        mkdir -p "$ROOT/lfs/$full" && cp -a -u "$mirror/lfs/objects" "$ROOT/lfs/$full/" || rc=1
+        [ ! -d "$mirror/lfs/objects" ] || { mkdir -p "$ROOT/lfs/$full" && cp -a -u "$mirror/lfs/objects" "$ROOT/lfs/$full/"; } || rc=1
       else log "WARN $full: Git LFS fetch failed: $(printf '%s' "$lerr" | tail -1)"; rc=1; fi
     fi
   fi
@@ -161,6 +172,8 @@ do_run() {
   else
     echo "$now_count" > "$ROOT/.repo-count"
   fi
+  local dest="${NAS#*:}" sink=(sh -c)
+  case "$NAS" in *:*) sink=(ssh -o BatchMode=yes -o ConnectTimeout=20 "${NAS%%:*}") ;; esac
   while IFS=$'\t' read -r full wiki; do
     total=$((total + 1))
     backup_repo "$full" "$wiki" </dev/null || { failed=$((failed + 1)); log "FAIL $full"; }
@@ -181,8 +194,6 @@ do_run() {
   touch -d "@$(( $(date +%s) - 1 ))" "$started"
   local scan_ok=1
   ( cd "$ROOT" && if [ -f "$stamp" ]; then find bundles meta lfs repos.tsv -type f -cnewer "$stamp"; else find bundles meta lfs repos.tsv -type f; fi ) > "$files" 2>>"$nas_err" || scan_ok=0
-  local dest="${NAS#*:}" sink=(sh -c)
-  case "$NAS" in *:*) sink=(ssh -o BatchMode=yes -o ConnectTimeout=20 "${NAS%%:*}") ;; esac
   if [ "$scan_ok" = 1 ] && { [ ! -s "$files" ] || tar -C "$ROOT" -cf - -T "$files" | "${sink[@]}" "mkdir -p '$dest' && tar -xf - -C '$dest'"; } 2>>"$nas_err"; then
     mv -f "$started" "$stamp"; log "NAS copy: ok ($(wc -l < "$files") changed files)"
   else
@@ -190,10 +201,10 @@ do_run() {
   fi
   # The Dropbox client can briefly lock a file it is uploading (rename gets
   # "Permission denied" on a Windows-mounted folder), so retry the copy.
-  # Prune Dropbox only after a complete local backup, so an incomplete run
-  # (for example the first one on a rebuilt host) never deletes good copies.
+  # Dropbox is never pruned unless GITHUB_BACKUP_DROPBOX_PRUNE=1 is set for a
+  # complete run: a repository missing from today's list keeps its archive.
   local dtry dbx_ok=0 del=()
-  [ "$failed" -eq 0 ] && del=(--delete-after)
+  [ "$failed" -eq 0 ] && [ "${GITHUB_BACKUP_DROPBOX_PRUNE:-}" = 1 ] && del=(--delete-after)
   # The default folder must be the real Dropbox (its .dropbox marker), never
   # an unsynced folder that happens to share the name.
   if [ -z "${GITHUB_BACKUP_DROPBOX:-}" ] && [ ! -e "$DROPBOX_ROOT/.dropbox" ]; then
@@ -227,9 +238,11 @@ do_check() {
 # so the failure is visible on GitHub the same day, not only via --check.
 do_alert() {
   local repo="${GITHUB_BACKUP_ALERT_REPO:-popcre/ai-devops}" title="GitHub backup failed on $BACKUP_HOST"
-  local body; body="$(printf 'The nightly GitHub backup failed at %s.\n\n```\n%s\n```\n\nLast log lines:\n```\n%s\n```\n\n-- ai-github-backup on %s' \
+  # The alert repository is public: post only the failed stages and counts,
+  # never repository names or raw output (the full journal stays on the host).
+  local body; body="$(printf 'The nightly GitHub backup failed at %s.\n\n```\n%s\n```\n\nFailed stages:\n```\n%s\n```\n\nDetails: journalctl --user -u %s on the backup host.\n\n-- ai-github-backup on %s' \
     "$(TZ=America/New_York date '+%F %-I:%M %p %Z')" "$(cat "$ROOT/last-run.json" 2>/dev/null)" \
-    "$(journalctl --user -u "$unit.service" -n 15 --no-pager -o cat 2>/dev/null)" "$(hostname)")"
+    "$(journalctl --user -u "$unit.service" -n 200 --no-pager -o cat 2>/dev/null | grep -o 'ERROR [^:/0-9]*' | sort -u)" "$unit" "$(hostname)")"
   local n; n="$("$GH" issue list --repo "$repo" --state open --search "\"$title\" in:title" --json number -q '.[0].number // empty' 2>/dev/null)"
   if [ -n "$n" ]; then "$GH" issue comment "$n" --repo "$repo" --body "$body" >/dev/null
   else "$GH" issue create --repo "$repo" --title "$title" --body "$body" >/dev/null; fi

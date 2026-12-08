@@ -23,6 +23,10 @@ the `popcre` organization.
 Metadata per repository (`meta/<owner>/<repo>/`): issues, issue comments,
 pull requests, PR review comments, releases, labels, milestones, repo settings.
 Mirrors fetch without pruning, so a branch deleted on GitHub stays in the backup.
+A new mirror (for example on a rebuilt host) starts from the archived bundle
+(local, then Dropbox, then NAS) and fetches every Git LFS object; if the NAS
+cannot be read, that repository fails rather than overwrite its archive.
+Dropbox is never pruned unless a complete run sets `GITHUB_BACKUP_DROPBOX_PRUNE=1`.
 Metadata files are replaced only after a complete download, so a failed API
 call never wipes the last good copy. A repository with no commits gets a
 `<repo>.bundle.empty` marker instead of a bundle.
@@ -32,7 +36,8 @@ verdicts (approve / changes requested; review *comments* are kept).
 ## Failure alerts
 
 A failed nightly run opens (or comments on) the issue "GitHub backup failed on
-edge-dev4" in `popcre/ai-devops`. The run also fails if the repository list
+edge-dev4" in `popcre/ai-devops`, listing only the failed stages and counts
+(repository names and raw errors stay in the host journal). The run also fails if the repository list
 drops by more than 10% from the last run (lost access or token scope); to
 accept a deliberate drop, run once with `GITHUB_BACKUP_ACCEPT_SHRINK=1`.
 
