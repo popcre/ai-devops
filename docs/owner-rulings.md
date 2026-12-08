@@ -345,3 +345,18 @@ Current rule:
   as follow-up issues, pass the prior report on re-review, and stop and report
   after two rounds without APPROVE (global instructions).
 
+## 2026-12-08 — Direct DeepSeek account retired
+
+Verbatim, from Albert's chat (relayed by the coordinating session): "deprecate
+deepseek's account"
+
+Current rule: every DeepSeek use (reviews, second opinions, implementation
+runs) goes through OpenRouter to the cheapest reliable provider (route
+`deepseek-openrouter`, model `deepseek/deepseek-v4.1-flash-1017:floor`,
+provider policy from the shared-db registry). The direct DeepSeek API account
+is deprecated: no tool calls it, setup no longer stores or checks its key, and
+an out-of-credit direct balance is irrelevant. The 1Password item stays as is,
+unused. `ai-deepseek-agent` modes that needed the direct account (`--review`,
+`--governed-verdict`, `--system`, `--repo-tools`, `balance`) are retired;
+implementation runs use `ai-second-opinion deepseek implement`. Setup checks the
+OpenRouter route and treats a failure as a warning.

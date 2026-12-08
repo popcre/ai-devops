@@ -1525,15 +1525,9 @@ if ($storeExit -ne 0) { throw "ai-muse store-key exited $storeExit" }
 if ($LASTEXITCODE -ne 0) { throw "ai-muse doctor exited $LASTEXITCODE" }
 Ok "Muse protected reviewer is ready"
 
-# The Windows installer precedes service-account token setup. Seed DeepSeek's
-# protected store now, outside a review turn, using the wrapper's shared lock.
-Step "DeepSeek protected reviewer"
-$deepseekWrapper = Join-Path $RepoPath "bin\ai-deepseek-agent"
-if (-not (Test-Path -LiteralPath $deepseekWrapper)) { throw "Missing DeepSeek wrapper: $deepseekWrapper" }
-& $gitBash $deepseekWrapper store-key --if-missing
-if ($LASTEXITCODE -ne 0) { throw "ai-deepseek-agent store-key exited $LASTEXITCODE" }
-# Reviews reach DeepSeek only through OpenRouter's cheapest reliable provider
-# (route deepseek-openrouter), never the direct DeepSeek API. Check that route.
+Step "DeepSeek reviewer (OpenRouter)"
+# DeepSeek runs only through OpenRouter's cheapest reliable provider (route
+# deepseek-openrouter); the direct DeepSeek API account is retired (2026-12-08).
 # A provider or credit failure is a warning: the review chain falls back.
 $deepseekReady = $true
 foreach ($script in @("setup-deepseek-harness.sh", "setup-openrouter-registry.sh")) {

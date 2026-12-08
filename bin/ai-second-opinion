@@ -691,6 +691,8 @@ def run_opencode(provider, sdir, meta, prompt, route=None):
         effective = spec["route"]
     if effective:
         spec = ars.spec_for(provider, effective)
+    if provider == "deepseek" and meta.get("mode") == "implement":
+        spec, effective = dict(ars.DEEPSEEK_IMPLEMENT), None
     with SessionLock(sdir):
         if spec.get("engine") in ("antigravity", "codex"):
             runner = run_codex_turn if spec["engine"] == "codex" else run_antigravity_turn
@@ -887,6 +889,8 @@ def start(provider, name, repo, writable, base=None, route=None, billing_id=None
                      else route if route in known_routes else None)
     spec = (ars.spec_for(provider, initial_route) if initial_route
             else ars.PROVIDERS[provider])
+    if provider == "deepseek" and writable:
+        spec = ars.DEEPSEEK_IMPLEMENT
     cache = RR.cache_fields(initial_route, top, name) if initial_route else None
     affinity_id = billing_id or RR.cache_affinity_id(initial_route or spec.get("route"), top, name)
     if spec.get("engine") in ("antigravity", "codex"):

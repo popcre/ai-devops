@@ -147,8 +147,9 @@ skills,” run the full procedure below.
    the direct DeepSeek API. Setup provisions it with
    `bin/setup-deepseek-harness.sh` and `bin/setup-openrouter-registry.sh`, then
    checks `ai-second-opinion deepseek doctor --route deepseek-openrouter --live`.
-   A failure there is a warning, never a reason to stop the sync; an
-   out-of-credit direct DeepSeek account is irrelevant.
+   A failure there is a warning, never a reason to stop the sync. The direct
+   DeepSeek API account is retired (owner ruling 2026-12-08): never store its
+   key, top it up, or check it.
 1b. **Reconcile local AI commands before installing skills.** Run
    `bin/ai-machine-tools-doctor`. If it fails for Grok, Kimi, or DeepSeek, run
    Windows `pwsh -NoProfile -ExecutionPolicy Bypass -File <repo>\bin\install-machine-tools.ps1 -RepoPath <repo>`

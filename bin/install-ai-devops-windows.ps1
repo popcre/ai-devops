@@ -1432,6 +1432,7 @@ if ($SkillsDryRun) {
 $deepseekBash = Get-GitBash
 if ($deepseekBash) {
     $deepseekWrapper = (Join-Path $RepoPath 'bin\ai-deepseek-agent') -replace '\\', '/'
+    # The direct DeepSeek account is retired (2026-12-08); store-key only reports that.
     $deepseekKeyProbe = Invoke-NativeProbe -Command $deepseekBash.Source -Arguments @('--noprofile', '--norc', $deepseekWrapper, 'store-key', '--if-missing')
     if ($deepseekKeyProbe.ExitCode -eq 0) {
         Write-Note 'DeepSeek protected per-user key store is ready.'

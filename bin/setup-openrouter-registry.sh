@@ -44,14 +44,31 @@ if [ ! -s "$URL_FILE" ]; then
   command -v op >/dev/null 2>&1 || { echo "1Password CLI not on PATH" >&2; exit 1; }
   # The pooler needs the project-ref suffix on the login name.
   # Item: "Supabase DB login ai_readonly_reader - shared POP database (production, read-only)".
+  ref="$("$ROOT/bin/ai-private-config" value supabase_shared_prod_ref | tr -d '\r\n')"
+  [ -n "$ref" ] || { echo "shared database project ref unavailable (ai-private-config)" >&2; exit 1; }
   mkdir -p "$SECRETS"; chmod 700 "$SECRETS" 2>/dev/null || true
   tmp="$URL_FILE.tmp.$$"
   ( umask 077
     OP_SERVICE_ACCOUNT_TOKEN="$token" op item get tfjjww3u5vmaawzl5uf4d7vsfm --vault vibe_coding \
       --fields username,password --reveal </dev/null \
-      | "$PY" -c 'import sys; u, p = sys.stdin.read().strip().split(",", 1); u = u if "." in u else u + ".qsllyeztdwjgirsysgai"; sys.stdout.write(f"postgresql://{u}:{p}@aws-1-us-east-1.pooler.supabase.com:6543/postgres\n")' \
+      | "$PY" -c 'import sys; u, p = sys.stdin.read().strip().split(",", 1); u = u if "." in u else u + "." + sys.argv[1]; sys.stdout.write(f"postgresql://{u}:{p}@aws-1-us-east-1.pooler.supabase.com:6543/postgres\n")' "$ref" \
       > "$tmp" )
   [ -s "$tmp" ] || { rm -f -- "$tmp"; echo "could not read the registry login from 1Password" >&2; exit 1; }
   mv -f -- "$tmp" "$URL_FILE"
 fi
 echo "registry login present"
+
+# Report-only token for provider observations (item "OpenRouter observation
+# receiver token - Monitor and ai-devops (production)"). Optional.
+OBS_FILE="$SECRETS/ai-openrouter-observations-token"
+if [ ! -s "$OBS_FILE" ]; then
+  token="${OP_SERVICE_ACCOUNT_TOKEN:-}"
+  [ -n "$token" ] || token="$(cat "$HOME_DIR/.config/ai-devops/op-service-account" 2>/dev/null || true)"
+  if [ -n "$token" ] && command -v op >/dev/null 2>&1; then
+    tmp="$OBS_FILE.tmp.$$"
+    ( umask 077
+      OP_SERVICE_ACCOUNT_TOKEN="$token" op item get pdf6ffbsougctibduz74ag3qgq --vault vibe_coding \
+        --fields observation_token --reveal </dev/null > "$tmp" ) || true
+    if [ -s "$tmp" ]; then mv -f -- "$tmp" "$OBS_FILE"; else rm -f -- "$tmp"; echo "observation token unavailable (optional)" >&2; fi
+  fi
+fi

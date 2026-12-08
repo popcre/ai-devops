@@ -41,6 +41,8 @@ def second_opinion_default(reviewer, config_dir=None):
     defaults = {"muse": "auto", "deepseek": "deepseek-openrouter"}
     if reviewer not in defaults:
         return None
+    if reviewer == "deepseek":  # direct account retired 2026-12-08; no legacy rollback
+        return defaults[reviewer]
     config_dir = config_dir or os.path.expanduser("~/.config/ai-devops")
     name = "DeepSeek" if reviewer == "deepseek" else "Muse"
     path = os.path.join(config_dir, f"{reviewer}-second-opinion-default")
