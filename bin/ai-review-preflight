@@ -738,7 +738,7 @@ check_provider() { # PROVIDER REPO LIVE BASE
   # A credit/capacity quarantine has no other exit once the provider recovers:
   # an explicit --live check makes exactly one probe, and only its success
   # clears the same records it tested (#1544 item B). No loop, no retry here.
-  # GLM has no live doctor, so its credit hold stays with ai-review-credit-watch.
+  # A provider declaring no_live_doctor keeps its hold for ai-review-credit-watch.
   local credit_global="" credit_hold_id="" credit_probe=0 credit_global_ok=0 no_live_doctor=0
   has_cap "$provider" no_live_doctor && no_live_doctor=1
   if active_quarantine "$provider"; then

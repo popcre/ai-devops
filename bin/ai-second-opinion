@@ -660,7 +660,7 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
     return answer, sid, "\n".join(errors), err, proc.returncode
 
 
-def run_zcode_turn(provider, sdir, meta, prompt, spec):
+def run_zcode_turn(provider, sdir, meta, prompt, spec, new_session=False, resume_context=""):
     """One GLM turn in the ZCode CLI on the host's ZCode login, resumed by its
     session id. Read-only sessions run plan mode with edits and shell denied;
     implement may edit files in the private writable copy but has no shell."""
@@ -673,10 +673,10 @@ def run_zcode_turn(provider, sdir, meta, prompt, spec):
         if model != spec["model"]:
             die(f"{provider}: ZCode default model is {model or 'not selected'}, not "
                 f"{spec['model']}; select it in zcode-cli.", 3)
-    resume = meta.get("session")
+    resume = None if new_session else meta.get("session")
     prefix_text = AGY_WRITE_PREFIX if meta.get("mode") == "implement" else AGY_READ_PREFIX
     request = os.path.join(sdir, "zcode-request.md")
-    ars.write_private(request, prompt if resume else prefix_text + prompt)
+    ars.write_private(request, prompt if resume else prefix_text + resume_context + prompt)
     cmd = ars.zcode_command(prefix, meta["work"], request,
                             writable=meta.get("mode") == "implement", resume=resume)
     timeout = int(os.environ.get("AI_SECOND_OPINION_TIMEOUT") or spec["timeout"])
@@ -714,6 +714,9 @@ def _run_muse_code_turn(provider, sdir, meta, prompt, spec, effective, auto, new
     import uuid
     key = ars.read_key(spec)
     if not key:
+        if auto and effective == "muse-meta":
+            return _muse_failover(provider, sdir, meta, prompt,
+                                  f"no muse-meta API key (secret file {spec['key_file']})")
         die(f"{provider}: no API key (secret file {spec['key_file']}).", 3)
     muse = RR.resolve_muse_code()
     if not muse:
@@ -745,6 +748,10 @@ def _run_muse_code_turn(provider, sdir, meta, prompt, spec, effective, auto, new
     except subprocess.TimeoutExpired:
         kill_process_tree(proc)
         record_usage(sdir, effective, spec, "", "timeout", started, meta.get("billing_id"))
+        if auto and effective == "muse-meta":
+            meta.pop("child_pid", None)
+            return _muse_failover(provider, sdir, meta, prompt,
+                                  f"muse-meta: no answer within {timeout}s")
         meta.update(state="failed", updated=time.time())
         save_meta(sdir, meta)
         die(f"{provider}: no answer within {timeout}s.", 3)
@@ -766,7 +773,7 @@ def _run_muse_code_turn(provider, sdir, meta, prompt, spec, effective, auto, new
         save_meta(sdir, meta)
         kind = "out of credit" if ars.is_credit_error(problem) else f"no answer (exit {proc.returncode})"
         die(f"{provider}: {kind}: {problem[:800]}", 3)
-    meta["session"] = sid
+    meta["session"], meta["engine"] = sid, "muse-code"
     meta.update(state="idle", turns=meta.get("turns", 0) + 1, updated=time.time())
     meta.pop("pid", None)
     if effective:
@@ -787,6 +794,36 @@ def sanitized_replay(meta):
         blocks.append(f"--- turn {i} ---\nRequest: {turn.get('q', '').strip()}\n"
                       f"Answer: {turn.get('a', '').strip()}")
     return "\n".join(blocks) + "\n\nAnswer the new request below under the same rules.\n\n"
+
+
+MAX_LEGACY_REPLAY = 200_000
+
+
+def legacy_replay(sdir, meta, engine):
+    """None when the saved session can be resumed natively by `engine`.
+
+    A conversation saved by another engine (OpenCode, before GLM moved to
+    ZCode and Muse to Muse Code) cannot resume its old session id there:
+    return the context that seeds one fresh `engine` session from its saved
+    visible turns (sanitized Muse turns, else the session transcript)."""
+    if not meta.get("session"):
+        return None
+    # Sessions saved before the engine was recorded: OpenCode ids start "ses_".
+    saved = meta.get("engine") or (
+        "opencode" if str(meta["session"]).startswith("ses_") else engine)
+    if saved == engine:
+        return None
+    replay = sanitized_replay(meta)
+    if not replay:
+        try:
+            with open(os.path.join(sdir, "transcript.md"), encoding="utf-8") as fh:
+                saved_turns = fh.read().strip()[-MAX_LEGACY_REPLAY:]
+        except OSError:
+            saved_turns = ""
+        if saved_turns:
+            replay = ("Prior conversation (saved visible turns; tool records omitted):\n"
+                      + saved_turns + "\n\nAnswer the new request below under the same rules.\n\n")
+    return replay + "New request: " if replay else ""
 
 
 def record_usage(sdir, route, spec, stdout, outcome, started, billing_id):
@@ -833,10 +870,13 @@ def run_opencode(provider, sdir, meta, prompt, route=None):
     if provider == "deepseek" and meta.get("mode") == "implement":
         spec, effective = dict(ars.DEEPSEEK_IMPLEMENT), None
     with SessionLock(sdir):
+        replay = (legacy_replay(sdir, meta, spec["engine"])
+                  if spec.get("engine") in ("zcode", "muse-code") else None)
         if spec.get("engine") in ars.SIGNED_IN_ENGINES:
             runner = {"codex": run_codex_turn, "zcode": run_zcode_turn}.get(
                 spec["engine"], run_antigravity_turn)
-            answer, sid, ev_err, err, rc = runner(provider, sdir, meta, prompt, spec)
+            fresh = {"new_session": True, "resume_context": replay} if replay is not None else {}
+            answer, sid, ev_err, err, rc = runner(provider, sdir, meta, prompt, spec, **fresh)
             if not answer:
                 problem = ars.redact("\n".join(x for x in (ev_err, (err or "")[-2000:])
                                                if x.strip()))
@@ -844,8 +884,9 @@ def run_opencode(provider, sdir, meta, prompt, route=None):
                 save_meta(sdir, meta)
                 kind = "out of credit" if ars.is_credit_error(problem) else f"no answer (exit {rc})"
                 die(f"{provider}: {kind}: {problem[:800]}", 3)
-            if sid:
+            if sid or replay is not None:
                 meta["session"] = sid
+            meta["engine"] = spec["engine"]
             meta.update(state="idle", turns=meta.get("turns", 0) + 1, updated=time.time())
             meta.pop("pid", None)
             save_meta(sdir, meta)
@@ -870,7 +911,9 @@ def run_opencode(provider, sdir, meta, prompt, route=None):
             save_meta(sdir, meta)
             return answer
         if spec.get("engine") == "muse-code":
-            return _run_muse_code_turn(provider, sdir, meta, prompt, spec, effective, auto)
+            return _run_muse_code_turn(provider, sdir, meta, prompt, spec, effective, auto,
+                                       new_session=replay is not None,
+                                       resume_context=replay or "")
         return _run_opencode_turn(provider, sdir, meta, prompt, spec, effective, auto)
 
 
@@ -931,6 +974,7 @@ def _run_opencode_turn(provider, sdir, meta, prompt, spec, effective, auto, new_
         ev_err = f"{ev_err}\nincomplete answer: {stop_failure}".strip()
     else:
         meta["session"] = meta.get("session") or session_id(out)
+        meta["engine"] = "opencode"
     answer = ars.redact((final or full or "").strip(), key)
     record_usage(sdir, effective, spec, out, "answer" if answer else "failed", started,
                  meta.get("billing_id"))
@@ -1262,6 +1306,10 @@ def main(argv):
         if p == "codex":
             print("codex: uses the Codex CLI's own sign-in; no API key file needed.")
             return 0
+        if p == "glm" and not ars.PROVIDERS["glm"].get("key_file"):
+            print("glm: uses the ZCode CLI's subscription login (zcode-cli login zai); "
+                  "no API key file needed.")
+            return 0
         if_missing = "--if-missing" in argv
         # A route (e.g. muse-openrouter) has its own key file and 1Password item.
         ref = route if route in OP_REFS else p
@@ -1307,7 +1355,14 @@ def main(argv):
     if cmd == "doctor":
         ok = True
         # Check the engine and credential the live turn itself uses.
-        route_spec = ars.spec_for(p, args.route) if args.route in RR.routes() else None
+        doc_route = args.route
+        if doc_route is None and p == "muse":
+            try:
+                doc_route = RR.second_opinion_default(p)  # "auto": muse-meta, then muse-openrouter
+            except RR.RouteError as error:
+                die(str(error), 2)
+        sequence = RR.routes_for_reviewer(p) if doc_route == "auto" else []
+        route_spec = ars.spec_for(p, doc_route) if doc_route in RR.routes() else None
         shown = route_spec or ars.spec_for(p, ars.PROVIDERS[p].get("route"))
         engine = shown.get("engine") or "opencode"
         if engine == "antigravity":
@@ -1335,8 +1390,12 @@ def main(argv):
                 binary = ars.resolve_opencode()
             print(f"{engine}: {binary or 'MISSING'}")
             ok &= bool(binary)
-            has_key = bool(ars.read_key(shown))
-            print(f"{shown.get('route') or p} key: {'present' if has_key else 'MISSING'}")
+            # Failover needs only one keyed route in the sequence the live turn tries.
+            has_key = False
+            for keyed in ([ars.spec_for(p, r) for r in sequence] or [shown]):
+                present = bool(ars.read_key(keyed))
+                print(f"{keyed.get('route') or p} key: {'present' if present else 'MISSING'}")
+                has_key |= present
             ok &= has_key
         print(f"model: {shown['model'] or '(codex default)'}")
         if ok and args.live:
@@ -1367,8 +1426,8 @@ def main(argv):
                         exit_code = 0
                         try:
                             with contextlib.redirect_stderr(errors):
-                                sdir, meta = start(p, f"doctor{attempt}", tmp, False, route=args.route)
-                                ans = run_opencode(p, sdir, meta, "Reply with exactly the word READY.", route=args.route)
+                                sdir, meta = start(p, f"doctor{attempt}", tmp, False, route=doc_route)
+                                ans = run_opencode(p, sdir, meta, "Reply with exactly the word READY.", route=doc_route)
                         except SystemExit as error:
                             ans = ""
                             exit_code = error.code if type(error.code) is int else 1

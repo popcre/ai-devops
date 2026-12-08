@@ -99,7 +99,8 @@ usage() {
   cat <<'EOF'
 Usage:
   ai-deepseek-agent balance
-      Read official account availability once; no model call, raw balance or 1Password.
+      Read OpenRouter credit availability once (the key that funds DeepSeek);
+      no model call, raw balance or 1Password.
   ai-deepseek-agent send "<message>" [--file FILE]... [--model deepseek-flash] [--system "<prompt>"] [--review] [--repo-tools]
       Start a NEW conversation. Prints SESSION_ID: <id>, then the reply.
       Pinned model: deepseek-flash (DeepSeek V4.1 Flash) -- the only id this
@@ -167,12 +168,12 @@ case "$SUBCMD" in
 esac
 # The direct DeepSeek API account is retired (owner ruling 2026-12-08, "deprecate
 # deepseek's account"): every DeepSeek turn goes through OpenRouter's cheapest
-# reliable provider (route deepseek-openrouter). store-key and balance only
-# report that; old installers that still call store-key keep succeeding.
+# reliable provider (route deepseek-openrouter). store-key only reports that;
+# old installers that still call store-key keep succeeding. balance reads the
+# OpenRouter reviewer key's credit instead (below).
 DIRECT_RETIRED='the direct DeepSeek API account is retired (2026-12-08); DeepSeek runs only through OpenRouter (route deepseek-openrouter).'
 case "$SUBCMD" in
   store-key) echo "ai-deepseek-agent: $DIRECT_RETIRED Nothing to store." >&2; exit 0 ;;
-  balance) echo "ai-deepseek-agent: $DIRECT_RETIRED No direct balance to read." >&2; exit 2 ;;
 esac
 if [ "$SUBCMD" = store-key ]; then
   case "${1:-}" in ''|--if-missing) ;; *) echo 'Usage: ai-deepseek-agent store-key [--if-missing]' >&2; exit 2;; esac
@@ -1484,8 +1485,11 @@ print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8"))["turns"]))
 case "$SUBCMD" in
   balance)
     [ "$#" -eq 0 ] || { echo "Usage: ai-deepseek-agent balance" >&2; exit 2; }
-    # This official GET creates no conversation and reads only the protected cache.
-    load_direct_key || exit 1
+    # Non-generating OpenRouter credit read with the key that funds DeepSeek
+    # (route deepseek-openrouter); no conversation, no 1Password, no figures.
+    key_store_ok "$OR_KEY_STORE" || { echo 'Error: openrouter reviewer key store is missing or insecure. Store it with: ai-second-opinion muse store-key --route muse-openrouter outside a review.' >&2; exit 1; }
+    IFS= read -r DEEPSEEK_PROVIDER_KEY < "$OR_KEY_STORE" || DEEPSEEK_PROVIDER_KEY=""
+    [ -n "$DEEPSEEK_PROVIDER_KEY" ] || { echo 'Error: openrouter reviewer key store is empty.' >&2; exit 1; }
     printf '%s' "$DEEPSEEK_PROVIDER_KEY" | "$PYTHON" "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../tools/deepseek_balance.py"
     ;;
   finalize)

@@ -187,7 +187,7 @@ PROVIDER_DOWN_PATTERNS = tuple(re.compile(p) for p in (
 CREDIT_MESSAGES = {
     'glm': 'the GLM subscription allowance is exhausted',
     'muse': 'the Meta (Muse) API account has run out of credits - add credits at https://dev.meta.ai',
-    'deepseek': 'the DeepSeek account balance is used up - top up at https://platform.deepseek.com/top_up',
+    'deepseek': 'the OpenRouter credit that funds DeepSeek is used up - add credits at https://openrouter.ai/settings/credits',
 }
 
 
