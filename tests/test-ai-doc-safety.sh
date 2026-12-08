@@ -100,7 +100,13 @@ done
 
 # With only a Windows-style timeout available the checks must not run unbounded.
 mkdir "$TMP/path"
-for utility in git dirname readlink; do ln -s "$(command -v "$utility")" "$TMP/path/$utility"; done
+# Wrappers, not symlinks: without symlink rights Git Bash copies the binary,
+# and a copied git.exe cannot find its own runtime.
+for utility in git dirname readlink; do
+  printf '#!/bin/sh
+exec "%s" "$@"
+' "$(command -v "$utility")" > "$TMP/path/$utility"; chmod +x "$TMP/path/$utility"
+done
 printf '#!/bin/sh\necho "TIMEOUT [/T] seconds"\nexit 1\n' > "$TMP/path/timeout"
 chmod +x "$TMP/path/timeout"
 rc=0; PATH="$TMP/path" "$BASH" "$TOOL" "$CLEAN" >"$TMP/incompatible" 2>&1 || rc=$?
