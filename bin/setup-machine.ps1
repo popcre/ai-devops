@@ -821,7 +821,7 @@ if ((Test-Path $knownHostsTmpl) -and (Test-Path $knownHostsSync)) {
 # Writes a managed block listing each machine's LAN address then its Tailscale
 # address. Windows returns both in file order, so a connection by name tries
 # LAN first and falls back to Tailscale. Needs an elevated shell.
-Step "Hosts file (LAN-first names, e.g. edge-dev3)"
+Step "Hosts file (LAN-first names, e.g. edge-dev4)"
 $hostsFile = Join-Path $env:windir 'System32\drivers\etc\hosts'
 if (-not ($lanHostsTmpl -and (Test-Path $lanHostsTmpl))) {
   Warn "LAN-first host list unavailable from private config - skipping hosts file."

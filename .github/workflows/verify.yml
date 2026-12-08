@@ -108,7 +108,7 @@ jobs:
       fail-fast: false
       # Sections 1-4 always. The router (pull requests only) may move one
       # section per idle self-hosted Linux host (ai-devops-linux, e.g.
-      # edge-dev3-linux) off GitHub-hosted. merge_group, schedule and manual runs
+      # edge-dev4-linux) off GitHub-hosted. merge_group, schedule and manual runs
       # have no router output and no pull_request head, so they and any fork
       # head always get the all-GitHub-hosted literal: merges never wait on one
       # machine and foreign code never runs on ours.

@@ -8,6 +8,8 @@ repo: popcre/ai-devops
 
 Written 2026-12-06 3:00 PM EST on edge-dev3 (Ubuntu, last day before wipe) by Claude.
 
+> **Update 2026-12-07: the rebuilt machine is named `edge-dev4`, and the name stays.** edge-dev3 no longer exists. Set the WSL Ubuntu hostname to `edge-dev4` too (`[network] hostname = edge-dev4` in `/etc/wsl.conf`), because the transcript-store writer, GitHub backup default host and watchdog pool now key on `edge-dev4`. Register the replacement runners as `edge-dev4-linux` (`-2`..`-4` where listed); `tools/ci/install-edge-dev3-runner.sh` already uses that name. Labels stay as listed. The theoracle docker runner: name it `edge-dev4` and give it labels `edge-dev4,edge-dev3,docker` until theoracle's workflows stop asking for `edge-dev3`. The `edge-dev3-route.yml` workflow and `EDGE_DEV3_*` repository variables keep their names because other repos call them. The inventory below is the pre-wipe record.
+
 ## Goal
 edge-dev3 is reinstalled as Windows 11. Everything Linux-only it did must work again from WSL2 (Ubuntu 24.04) on the same box. Owner decision (Albert, 2026-12-06): "ok to run them in WSL".
 
@@ -74,5 +76,5 @@ Decide per job: Windows Task Scheduler if the toolkit has a Windows path for it,
 
 ## Next-session prompt
 ```
-In popcre/ai-devops, read HANDOFF.d/2026-12-06T2000Z-edge-dev3-claude-windows-rebuild-wsl-runners.md on main and execute it on this freshly installed Windows edge-dev3: set up WSL2 Ubuntu 24.04 with systemd and Docker, re-register every listed GitHub runner with its labels, prove one job per label, delete the stale offline registrations, then restore and prove the scheduled jobs.
+In popcre/ai-devops, read HANDOFF.d/2026-12-06T2000Z-edge-dev3-claude-windows-rebuild-wsl-runners.md on main and execute it on this freshly installed Windows edge-dev4 (the rebuilt edge-dev3): set up WSL2 Ubuntu 24.04 with systemd and Docker, re-register every listed GitHub runner with its labels, prove one job per label, delete the stale offline registrations, then restore and prove the scheduled jobs.
 ```
