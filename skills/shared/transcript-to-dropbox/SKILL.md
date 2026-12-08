@@ -13,7 +13,7 @@ description: Mirror ALL transcript sources on hetz (Claude projects, Codex sessi
 ## Destination — match the existing layout exactly
 
 `dropbox:ai/chat_transcripts/<machine>/` — per-machine folders already exist
-(4837, 916, al8960ofc, compshop, edge-dev, edge-dev3, hetz, seafile, t16).
+(4837, 916, al8960ofc, compshop, edge-dev, edge-dev3 (retired; history), edge-dev4, hetz, seafile, t16).
 For this server use `hetz`:
 
 - Claude: `~/.claude/projects/` → `ai/chat_transcripts/hetz/claude/`
@@ -44,7 +44,7 @@ rclone remote and does not expose its credentials.
 Run `/home/ai/bin/transcripts-to-dropbox.sh` for an on-demand refresh.
 The counts-only log ends with `errors=0`; verify remote session count and
 activity times against the source, then trigger the single store writer on
-edge-dev3. Historical raw copies may be removed only after store coverage and
+edge-dev4. Historical raw copies may be removed only after store coverage and
 Dropbox recovery retention are proven; keep the newest snapshot.
 
 ## Never

@@ -1,5 +1,5 @@
 ---
-summary: Cheat sheet of in-house ai-* commands such as ai-review with their usage lines.
+summary: Cheat sheet of in-house ai-* commands such as ai-second-opinion with their usage lines.
 kind: living
 status: current
 read-when: Looking up which ai-* command to run and its flags
@@ -11,17 +11,20 @@ Exact usage lines, copied from each tool's own usage text on 2026-10-21. Read
 this instead of running `--help`. If a line here fails, the tool changed: rerun
 its help and update this page in the same pull request.
 
-## ai-review (`bin/ai-review`)
+## Second opinions (`bin/ai-second-opinion`)
+
+`bin/ai-review` was deleted in #2131. A reviewer is now asked by name:
 
 ```text
-ai-review <provider> <plan-review|diff-review|security-review|visual-review|final-check> [--tests CMD] [--base REF] [--assert-head SHA] [--force] [--additional-reviewer]
-ai-review <provider> <mode> --reviewer-approval <assigned AI reviewer exact-head APPROVE report> [review options]
-ai-review deepseek <diff-review|security-review|final-check> --code-only --paths-file JSON [--base REF] [--assert-head SHA]
-ai-review doctor
+ai-second-opinion PROVIDER review [--repo DIR] [--base REF] [--prompt-file F | TEXT...]
+ai-second-opinion PROVIDER ask [NAME] [--repo DIR] (--prompt-file F | TEXT...)
+ai-second-opinion PROVIDER doctor [--live]
 ```
 
-`--implementer ENGINE` records the implementing engine; `final-check` needs a
-real `--tests` command. Pick the reviewer per `docs/reviewer-rotation-rules.md`.
+PROVIDER is glm, muse, stepfun, deepseek, antigravity or codex (`ai-glm`,
+`ai-muse`, `ai-stepfun` are shortcuts). Review is advice only; CI's rotating
+reviewer is `bin/ai-review-simple`. The review that authorizes an
+installation operation is `ai-review-install` below.
 
 ## ai-review-install (`bin/ai-review-install`)
 

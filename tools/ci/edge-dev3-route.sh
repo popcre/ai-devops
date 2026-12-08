@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Host: edge-dev4 (the former edge-dev3, reinstalled as Windows 2026-12-06);
+# this runs in its WSL Ubuntu. The edge-dev3 names in files, variables and
+# labels are a stable interface for calling repositories. docs/deployment.md#host-history
 # Picks a job's runner for .github/workflows/edge-dev3-route.yml (owner request
 # 2026-11-03: every repository's CI runs on edge-dev4 first and free
 # GitHub-hosted runners as fallback, so nothing waits on one machine).

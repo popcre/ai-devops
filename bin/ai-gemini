@@ -634,7 +634,7 @@ call(){
   # inventory so any change between turns, outside a Gemini turn, still refuses.
   [ "$bd" = "$ad" ] || write "$ACTIVE_META" "$(jq -c --arg tree "$ad" '.review_tree_sha256=$tree' "$ACTIVE_META")" || die 'could not retain post-provider review inventory'
 }
-brief(){ gemini_review_contract "$2"; if [ -n "$GOVERNED_HEAD" ]; then cat <<EOF
+brief(){ gemini_review_contract "$2"; review_rules_text; echo; if [ -n "$GOVERNED_HEAD" ]; then cat <<EOF
 This is a disposable review copy.
 OUTPUT FORMAT — follow exactly. Write your findings first, with file paths. No line anywhere in your reply may begin with APPROVE, REJECT, REVISE, PASS, FAIL, LGTM, or OK, and do not write a "## Verdict" heading. The very last line of your reply must be exactly one of:
 VERDICT: APPROVE $GOVERNED_HEAD

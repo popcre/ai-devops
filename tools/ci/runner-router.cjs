@@ -18,7 +18,7 @@
 // qualified. Busy, offline or unknown means the section stays on GitHub-hosted.
 
 // Linux (owner 2026-10-07, "yes, point the checks at it"): idle self-hosted
-// Linux hosts labelled cfg.linux_label (edge-dev4-linux, one job at a time)
+// Linux hosts labelled cfg.linux_label (edge-dev4-linux in WSL, one job at a time)
 // take linux-offline-shard sections as extra capacity, one section per idle
 // host in cfg.linux_lane_order. Every other section, and every section when the
 // pool is busy, offline, unknown or the head is foreign, stays on GitHub-hosted.

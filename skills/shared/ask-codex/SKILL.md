@@ -37,9 +37,9 @@ ai-codex diff <name> | git apply                 # take the implementation into 
 ai-codex list | show <name> | transcript <name> | abort <name> | delete <name>   # abort exits 1 if a process survives
 ```
 
-Reasoning effort follows the standing rule: `ai-codex` uses `low` unless
-`AI_CODEX_EFFORT=medium` is set, and refuses any other value. Use `medium` for
-judgement work such as a debate; `AI_CODEX_MODEL` overrides the model. Sign-in is the Codex CLI's own;
+Reasoning effort follows the standing rule: `ai-codex` uses `medium` unless
+`AI_CODEX_EFFORT=low` is set, and refuses any other value. Use `low` for
+mechanical work; `AI_CODEX_MODEL` overrides the model. Sign-in is the Codex CLI's own;
 there is no key to store.
 
 ## Debate is the default

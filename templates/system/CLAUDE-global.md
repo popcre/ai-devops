@@ -131,6 +131,11 @@ Historical receipts stay on #2022; do not reopen the trial.
   become `review-finding` issues that an automatic fixer handles. Never wait
   on, request, or gate on a review; second opinions stay optional.
   Reviews are preferred but never required (owner ruling 2026-10-29 night).
+- **Answer review findings with the smallest fix** (owner ruling
+  2026-12-07): fix only Blocking findings, with the least new code; never
+  add new machinery to answer a Note. Put Notes in a follow-up issue. Pass
+  the prior report on a re-review. After two rounds without APPROVE, stop
+  and report.
 - **Lean required checks** (owner ruling 2026-10-30): only checks that stop
   production-data damage or secret leaks may block a merge; every other check
   is advisory. Drop a hanging or flaky required check first, repair after.
