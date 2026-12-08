@@ -12,7 +12,7 @@
 #
 # State is read locally (runner service active, a Runner.Worker under that
 # runner's folder). It publishes on any state change, else every REFRESH
-# seconds. The whole host reports busy once MAX_WORKERS jobs run at once, so
+# seconds. The whole host reports busy once MAX_WORKERS routed jobs run at once, so
 # routed work spills to GitHub-hosted. A failed push backs off
 # min(60*2^(failures-1), 900) seconds. If the host dies the note goes stale and
 # all jobs route to GitHub-hosted. systemd never starts a oneshot service while
@@ -41,16 +41,26 @@ read -r failures not_before 2>/dev/null < "$STATE_DIR/backoff" || true
 [[ "${failures:-}" =~ ^[0-9]+$ && "${not_before:-}" =~ ^[0-9]+$ ]] || { failures=0; not_before=0; }
 [ "$now" -ge "$not_before" ] || exit 0
 
-workers=$(pgrep -fc '/bin/Runner.Worker' || true)
-note=''; sig=''
-while IFS=$'\t' read -r repo dir unit; do
+# The host-wide cap counts only jobs of the listed (routed) runners: runners
+# that are targeted directly (ai-devops shards, shared-db, theoracle-docker)
+# never wait on this note, so their jobs must not hide idle routed runners.
+repos=(); states=(); busy=(); workers=0
+while IFS=$'	' read -r repo dir unit; do
   case "$repo" in ''|'#'*) continue ;; esac
   dir="${dir/#\~/$HOME}"
   if systemctl --user is-active --quiet "$unit"; then state=online; else state=offline; fi
-  if [ "$state" = offline ] || pgrep -f "^$dir/bin/Runner.Worker" >/dev/null || pgrep -f "$dir/bin.*/Runner.Worker" >/dev/null || [ "${workers:-0}" -ge "$MAX_WORKERS" ]; then work=busy; else work=idle; fi
-  note+="$repo"$'\t'"$state,$work,$now"$'\n'
-  sig+="$repo $state,$work"$'\n'
+  if pgrep -f "^$dir/bin/Runner.Worker" >/dev/null || pgrep -f "$dir/bin.*/Runner.Worker" >/dev/null; then own=1; workers=$((workers + 1)); else own=0; fi
+  repos+=("$repo"); states+=("$state"); busy+=("$own")
 done < "$LIST"
+note=''; sig=''
+for i in "${!repos[@]}"; do
+  state="${states[$i]}"
+  if [ "$state" = offline ] || [ "${busy[$i]}" = 1 ] || [ "$workers" -ge "$MAX_WORKERS" ]; then work=busy; else work=idle; fi
+  note+="${repos[$i]}"$'	'"$state,$work,$now"$'
+'
+  sig+="${repos[$i]} $state,$work"$'
+'
+done
 hash="$(printf '%s' "$sig" | sha256sum | cut -d' ' -f1)"
 
 read -r last_time last_hash 2>/dev/null < "$STATE_DIR/published" || true
