@@ -1535,7 +1535,9 @@ foreach ($script in @("setup-deepseek-harness.sh", "setup-openrouter-registry.sh
   if ($LASTEXITCODE -ne 0) { $deepseekReady = $false; Warn "$script exited $LASTEXITCODE" }
 }
 if ($deepseekReady) {
-  & $gitBash (Join-Path $RepoPath "bin\ai-second-opinion") deepseek doctor --route deepseek-openrouter --live
+  # ai-deepseek-agent is a bash script (ai-second-opinion is Python, so Git Bash
+  # cannot run it directly); its doctor defaults to deepseek-openrouter.
+  & $gitBash (Join-Path $RepoPath "bin\ai-deepseek-agent") doctor --live --route deepseek-openrouter
   if ($LASTEXITCODE -ne 0) { $deepseekReady = $false; Warn "DeepSeek via OpenRouter live check exited $LASTEXITCODE" }
 }
 if ($deepseekReady) { Ok "DeepSeek reviewer (OpenRouter, cheapest reliable provider) is ready" }
