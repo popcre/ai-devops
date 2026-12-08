@@ -5,11 +5,12 @@ description: Start or continue a persistent protected Muse Spark 1.3 Contributor
 
 # Ask Muse
 
-Use `ai-muse` only. Do not call OpenCode, the Meta API, or 1Password directly.
+Use `ai-muse` only. Do not call Muse Code, the Meta API, or 1Password directly.
 Review is advice only (owner ruling 2026-10-29, #2104).
 
-`ai-muse` is a thin entry to `bin/ai-second-opinion muse`, the same OpenCode
-path the advisory CI reviewer uses. Every call runs on a private copy of the
+`ai-muse` is a thin entry to `bin/ai-second-opinion muse`, the same path the
+advisory CI reviewer uses: Meta's pinned Muse Code, direct Meta API first and
+OpenRouter second. Every call runs on a private copy of the
 repository (HEAD plus uncommitted changes, no git remote); your checkout is
 never touched. Named sessions keep their conversation.
 

@@ -16,6 +16,9 @@ import textwrap
 import unittest
 
 from bash_resolution import resolve_bash
+from opencode_engine_seam import production_env, use_opencode_engines
+
+use_opencode_engines()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "bin", "ai-review-simple")

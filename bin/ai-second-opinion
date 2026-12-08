@@ -10,8 +10,9 @@
 
 PROVIDER is codex, glm, muse, antigravity or deepseek (owner ruling
 2026-12-08; the candidate openrouter provider muse-openrouter works too). Provider
-facts, key lookup and the OpenCode binary come from bin/ai-review-simple, so
-the advisory CI reviewer and these second opinions share one definition.
+facts, key lookup and engine binaries come from bin/ai-review-simple, so the
+advisory CI reviewer and these second opinions share one definition. GLM runs
+in the ZCode CLI on its own login; Muse runs in Meta's pinned Muse Code.
 Candidate routes (#2549/#2550, config/reviewer-routes.json) are opt-in through
 --route (deepseek-openrouter, muse-meta, muse-openrouter, or
 "auto" for Muse with same-model failover). Since the #2531 activation
@@ -659,6 +660,122 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
     return answer, sid, "\n".join(errors), err, proc.returncode
 
 
+def run_zcode_turn(provider, sdir, meta, prompt, spec):
+    """One GLM turn in the ZCode CLI on the host's ZCode login, resumed by its
+    session id. Read-only sessions run plan mode with edits and shell denied;
+    implement may edit files in the private writable copy but has no shell."""
+    found = ars.resolve_zcode()
+    if not found:
+        die(f"{provider}: ZCode CLI not found; run bin/setup-zcode-cli.sh.", 3)
+    prefix, extra = found
+    if not os.environ.get("AI_REVIEW_SIMPLE_ZCODE"):
+        model = ars.zcode_configured_model(extra)
+        if model != spec["model"]:
+            die(f"{provider}: ZCode default model is {model or 'not selected'}, not "
+                f"{spec['model']}; select it in zcode-cli.", 3)
+    resume = meta.get("session")
+    prefix_text = AGY_WRITE_PREFIX if meta.get("mode") == "implement" else AGY_READ_PREFIX
+    request = os.path.join(sdir, "zcode-request.md")
+    ars.write_private(request, prompt if resume else prefix_text + prompt)
+    cmd = ars.zcode_command(prefix, meta["work"], request,
+                            writable=meta.get("mode") == "implement", resume=resume)
+    timeout = int(os.environ.get("AI_SECOND_OPINION_TIMEOUT") or spec["timeout"])
+    meta.pop("child_pid", None)
+    meta.update(state="running", pid=os.getpid(), updated=time.time())
+    save_meta(sdir, meta)
+    proc = subprocess.Popen(cmd, cwd=meta["work"], env=ars.zcode_env(extra),
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                            start_new_session=hasattr(os, "killpg"))
+    meta["child_pid"] = proc.pid
+    save_meta(sdir, meta)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_process_tree(proc)
+        meta.update(state="failed", updated=time.time())
+        save_meta(sdir, meta)
+        die(f"{provider}: no answer within {timeout}s.", 3)
+    meta.pop("child_pid", None)
+    response, sid, ev_err = ars.read_zcode_result(out)
+    answer = ars.redact((response or "").strip())
+    with open(os.path.join(sdir, "transcript.md"), "a", encoding="utf-8") as fh:
+        fh.write(f"\n\n## Request ({time.strftime('%Y-%m-%d %H:%M:%S')})\n\n{prompt}\n"
+                 f"\n## {provider}\n\n{answer}\n")
+    return answer, resume or sid, ev_err, err, proc.returncode
+
+
+def _run_muse_code_turn(provider, sdir, meta, prompt, spec, effective, auto, new_session=False,
+                        resume_context=""):
+    """One Muse turn in Meta's pinned Muse Code. The session id is chosen here
+    and kept, so `ask NAME` resumes the same conversation; sessions live in the
+    session's private stores. Read-only: no writes, no shell; implement: file
+    writes in the private copy, still no shell."""
+    import uuid
+    key = ars.read_key(spec)
+    if not key:
+        die(f"{provider}: no API key (secret file {spec['key_file']}).", 3)
+    muse = RR.resolve_muse_code()
+    if not muse:
+        die(f"{provider}: pinned Muse Code is not installed or does not match its pin; "
+            "run the normal installer.", 3)
+    sid = None if new_session else meta.get("session")
+    first = not sid
+    sid = sid or str(uuid.uuid4())  # kept only once it has answered
+    prefix = AGY_WRITE_PREFIX if meta.get("mode") == "implement" else AGY_READ_PREFIX
+    request = os.path.join(sdir, "muse-request.md")
+    ars.write_private(request, (prefix if first else "") + resume_context + prompt)
+    cmd = RR.muse_code_command(muse, spec, meta["work"], request, sid,
+                               writable=meta.get("mode") == "implement")
+    timeout = int(os.environ.get("AI_SECOND_OPINION_TIMEOUT") or spec["timeout"])
+    meta.pop("child_pid", None)
+    meta.update(state="running", pid=os.getpid(), updated=time.time())
+    save_meta(sdir, meta)
+    started = time.monotonic()
+    env = ars.muse_code_env(os.path.join(sdir, "muse-xdg"))
+    RR.seed_muse_code_catalog(spec, env["XDG_DATA_HOME"])
+    proc = subprocess.Popen(cmd, cwd=meta["work"], env=env,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding="utf-8", errors="replace",
+                            start_new_session=hasattr(os, "killpg"))
+    meta["child_pid"] = proc.pid
+    save_meta(sdir, meta)
+    try:
+        out, err = proc.communicate(key + "\n", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_process_tree(proc)
+        record_usage(sdir, effective, spec, "", "timeout", started, meta.get("billing_id"))
+        meta.update(state="failed", updated=time.time())
+        save_meta(sdir, meta)
+        die(f"{provider}: no answer within {timeout}s.", 3)
+    meta.pop("child_pid", None)
+    final, _sid, ev_err = RR.read_muse_code_events(out, spec["model"].split("/", 1)[1])
+    answer = ars.redact((final or "").strip(), key)
+    record_usage(sdir, effective, spec, out, "answer" if answer else "failed", started,
+                 meta.get("billing_id"))
+    label = f"{provider} via {effective}" if effective else provider
+    if answer:
+        with open(os.path.join(sdir, "transcript.md"), "a", encoding="utf-8") as fh:
+            fh.write(f"\n\n## Request ({time.strftime('%Y-%m-%d %H:%M:%S')})\n\n{prompt}\n"
+                     f"\n## {label}\n\n{answer}\n")
+    if not answer:
+        problem = ars.redact("\n".join(x for x in (ev_err, (err or "")[-2000:]) if x.strip()), key)
+        if auto and effective == "muse-meta" and RR.classify(problem)[0] == "advance":
+            return _muse_failover(provider, sdir, meta, prompt, problem)
+        meta.update(state="failed", updated=time.time())
+        save_meta(sdir, meta)
+        kind = "out of credit" if ars.is_credit_error(problem) else f"no answer (exit {proc.returncode})"
+        die(f"{provider}: {kind}: {problem[:800]}", 3)
+    meta["session"] = sid
+    meta.update(state="idle", turns=meta.get("turns", 0) + 1, updated=time.time())
+    meta.pop("pid", None)
+    if effective:
+        meta["route"] = effective
+        meta.setdefault("visible", []).append({"q": prompt, "a": answer})
+    save_meta(sdir, meta)
+    return answer
+
+
 def sanitized_replay(meta):
     """Visible turns only (request + final answer), never tool records or
     private reasoning, for a cross-route Muse continuation (plan section 9)."""
@@ -716,8 +833,9 @@ def run_opencode(provider, sdir, meta, prompt, route=None):
     if provider == "deepseek" and meta.get("mode") == "implement":
         spec, effective = dict(ars.DEEPSEEK_IMPLEMENT), None
     with SessionLock(sdir):
-        if spec.get("engine") in ("antigravity", "codex"):
-            runner = run_codex_turn if spec["engine"] == "codex" else run_antigravity_turn
+        if spec.get("engine") in ars.SIGNED_IN_ENGINES:
+            runner = {"codex": run_codex_turn, "zcode": run_zcode_turn}.get(
+                spec["engine"], run_antigravity_turn)
             answer, sid, ev_err, err, rc = runner(provider, sdir, meta, prompt, spec)
             if not answer:
                 problem = ars.redact("\n".join(x for x in (ev_err, (err or "")[-2000:])
@@ -751,6 +869,8 @@ def run_opencode(provider, sdir, meta, prompt, route=None):
                 meta.setdefault("visible", []).append({"q": prompt, "a": answer})
             save_meta(sdir, meta)
             return answer
+        if spec.get("engine") == "muse-code":
+            return _run_muse_code_turn(provider, sdir, meta, prompt, spec, effective, auto)
         return _run_opencode_turn(provider, sdir, meta, prompt, spec, effective, auto)
 
 
@@ -849,17 +969,19 @@ def _muse_failover(provider, sdir, meta, prompt, first_error):
     )
     # The session's on-disk OpenCode profile still names the direct provider;
     # rewrite it for the alternate connection before the continuation runs.
-    write_config(sdir, provider, meta["agent"], READ_AGENT, spec=spec,
-                 cache=RR.cache_fields("muse-openrouter", meta.get("repo"), meta.get("name")),
-                 affinity_id=affinity_id)
+    if spec["engine"] == "opencode":
+        write_config(sdir, provider, meta["agent"], READ_AGENT, spec=spec,
+                     cache=RR.cache_fields("muse-openrouter", meta.get("repo"), meta.get("name")),
+                     affinity_id=affinity_id)
+    turn = _run_muse_code_turn if spec["engine"] == "muse-code" else _run_opencode_turn
     resume_context = sanitized_replay(meta) + "New request: "
     meta.update(state="failing-over", updated=time.time())
     save_meta(sdir, meta)
     previous_session = meta.get("session")
     meta["session"] = None
     try:
-        answer = _run_opencode_turn(provider, sdir, meta, prompt, spec, "muse-openrouter",
-                                    False, new_session=True, resume_context=resume_context)
+        answer = turn(provider, sdir, meta, prompt, spec, "muse-openrouter",
+                      False, new_session=True, resume_context=resume_context)
     except SystemExit as exc:
         meta["session"] = previous_session
         meta.update(state="failed", updated=time.time())
@@ -915,7 +1037,7 @@ def start(provider, name, repo, writable, base=None, route=None, billing_id=None
         spec = ars.DEEPSEEK_IMPLEMENT
     cache = RR.cache_fields(initial_route, top, name) if initial_route else None
     affinity_id = billing_id or RR.cache_affinity_id(initial_route or spec.get("route"), top, name)
-    if spec.get("engine") in ("antigravity", "codex"):
+    if spec.get("engine") in ars.NO_PROFILE_ENGINES:
         os.makedirs(os.path.join(sdir, "home"), exist_ok=True)
     else:
         write_config(sdir, provider, agent, WRITE_AGENT if writable else READ_AGENT, spec=spec,
@@ -1184,23 +1306,38 @@ def main(argv):
 
     if cmd == "doctor":
         ok = True
-        if ars.PROVIDERS[p].get("engine") == "antigravity":
+        # Check the engine and credential the live turn itself uses.
+        route_spec = ars.spec_for(p, args.route) if args.route in RR.routes() else None
+        shown = route_spec or ars.spec_for(p, ars.PROVIDERS[p].get("route"))
+        engine = shown.get("engine") or "opencode"
+        if engine == "antigravity":
             agy = ars.resolve_antigravity()
             print(f"agy: {agy or 'MISSING'}")
             ok &= bool(agy)
-        elif ars.PROVIDERS[p].get("engine") == "codex":
+        elif engine == "codex":
             codex = ars.resolve_codex()
             print(f"codex: {codex or 'MISSING'}")
             ok &= bool(codex)
+        elif engine == "zcode":
+            found = ars.resolve_zcode()
+            print(f"zcode: {found[0][-1] if found else 'MISSING'}")
+            ok &= bool(found)
+            if found and not os.environ.get("AI_REVIEW_SIMPLE_ZCODE"):
+                model = ars.zcode_configured_model(found[1])
+                print(f"zcode default model: {model or 'NOT SELECTED'}")
+                ok &= model == shown["model"]
         else:
-            oc = ars.resolve_opencode()
-            print(f"opencode: {oc or 'MISSING'}")
-            ok &= bool(oc)
-            route_spec = ars.spec_for(p, args.route) if args.route in RR.routes() else None
-            has_key = bool(RR.read_key(route_spec) if route_spec else ars.read_key(p))
-            print(f"{args.route if route_spec else p} key: {'present' if has_key else 'MISSING'}")
+            if engine == "deepseek-harness":
+                binary = RR.resolve_deepseek_harness()
+            elif engine == "muse-code":
+                binary = RR.resolve_muse_code()
+            else:
+                binary = ars.resolve_opencode()
+            print(f"{engine}: {binary or 'MISSING'}")
+            ok &= bool(binary)
+            has_key = bool(ars.read_key(shown))
+            print(f"{shown.get('route') or p} key: {'present' if has_key else 'MISSING'}")
             ok &= has_key
-        shown = ars.spec_for(p, args.route) if args.route in RR.routes() else ars.PROVIDERS[p]
         print(f"model: {shown['model'] or '(codex default)'}")
         if ok and args.live:
             import tempfile

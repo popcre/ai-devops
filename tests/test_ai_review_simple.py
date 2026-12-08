@@ -12,8 +12,11 @@ import textwrap
 import unittest
 from unittest import mock
 
+from opencode_engine_seam import production_env, use_opencode_engines
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "bin", "ai-review-simple")
+use_opencode_engines()
 
 
 def load_module():
