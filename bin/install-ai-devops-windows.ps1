@@ -1434,6 +1434,16 @@ if ($SkillsDryRun) {
 # ai-deepseek-agent reads, then check it exactly as DeepSeek does before a turn.
 # A failure here leaves the install incomplete (reported at the end).
 $script:InstallIncomplete = @()
+$installBash = Get-GitBash
+if (-not $installBash) {
+    $script:InstallIncomplete += 'Standalone ZCode CLI: Git Bash is required.'
+} else {
+    $zcodeSetup = (Join-Path $RepoPath 'bin\setup-zcode-cli.sh') -replace '\\', '/'
+    $probe = Invoke-NativeProbe -Command $installBash.Source -Arguments @('--noprofile', '--norc', $zcodeSetup)
+    if ($probe.ExitCode -ne 0) {
+        $script:InstallIncomplete += "Standalone ZCode CLI setup failed (exit $($probe.ExitCode))."
+    }
+}
 $deepseekBash = Get-GitBash
 $deepseekPython = Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not (Test-Path -LiteralPath (Join-Path $RepoPath 'bin\ai-deepseek-agent'))) {
@@ -1468,7 +1478,6 @@ if (-not (Test-Path -LiteralPath (Join-Path $RepoPath 'bin\ai-deepseek-agent')))
 # run repairs or refreshes the hook and then requalifies any reviewer whose
 # qualification the pulled code invalidated. The fast-forward above ran with
 # hooks disabled, so this is the only requalify for this run.
-$installBash = Get-GitBash
 
 # A review turn may only read Muse's protected key store. Prepare it before
 # requalification, outside any review, even if Muse Code is not yet installed.

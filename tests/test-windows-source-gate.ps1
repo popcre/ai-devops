@@ -690,6 +690,9 @@ try {
   $sourceGateAt=$bootstrap.IndexOf('-RepoPath $RepoPath -SourceGateOnly -ExpectedHead $sourceSha')
   $runnerAt=$bootstrap.IndexOf('if ($GitHubRunnerHost) {')
   $wingetConfigAt=$bootstrap.IndexOf('winget configure -f $configuration')
+  $reviewPrerequisitesAt=$bootstrap.IndexOf('$hasPython313 =')
+  Assert ($reviewPrerequisitesAt -gt $bootstrap.LastIndexOf('$sourceSha = Assert-ReadyRepository $RepoPath') -and
+    $reviewPrerequisitesAt -lt $sourceGateAt) 'bootstrap must validate the checkout before installing reviewer prerequisites'
   Assert ($sourceGateAt -gt $bootstrap.IndexOf('Clone failed.') -and $sourceGateAt -lt $runnerAt -and $sourceGateAt -lt $wingetConfigAt) `
     'bootstrap source gate must precede runner and WinGet configuration mutations on clone and existing checkout'
   # Windows PowerShell 5.1 String.Split(string) splits on characters; count
@@ -698,12 +701,17 @@ try {
   Assert ($bootstrap.IndexOf('if (-not $SkipMachineSetup -and -not $TestOnly)') -gt $sourceGateAt) `
     'SkipMachineSetup may not bypass bootstrap source authorization'
   $setup = Get-Content -Raw (Join-Path $root 'bin\setup-machine.ps1')
+  Assert ($bootstrap.Contains('-File $setup -RepoPath $RepoPath -ExpectedHead $sourceSha') -and
+    $setup.Contains('Machine setup source moved after bootstrap verified it.')) 'delegated Windows setup must keep the bootstrap source pin'
   $setupGateAt=$setup.IndexOf('-RepoPath $RepoPath -SourceGateOnly -ExpectedHead $sourceTarget')
   Assert ($setupGateAt -gt 0 -and $setupGateAt -lt $setup.IndexOf('Copy-Item -LiteralPath $codexPortableTemplate') -and
     $setupGateAt -lt $setup.IndexOf('Ensure-Winget "GitHub.cli"')) `
     'direct setup must authorize source before copying configuration or installing non-Git packages'
   Assert ($setup.Contains('Guarded ai-devops installation failed; machine setup cannot continue.')) `
     'direct setup must stop when its full guarded installer fails'
+  Assert ($source.IndexOf('bin\setup-zcode-cli.sh') -ge 0 -and
+    $source.IndexOf('bin\setup-zcode-cli.sh') -lt $source.IndexOf('Refreshing managed command launchers') -and
+    -not $setup.Contains('bin\setup-zcode-cli.sh')) 'the Windows update must install standalone ZCode before reporting the launcher receipt'
   $legacySetup = Get-Content -Raw (Join-Path $root 'bin\setup_dev_computer_internal.ps1')
   $legacyGateAt=$legacySetup.IndexOf('-RepoPath $sourceRepo -SourceGateOnly -ExpectedHead $sourceTarget')
   Assert ($legacyGateAt -gt 0 -and $legacyGateAt -lt $legacySetup.IndexOf('Start-Transcript -Path $logFile') -and

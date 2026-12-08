@@ -858,12 +858,15 @@ elif [ -s "$INVOKING_HOME/.config/ai-devops/op-service-account" ]; then
     "$REPO_ROOT/bin/setup-opencode-glm.sh"
   run_user_stage required "Protected Muse review profile" \
     "$REPO_ROOT/bin/setup-opencode-muse.sh"
-  run_user_stage required "DeepSeek Harness (reviewer engine, pinned $(tr -d ' \t\r\n' < "$REPO_ROOT/config/deepseek-harness/version"))" \
-    "$REPO_ROOT/bin/setup-deepseek-harness.sh"
 else
   stage_results+=("SKIP\toptional\tOpenCode GLM server (no protected token)")
   stage_results+=("SKIP\toptional\tProtected Muse review profile (OpenCode unavailable)")
   info "  No 1Password service-account token yet — skipping. Run: setup-opencode-glm.sh"
+fi
+
+if dev_user_known; then
+  run_user_stage required "DeepSeek Harness (reviewer engine, pinned $(tr -d ' \t\r\n' < "$REPO_ROOT/config/deepseek-harness/version"))" \
+    "$REPO_ROOT/bin/setup-deepseek-harness.sh"
 fi
 
 # Explicit opt-in only. The absent activation record preserves the existing

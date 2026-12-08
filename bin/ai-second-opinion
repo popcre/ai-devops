@@ -1311,8 +1311,9 @@ def main(argv):
                   "no API key file needed.")
             return 0
         if_missing = "--if-missing" in argv
-        # A route (e.g. muse-openrouter) has its own key file and 1Password item.
-        ref = route if route in OP_REFS else p
+        # A route (explicit or provider default) can have its own 1Password item.
+        credential_route = route or ars.PROVIDERS[p].get("route")
+        ref = credential_route if credential_route in OP_REFS else p
         key_file = (RR.routes()[route]["key_file"] if route in RR.routes()
                     else ars.PROVIDERS[p]["key_file"])
         secrets = os.environ.get("AI_REVIEW_SIMPLE_SECRETS_DIR",
@@ -1325,13 +1326,14 @@ def main(argv):
             print(f"{p}: key store already present")
             return 0
         key = "" if sys.stdin.isatty() else sys.stdin.readline().strip()
-        if not key and OP_REFS.get(ref) and shutil.which("op"):
+        op = shutil.which("op") if not key and ref in OP_REFS else None
+        if op:
             env = dict(os.environ)
             tok = os.path.expanduser("~/.config/ai-devops/op-service-account")
             if not env.get("OP_SERVICE_ACCOUNT_TOKEN") and os.path.isfile(tok):
                 with open(tok) as fh:
                     env["OP_SERVICE_ACCOUNT_TOKEN"] = fh.read().strip()
-            r = subprocess.run(["op", "read", OP_REFS[ref]], env=env, stdin=subprocess.DEVNULL,
+            r = subprocess.run([op, "read", OP_REFS[ref]], env=env, stdin=subprocess.DEVNULL,
                                capture_output=True, text=True, timeout=120)
             key = r.stdout.strip() if r.returncode == 0 else ""
         if not key:

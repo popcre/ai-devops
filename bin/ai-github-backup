@@ -79,8 +79,35 @@ keep_ref() { # mirror ref old-object namespace log-message
   cur="$(git -C "$1" rev-parse -q --verify "$t")"
   [ "$cur" = "$3" ] && return 0
   [ -z "$cur" ] || t="$t.${3:0:12}"
+  cur="$(git -C "$1" rev-parse -q --verify "$t")"
+  if [ -n "$cur" ] && [ "$cur" != "$3" ] || ! git -C "$1" update-ref "$t" "$3" 2>/dev/null; then
+    # A repo can have used both release and release/v2 over time. Use a
+    # prefix-free name when their preserved refs cannot coexist by path.
+    local ref_id
+    ref_id="$(printf '%s\n' "$4/$2" | git -C "$1" hash-object --stdin)" || return 1
+    t="refs/backup-conflicts/by-object/$ref_id/$3"
+    git -C "$1" update-ref "$t" "$3" || return 1
+  fi
   log "WARN $5; the old version is kept as $t"
-  git -C "$1" update-ref "$t" "$3"
+}
+
+ref_at_or_before() { # mirror ref older newer
+  [ "$3" = "$4" ] || { [[ "$2" != refs/tags/* ]] &&
+    git -C "$1" merge-base --is-ancestor "$3" "$4" 2>/dev/null; }
+}
+
+write_backup_ref() { # mirror ref object label
+  local m="$1" ref="$2" refs old name moved=0
+  git -C "$m" update-ref "$ref" "$3" 2>/dev/null && return 0
+  refs="$(git -C "$m" for-each-ref --format='%(objectname) %(refname)')" || return 1
+  while read -r old name; do
+    if [[ -n "$name" && ( "$name" == "$ref/"* || "$ref" == "$name/"* ) ]]; then
+      keep_ref "$m" "$name" "$old" ref-names "$4: archived $name before creating $ref" || return 1
+      git -C "$m" update-ref -d "$name" "$old" || return 1
+      moved=1
+    fi
+  done <<< "$refs"
+  [ "$moved" -eq 1 ] && git -C "$m" update-ref "$ref" "$3"
 }
 
 # Every forced update goes through here: the remote refs are fetched aside,
@@ -94,10 +121,10 @@ safe_fetch() { # mirror remote label ref-pattern... (refs/heads/* ...)
   git -C "$m" fetch --quiet --no-tags --refmap= "$r" "${specs[@]}" || return 1
   while read -r new ref; do
     ref="refs/${ref#refs/incoming/}"; old="$(git -C "$m" rev-parse -q --verify "$ref")"
-    if [ -n "$old" ] && [ "$old" != "$new" ] && ! git -C "$m" merge-base --is-ancestor "$old" "$new" 2>/dev/null; then
+    if [ -n "$old" ] && ! ref_at_or_before "$m" "$ref" "$old" "$new"; then
       keep_ref "$m" "$ref" "$old" archive "$l: GitHub rewrote $ref" || return 1
     fi
-    git -C "$m" update-ref "$ref" "$new" || return 1
+    write_backup_ref "$m" "$ref" "$new" "$l" || return 1
   done < <(git -C "$m" for-each-ref --format='%(objectname) %(refname)' refs/incoming)
   git -C "$m" for-each-ref --format='delete %(refname)' refs/incoming | git -C "$m" update-ref --stdin
 }
@@ -106,6 +133,10 @@ safe_fetch() { # mirror remote label ref-pattern... (refs/heads/* ...)
 # to the NAS or Dropbox: an older local copy could replace richer off-site
 # history. Paths are relative to bundles/.
 hold_copy() { printf '%s\n' "$1" >> "$ROOT/.work/hold"; }
+
+dropbox_source_available() {
+  [ -n "${GITHUB_BACKUP_DROPBOX:-}" ] || [ -e "$DROPBOX_ROOT/.dropbox" ]
+}
 
 # Build a new mirror from EVERY archived copy of one bundle (local, Dropbox,
 # NAS) so no ref kept by any of them is lost: a ref missing from one copy is
@@ -116,34 +147,44 @@ hold_copy() { printf '%s\n' "$1" >> "$ROOT/.work/hold"; }
 # reaches the NAS or Dropbox) and the others are used; any other archive that
 # cannot be read fails the repository.
 # Returns 0 seeded, 1 failed (logged), 2 no archive exists.
-seed_mirror() { # mirror bundles/<owner>/<repo>[.wiki].bundle origin-url label
-  local m="$1" rel="$2" nas_seed="$ROOT/.work/seed.$$" i new ref old src seeds=() names=()
+seed_mirror() ( # mirror bundles/<owner>/<repo>[.wiki].bundle origin-url label
+  local target="$1" rel="$2" nas_seed="$ROOT/.work/seed.$$" m="" initialized=0
+  local i new ref old src seeds=() names=()
+  trap 'rm -f -- "$nas_seed"; [ -z "$m" ] || rm -rf -- "$m"' EXIT
+  dropbox_source_available || { log "WARN $4: Dropbox archive is unavailable for seeding"; return 1; }
   [ -s "$ROOT/$rel" ] && seeds+=("$ROOT/$rel") && names+=(local)
   [ -s "$DROPBOX/$rel" ] && seeds+=("$DROPBOX/$rel") && names+=(dropbox)
   "${sink[@]}" "f='$dest/$rel'; [ ! -e \"\$f\" ] || cat \"\$f\"" > "$nas_seed" 2>/dev/null ||
-    { log "WARN $4: could not read its archived bundle"; rm -f "$nas_seed"; return 1; }
+    { log "WARN $4: could not read its archived bundle"; return 1; }
   [ -s "$nas_seed" ] && seeds+=("$nas_seed") && names+=(nas)
-  [ "${#seeds[@]}" -gt 0 ] || { rm -f "$nas_seed"; return 2; }
+  [ "${#seeds[@]}" -gt 0 ] || return 2
+  m="$(mktemp -d "$target.seed.XXXXXX")" || return 1
   for i in "${!seeds[@]}"; do
-    if [ -d "$m" ]; then git -C "$m" fetch --quiet "${seeds[$i]}" "+refs/*:refs/seed/$i/*" 2>/dev/null
-    else git clone --quiet --mirror "${seeds[$i]}" "$m" 2>/dev/null && git -C "$m" remote set-url origin "$3"; fi && continue
+    if [ "$initialized" -eq 1 ]; then
+      git -C "$m" fetch --quiet --no-tags "${seeds[$i]}" "+refs/*:refs/seed/$i/*" 2>/dev/null && continue
+    elif git clone --quiet --mirror "${seeds[$i]}" "$m" 2>/dev/null; then
+      git -C "$m" remote set-url origin "$3" || return 1
+      initialized=1
+      continue
+    fi
     if [ "${names[$i]}" = local ] && mkdir -p "$ROOT/quarantine/${rel%/*}" && mv -f "$ROOT/$rel" "$ROOT/quarantine/$rel.$(date +%s)"; then
       log "WARN $4: local archived bundle is unreadable; moved to quarantine/"; continue
     fi
-    log "WARN $4: could not read its archived bundle"; rm -rf "$m" "$nas_seed"; return 1
+    log "WARN $4: could not read its archived bundle"; return 1
   done
   rm -f "$nas_seed"
-  [ -d "$m" ] || return 1   # only the quarantined local copy existed
+  [ "$initialized" -eq 1 ] || return 1   # only the quarantined local copy existed
   while read -r new ref; do
     src="${ref#refs/seed/}"; src="${names[${src%%/*}]}"; ref="refs/${ref#refs/seed/*/}"; old="$(git -C "$m" rev-parse -q --verify "$ref")"
-    if [ -z "$old" ] || git -C "$m" merge-base --is-ancestor "$old" "$new" 2>/dev/null; then
-      git -C "$m" update-ref "$ref" "$new" || { rm -rf "$m"; return 1; }
-    elif ! git -C "$m" merge-base --is-ancestor "$new" "$old" 2>/dev/null; then
-      keep_ref "$m" "$ref" "$new" "$src" "$4: archived bundles hold diverged histories of $ref (the $src copy)" || { rm -rf "$m"; return 1; }
+    if [ -z "$old" ] || ref_at_or_before "$m" "$ref" "$old" "$new"; then
+      write_backup_ref "$m" "$ref" "$new" "$4" || return 1
+    elif ! ref_at_or_before "$m" "$ref" "$new" "$old"; then
+      keep_ref "$m" "$ref" "$new" "$src" "$4: archived bundles hold diverged histories of $ref (the $src copy)" || return 1
     fi
   done < <(git -C "$m" for-each-ref --format='%(objectname) %(refname)' refs/seed)
-  git -C "$m" for-each-ref --format='delete %(refname)' refs/seed | git -C "$m" update-ref --stdin
-}
+  git -C "$m" for-each-ref --format='delete %(refname)' refs/seed | git -C "$m" update-ref --stdin || return 1
+  mv -T -- "$m" "$target"
+)
 
 backup_repo() { # owner/name has_wiki
   local full="$1" wiki="$2" mirror="$ROOT/mirrors/$1.git" meta="$ROOT/meta/$1" bundle="$ROOT/bundles/$1.bundle"
@@ -189,32 +230,34 @@ backup_repo() { # owner/name has_wiki
       else log "WARN $full: Git LFS fetch failed: $(printf '%s' "$lerr" | tail -1)"; rc=1; fi
     fi
   fi
+  [ "$rc" -eq 0 ] || hold_copy "$full.bundle"
   if [ "$wiki" = true ]; then
-    local wm="$ROOT/mirrors/$full.wiki.git"
+    local wm="$ROOT/mirrors/$full.wiki.git" wiki_rc=0
     # GitHub reports has_wiki=true for repos that never made a wiki page, so a
     # first clone that finds nothing is normal; a known wiki that stops
     # updating is a failure.
     if [ -d "$wm" ]; then
-      safe_fetch "$wm" origin "$full wiki" 'refs/*' 2>/dev/null || { log "WARN $full: wiki update failed"; rc=1; }
+      safe_fetch "$wm" origin "$full wiki" 'refs/*' 2>/dev/null || { log "WARN $full: wiki update failed"; wiki_rc=1; }
     else
       # A new wiki mirror starts from its archived bundles, like the code mirror.
       seed_mirror "$wm" "bundles/$full.wiki.bundle" "$GIT_BASE/$full.wiki.git" "$full wiki"; local wseed=$?
-      if [ "$wseed" = 1 ]; then rc=1; hold_copy "$full.wiki.bundle"
+      if [ "$wseed" = 1 ]; then wiki_rc=1
       elif [ "$wseed" = 0 ]; then
-        safe_fetch "$wm" origin "$full wiki" 'refs/*' 2>/dev/null || { log "WARN $full: wiki update failed"; rc=1; }
+        safe_fetch "$wm" origin "$full wiki" 'refs/*' 2>/dev/null || { log "WARN $full: wiki update failed"; wiki_rc=1; }
       else
       local werr
       if ! werr="$(git clone --quiet --mirror "$GIT_BASE/$full.wiki.git" "$wm" 2>&1)"; then
         rm -rf "$wm"
         case "$werr" in *"not found"*|*"does not appear to be a git repository"*) ;;  # no wiki pages yet
-          *) log "WARN $full: wiki clone failed"; rc=1 ;; esac
+          *) log "WARN $full: wiki clone failed"; wiki_rc=1 ;; esac
       fi
       fi
     fi
-    if [ -d "$wm" ] && [ -n "$(git -C "$wm" for-each-ref --count=1)" ]; then
+    if [ "$wiki_rc" -eq 0 ] && [ -d "$wm" ] && [ -n "$(git -C "$wm" for-each-ref --count=1)" ]; then
       git -C "$wm" bundle create --quiet "$bundle.wiki.tmp" --all 2>/dev/null && mv -f "$bundle.wiki.tmp" "${bundle%.bundle}.wiki.bundle" ||
-        { rm -f "$bundle.wiki.tmp"; log "WARN $full: wiki bundle failed"; rc=1; }
+        { rm -f "$bundle.wiki.tmp"; log "WARN $full: wiki bundle failed"; wiki_rc=1; }
     fi
+    if [ "$wiki_rc" -ne 0 ]; then hold_copy "$full.wiki.bundle"; rc=1; fi
   fi
   local ep
   for ep in "issues?state=all&per_page=100:issues" "issues/comments?per_page=100:issue-comments" \
@@ -304,7 +347,7 @@ do_run() {
   fi
   # The default folder must be the real Dropbox (its .dropbox marker), never
   # an unsynced folder that happens to share the name.
-  if [ -z "${GITHUB_BACKUP_DROPBOX:-}" ] && [ ! -e "$DROPBOX_ROOT/.dropbox" ]; then
+  if ! dropbox_source_available; then
     log "ERROR $DROPBOX_ROOT is not a synced Dropbox folder (no .dropbox marker); link it to the Windows Dropbox folder"
   else
   for dtry in 1 2 3; do
