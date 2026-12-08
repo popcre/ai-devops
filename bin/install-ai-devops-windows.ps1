@@ -1436,7 +1436,9 @@ if ($SkillsDryRun) {
 $script:InstallIncomplete = @()
 $deepseekBash = Get-GitBash
 $deepseekPython = Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $deepseekBash -or -not $deepseekPython) {
+if (-not (Test-Path -LiteralPath (Join-Path $RepoPath 'bin\ai-deepseek-agent'))) {
+    Write-Note 'DeepSeek reviewer files are not in this checkout; DeepSeek setup skipped.'
+} elseif (-not $deepseekBash -or -not $deepseekPython) {
     $script:InstallIncomplete += 'DeepSeek reviewer: Git Bash and Python are required.'
 } else {
     $deepseekFailures = @()
