@@ -68,6 +68,15 @@ check "check fails with no success" '! bash "$tool" --check >/dev/null'
 # One transient API error is retried and does not fail the run (#3114).
 FLAKY_PULLS="$work/flaky.once" bash "$tool" run >/dev/null 2>&1; check "transient pulls error is retried, run succeeds" '[ $? -eq 0 ] && [ -f "$work/flaky.once" ] && [ -f "$work/root/meta/acme/app/pulls.json" ]'
 
+# A file briefly locked by the Dropbox client fails one rsync; the copy is retried.
+mkdir -p "$work/flakyrsync"; real_rsync="$(command -v rsync)"
+printf '#!/usr/bin/env bash
+if [ ! -f "%s" ]; then : > "%s"; exit 23; fi
+exec "%s" "$@"
+' "$work/rsync.once" "$work/rsync.once" "$real_rsync" > "$work/flakyrsync/rsync"
+chmod +x "$work/flakyrsync/rsync"
+PATH="$work/flakyrsync:$PATH" bash "$tool" run >/dev/null 2>&1; check "transient Dropbox copy error is retried, run succeeds" '[ $? -eq 0 ] && [ -f "$work/rsync.once" ] && jq -e ".copies_ok" "$work/root/last-run.json" >/dev/null'
+
 # A failing API call must not wipe the last good metadata.
 GITHUB_BACKUP_FAIL_META=1 bash "$tool" run >/dev/null 2>&1
 check "failed metadata fetch keeps last good repo.json and issues.json" 'jq -e .full_name "$work/root/meta/acme/app/repo.json" >/dev/null && [ "$(jq length "$work/root/meta/acme/app/issues.json")" = 2 ]'

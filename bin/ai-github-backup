@@ -187,10 +187,16 @@ do_run() {
   else
     rm -f "$started"; log "ERROR NAS copy failed: $(grep -v -i -E 'post-quantum|store now|pq.html|server may' "$nas_err" | tail -2)"; copies_ok=0
   fi
-  if mkdir -p "$DROPBOX" && rsync -a --delete-after "$ROOT/bundles/" "$DROPBOX/bundles/" &&
-     rsync -a --delete-after "$ROOT/meta/" "$DROPBOX/meta/" &&
-     { [ ! -d "$ROOT/lfs" ] || rsync -a "$ROOT/lfs/" "$DROPBOX/lfs/"; }; then log "Dropbox copy: ok"
-  else log "ERROR Dropbox copy failed"; copies_ok=0; fi
+  # The Dropbox client can briefly lock a file it is uploading (rename gets
+  # "Permission denied" on a Windows-mounted folder), so retry the copy.
+  local dtry dbx_ok=0
+  for dtry in 1 2 3; do
+    if mkdir -p "$DROPBOX" && rsync -a --delete-after "$ROOT/bundles/" "$DROPBOX/bundles/" &&
+       rsync -a --delete-after "$ROOT/meta/" "$DROPBOX/meta/" &&
+       { [ ! -d "$ROOT/lfs" ] || rsync -a "$ROOT/lfs/" "$DROPBOX/lfs/"; }; then dbx_ok=1; break; fi
+    [ "$dtry" -lt 3 ] && sleep "$API_RETRY_DELAY"
+  done
+  if [ "$dbx_ok" = 1 ]; then log "Dropbox copy: ok"; else log "ERROR Dropbox copy failed"; copies_ok=0; fi
 
   local status=ok
   [ "$failed" -eq 0 ] && [ "$copies_ok" -eq 1 ] || status=failed
