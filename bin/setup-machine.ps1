@@ -356,35 +356,8 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 if (Get-Command uv -ErrorAction SilentlyContinue) { Ok "uv" } else { Warn "uv not found; the Windows-MCP extension will not start until it is installed." }
 
 # --------------------------------------------------------------------------
-# 2. Repo + skills + global files (delegates to the existing installer)
-# --------------------------------------------------------------------------
-Step "Installing ai-devops repo, skills and global instruction files"
-$existingInstaller = Join-Path $RepoPath "bin\install-ai-devops-windows.ps1"
-if (Test-Path $existingInstaller) {
-  & powershell -ExecutionPolicy Bypass -File $existingInstaller -RepoPath $RepoPath -ExpectedHead $sourceTarget
-} else {
-  throw 'Guarded ai-devops installer disappeared after source verification.'
-}
-if ($LASTEXITCODE -ne 0) { throw 'Guarded ai-devops installation failed; machine setup cannot continue.' }
-
-# --------------------------------------------------------------------------
-# 2b. Git commit identity.
-#     Git has no default identity. With none configured it does NOT stop - it
-#     silently invents one from the Windows/AD account and stamps it on every
-#     commit. That is how 231 wrong-identity commits reached merged dflow
-#     history before anyone noticed. useConfigOnly makes Git fail loudly
-#     instead of guessing if the config is ever lost.
-#     Set natively here (not via the bash script) so it lands in the Windows
-#     profile that native Git and every GUI tool actually read.
-# --------------------------------------------------------------------------
-Step "Pinning Git commit identity"
-git config --global user.name  "Albert Hazan"
-git config --global user.email "u2giants@users.noreply.github.com"
-git config --global user.useConfigOnly true
-Note ("Git identity: " + (git config --global --get user.email) + "  (auto-guess disabled)")
-
-# --------------------------------------------------------------------------
-# 3. The one bootstrap secret: the service-account token (paste once)
+# 3. The one bootstrap secret: the service-account token (paste once).
+#    Saved before the installer runs: its required DeepSeek setup reads it.
 # --------------------------------------------------------------------------
 Step "Service-account token (vault-locked to 'vibe_coding')"
 New-Item -ItemType Directory -Force -Path $CfgDir | Out-Null
@@ -414,6 +387,34 @@ $env:OP_SERVICE_ACCOUNT_TOKEN = $Token.Trim()
 $who = (op whoami 2>$null | Out-String)
 if ($who -match "SERVICE_ACCOUNT") { Ok "Token authenticates as a scoped SERVICE ACCOUNT" }
 else { Warn "op whoami did not confirm a service account; check the token." }
+
+# --------------------------------------------------------------------------
+# 2. Repo + skills + global files (delegates to the existing installer)
+# --------------------------------------------------------------------------
+Step "Installing ai-devops repo, skills and global instruction files"
+$existingInstaller = Join-Path $RepoPath "bin\install-ai-devops-windows.ps1"
+if (Test-Path $existingInstaller) {
+  & powershell -ExecutionPolicy Bypass -File $existingInstaller -RepoPath $RepoPath -ExpectedHead $sourceTarget
+} else {
+  throw 'Guarded ai-devops installer disappeared after source verification.'
+}
+if ($LASTEXITCODE -ne 0) { throw 'Guarded ai-devops installation failed; machine setup cannot continue.' }
+
+# --------------------------------------------------------------------------
+# 2b. Git commit identity.
+#     Git has no default identity. With none configured it does NOT stop - it
+#     silently invents one from the Windows/AD account and stamps it on every
+#     commit. That is how 231 wrong-identity commits reached merged dflow
+#     history before anyone noticed. useConfigOnly makes Git fail loudly
+#     instead of guessing if the config is ever lost.
+#     Set natively here (not via the bash script) so it lands in the Windows
+#     profile that native Git and every GUI tool actually read.
+# --------------------------------------------------------------------------
+Step "Pinning Git commit identity"
+git config --global user.name  "Albert Hazan"
+git config --global user.email "u2giants@users.noreply.github.com"
+git config --global user.useConfigOnly true
+Note ("Git identity: " + (git config --global --get user.email) + "  (auto-guess disabled)")
 
 # Dev-class Windows computers get the same mailbox-scoped Azure CLI entrypoint
 # as Ubuntu. The helper resolves its app identity from private config and writes
