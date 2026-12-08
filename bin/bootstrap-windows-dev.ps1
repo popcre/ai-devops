@@ -7,6 +7,8 @@ delegates secret-backed machine configuration to setup-machine.ps1.
 param(
   [string]$RepoPath = 'C:\repos\ai-devops',
   [string]$RepoUrl = 'https://github.com/popcre/ai-devops.git',
+  [ValidatePattern('^[0-9a-f]{40}$')]
+  [string]$ExpectedHead,
   [string]$AnsibleRepoPath = 'C:\repos\ansible',
   [string]$AnsibleRepoUrl = 'https://github.com/u2giants/ansible.git',
   [switch]$SkipMachineSetup,
@@ -63,16 +65,22 @@ function Assert-ReadyRepository([string]$Path) {
   if ($script:LastGitExitCode -ne 0) { throw 'Could not resolve the ai-devops HEAD.' }
   $remoteHead = Invoke-GitCommand @('-C', $Path, 'rev-parse', 'origin/main')
   if ($script:LastGitExitCode -ne 0) { throw 'Could not resolve ai-devops origin/main.' }
-  if ($head.Trim() -ne $remoteHead.Trim()) {
-    if ($TestOnly) { throw 'The ai-devops checkout is not exactly equal to origin/main; TestOnly will not update it.' }
-    $counts = Invoke-GitCommand @('-C', $Path, 'rev-list', '--left-right', '--count', 'HEAD...origin/main')
+  $targetHead = $remoteHead.Trim()
+  if ($ExpectedHead) {
+    Invoke-GitCommand @('-C', $Path, 'merge-base', '--is-ancestor', $ExpectedHead, $targetHead) | Out-Null
+    if ($script:LastGitExitCode -ne 0) { throw 'The expected bootstrap source is not merged into origin/main.' }
+    $targetHead = $ExpectedHead
+  }
+  if ($head.Trim() -ne $targetHead) {
+    if ($TestOnly) { throw 'The ai-devops checkout is not exactly equal to the selected target; TestOnly will not update it.' }
+    $counts = Invoke-GitCommand @('-C', $Path, 'rev-list', '--left-right', '--count', "HEAD...$targetHead")
     if ($script:LastGitExitCode -ne 0) { throw 'Could not compare ai-devops with origin/main.' }
     $parts = @($counts -split '\s+') | Where-Object { $_ }
     if ($parts.Count -ne 2 -or [int]$parts[0] -ne 0) {
       throw 'The ai-devops checkout is ahead of or diverged from origin/main; refusing machine changes.'
     }
   }
-  return $remoteHead.Trim()
+  return $targetHead
 }
 
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -82,6 +90,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     '-RepoPath', "`"$RepoPath`"", '-RepoUrl', "`"$RepoUrl`"",
     '-AnsibleRepoPath', "`"$AnsibleRepoPath`"", '-AnsibleRepoUrl', "`"$AnsibleRepoUrl`""
   )
+  if ($ExpectedHead) { $elevatedArgs += @('-ExpectedHead', $ExpectedHead) }
   foreach ($switchName in @('SkipMachineSetup','SkipRemoteAccess','SkipAnsibleController','GitHubRunnerHost','TestOnly')) {
     if ((Get-Variable $switchName -ValueOnly)) { $elevatedArgs += "-$switchName" }
   }
@@ -104,6 +113,19 @@ try {
     winget install --id Git.Git -e --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
     if ($LASTEXITCODE -ne 0) { throw "Git installation failed with exit code $LASTEXITCODE." }
     Refresh-Path
+  }
+
+  if (Test-Path (Join-Path $RepoPath '.git')) {
+    $sourceSha = Assert-ReadyRepository $RepoPath
+  } elseif ($TestOnly) {
+    throw "Repository is absent at $RepoPath; TestOnly never clones."
+  } else {
+    Assert-AiDevOpsRepoIdentity -Key 'ai-devops' -Identity (Get-CanonicalRemote $RepoUrl) `
+      -Message "RepoUrl is not the canonical ai-devops repository: $RepoUrl"
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $RepoPath) | Out-Null
+    Invoke-GitCommand @('clone', '--branch', 'main', '--single-branch', $RepoUrl, $RepoPath) | Out-Host
+    if ($script:LastGitExitCode -ne 0) { throw 'Clone failed. Verify network access to the public ai-devops repository.' }
+    $sourceSha = Assert-ReadyRepository $RepoPath
   }
 
   if (-not $TestOnly) {
@@ -138,19 +160,6 @@ try {
     Add-Result 'Review prerequisites' 'OK' "$jqVersion; $python3Version"
   }
 
-  if (Test-Path (Join-Path $RepoPath '.git')) {
-    $sourceSha = Assert-ReadyRepository $RepoPath
-  } elseif ($TestOnly) {
-    throw "Repository is absent at $RepoPath; TestOnly never clones."
-  } else {
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $RepoPath) | Out-Null
-    Assert-AiDevOpsRepoIdentity -Key 'ai-devops' -Identity (Get-CanonicalRemote $RepoUrl) `
-      -Message "RepoUrl is not the canonical ai-devops repository: $RepoUrl"
-    Invoke-GitCommand @('clone', '--branch', 'main', '--single-branch', $RepoUrl, $RepoPath) | Out-Host
-    if ($script:LastGitExitCode -ne 0) { throw 'Clone failed. Verify network access to the public ai-devops repository.' }
-    $sourceSha = Assert-ReadyRepository $RepoPath
-  }
-
   if (-not $TestOnly) {
     # Always check the installed receipt and full protected release range,
     # including an already advanced checkout and a newly cloned checkout.
@@ -164,7 +173,7 @@ try {
     }
     Add-Result 'Source authorization' 'OK' "Pinned installed source at $sourceSha."
   }
-  Add-Result 'Repository' 'OK' "Canonical clean main equals origin/main at $sourceSha."
+  Add-Result 'Repository' 'OK' "Canonical clean main at merged source $sourceSha."
 
   if ($GitHubRunnerHost) {
     $smartAppControl = Join-Path $RepoPath 'bin\reconcile-smart-app-control.ps1'
@@ -287,7 +296,7 @@ try {
     $setup = Join-Path $RepoPath 'bin\setup-machine.ps1'
     $pwsh = Get-Command pwsh -ErrorAction SilentlyContinue
     if (-not $pwsh) { throw 'PowerShell 7 was installed but is not visible yet. Open a new terminal and rerun.' }
-    & $pwsh.Source -NoProfile -ExecutionPolicy Bypass -File $setup -RepoPath $RepoPath -SkipRailwayCliReconcile
+    & $pwsh.Source -NoProfile -ExecutionPolicy Bypass -File $setup -RepoPath $RepoPath -ExpectedHead $sourceSha -SkipRailwayCliReconcile
     if ($LASTEXITCODE -ne 0) { throw "AI DevOps machine setup failed with exit code $LASTEXITCODE." }
     Add-Result 'AI DevOps configuration' 'OK' 'Skills, managed dotfiles, SSH, MCPs, and runtime 1Password references reconciled.'
   } else {

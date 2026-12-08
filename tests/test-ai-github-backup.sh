@@ -295,6 +295,50 @@ w_old="$(git -C "$wm" rev-parse refs/heads/master)"
 WIKI=true bash "$tool" run >/dev/null 2>&1; rc=$?
 check "wiki force-push keeps the old wiki history" '[ $rc -eq 0 ] && [ "$(git -C "$wm" rev-parse refs/backup-conflicts/archive/heads/master)" = "$w_old" ] && [ "$(git -C "$wm" rev-parse refs/heads/master)" != "$w_old" ] && heads "$work/nas/bundles/acme/app.wiki.bundle" | grep -q "^$w_old refs/backup-conflicts/archive/heads/master"'
 
+git -C "$work/src" tag -am first signed-name
+git -C "$work/src" push -q origin refs/tags/signed-name
+git -C "$work/src" push -q origin HEAD~1:refs/heads/release
+bash "$tool" run >/dev/null 2>&1
+original_tag="$(git -C "$m" rev-parse refs/tags/signed-name)"
+original_release="$(git -C "$m" rev-parse refs/heads/release)"
+git -C "$work/src" tag -afm second signed-name >/dev/null
+git -C "$work/src" push -qf origin refs/tags/signed-name
+git -C "$work/src" push -q origin :refs/heads/release
+git -C "$work/src" push -q origin HEAD:refs/heads/release/v2
+bash "$tool" run >/dev/null 2>&1; rc=$?
+check "annotated tag rewrites preserve the previous tag object" '[ "$rc" -eq 0 ] && heads "$work/nas/bundles/acme/app.bundle" | grep -q "^$original_tag refs/backup-conflicts/archive/tags/signed-name$"'
+check "retained branch names permit a new child ref" '[ "$rc" -eq 0 ] && git -C "$m" show-ref --verify refs/heads/release/v2 >/dev/null && heads "$work/nas/bundles/acme/app.bundle" | grep -q "^$original_release refs/backup-conflicts/ref-names/heads/release$"'
+nested_release="$(git -C "$m" rev-parse refs/heads/release/v2)"
+git -C "$work/src" push -q origin :refs/heads/release/v2
+git -C "$work/src" push -q origin HEAD~1:refs/heads/release
+bash "$tool" run >/dev/null 2>&1; rc=$?
+check "retained child names permit a returning parent ref" '[ "$rc" -eq 0 ] && git -C "$m" show-ref --verify refs/heads/release >/dev/null && heads "$work/nas/bundles/acme/app.bundle" | grep -q "^$nested_release refs/backup-conflicts/by-object/"'
+
+mkbundle "$work/offline.bundle" refs/heads/only-returning-dropbox returning
+mkdir -p "$work/returning/backups/github/bundles/acme"
+cp "$work/offline.bundle" "$work/returning/backups/github/bundles/acme/app.bundle"
+touch "$work/returning/.dropbox"
+rm -rf "$m"
+mv "$work/returning" "$work/unmounted"
+env -u GITHUB_BACKUP_DROPBOX GITHUB_BACKUP_DROPBOX_ROOT="$work/returning" bash "$tool" run >/dev/null 2>&1; rc=$?
+check "missing Dropbox prevents publishing a partially seeded mirror" '[ "$rc" -ne 0 ] && [ ! -e "$m" ]'
+mv "$work/unmounted" "$work/returning"
+env -u GITHUB_BACKUP_DROPBOX GITHUB_BACKUP_DROPBOX_ROOT="$work/returning" bash "$tool" run >/dev/null 2>&1; rc=$?
+check "a returning Dropbox contributes its unique refs on retry" '[ "$rc" -eq 0 ] && git -C "$m" show-ref --verify refs/heads/only-returning-dropbox >/dev/null'
+
+mkbundle "$work/fetch-rich.bundle" refs/heads/only-after-failure richer
+cp "$work/fetch-rich.bundle" "$work/dropbox/bundles/acme/app.bundle"
+cp "$work/fetch-rich.bundle" "$work/nas/bundles/acme/app.bundle"
+rm -rf "$m"; touch "$work/root/bundles/acme/app.bundle"
+mv "$work/gh/acme/app.git" "$work/temporarily-unavailable.git"
+bash "$tool" run >/dev/null 2>&1; rc=$?
+mv "$work/temporarily-unavailable.git" "$work/gh/acme/app.git"
+check "failed fetch holds the last local bundle back from both archives" '[ "$rc" -ne 0 ] && cmp -s "$work/fetch-rich.bundle" "$work/dropbox/bundles/acme/app.bundle" && cmp -s "$work/fetch-rich.bundle" "$work/nas/bundles/acme/app.bundle"'
+mkdir "$work/root/bundles/acme/app.bundle.tmp"
+bash "$tool" run >/dev/null 2>&1; rc=$?
+rmdir "$work/root/bundles/acme/app.bundle.tmp"
+check "failed bundle write leaves both richer archives intact" '[ "$rc" -ne 0 ] && cmp -s "$work/fetch-rich.bundle" "$work/dropbox/bundles/acme/app.bundle" && cmp -s "$work/fetch-rich.bundle" "$work/nas/bundles/acme/app.bundle"'
+
 check "install skips on another host" 'GITHUB_BACKUP_HOST=not-this-host bash "$tool" --install | grep -q "^SKIP"'
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]

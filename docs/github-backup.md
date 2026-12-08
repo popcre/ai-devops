@@ -23,18 +23,24 @@ the `popcre` organization.
 Metadata per repository (`meta/<owner>/<repo>/`): issues, issue comments,
 pull requests, PR review comments, releases, labels, milestones, repo settings.
 Mirrors fetch without pruning, so a branch deleted on GitHub stays in the backup.
-A new code or wiki mirror (for example on a rebuilt host) is built from every
+A new code or wiki mirror (for example on a rebuilt host) is staged from every
 archived bundle (local, Dropbox and NAS together): a ref kept by any copy is
 kept, and the newer of two fast-forward copies wins. When two copies hold
 diverged histories of one ref (for example a force-pushed PR branch), the other
 copy's version is kept as `refs/backup-conflicts/<source>/<ref>`, logged once,
 and the run goes on. If an archive cannot be read, that repository fails and
 its local bundles are held back from the NAS and Dropbox copies until it
-recovers; an unreadable local bundle is instead moved to `quarantine/` (never
-copied) and the other archives are used. Every forced update (code and wiki,
+recovers. The mirror is published after reconciliation, and a missing default
+Dropbox mount prevents a new mirror from being published. If fetch or bundle
+creation fails, both off-site copies keep their last bundle. An unreadable
+local bundle moves to `quarantine/` and the other archives are used.
+Every forced update (code and wiki,
 every night) keeps a ref GitHub rewrote as `refs/backup-conflicts/archive/<ref>`
 (a later rewrite of the same ref gets a `.<sha>` suffix; nothing kept is
-overwritten). A new mirror fetches every Git LFS
+overwritten). This includes distinct annotated tag objects on the same commit.
+An older ref whose name conflicts with a new parent or child ref moves under
+`refs/backup-conflicts/ref-names/` or `refs/backup-conflicts/by-object/`.
+A new mirror fetches every Git LFS
 object and fails the repository each night until that fetch succeeds once.
 The NAS unpacks each copy into `.incoming/` and moves files into place only
 after the whole transfer arrived, so an interrupted copy keeps the last good

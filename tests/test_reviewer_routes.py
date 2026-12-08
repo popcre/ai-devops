@@ -536,6 +536,16 @@ class SecondOpinionRouteTests(Base):
         with open(os.path.join(self.so_dir(provider, name), "meta.json")) as fh:
             return json.load(fh)
 
+    def test_deepseek_store_key_uses_default_openrouter_route(self):
+        write_fake(self.tmp.name, "op", "#!/usr/bin/env python3\nprint('fixture-openrouter-key')\n")
+        env = dict(self.env, PATH=self.tmp.name + os.pathsep + self.env["PATH"],
+                   OP_SERVICE_ACCOUNT_TOKEN="fixture-token")
+        proc = subprocess.run([sys.executable, SO, "deepseek", "store-key"], cwd=self.repo,
+                              env=env, input="", capture_output=True, text=True, timeout=180)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(pathlib.Path(self.secrets, "openrouter-reviewer-key").read_text().strip(),
+                         "fixture-openrouter-key")
+
     def test_explicit_route_session_resumes_and_is_sticky(self):
         self.mode("ok")
         r = self.run_so("muse", "--route", "muse-openrouter", "new", "s1", "first question")

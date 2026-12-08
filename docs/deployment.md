@@ -293,10 +293,13 @@ The Windows installer compares the managed launcher receipt with the fetched
 release, so it also detects a checkout that was advanced before the installer
 started. It refuses a reviewer-safety change without both `-ExpectedHead` and
 the matching one-use authorization, including when invoked through bootstrap
-or setup. Windows bootstrap may provision only the fixed `Git.Git`
-prerequisite when Git is absent; it then checks the canonical source and
-authorization before runner setup, WinGet configuration, provider installs,
-remote access, or machine setup, including with `-SkipMachineSetup`.
+or setup. Windows bootstrap may provision the fixed `Git.Git` prerequisite
+when Git is absent. It verifies the checkout before installing jq or Python,
+then authorizes the selected source before runner setup, WinGet configuration,
+provider installs, remote access, or machine setup. `-ExpectedHead` pins a
+merged source through delegated setup even if `main` advances. The full Windows
+installer prepares the standalone ZCode CLI before refreshing the launcher
+receipt, including when invoked through the normal update route.
 Direct `setup-machine.ps1` and the legacy developer-computer launcher use
 the same pinned source gate before their package and configuration work.
 After a launcher write is interrupted, the normal installer first restores

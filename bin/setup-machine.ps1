@@ -79,6 +79,8 @@ param(
   [switch]$SkipRailwayCliReconcile,
   [switch]$EnableMemorySyncSchedule,
   [string]$RepoPath = "",
+  [ValidatePattern('^[0-9a-f]{40}$')]
+  [string]$ExpectedHead,
   [string]$SupabaseProjectRef = "",
   [string]$PrivateConfigRoot = ""
 )
@@ -178,14 +180,26 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'Git prerequisite is not available after installation.' }
 }
 if (-not (Test-Path -LiteralPath (Join-Path $RepoPath '.git'))) {
+  if ($ExpectedHead) { throw 'The bootstrap source checkout is missing.' }
   if (Test-Path -LiteralPath $RepoPath) { throw 'RepoPath exists but is not a Git checkout.' }
   & git clone -q --branch main --single-branch https://github.com/popcre/ai-devops.git $RepoPath 2>$null
   if ($LASTEXITCODE -ne 0) { throw 'Canonical ai-devops clone failed before machine setup.' }
 }
-& git -C $RepoPath fetch -q origin main 2>$null
-if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch ai-devops origin/main before machine setup.' }
-$sourceTarget=(& git -C $RepoPath rev-parse origin/main 2>$null).Trim()
-if ($LASTEXITCODE -ne 0 -or $sourceTarget -notmatch '^[0-9a-f]{40}$') { throw 'Cannot pin ai-devops target before machine setup.' }
+if ($ExpectedHead) {
+  $sourceTarget = $ExpectedHead
+  $currentSource = & git -C $RepoPath rev-parse HEAD 2>$null
+  if ($LASTEXITCODE -ne 0 -or ([string]$currentSource).Trim() -cne $sourceTarget) {
+    throw 'Machine setup source moved after bootstrap verified it.'
+  }
+} else {
+  & git -C $RepoPath fetch -q origin main 2>$null
+  if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch ai-devops origin/main before machine setup.' }
+  $sourceTarget = & git -C $RepoPath rev-parse origin/main 2>$null
+  if ($LASTEXITCODE -ne 0 -or ([string]$sourceTarget).Trim() -notmatch '^[0-9a-f]{40}$') {
+    throw 'Cannot pin ai-devops target before machine setup.'
+  }
+  $sourceTarget = $sourceTarget.Trim()
+}
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $RepoPath 'bin\install-ai-devops-windows.ps1') `
   -RepoPath $RepoPath -SourceGateOnly -ExpectedHead $sourceTarget
 if ($LASTEXITCODE -ne 0) { throw 'Guarded ai-devops source update refused direct machine setup.' }
@@ -1451,10 +1465,6 @@ if ($agyPresent -and (Test-Path -LiteralPath $agyMcpSetup)) {
 # --------------------------------------------------------------------------
 # Done + validation checklist
 # --------------------------------------------------------------------------
-Step "Standalone ZCode CLI"
-& $gitBash (Join-Path $RepoPath "bin\setup-zcode-cli.sh")
-if ($LASTEXITCODE -ne 0) { throw "Standalone ZCode CLI setup failed ($LASTEXITCODE)." }
-
 Step "GLM server (local OpenCode, loopback only)"
 # Installs the pinned OpenCode build, the canonical agents, the scheduled task, and
 # the `ai-glm` command for PowerShell. It installs its own prerequisites (Git, Node,

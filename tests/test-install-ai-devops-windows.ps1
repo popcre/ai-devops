@@ -50,6 +50,12 @@ function New-Fixture {
     $fixtureBin = Join-Path $root "bin"
     New-Item -ItemType Directory -Force -Path $fixtureBin | Out-Null
     Copy-Item -LiteralPath (Join-Path $RepoRoot "bin\ai-install-post-merge-hook") -Destination (Join-Path $fixtureBin "ai-install-post-merge-hook")
+    [IO.File]::WriteAllText((Join-Path $fixtureBin 'setup-zcode-cli.sh'), @'
+#!/usr/bin/env bash
+marker_dir="$(dirname "$0")/../.."
+[ ! -f "$marker_dir/fail-zcode-setup" ] || exit 7
+touch "$marker_dir/ran-zcode-setup"
+'@ + "`n")
 
     git -C $root init -b main | Out-Null
     git -C $root config user.name "AI DevOps Test"
@@ -438,6 +444,11 @@ open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "key-s
     Assert-True (Test-Path (Join-Path $markers "key-stored")) "DeepSeek install stage did not store the OpenRouter reviewer key in the default secrets directory"
     Assert-True ($output -match "DeepSeek \(OpenRouter\) harness, registry and protected key store are ready") "DeepSeek install stage did not report readiness"
     Assert-True ($deepseekExit -eq 0 -and -not ($output -match "Install incomplete")) "a complete DeepSeek install was reported incomplete"
+    Assert-True (Test-Path -LiteralPath (Join-Path $markers 'ran-zcode-setup')) 'the full Windows installer skipped standalone ZCode'
+    Set-Content -LiteralPath (Join-Path $markers 'fail-zcode-setup') -Value x
+    $output = Invoke-Installer $fixture (Join-Path $TempRoot "deepseek-key-store\claude") (Join-Path $TempRoot "deepseek-key-store\codex")
+    Assert-True ($LASTEXITCODE -ne 0 -and $output -match 'Standalone ZCode CLI setup failed') 'a failed ZCode setup was reported complete'
+    Remove-Item -LiteralPath (Join-Path $markers 'fail-zcode-setup')
     # A failed required local step is reported, and the install exits nonzero.
     Remove-Item -LiteralPath (Join-Path $markers "ran-setup-openrouter-registry.sh")
     Set-Content -LiteralPath (Join-Path $markers "fail-setup-deepseek-harness.sh") -Value x
