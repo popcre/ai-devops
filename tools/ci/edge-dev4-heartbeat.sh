@@ -2,43 +2,78 @@
 # Host: edge-dev4 (Windows; the former edge-dev3), this runs in its WSL Ubuntu.
 # docs/deployment.md#host-history
 # Runs every minute in WSL on edge-dev4 (systemd user timer edge-dev4-heartbeat.timer).
-# For each repository in config/edge-dev4-runners.tsv it publishes that
-# repository's edge-dev4 runner state to the repository variable
-# EDGE_DEV4_RUNNER_HEARTBEAT as "<online|offline>,<idle|busy>,<unix-seconds>"
-# for tools/ci/edge-dev4-route.sh. State is read locally (runner service active,
-# a Runner.Worker under that runner's folder), so only writes reach the API: on
-# a state change, else every REFRESH seconds. The whole host reports busy once
-# MAX_WORKERS jobs run at once, so routed work spills to GitHub-hosted instead
-# of piling onto one desktop. If the host dies every heartbeat goes stale and
-# all jobs route to GitHub-hosted. Uses the host's own gh login; no secret
-# leaves the host.
+# Publishes ONE shared note for every repository in config/edge-dev4-runners.tsv
+# (#2346): a parentless commit holding edge-dev4.tsv, force-pushed to
+# refs/runner-status/edge-dev4 of popcre/ai-devops. Each line is
+# "owner/repo<TAB><online|offline>,<idle|busy>,<unix-seconds>", read by
+# tools/ci/edge-dev4-route.sh. One git push replaces the old 28 repository
+# variable writes, so the heartbeat makes no GitHub API call and never waits
+# on the ai-gh throttle that the host's CI jobs share.
+#
+# State is read locally (runner service active, a Runner.Worker under that
+# runner's folder). It publishes on any state change, else every REFRESH
+# seconds. The whole host reports busy once MAX_WORKERS jobs run at once, so
+# routed work spills to GitHub-hosted. A failed push backs off
+# min(60*2^(failures-1), 900) seconds. If the host dies the note goes stale and
+# all jobs route to GitHub-hosted. systemd never starts a oneshot service while
+# its previous run is active, so runs cannot overlap. The push authenticates
+# with the host's own gh login through git's credential helper (a local read,
+# not an API call); no secret leaves the host.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 LIST="${EDGE_DEV4_RUNNERS:-$ROOT/config/edge-dev4-runners.tsv}"
 STATE_DIR="${EDGE_DEV4_STATE_DIR:-$HOME/.cache/edge-dev4-heartbeat}"
 REFRESH="${EDGE_DEV4_REFRESH:-120}"
 MAX_WORKERS="${EDGE_DEV4_MAX_WORKERS:-3}"
-VARS="${EDGE_DEV4_HEARTBEAT_VARS:-EDGE_DEV4_RUNNER_HEARTBEAT}"
+REMOTE="${EDGE_DEV4_STATUS_REMOTE:-https://github.com/popcre/ai-devops.git}"
+REF="${EDGE_DEV4_STATUS_REF:-refs/runner-status/edge-dev4}"
+GIT="${EDGE_DEV4_GIT:-git}"
+export GIT_TERMINAL_PROMPT=0
+export GIT_AUTHOR_NAME="edge-dev4 heartbeat" GIT_AUTHOR_EMAIL="heartbeat@edge-dev4.invalid"
+export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 mkdir -p "$STATE_DIR"
 now=$(date +%s)
+
+# write_state <file> <content>: atomic, so a killed run never leaves half a file.
+write_state() { printf '%s\n' "$2" > "$STATE_DIR/.$1.tmp" && mv -f "$STATE_DIR/.$1.tmp" "$STATE_DIR/$1"; }
+
+read -r failures not_before 2>/dev/null < "$STATE_DIR/backoff" || true
+[[ "${failures:-}" =~ ^[0-9]+$ && "${not_before:-}" =~ ^[0-9]+$ ]] || { failures=0; not_before=0; }
+[ "$now" -ge "$not_before" ] || exit 0
+
 workers=$(pgrep -fc '/bin/Runner.Worker' || true)
-rc=0
+note=''; sig=''
 while IFS=$'\t' read -r repo dir unit; do
   case "$repo" in ''|'#'*) continue ;; esac
   dir="${dir/#\~/$HOME}"
   if systemctl --user is-active --quiet "$unit"; then state=online; else state=offline; fi
   if [ "$state" = offline ] || pgrep -f "^$dir/bin/Runner.Worker" >/dev/null || pgrep -f "$dir/bin.*/Runner.Worker" >/dev/null || [ "${workers:-0}" -ge "$MAX_WORKERS" ]; then work=busy; else work=idle; fi
-  key="$STATE_DIR/$(printf '%s' "$repo" | tr / _)"
-  last="$(cat "$key" 2>/dev/null || true)"
-  if [ "${last%,*}" = "$state,$work" ] && [ $(( now - ${last##*,} )) -lt "$REFRESH" ]; then continue; fi
-  ok=1
-  for var in $VARS; do
-    AI_GH_NO_WAIT=1 "$ROOT/bin/ai-gh" variable set "$var" -R "$repo" --body "$state,$work,$now" >/dev/null 2>&1 || ok=0
-  done
-  if [ "$ok" = 1 ]; then
-    printf '%s,%s,%s' "$state" "$work" "$now" > "$key"
-  else
-    printf 'heartbeat write failed for %s\n' "$repo" >&2; rc=1
-  fi
+  note+="$repo"$'\t'"$state,$work,$now"$'\n'
+  sig+="$repo $state,$work"$'\n'
 done < "$LIST"
-exit "$rc"
+hash="$(printf '%s' "$sig" | sha256sum | cut -d' ' -f1)"
+
+read -r last_time last_hash 2>/dev/null < "$STATE_DIR/published" || true
+if [[ "${last_time:-}" =~ ^[0-9]+$ ]] && [ "${last_hash:-}" = "$hash" ] && [ $(( now - last_time )) -lt "$REFRESH" ]; then exit 0; fi
+
+repo_git="$STATE_DIR/repo.git"
+[ -d "$repo_git" ] || "$GIT" init -q --bare "$repo_git" || exit 1
+publish() {
+  local blob tree commit
+  blob="$(printf '%s' "$note" | "$GIT" -C "$repo_git" hash-object -w --stdin)" &&
+  tree="$(printf '100644 blob %s\tedge-dev4.tsv\n' "$blob" | "$GIT" -C "$repo_git" mktree)" &&
+  commit="$("$GIT" -C "$repo_git" commit-tree -m 'edge-dev4 runner status' "$tree")" &&
+  timeout 40 "$GIT" -C "$repo_git" -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+    push --force --quiet "$REMOTE" "$commit:$REF"
+}
+if publish; then
+  write_state published "$now $hash"
+  rm -f "$STATE_DIR/backoff"
+  if [ "$(find "$repo_git/objects" -type f 2>/dev/null | wc -l)" -gt 500 ]; then "$GIT" -C "$repo_git" gc --prune=now --quiet || true; fi
+  exit 0
+fi
+failures=$((failures + 1))
+delay=$(( 60 * (1 << (failures > 5 ? 5 : failures - 1)) )); [ "$delay" -le 900 ] || delay=900
+write_state backoff "$failures $((now + delay))"
+printf 'heartbeat push failed (%s in a row); next try in %ss\n' "$failures" "$delay" >&2
+exit 1
