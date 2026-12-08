@@ -93,8 +93,14 @@ class RuleTests(unittest.TestCase):
                              if not os.environ.get("AI_REVIEW_PRIOR_FINDINGS") else "", "")
 
     def test_bash_wrappers_read_the_same_rules(self):
-        out = subprocess.run(["bash", "-c", ". tools/lib/review-rules.sh; review_rules_text"],
-                             cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from bash_resolution import resolve_bash
+        bash, msys = resolve_bash()  # never the WSL bash.exe a hosted runner finds first
+        env = dict(os.environ)
+        if msys:
+            env["PATH"] = msys + os.pathsep + env.get("PATH", "")
+        out = subprocess.run([bash, "-c", ". tools/lib/review-rules.sh; review_rules_text"],
+                             cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout
         with open(os.path.join(ROOT, "templates", "review-rules.md"), encoding="utf-8") as fh:
             self.assertEqual(out.strip(), fh.read().strip())
         for name in ("ai-deepseek-agent",):

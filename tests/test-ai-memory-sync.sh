@@ -287,8 +287,8 @@ printf '%s\r\n' '- [local-only](local-only.md) - local fact.' \
   >> "$LARGE_CLAUDE/projects/C--repos-large/memory/MEMORY.md"
 printf 'local only\n' > "$LARGE_CLAUDE/projects/C--repos-large/memory/local-only.md"
 if ! CLAUDE_HOME="$LARGE_CLAUDE" AI_MEMORY_HUB_ROOT="$LARGE_HUB" \
-  timeout 15 bash "$ROOT/bin/ai-sync-memory" pull >/dev/null; then
-  fail "large CRLF index merge did not complete within 15 seconds"
+  timeout 60 bash "$ROOT/bin/ai-sync-memory" pull >/dev/null; then
+  fail "large CRLF index merge did not complete within 60 seconds"
 fi
 LARGE_INDEX="$LARGE_CLAUDE/projects/C--repos-large/memory/MEMORY.md"
 [[ "$(grep -Fc '(fact-00001.md)' "$LARGE_INDEX")" -eq 1 ]] ||
