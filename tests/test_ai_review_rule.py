@@ -144,7 +144,8 @@ class RuleTests(unittest.TestCase):
     def test_codex_needs_no_key_file(self):
         # Codex signs in through its own CLI; requiring a key blocked first installs.
         src = open(SCRIPT, encoding="utf-8").read()
-        self.assertIn('spec.get("engine") not in ("antigravity", "codex")', src)
+        self.assertIn('spec.get("engine") not in SIGNED_IN_ENGINES', src)
+        self.assertIn("codex", ars.SIGNED_IN_ENGINES)
         self.assertIsNone(ars.PROVIDERS["codex"]["key_file"])
 
     def test_missing_sandbox_accounts_provision_then_retry(self):

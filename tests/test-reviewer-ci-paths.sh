@@ -52,7 +52,9 @@ fi
 # header comment; it never runs it, so it is a mention, not a dependency.
 # config/provider-cli-versions.json names the provider-CLI installers only in a
 # notes string; nothing in the reviewer suites runs them.
-MENTION_ONLY=' tools/scoped_skills_install.py bin/ai-claude-review bin/ai-deepseek-agent bin/ai-glm tests/lib-selection.sh config/reviewer-ci-paths.txt bin/install-ai-devops-windows.ps1 bin/install-ai-provider-clis.sh bin/install-windows-ai-provider-clis.ps1 '
+# ai-review-simple and ai-second-opinion name ai-zcode, zcode-cli and
+# setup-zcode-cli.sh only in comments and hints; they run the installed bundle.
+MENTION_ONLY=' tools/scoped_skills_install.py bin/ai-claude-review bin/ai-deepseek-agent bin/ai-glm tests/lib-selection.sh config/reviewer-ci-paths.txt bin/install-ai-devops-windows.ps1 bin/install-ai-provider-clis.sh bin/install-windows-ai-provider-clis.ps1 bin/ai-zcode bin/setup-zcode-cli.sh bin/zcode-cli '
 tracked() { [ -f "$1" ] && git ls-files --error-unmatch -- "$1" >/dev/null 2>&1; }
 references() {
   local file="$1" dir r
