@@ -20,7 +20,7 @@ Since popcre/ai-devops#2059 every active host copies its transcripts daily
 with `bin/ai-transcript-upload` (Linux systemd user timer
 `ai-transcript-upload.timer`) or `bin/ai-transcript-upload.ps1` (Windows
 scheduled task `AiDevOps-TranscriptUpload`), into
-`chat_transcripts/<live hostname>/`. hetz has no Dropbox, so edge-dev3's timer
+`chat_transcripts/<live hostname>/`. hetz has no Dropbox, so edge-dev4's timer
 pulls it over SSH into `chat_transcripts/hetz/root/` and
 `chat_transcripts/hetz/ai/`. Each run writes one line to
 `chat_transcripts/<host>/.upload-last.txt`; check that file first. Run this

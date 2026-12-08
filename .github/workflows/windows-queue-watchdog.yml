@@ -1,7 +1,7 @@
 name: windows-queue-watchdog
 
 # BACKUP ONLY. The primary queue-slow alarm is the local timed task
-# `ai-windows-queue-watch` on the watchdog duty pool (edge-dev / edge-dev3 /
+# `ai-windows-queue-watch` on the watchdog duty pool (edge-dev / edge-dev4 /
 # hetz; docs/watchdog-duty-pool.md). This workflow stays as a rare free-runner
 # smoke and manual dispatch. It never uses a paid runner.
 #

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Runs every minute on edge-dev3 (systemd user timer edge-dev3-heartbeat.timer).
+# Host: edge-dev4 (the former edge-dev3, reinstalled as Windows 2026-12-06);
+# this runs in its WSL Ubuntu. The edge-dev3 names in files, variables and
+# labels are a stable interface for calling repositories. docs/deployment.md#host-history
+# Runs every minute in WSL on edge-dev4 (systemd user timer edge-dev3-heartbeat.timer).
 # For each repository in config/edge-dev3-runners.tsv it publishes that
 # repository's edge-dev3 runner state to the repository variable
 # EDGE_DEV3_RUNNER_HEARTBEAT as "<online|offline>,<idle|busy>,<unix-seconds>"

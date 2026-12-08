@@ -46,7 +46,7 @@
     "ai-devops-linux"
   ],
   "linux_label": "ai-devops-linux",
-  "_linux_comment": "Owner 2026-10-07 (\"yes, point the checks at it\"): idle self-hosted Linux hosts labelled ai-devops-linux (edge-dev3-linux, one job at a time) take linux-offline-shard sections as extra capacity, one section per idle host, in linux_lane_order. Busy, offline, unknown, a failed lookup, merge_group/schedule/manual events (no router) and fork heads all keep every section on GitHub-hosted, so merges never depend on one machine. The shard preflight in verify.yml requires every tool a suite would skip without (python, python3, ssh-keygen, pwsh, shellcheck); edge-dev3 carries pwsh and shellcheck user-locally in ~/.local/bin on the runner PATH. A host missing one fails the shard loudly instead of passing by skipping.",
+  "_linux_comment": "Owner 2026-10-07 (\"yes, point the checks at it\"): idle self-hosted Linux hosts labelled ai-devops-linux (edge-dev4-linux in WSL, one job at a time) take linux-offline-shard sections as extra capacity, one section per idle host, in linux_lane_order. Busy, offline, unknown, a failed lookup, merge_group/schedule/manual events (no router) and fork heads all keep every section on GitHub-hosted, so merges never depend on one machine. The shard preflight in verify.yml requires every tool a suite would skip without (python, python3, ssh-keygen, pwsh, shellcheck); edge-dev3 carries pwsh and shellcheck user-locally in ~/.local/bin on the runner PATH. A host missing one fails the shard loudly instead of passing by skipping.",
   "linux_lane_order": [
     1,
     2,
