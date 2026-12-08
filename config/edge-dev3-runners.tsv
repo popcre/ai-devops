@@ -20,7 +20,7 @@ u2giants/hiclaw	~/actions-runners/actions-runner-u2giants-hiclaw	actions-runner-
 u2giants/authentik	~/actions-runners/actions-runner-u2giants-authentik	actions-runner-u2giants-authentik.service
 u2giants/novnc-desktop	~/actions-runners/actions-runner-u2giants-novnc-desktop	actions-runner-u2giants-novnc-desktop.service
 u2giants/vibeflow	~/actions-runners/actions-runner-u2giants-vibeflow	actions-runner-u2giants-vibeflow.service
-u2giants/popwordpress	~/actions-runners/actions-runner-u2giants-popwordpress	actions-runner-u2giants-popwordpress.service
+u2giants/website_popwordpress	~/actions-runners/actions-runner-u2giants-website_popwordpress	actions-runner-u2giants-website_popwordpress.service
 popcre/designflow-frontend	~/actions-runners/actions-runner-popcre-designflow-frontend	actions-runner-popcre-designflow-frontend.service
 popcre/designflow-backend	~/actions-runners/actions-runner-popcre-designflow-backend	actions-runner-popcre-designflow-backend.service
 popcre/designflow-tracking	~/actions-runners/actions-runner-popcre-designflow-tracking	actions-runner-popcre-designflow-tracking.service
