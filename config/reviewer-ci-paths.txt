@@ -76,6 +76,7 @@ tools/lib/deepseek-opencode.sh
 tools/lib/review-capabilities.sh
 tools/lib/review-session-skip.sh
 tools/lib/task-gates.sh
+tools/lib/review-operation.sh
 tools/model_only_release.py
 tools/application_workflow_target.py
 tools/reviewer_admission.py

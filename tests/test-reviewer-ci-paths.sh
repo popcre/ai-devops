@@ -48,7 +48,9 @@ fi
 # The scoped helper is called only for scoped-skills-install, a Linux-only
 # installation action none of these Windows reviewer suites invokes. Its
 # committed-integrity filename list is not a Windows runtime import closure.
-MENTION_ONLY=' tools/scoped_skills_install.py bin/ai-claude-review bin/ai-deepseek-agent bin/ai-gemini bin/ai-glm bin/ai-kimi bin/ai-qwen bin/ai-stepfun bin/ai-grok-review bin/ai-grok-implement skills/shared/grok-cli tests/grok-auth-link-cases.sh tools/lib/grok-paid-keys.sh tools/lib/grok-runtime.sh tools/lib/gemini-review-contract.sh tests/test-ai-grok-review.sh tests/lib-selection.sh config/reviewer-ci-paths.txt '
+# bin/ai-review-install names bin/install-ai-devops-windows.ps1 only in its
+# header comment; it never runs it, so it is a mention, not a dependency.
+MENTION_ONLY=' tools/scoped_skills_install.py bin/ai-claude-review bin/ai-deepseek-agent bin/ai-gemini bin/ai-glm bin/ai-kimi bin/ai-qwen bin/ai-stepfun bin/ai-grok-review bin/ai-grok-implement skills/shared/grok-cli tests/grok-auth-link-cases.sh tools/lib/grok-paid-keys.sh tools/lib/grok-runtime.sh tools/lib/gemini-review-contract.sh tests/test-ai-grok-review.sh tests/lib-selection.sh config/reviewer-ci-paths.txt bin/install-ai-devops-windows.ps1 '
 tracked() { [ -f "$1" ] && git ls-files --error-unmatch -- "$1" >/dev/null 2>&1; }
 references() {
   local file="$1" dir r
