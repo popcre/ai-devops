@@ -13,8 +13,13 @@ REAL_SELF="$(readlink -f "$SELF" 2>/dev/null || true)"
 ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
 
 # The reviewer tools run as "#!/usr/bin/env python3"; provision that interpreter.
-PY=python3
-command -v "$PY" >/dev/null 2>&1 || { echo "python is required" >&2; exit 1; }
+# Use the first interpreter that actually runs: a Windows Store "python3"
+# alias exists on PATH but does not run.
+PY=
+for c in python3 python; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys' >/dev/null 2>&1; then PY="$c"; break; fi
+done
+[ -n "$PY" ] || { echo "python is required" >&2; exit 1; }
 
 HOME_DIR="${USERPROFILE:-$HOME}"
 case "$HOME_DIR" in [A-Za-z]:*) HOME_DIR="/$(printf '%s' "$HOME_DIR" | sed 's#\\#/#g; s#:#/#')";; esac
