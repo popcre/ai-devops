@@ -39,4 +39,15 @@ check "secrets directory is owner-only" 'owner_only "$S" dir'
 check "existing registry login is owner-only" 'owner_only "$S/ai-openrouter-registry-database-url"'
 check "existing observation token is owner-only" 'owner_only "$S/ai-openrouter-observations-token"'
 check "existing values are kept" '[ "$(cat "$S/ai-openrouter-registry-database-url")" = postgresql://fixture ]'
+
+# A Store-style "python3" alias that does not run falls back to a working "python".
+mkdir -p "$T/aliasbin"
+printf '#!/usr/bin/env bash
+exit 9009
+' > "$T/aliasbin/python3"
+printf '#!/usr/bin/env bash
+exit 0
+' > "$T/aliasbin/python"; chmod +x "$T/aliasbin/"*
+out="$(env -u OP_SERVICE_ACCOUNT_TOKEN PATH="$T/aliasbin:$PATH" USERPROFILE="$home" HOME="$T/home" bash "$ROOT/bin/setup-openrouter-registry.sh" 2>&1)"; rc=$?
+check "a non-running python3 alias falls back to python" '[ "$rc" = 0 ] && grep -q "registry login present" <<<"$out"'
 exit "$fail"
