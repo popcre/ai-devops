@@ -71,23 +71,51 @@ save_one() { # endpoint outfile
   rm -f "$out"; return 1
 }
 
+# Build a new mirror from EVERY archived copy of one bundle (local, Dropbox,
+# NAS) so no ref kept by any of them is lost: a ref missing from one copy is
+# added, and one copy that fast-forwards another wins. When two copies hold
+# diverged histories of one ref (for example a force-pushed PR branch), the
+# other copy's version is kept under refs/backup-conflicts/<source>/ and the
+# run goes on. An archive that cannot be read fails the repository.
+# Returns 0 seeded, 1 failed (logged), 2 no archive exists.
+seed_mirror() { # mirror bundles/<owner>/<repo>[.wiki].bundle origin-url label
+  local m="$1" rel="$2" nas_seed="$ROOT/.work/seed.$$" s i=0 new ref old src seeds=() names=()
+  [ -s "$ROOT/$rel" ] && seeds+=("$ROOT/$rel") && names+=(local)
+  [ -s "$DROPBOX/$rel" ] && seeds+=("$DROPBOX/$rel") && names+=(dropbox)
+  "${sink[@]}" "f='$dest/$rel'; [ ! -e \"\$f\" ] || cat \"\$f\"" > "$nas_seed" 2>/dev/null ||
+    { log "WARN $4: could not read its archived bundle"; rm -f "$nas_seed"; return 1; }
+  [ -s "$nas_seed" ] && seeds+=("$nas_seed") && names+=(nas)
+  [ "${#seeds[@]}" -gt 0 ] || { rm -f "$nas_seed"; return 2; }
+  if git clone --quiet --mirror "${seeds[0]}" "$m" 2>/dev/null && git -C "$m" remote set-url origin "$3"; then
+    for s in "${seeds[@]:1}"; do
+      i=$((i + 1)); git -C "$m" fetch --quiet "$s" "+refs/*:refs/seed/$i/*" 2>/dev/null || { i=-1; break; }
+    done
+  else i=-1; fi
+  rm -f "$nas_seed"
+  [ "$i" -ge 0 ] || { log "WARN $4: could not read its archived bundle"; rm -rf "$m"; return 1; }
+  while read -r new ref; do
+    src="${ref#refs/seed/}"; src="${names[${src%%/*}]}"; ref="refs/${ref#refs/seed/*/}"; old="$(git -C "$m" rev-parse -q --verify "$ref")"
+    if [ -z "$old" ] || git -C "$m" merge-base --is-ancestor "$old" "$new" 2>/dev/null; then
+      git -C "$m" update-ref "$ref" "$new" || { rm -rf "$m"; return 1; }
+    elif ! git -C "$m" merge-base --is-ancestor "$new" "$old" 2>/dev/null; then
+      log "WARN $4: archived bundles hold diverged histories of $ref; the $src copy is kept as refs/backup-conflicts/$src/${ref#refs/}"
+      git -C "$m" update-ref "refs/backup-conflicts/$src/${ref#refs/}" "$new" || { rm -rf "$m"; return 1; }
+    fi
+  done < <(git -C "$m" for-each-ref --format='%(objectname) %(refname)' refs/seed)
+  git -C "$m" for-each-ref --format='delete %(refname)' refs/seed | git -C "$m" update-ref --stdin
+}
+
 backup_repo() { # owner/name has_wiki
   local full="$1" wiki="$2" mirror="$ROOT/mirrors/$1.git" meta="$ROOT/meta/$1" bundle="$ROOT/bundles/$1.bundle"
-  local url="$GIT_BASE/$full.git" rc=0 fresh=0 refs_now seed="$ROOT/.work/seed.$$"
+  local url="$GIT_BASE/$full.git" rc=0 fresh=0 refs_now
   mkdir -p "$(dirname "$mirror")" "$meta" "$(dirname "$bundle")"
   if [ ! -d "$mirror" ]; then
     # A new mirror (for example on a rebuilt host) starts from the archived
-    # bundle - local, Dropbox, then NAS - so branches deleted on GitHub before
-    # the rebuild are never dropped from the copies it replaces. An unreadable
-    # NAS fails the repository rather than risk overwriting its archive.
+    # bundles - local, Dropbox and NAS together - so branches deleted on
+    # GitHub before the rebuild are never dropped from the copies it replaces.
     fresh=1
-    { if [ -s "$bundle" ]; then cp -f "$bundle" "$seed"
-      elif [ -s "$DROPBOX/bundles/$full.bundle" ]; then cp -f "$DROPBOX/bundles/$full.bundle" "$seed"
-      else "${sink[@]}" "f='$dest/bundles/$full.bundle'; [ ! -e \"\$f\" ] || cat \"\$f\"" > "$seed"; fi; } 2>/dev/null ||
-      { log "WARN $full: could not read its archived bundle"; rm -f "$seed"; return 1; }
-    if [ -s "$seed" ]; then git clone --quiet --mirror "$seed" "$mirror" || rc=1
-    else git clone --quiet --mirror "$url" "$mirror" || rc=1; fi
-    rm -f "$seed"
+    seed_mirror "$mirror" "bundles/$full.bundle" "$url" "$full"; case $? in
+      0) ;; 2) git clone --quiet --mirror "$url" "$mirror" || rc=1 ;; *) return 1 ;; esac
   fi
   # No --prune: a branch deleted on GitHub stays in the backup.
   [ "$rc" -eq 0 ] && { git -C "$mirror" fetch --quiet --force "$url" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*' '+refs/pull/*:refs/pull/*' || rc=1; }
@@ -124,11 +152,18 @@ backup_repo() { # owner/name has_wiki
     if [ -d "$wm" ]; then
       git -C "$wm" fetch --quiet --force origin '+refs/*:refs/*' 2>/dev/null || { log "WARN $full: wiki update failed"; rc=1; }
     else
+      # A new wiki mirror starts from its archived bundles, like the code mirror.
+      seed_mirror "$wm" "bundles/$full.wiki.bundle" "$GIT_BASE/$full.wiki.git" "$full wiki"; local wseed=$?
+      if [ "$wseed" = 1 ]; then rc=1
+      elif [ "$wseed" = 0 ]; then
+        git -C "$wm" fetch --quiet --force origin '+refs/*:refs/*' 2>/dev/null || { log "WARN $full: wiki update failed"; rc=1; }
+      else
       local werr
       if ! werr="$(git clone --quiet --mirror "$GIT_BASE/$full.wiki.git" "$wm" 2>&1)"; then
         rm -rf "$wm"
         case "$werr" in *"not found"*|*"does not appear to be a git repository"*) ;;  # no wiki pages yet
           *) log "WARN $full: wiki clone failed"; rc=1 ;; esac
+      fi
       fi
     fi
     if [ -d "$wm" ] && [ -n "$(git -C "$wm" for-each-ref --count=1)" ]; then
@@ -158,6 +193,7 @@ do_run() {
   # Baseline = repository count of the last run that was not a shrink; it
   # does not move down until a drop is accepted, so a missed alert cannot
   # quietly become the new normal.
+  local had_base=0; [ -s "$ROOT/.repo-count" ] && had_base=1
   [ -f "$ROOT/.repo-count" ] && prev="$(cat "$ROOT/.repo-count")"
   [ "$prev" -gt 0 ] 2>/dev/null || { [ -f "$list" ] && prev="$(wc -l < "$list")"; }
   "$GH" api --paginate 'user/repos?affiliation=owner,organization_member&per_page=100' \
@@ -192,9 +228,13 @@ do_run() {
   local nas_err="$ROOT/.nas.err" stamp="$ROOT/.nas-stamp" started="$ROOT/.nas-stamp.new" files="$ROOT/.nas-files"
   : > "$nas_err"; mkdir -p "$ROOT/bundles" "$ROOT/meta" "$ROOT/lfs"
   touch -d "@$(( $(date +%s) - 1 ))" "$started"
-  local scan_ok=1
+  # The NAS extracts into a staging folder first and moves each file over its
+  # destination only after the whole archive arrived, so an interrupted copy
+  # never leaves a truncated bundle where the last good one was.
+  local scan_ok=1 nas_put="d='$dest'; s=\"\$d/.incoming\"; rm -rf \"\$s\" && mkdir -p \"\$s\" && tar -xf - -C \"\$s\" && cd \"\$s\" &&
+    find . -type f | while IFS= read -r f; do mkdir -p \"\$d/\${f%/*}\" && mv -f \"\$f\" \"\$d/\$f\" || exit 1; done && cd / && rm -rf \"\$s\""
   ( cd "$ROOT" && if [ -f "$stamp" ]; then find bundles meta lfs repos.tsv -type f -cnewer "$stamp"; else find bundles meta lfs repos.tsv -type f; fi ) > "$files" 2>>"$nas_err" || scan_ok=0
-  if [ "$scan_ok" = 1 ] && { [ ! -s "$files" ] || tar -C "$ROOT" -cf - -T "$files" | "${sink[@]}" "mkdir -p '$dest' && tar -xf - -C '$dest'"; } 2>>"$nas_err"; then
+  if [ "$scan_ok" = 1 ] && { [ ! -s "$files" ] || tar -C "$ROOT" -cf - -T "$files" | "${sink[@]}" "$nas_put"; } 2>>"$nas_err"; then
     mv -f "$started" "$stamp"; log "NAS copy: ok ($(wc -l < "$files") changed files)"
   else
     rm -f "$started"; log "ERROR NAS copy failed: $(grep -v -i -E 'post-quantum|store now|pq.html|server may' "$nas_err" | tail -2)"; copies_ok=0
@@ -204,7 +244,16 @@ do_run() {
   # Dropbox is never pruned unless GITHUB_BACKUP_DROPBOX_PRUNE=1 is set for a
   # complete run: a repository missing from today's list keeps its archive.
   local dtry dbx_ok=0 del=()
-  [ "$failed" -eq 0 ] && [ "${GITHUB_BACKUP_DROPBOX_PRUNE:-}" = 1 ] && del=(--delete-after)
+  # Pruning also needs a repository-count baseline from an earlier run on this
+  # host (a rebuilt host has none), and a list at least as large as the set of
+  # archived repositories unless GITHUB_BACKUP_ACCEPT_SHRINK=1 accepts the drop.
+  if [ "$failed" -eq 0 ] && [ "${GITHUB_BACKUP_DROPBOX_PRUNE:-}" = 1 ]; then
+    local archived; archived="$(find "$DROPBOX/bundles" -type f \( -name '*.bundle' ! -name '*.wiki.bundle' -o -name '*.bundle.empty' \) 2>/dev/null | wc -l)"
+    if [ "$had_base" != 1 ]; then log "WARN Dropbox not pruned: no repository-count baseline on this host yet"
+    elif [ "$now_count" -lt "$archived" ] && [ "${GITHUB_BACKUP_ACCEPT_SHRINK:-}" != 1 ]; then
+      log "WARN Dropbox not pruned: $now_count repositories listed but $archived archived; add GITHUB_BACKUP_ACCEPT_SHRINK=1 to accept"
+    else del=(--delete-after); fi
+  fi
   # The default folder must be the real Dropbox (its .dropbox marker), never
   # an unsynced folder that happens to share the name.
   if [ -z "${GITHUB_BACKUP_DROPBOX:-}" ] && [ ! -e "$DROPBOX_ROOT/.dropbox" ]; then
