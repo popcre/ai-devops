@@ -106,6 +106,35 @@ try {
     Refresh-Path
   }
 
+  if (-not $TestOnly) {
+    # The source gate below needs a reviewed authorization on a fresh machine,
+    # and bin/ai-review-install requires jq and a working python3. Provision
+    # the same fixed official packages and python3 fix-up as the legacy setup.
+    foreach ($package in @(@{ Id='jqlang.jq'; Command='jq' }, @{ Id='Python.Python.3.13'; Command='py' })) {
+      if (-not (Get-Command $package.Command -ErrorAction SilentlyContinue)) {
+        winget install --id $package.Id -e --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+        if ($LASTEXITCODE -ne 0) { throw "$($package.Id) installation failed with exit code $LASTEXITCODE." }
+      }
+    }
+    Refresh-Path
+    # Microsoft Store alias stubs shadow the real Python, and python.org never
+    # ships python3.exe, which the review tooling calls.
+    foreach ($stub in 'python.exe', 'python3.exe') {
+      $stubPath = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps\$stub"
+      if (Test-Path -LiteralPath $stubPath) { Remove-Item -LiteralPath $stubPath -Force -ErrorAction SilentlyContinue }
+    }
+    $realPython = & py -3.13 -c 'import sys; print(sys.executable)' 2>$null | Select-Object -First 1
+    if (-not $realPython -or -not (Test-Path -LiteralPath $realPython)) { throw 'Python 3.13 is not reachable through the py launcher.' }
+    $python3 = Join-Path (Split-Path -Parent $realPython) 'python3.exe'
+    if (-not (Test-Path -LiteralPath $python3)) { Copy-Item -LiteralPath $realPython -Destination $python3 }
+    Refresh-Path
+    $jqVersion = & jq --version
+    if ($LASTEXITCODE -ne 0) { throw 'jq is installed but does not run.' }
+    $python3Version = & python3 --version
+    if ($LASTEXITCODE -ne 0) { throw 'python3 is installed but does not run.' }
+    Add-Result 'Review prerequisites' 'OK' "$jqVersion; $python3Version"
+  }
+
   if (Test-Path (Join-Path $RepoPath '.git')) {
     $sourceSha = Assert-ReadyRepository $RepoPath
   } elseif ($TestOnly) {
