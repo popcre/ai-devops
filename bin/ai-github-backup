@@ -76,23 +76,28 @@ save_one() { # endpoint outfile
 # added, and one copy that fast-forwards another wins. When two copies hold
 # diverged histories of one ref (for example a force-pushed PR branch), the
 # other copy's version is kept under refs/backup-conflicts/<source>/ and the
-# run goes on. An archive that cannot be read fails the repository.
+# run goes on. An unreadable local bundle is moved to quarantine/ (so it never
+# reaches the NAS or Dropbox) and the others are used; any other archive that
+# cannot be read fails the repository.
 # Returns 0 seeded, 1 failed (logged), 2 no archive exists.
 seed_mirror() { # mirror bundles/<owner>/<repo>[.wiki].bundle origin-url label
-  local m="$1" rel="$2" nas_seed="$ROOT/.work/seed.$$" s i=0 new ref old src seeds=() names=()
+  local m="$1" rel="$2" nas_seed="$ROOT/.work/seed.$$" i new ref old src seeds=() names=()
   [ -s "$ROOT/$rel" ] && seeds+=("$ROOT/$rel") && names+=(local)
   [ -s "$DROPBOX/$rel" ] && seeds+=("$DROPBOX/$rel") && names+=(dropbox)
   "${sink[@]}" "f='$dest/$rel'; [ ! -e \"\$f\" ] || cat \"\$f\"" > "$nas_seed" 2>/dev/null ||
     { log "WARN $4: could not read its archived bundle"; rm -f "$nas_seed"; return 1; }
   [ -s "$nas_seed" ] && seeds+=("$nas_seed") && names+=(nas)
   [ "${#seeds[@]}" -gt 0 ] || { rm -f "$nas_seed"; return 2; }
-  if git clone --quiet --mirror "${seeds[0]}" "$m" 2>/dev/null && git -C "$m" remote set-url origin "$3"; then
-    for s in "${seeds[@]:1}"; do
-      i=$((i + 1)); git -C "$m" fetch --quiet "$s" "+refs/*:refs/seed/$i/*" 2>/dev/null || { i=-1; break; }
-    done
-  else i=-1; fi
+  for i in "${!seeds[@]}"; do
+    if [ -d "$m" ]; then git -C "$m" fetch --quiet "${seeds[$i]}" "+refs/*:refs/seed/$i/*" 2>/dev/null
+    else git clone --quiet --mirror "${seeds[$i]}" "$m" 2>/dev/null && git -C "$m" remote set-url origin "$3"; fi && continue
+    if [ "${names[$i]}" = local ] && mkdir -p "$ROOT/quarantine/${rel%/*}" && mv -f "$ROOT/$rel" "$ROOT/quarantine/$rel.$(date +%s)"; then
+      log "WARN $4: local archived bundle is unreadable; moved to quarantine/"; continue
+    fi
+    log "WARN $4: could not read its archived bundle"; rm -rf "$m" "$nas_seed"; return 1
+  done
   rm -f "$nas_seed"
-  [ "$i" -ge 0 ] || { log "WARN $4: could not read its archived bundle"; rm -rf "$m"; return 1; }
+  [ -d "$m" ] || return 1   # only the quarantined local copy existed
   while read -r new ref; do
     src="${ref#refs/seed/}"; src="${names[${src%%/*}]}"; ref="refs/${ref#refs/seed/*/}"; old="$(git -C "$m" rev-parse -q --verify "$ref")"
     if [ -z "$old" ] || git -C "$m" merge-base --is-ancestor "$old" "$new" 2>/dev/null; then
@@ -107,15 +112,32 @@ seed_mirror() { # mirror bundles/<owner>/<repo>[.wiki].bundle origin-url label
 
 backup_repo() { # owner/name has_wiki
   local full="$1" wiki="$2" mirror="$ROOT/mirrors/$1.git" meta="$ROOT/meta/$1" bundle="$ROOT/bundles/$1.bundle"
-  local url="$GIT_BASE/$full.git" rc=0 fresh=0 refs_now
+  local url="$GIT_BASE/$full.git" rc=0 seeded=0 refs_now
   mkdir -p "$(dirname "$mirror")" "$meta" "$(dirname "$bundle")"
   if [ ! -d "$mirror" ]; then
     # A new mirror (for example on a rebuilt host) starts from the archived
     # bundles - local, Dropbox and NAS together - so branches deleted on
     # GitHub before the rebuild are never dropped from the copies it replaces.
-    fresh=1
     seed_mirror "$mirror" "bundles/$full.bundle" "$url" "$full"; case $? in
-      0) ;; 2) git clone --quiet --mirror "$url" "$mirror" || rc=1 ;; *) return 1 ;; esac
+      0) seeded=1 ;; 2) git clone --quiet --mirror "$url" "$mirror" || rc=1 ;; *) return 1 ;; esac
+    # Kept until the all-refs Git LFS fetch below succeeds, so a failed first
+    # download of historical LFS files is retried (and fails the repository).
+    [ -d "$mirror" ] && : > "$mirror/lfs-pending"
+  fi
+  # A seeded mirror keeps each archived ref that GitHub has since force-pushed
+  # (GitHub's ref is not a descendant) as refs/backup-conflicts/archive/<ref>
+  # before the forced fetch below replaces it.
+  if [ "$rc" -eq 0 ] && [ "$seeded" = 1 ]; then
+    local new ref old
+    git -C "$mirror" fetch --quiet "$url" '+refs/heads/*:refs/incoming/heads/*' '+refs/tags/*:refs/incoming/tags/*' '+refs/pull/*:refs/incoming/pull/*' || rc=1
+    while read -r new ref; do
+      ref="refs/${ref#refs/incoming/}"; old="$(git -C "$mirror" rev-parse -q --verify "$ref")"
+      if [ -n "$old" ] && ! git -C "$mirror" merge-base --is-ancestor "$old" "$new" 2>/dev/null; then
+        log "WARN $full: GitHub rewrote $ref; the archived version is kept as refs/backup-conflicts/archive/${ref#refs/}"
+        git -C "$mirror" update-ref "refs/backup-conflicts/archive/${ref#refs/}" "$old" || rc=1
+      fi
+    done < <(git -C "$mirror" for-each-ref --format='%(objectname) %(refname)' refs/incoming)
+    git -C "$mirror" for-each-ref --format='delete %(refname)' refs/incoming | git -C "$mirror" update-ref --stdin
   fi
   # No --prune: a branch deleted on GitHub stays in the backup.
   [ "$rc" -eq 0 ] && { git -C "$mirror" fetch --quiet --force "$url" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*' '+refs/pull/*:refs/pull/*' || rc=1; }
@@ -133,14 +155,16 @@ backup_repo() { # owner/name has_wiki
     fi
     # Git LFS: bundles hold only pointers, so fetch every LFS object and keep
     # a copy under lfs/ that goes to the NAS and Dropbox with the bundles. A
-    # new mirror always fetches, since LFS files may live only in history.
+    # new mirror fetches until it succeeds once, since LFS files may live only
+    # in history.
     local refs=(); mapfile -t refs < <(git -C "$mirror" for-each-ref --format='%(objectname)' refs/heads refs/tags | sort -u)
-    if [ "$fresh" = 1 ] || [ -d "$mirror/lfs/objects" ] || { [ "${#refs[@]}" -gt 0 ] &&
+    if [ -e "$mirror/lfs-pending" ] || [ -d "$mirror/lfs/objects" ] || { [ "${#refs[@]}" -gt 0 ] &&
        git -C "$mirror" grep -q 'filter=lfs' "${refs[@]}" -- .gitattributes '**/.gitattributes' 2>/dev/null; }; then
       # git-lfs has no --quiet option; passing one makes every fetch fail.
       local lerr
       if lerr="$(git -C "$mirror" lfs fetch --all "$url" 2>&1)"; then
-        [ ! -d "$mirror/lfs/objects" ] || { mkdir -p "$ROOT/lfs/$full" && cp -a -u "$mirror/lfs/objects" "$ROOT/lfs/$full/"; } || rc=1
+        { [ ! -d "$mirror/lfs/objects" ] || { mkdir -p "$ROOT/lfs/$full" && cp -a -u "$mirror/lfs/objects" "$ROOT/lfs/$full/"; }; } &&
+          rm -f "$mirror/lfs-pending" || rc=1
       else log "WARN $full: Git LFS fetch failed: $(printf '%s' "$lerr" | tail -1)"; rc=1; fi
     fi
   fi

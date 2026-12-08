@@ -29,7 +29,11 @@ kept, and the newer of two fast-forward copies wins. When two copies hold
 diverged histories of one ref (for example a force-pushed PR branch), the other
 copy's version is kept as `refs/backup-conflicts/<source>/<ref>`, logged once,
 and the run goes on. If an archive cannot be read, that repository fails and
-its archives are left untouched. A new mirror also fetches every Git LFS object.
+its archives are left untouched; an unreadable local bundle is instead moved
+to `quarantine/` (never copied) and the other archives are used. A branch
+GitHub force-pushed since the archive keeps its archived version as
+`refs/backup-conflicts/archive/<ref>`. A new mirror fetches every Git LFS
+object and fails the repository each night until that fetch succeeds once.
 The NAS unpacks each copy into `.incoming/` and moves files into place only
 after the whole transfer arrived, so an interrupted copy keeps the last good
 bundle.

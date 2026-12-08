@@ -247,6 +247,29 @@ check "interrupted NAS copy fails and keeps the last good bundle" '[ $rc -ne 0 ]
 bash "$tool" run >/dev/null 2>&1; rc=$?
 check "next NAS copy replaces the bundle with the new one" '[ $rc -eq 0 ] && heads "$work/nas/bundles/acme/app.bundle" | grep -q "^$(git -C "$work/src" rev-parse HEAD) " && [ ! -e "$work/nas/.incoming" ]'
 
+# A corrupt local bundle on a rebuilt host is quarantined and never copied
+# over the healthy NAS and Dropbox bundles.
+rm -rf "$m"; b="$work/root/bundles/acme/app.bundle"
+head -c $(( $(stat -c %s "$b") / 2 )) "$b" > "$b.cut"; mv -f "$b.cut" "$b"
+bash "$tool" run >"$work/out-corrupt" 2>&1; rc=$?
+check "corrupt local bundle is quarantined, never copied, and the archives seed the mirror" '[ $rc -eq 0 ] && grep -q "moved to quarantine" "$work/out-corrupt" && ls "$work/root/quarantine/bundles/acme/" | grep -q "^app.bundle\." && git clone -q "$work/nas/bundles/acme/app.bundle" "$work/r-nas" 2>/dev/null && git clone -q "$work/dropbox/bundles/acme/app.bundle" "$work/r-dbx" 2>/dev/null'
+
+# On a rebuilt host, a branch GitHub force-pushed keeps its archived history.
+( cd "$work/src" && git push -q origin HEAD:refs/heads/fp ) 2>/dev/null
+bash "$tool" run >/dev/null 2>&1; fp_old="$(git -C "$work/src" rev-parse HEAD)"
+( cd "$work/src" && git push -q -f origin "$(git commit-tree -p HEAD~1 -m rewritten 'HEAD^{tree}')":refs/heads/fp ) 2>/dev/null
+rm -rf "$m" "$work/root/bundles"
+bash "$tool" run >"$work/out-fp" 2>&1; rc=$?
+check "rebuild keeps a force-pushed branch's archived history" '[ $rc -eq 0 ] && [ "$(git -C "$m" rev-parse refs/backup-conflicts/archive/heads/fp)" = "$fp_old" ] && [ "$(git -C "$m" rev-parse refs/heads/fp)" != "$fp_old" ] && heads "$work/nas/bundles/acme/app.bundle" | grep -q "^$fp_old refs/backup-conflicts/archive/heads/fp"'
+
+# A failed first all-refs LFS download is retried until it succeeds.
+rm -rf "$m"
+LFS_STUB_FAIL=1 bash "$tool" run >/dev/null 2>&1; rc1=$?
+LFS_STUB_FAIL=1 bash "$tool" run >/dev/null 2>&1; rc2=$?
+check "failed first LFS download keeps failing the repository until fetched" '[ $rc1 -ne 0 ] && [ $rc2 -ne 0 ] && [ -e "$m/lfs-pending" ]'
+bash "$tool" run >/dev/null 2>&1; rc=$?
+check "successful LFS retry clears the marker and the run succeeds" '[ $rc -eq 0 ] && [ ! -e "$m/lfs-pending" ]'
+
 check "install skips on another host" 'GITHUB_BACKUP_HOST=not-this-host bash "$tool" --install | grep -q "^SKIP"'
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]
