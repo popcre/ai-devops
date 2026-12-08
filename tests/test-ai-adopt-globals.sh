@@ -210,7 +210,8 @@ grep -Fq 'ZCode reads this only on this box.' "$zcode/AGENTS.md" || fail "ZCode 
 grep -Fq 'STALE' "$zcode/AGENTS.md" && fail "stale ZCode body survived the refresh"
 grep -Fq 'ZCode body.' "$zcode/AGENTS.md" || fail "template body not installed for ZCode"
 cmp -s <(printf '%s\n---\n\n%s' "$TEMPLATE_ZCODE" "$SECTION_ZCODE") "$zcode/AGENTS.md" \
-  || fail "ZCode's CRLF machine section or unterminated last line changed"
+  || { od -c "$zcode/AGENTS.md" | tail -n 8 >&2; printf '%s\n' "$output" | tail -n 20 >&2
+       fail "ZCode's CRLF machine section or unterminated last line changed"; }
 # run_adopt pins HOME to the shared fake home, so the timestamped backup lands
 # there — and only this test ever writes a ZCode-BEFORE.md.
 found="$(find "$BASE_BACKUP_HOME/.ai-globals-backup" -name 'ZCode-BEFORE.md' | head -n 1)"
