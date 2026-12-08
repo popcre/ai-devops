@@ -1173,7 +1173,7 @@ check 'a documentation change may wait on the PR (#2489)' "rc 0 '$TMP/gate' chec
 check 'an optional lifecycle-recorded AI review report still lifts a non-protected forbidden verification action (advice, never required)' \
   "rc 0 '$TMP/gate' check --before review --reviewer-approval \"\$(appr '$TMP/gate' review)\""
 check 'an approval whose reviewer is the implementing engine is refused' \
-  "rc 3 '$TMP/gate' check --before review --reviewer-approval \"\$(appr '$TMP/gate' review '' '.implementer_engine=\"grok\"')\""
+  "rc 3 '$TMP/gate' check --before review --reviewer-approval \"\$(appr '$TMP/gate' review '' '.implementer_engine=\"glm\"')\""
 check 'a review with no recorded implementing engine is refused' \
   "rc 3 '$TMP/gate' check --before review --reviewer-approval \"\$(appr '$TMP/gate' review '' '.implementer_engine=null')\""
 check 'a review with no recorded mode is refused' \

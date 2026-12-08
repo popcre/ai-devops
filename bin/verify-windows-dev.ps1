@@ -10,7 +10,7 @@ function Check-Command([string]$Name) {
   $command = Get-Command $Name -ErrorAction SilentlyContinue
   $checks.Add([pscustomobject]@{ Check="command:$Name"; Passed=[bool]$command; Detail=$(if($command){$command.Source}else{'not found'}) })
 }
-@('winget','git','pwsh','node','python','op','gcloud','az','cloudflared','wsl','claude','codex','grok','kimi','vercel','trigger.dev','railway','supabase','gh') | ForEach-Object { Check-Command $_ }
+@('winget','git','pwsh','node','python','op','gcloud','az','cloudflared','wsl','claude','codex','agy','vercel','trigger.dev','railway','supabase','gh') | ForEach-Object { Check-Command $_ }
 
 $codexApp = Get-AppxPackage -ErrorAction SilentlyContinue | Where-Object {
   $_.Name -like '*Codex*' -or $_.PackageFamilyName -like '*Codex*'

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Shared delegation-contract checks that used to live only in the frozen Grok
-# suite. The debate-turn template is used by pool member GLM (and by any
-# by-name debate), so these assertions must stay green without running the
-# Grok wrapper suite (popcre/ai-devops#1714 complete freeze).
+# Shared delegation-contract checks (moved here from a since-deleted wrapper
+# suite). The debate-turn template is used by GLM (and by any by-name
+# debate), so these assertions must stay green on their own.
 set -u
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PASS=0; FAIL=0

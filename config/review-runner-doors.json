@@ -8,22 +8,9 @@
       "offline_doctor_probe": true,
       "credit_watch_refresh": true
     },
-    "gemini": {
-      "empty_verdict_exit_81": true,
-      "leading_verdict_contract": true,
-      "credit_watch_refresh": true,
-      "live_qualification_required": true
-    },
-    "qwen": {
-      "live_qualification_required": true
-    },
     "muse": {
       "pool_session_release": true,
       "offline_doctor_probe": true
-    },
-    "stepfun": {
-      "offline_doctor_probe": true,
-      "credit_watch_refresh": true
     },
     "glm": {
       "receipt_source_root": true,
@@ -37,8 +24,8 @@
     "codex": {
       "offline_doctor_probe": true
     },
-    "kimi": {
-      "borrowed_user_binary_rebind": true
+    "antigravity": {
+      "credit_watch_refresh": true
     }
   }
 }

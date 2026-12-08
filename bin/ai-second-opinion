@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ai-second-opinion: one simple path for GLM, Muse, StepFun, DeepSeek, Antigravity and Codex (#2074).
+"""ai-second-opinion: one simple path for Codex, GLM, Muse, Antigravity and DeepSeek (#2074).
 
   ai-second-opinion PROVIDER new NAME [--repo DIR] (--prompt-file F | TEXT...)
   ai-second-opinion PROVIDER ask [NAME] [--repo DIR] (--prompt-file F | TEXT...)
@@ -8,12 +8,12 @@
   ai-second-opinion PROVIDER list | show NAME | transcript NAME | diff NAME
   ai-second-opinion PROVIDER abort NAME | delete NAME | doctor [--live] | store-key
 
-PROVIDER is glm, muse, stepfun, deepseek, antigravity or codex (the candidate
-openrouter providers hy4-openrouter and muse-openrouter work too). Provider
+PROVIDER is codex, glm, muse, antigravity or deepseek (owner ruling
+2026-12-08; the candidate openrouter provider muse-openrouter works too). Provider
 facts, key lookup and the OpenCode binary come from bin/ai-review-simple, so
 the advisory CI reviewer and these second opinions share one definition.
 Candidate routes (#2549/#2550, config/reviewer-routes.json) are opt-in through
---route (deepseek-openrouter, muse-meta, muse-openrouter, hy4-openrouter, or
+--route (deepseek-openrouter, muse-meta, muse-openrouter, or
 "auto" for Muse with same-model failover). Since the #2531 activation
 (2026-11-17) NEW Muse conversations default to that candidate route ("auto");
 new read-only DeepSeek conversations default to deepseek-openrouter. Existing
@@ -101,12 +101,10 @@ changed and why.
 # "Meta ai Muse Spark API Key tied to hello@popcre.com" (field "credential",
 # live-proofed 200 on 2026-11-16). Use the item ID because op read rejects
 # the title with "invalid character in secret reference: '@'".
-# The openrouter reviewer key is scoped to the three pinned candidate models.
+# The openrouter reviewer key is scoped to the pinned candidate models.
 OP_REFS = {
     "muse": "op://vibe_coding/6e6ojstxgxu3ol4z2mgxphnjb4/credential",
-    "stepfun": os.environ.get("AI_STEPFUN_OP_REF") or "op://vibe_coding/stepfun step5 ai api key/credential",
     "muse-openrouter": "op://vibe_coding/sssotzy4jpmp4hux7x2vajhana/credential",
-    "hy4-openrouter": "op://vibe_coding/sssotzy4jpmp4hux7x2vajhana/credential",
     "deepseek-openrouter": "op://vibe_coding/sssotzy4jpmp4hux7x2vajhana/credential",
 }
 

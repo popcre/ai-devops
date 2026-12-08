@@ -82,13 +82,6 @@ machine where the sync is run; distribution is not a broadcast.
 - `ai-reviewer`: existing read-only Codex second-opinion review skill.
 - `synology-sharesync-triage`: proves and narrowly repairs Synology Drive
   ShareSync stalls using NAS state, logs, and SQLite evidence.
-- `kimi-code-delegation`: delegates scoped coding tasks to Kimi Code CLI in
-  headless mode. Write sessions keep the exact Kimi conversation and one
-  cumulative patch while rebuilding a disposable worktree for every turn.
-  `ask` is a write run for an implementation session. Complete and incomplete
-  patches require local review and are never applied automatically.
-- `grok-cli`: locates the installed Grok Build CLI, reads its version-matched
-  local docs, and delegates read-only reviews or explicitly authorized edits.
 - `implementation-plan-writer`: writes (or judges) an implementation plan a
   brand-new session with zero context can execute perfectly — ultimate goal in
   plain English first, full background, rejected approaches, locked-vs-open

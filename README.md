@@ -71,16 +71,15 @@ reviewed source gate, use the pinned candidate-worktree installation route in
 [deployment.md](docs/deployment.md). The older bootstrap cannot validate a
 protected release before it replaces its own source.
 
-It installs the complete Windows dev-tool set, including Grok Build and Kimi
-Code, configures Tailscale-only
+It installs the complete Windows dev-tool set, including the Codex CLI and
+the reviewer harnesses, configures Tailscale-only
 OpenSSH, prepares Ubuntu/WSL as an Ansible controller, configures AI DevOps,
 and asks you to authorize GitHub and paste the code once. If Windows requires a reboot, rerun the
 same line afterward; completed stages are reconciled rather than repeated.
 When it finishes,
 follow the short checklist it prints (fully close and reopen Claude Desktop; if
 it lists two "connectors" to add, add them once in Settings → Connectors).
-The first Grok and Kimi use each open their provider's sign-in page; that login
-is not automated or stored by AI DevOps. The ZCode desktop agent (GLM-5.3) is
+The ZCode desktop agent (GLM-5.3) is
 installed the same way and, once signed in inside the app, is fully managed —
 skills, global instructions, MCP servers, hooks, and the `ai-zcode` headless
 wrapper (see [docs/model-setup.md](docs/model-setup.md)). Xiaomi MiMo Desktop
@@ -185,9 +184,11 @@ For the reviewer observation window (#1948), interim findings are collected in
 
 High-level roles:
 
-- **Registered pool reviewer** (default Muse) — independent plan, diff, security,
-  and final review. Claude is out of the reviewer pool (owner instruction
-  2026-09-30).
+- **Registered pool reviewer** — independent plan, diff, security, and final
+  review. Exactly five reviewers, tried in this order (owner ruling
+  2026-12-08): Codex CLI, GLM 5.4 (ZCode), Muse Spark 1.3 Contributor (direct
+  Meta API, then OpenRouter), Antigravity (Gemini) and DeepSeek V4.1 Flash 1017
+  on the cheapest OpenRouter provider. Claude is out of the reviewer pool.
 - **GPT-5.6 / Codex (medium)** — planning, implementation, testing, fixing.
 
 The exact CLI flags for each model live in `/etc/ai-devops/models.env` and can be

@@ -644,9 +644,8 @@ def configuration(toolkit):
     scoreboard = Path(os.environ.get("AI_REVIEW_SCOREBOARD_FILE", str(Path(os.environ.get(
         "AI_REVIEW_SCOREBOARD_DIR", str(base / "review-scoreboard"))) / "reviews.jsonl")))
     events = physical(os.environ.get("AI_REVIEW_EVENT_DIR", str(base / "reviewer-events")))
-    wrappers = {"claude": "ai-claude-review", "codex": "ai-codex-review", "deepseek": "ai-deepseek-agent",
-                "gemini": "ai-gemini", "glm": "ai-glm", "grok": "ai-grok-review", "kimi": "ai-kimi",
-                "muse": "ai-muse", "qwen": "ai-qwen", "stepfun": "ai-stepfun"}
+    wrappers = {"antigravity": "ai-antigravity", "claude": "ai-claude-review", "codex": "ai-codex-review",
+                "deepseek": "ai-deepseek-agent", "glm": "ai-glm", "muse": "ai-muse"}
     unsupported = []
     for provider in providers:
         path = physical(toolkit / "bin" / wrappers.get(provider, "unsupported-provider"))

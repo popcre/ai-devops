@@ -209,7 +209,7 @@ actual_bash="$(find "$ROOT/tests" -maxdepth 1 -type f -name 'test-*.sh' ! -name 
 actual_pwsh="$(find "$ROOT/tests" -maxdepth 1 -type f -name 'test-*.ps1' ! -name 'test-all.ps1' -printf '%f\n' | LC_ALL=C sort)"
 # A suspended suite is a declared omission from every executing lane, never a
 # coverage hole: the complete-section union below must cover the remainder
-# exactly (Kimi CI suspension, 2026-09-17).
+# exactly.
 suspended_bash="$(jq -r '.suspended_bash // [] | .[]' "$manifest" | tr -d '\r' | LC_ALL=C sort)"
 expected_bash="$(LC_ALL=C comm -23 <(printf '%s\n' "$actual_bash") <(printf '%s\n' "$suspended_bash"))"
 manifest_bash="$(jq -r '.bash[]' "$manifest" | tr -d '\r' | LC_ALL=C sort)"
@@ -300,10 +300,10 @@ shard_smallest="$(jq '[.windows_offline_shards[] | length] | min' "$manifest" | 
 powershell_owner="$(jq -r '.windows_offline_powershell_shard' "$manifest" | tr -d '\r')"
 deepseek_owner="$(jq -r 'to_entries[] | select(.value | index("test-ai-deepseek-agent.sh")) | .key + 1' < <(jq '.windows_offline_shards' "$manifest") | tr -d '\r')"
 muse_owner="$(jq -r 'to_entries[] | select(.value | index("test-ai-muse.sh")) | .key + 1' < <(jq '.windows_offline_shards' "$manifest") | tr -d '\r')"
-# The three suites that exceeded section 4's combined 40-minute budget on
+# The heavy suites that exceeded section 4's combined 40-minute budget on
 # PR #666 must stay on separate hosts. The union check below protects every
 # suite even when future timing measurements rebalance the lighter sections.
-heavy_owners="$(jq -r '. as $manifest | ["test-ai-gemini.sh","test-ai-glm.sh","test-ai-muse-code.sh"] as $heavy | [$heavy[] | . as $suite | ($manifest.windows_offline_shards | to_entries[] | select(.value | index($suite)) | .key)] | @json' "$manifest" | tr -d '\r')"
+heavy_owners="$(jq -r '. as $manifest | ["test-ai-glm.sh","test-ai-muse-code.sh"] as $heavy | [$heavy[] | . as $suite | ($manifest.windows_offline_shards | to_entries[] | select(.value | index($suite)) | .key)] | @json' "$manifest" | tr -d '\r')"
 # The section list is the router's all-GitHub-hosted fallback plan in verify.yml.
 sections_declared="[$(printf '%s\n' "$section_block" | grep -o '"section":[0-9]*' | cut -d: -f2 | tr -d '\r' | paste -sd, - | sed 's/,/, /g')]"
 routing="$ROOT/config/ci-runner-routing.json"

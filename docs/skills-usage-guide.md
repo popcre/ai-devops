@@ -169,18 +169,10 @@ Shared/client name collisions fail before anything is copied.
 - `synology-sharesync-triage` (NAS ShareSync diagnosis and targeted repair) is
   repo-owned under `skills/shared/`, so the same source installs into Claude and
   Codex/ChatGPT on every configured machine.
-- `kimi-code-delegation` (headless Kimi Code CLI delegation) is repo-owned under
-  `skills/shared/`. It is a skill/instruction package, not an MCP server or
-  Ansible role; the dev-machine setup scripts install the skill and check whether
-  the local `kimi` CLI is available. Kimi uses the same provider-neutral debate
-  fields as Grok and GLM, while keeping exact-id resume, read-only, bounded-turn,
-  and context-refresh rules specific to Kimi. Its headless output has no usable
-  cache, token, cost, context-size, or returned-model metrics.
-- `grok-cli` (xAI Grok Build discovery, documentation, and safe delegation) is
-  repo-owned under `skills/shared/`. The CLI, login, and version-matched docs
-  remain machine-local under `~/.grok/`. Grok, GLM, and Kimi use the same stable
-  provider-neutral debate fields from `templates/delegation/debate-turn.md`;
-  their skills retain provider-specific session, safety, cache, and cost rules.
+- The reviewer skills (`ask-codex`, `ask-glm`, `ask-muse`, `ask-antigravity`,
+  `ask-deepseek`) are repo-owned under `skills/shared/` and cover the only five
+  reviewers (owner ruling 2026-12-08). They use the same stable
+  provider-neutral debate fields from `templates/delegation/debate-turn.md`.
 - `cleanup-worktree` is repo-owned under `skills/shared/`. It handles Codex,
   Claude, and delegated-agent linked worktrees or temp clones across Windows,
   Linux, WSL, and macOS, with recovery-before-deletion safeguards.

@@ -19,7 +19,7 @@
 # permanent record of a silent default.
 #
 # This script is the fix, and it is machine-level on purpose: every AI agent
-# (Claude, Codex/GPT, GLM, Grok, Kimi) shells out to the SAME `git` binary, so
+# (Claude, Codex/GPT, GLM, Muse, Antigravity, DeepSeek) shells out to the SAME `git` binary, so
 # one global setting covers all of them. There is no per-agent work to do —
 # the gap was never per-agent, it was per-machine.
 #

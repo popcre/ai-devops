@@ -129,9 +129,9 @@ FOREIGN_TAG=foreign-orphan-held
 FOREIGN_SNAP="$("$SCRIPT" ensure-copy "$MAIN" "$FOREIGN_TAG")"
 FOREIGN_EVIDENCE_ID=""
 if [ -n "$PYTHON_BIN" ] && [ -f "$EVENTS_TOOL" ]; then
-  FOREIGN_EVIDENCE_ID="$(cd "$MAIN" && "$PYTHON_BIN" "$EVENTS_TOOL" begin grok 2>/dev/null || true)"
+  FOREIGN_EVIDENCE_ID="$(cd "$MAIN" && "$PYTHON_BIN" "$EVENTS_TOOL" begin antigravity 2>/dev/null || true)"
   if [ -n "$FOREIGN_EVIDENCE_ID" ]; then
-    "$PYTHON_BIN" "$EVENTS_TOOL" require-report grok "$FOREIGN_EVIDENCE_ID" "$FOREIGN_SNAP" >/dev/null 2>&1 || true
+    "$PYTHON_BIN" "$EVENTS_TOOL" require-report antigravity "$FOREIGN_EVIDENCE_ID" "$FOREIGN_SNAP" >/dev/null 2>&1 || true
   fi
 fi
 check "foreign_orphan_fixture_created"       "[ -d '$FOREIGN_SNAP' ] && [ -f '$FOREIGN_SNAP/.ai-review-sandbox' ]"
@@ -172,7 +172,7 @@ check "fresh_review_still_works_after_sweep" \
   "[ '$FRESH2_RC' -eq 0 ] && [ -n '$FRESH2_SNAP' ] && [ ! -d '$FRESH2_SNAP' ]"
 if [ -n "$FOREIGN_EVIDENCE_ID" ] && [ -n "$PYTHON_BIN" ]; then
   printf '# Synthetic completed review\n' > "$TMP/foreign-orphan-report.md"
-  "$PYTHON_BIN" "$EVENTS_TOOL" publish-report grok "$FOREIGN_EVIDENCE_ID" "$TMP/foreign-orphan-report.md" >/dev/null 2>&1 || true
+  "$PYTHON_BIN" "$EVENTS_TOOL" publish-report antigravity "$FOREIGN_EVIDENCE_ID" "$TMP/foreign-orphan-report.md" >/dev/null 2>&1 || true
   rm -f "$TMP/foreign-orphan-report.md"
   "$SCRIPT" remove-copy "$MAIN" "$FOREIGN_TAG" >/dev/null 2>&1 || true
 fi

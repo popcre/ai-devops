@@ -7,6 +7,10 @@ read-when: Only for history of old reviewer rotation rules
 
 # Reviewer rotation rules
 
+> **Retired reviewers (owner ruling 2026-12-08):** only Codex, GLM, Muse,
+> Antigravity and DeepSeek review now. Qwen, Grok, StepFun, Kimi, Hy4 and the
+> `ai-gemini` wrapper are retired; text about them below is history.
+
 > **ARCHIVED 2026-10-29** (popcre/ai-devops#2072): superseded by the advisory
 > review model in [`plan_skinny-review.md`](../plan_skinny-review.md) (owner ruling
 > 2026-10-29: review is advice only). Kept as history; do not follow.
@@ -290,9 +294,8 @@ text instead of an answer after agy.exe replaced itself (#3160). Those
 records omit the exact command and CLI version. The offline tests check
 which value reaches agy.
 
-The frozen `ai-gemini` wrapper still passes `1`. Correcting it requires
-a new live qualification because the existing record pins the wrapper's
-contents and automatic requalification only handles runtime changes.
+The `ai-gemini` wrapper that still passed `1` was retired by owner ruling
+2026-12-08; Gemini reviews run only through `ai-antigravity`.
 
 One unowned reference for "this reviewer is down — which wrapper do I fix,
 what pin applies, where do I go next." Membership truth stays with the

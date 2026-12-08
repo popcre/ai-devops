@@ -66,7 +66,7 @@ function Write-TestAuthorization($Fixture, [string]$Target, [string]$Base, [bool
       }
     }
   }
-  @{schema_version=1;target_head=$Target;installed_head=$Base;installed_checkout=$Fixture.Repo;installed_launcher=$Fixture.Launcher;policy_digest=$policy;source_digest=$sourceDigest;review_report=$report;review_report_sha256=$reportHash;reviewer_approval='APPROVE by grok (implementer claude, assignment alloc-test-1) for deploy';legacy_migration=$LegacyMigration;first_install=$FirstInstall;recover_launchers=$RecoverLaunchers;managed_inventory=$inventory;installed_launcher_sha256=$launcherHash;installed_cmd_sha256=$cmdHash;installed_source_sha256=$installedSourceHash;windows_receipt_sha=$receiptSha;issued_at='2026-09-28T00:00:00Z'} | ConvertTo-Json -Compress -Depth 4 | Set-Content -LiteralPath $authPath -Encoding ASCII
+  @{schema_version=1;target_head=$Target;installed_head=$Base;installed_checkout=$Fixture.Repo;installed_launcher=$Fixture.Launcher;policy_digest=$policy;source_digest=$sourceDigest;review_report=$report;review_report_sha256=$reportHash;reviewer_approval='APPROVE by muse (implementer claude, assignment alloc-test-1) for deploy';legacy_migration=$LegacyMigration;first_install=$FirstInstall;recover_launchers=$RecoverLaunchers;managed_inventory=$inventory;installed_launcher_sha256=$launcherHash;installed_cmd_sha256=$cmdHash;installed_source_sha256=$installedSourceHash;windows_receipt_sha=$receiptSha;issued_at='2026-09-28T00:00:00Z'} | ConvertTo-Json -Compress -Depth 4 | Set-Content -LiteralPath $authPath -Encoding ASCII
   return $authPath
 }
 function Set-TestReportAndRebind($Fixture, [string[]]$ReportLines) {
@@ -96,7 +96,7 @@ function New-Fixture([string]$Name) {
   New-Item -ItemType Directory -Path (Join-Path $repo 'config') | Out-Null
   'initial gate' | Set-Content (Join-Path $repo 'bin/ai-task-gates')
   '{"paths":[{"glob":"bin/ai-task-gates","class":"reviewer-safety"},{"glob":"bin/install-ai-devops-windows.ps1","class":"reviewer-safety"},{"glob":"bin/install-machine-tools.ps1","class":"reviewer-safety"},{"glob":"bin/bootstrap-windows-dev.ps1","class":"reviewer-safety"}]}' | Set-Content (Join-Path $repo '.ai-devops/task-gates.json')
-  '{"rules":[{"match":"*/ai-devops","paths":[{"glob":"bin/ai-grok-review","class":"reviewer-safety"},{"glob":"config/task-gates.json","class":"reviewer-safety"}]}]}' | Set-Content (Join-Path $repo 'config/task-gates.json')
+  '{"rules":[{"match":"*/ai-devops","paths":[{"glob":"bin/ai-muse","class":"reviewer-safety"},{"glob":"config/task-gates.json","class":"reviewer-safety"}]}]}' | Set-Content (Join-Path $repo 'config/task-gates.json')
   git -C $repo add README.md .ai-devops/task-gates.json config/task-gates.json bin/ai-task-gates
   git -C $repo commit -m initial | Out-Null
   git -C $repo remote add origin $remote
@@ -368,8 +368,8 @@ try {
 
   $provider=New-Fixture provider
   $providerBefore=(git -C $provider.Repo rev-parse HEAD).Trim()
-  'changed provider' | Set-Content (Join-Path $provider.Repo 'bin/ai-grok-review')
-  git -C $provider.Repo add bin/ai-grok-review
+  'changed provider' | Set-Content (Join-Path $provider.Repo 'bin/ai-muse')
+  git -C $provider.Repo add bin/ai-muse
   git -C $provider.Repo commit -m provider | Out-Null
   git -C $provider.Repo push origin main | Out-Null
   git -C $provider.Repo reset --hard $providerBefore | Out-Null

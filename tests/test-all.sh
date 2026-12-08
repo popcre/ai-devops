@@ -146,10 +146,10 @@ fi
 
 mapfile -t all_tests < <(find "$SUITE_DIR" -maxdepth 1 -type f -name 'test-*.sh' ! -name 'test-all.sh' -printf '%f\n' | LC_ALL=C sort)
 
-# Suspended suites drop out of every lane before selection (issue: Kimi CI
-# suspension, 2026-09-17). Suspension is declared in the manifest, never by
-# deleting the file: a suspended suite stays runnable directly by file name
-# (bash tests/test-ai-kimi.sh) and returns to the lanes when its manifest
+# Suspended suites drop out of every lane before selection (first used
+# 2026-09-17). Suspension is declared in the manifest, never by deleting the
+# file: a suspended suite stays runnable directly by file name
+# (bash tests/<suite>.sh) and returns to the lanes when its manifest
 # entry is removed.
 # Suspended suites (frozen tooling, owner 2026-10-13) are dropped here and
 # stripped from the assembled Windows lane lists in manifest_json.

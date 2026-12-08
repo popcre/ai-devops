@@ -7,21 +7,6 @@ read-when: Understanding how the toolkit components fit together
 
 # Architecture
 
-## Grok review concurrency safety
-
-Grok reviews are not globally or repository-wide serialized. The wrapper uses
-normalized upstream identity only as one input to two narrower controls:
-
-- an exact-session ownership lock serializes mutation, continuation,
-  cancellation, and finalization for one caller and named conversation;
-- a digest-keyed exact-work record deduplicates one immutable provider call
-  across equivalent clones and worktrees.
-
-Stopped or cancellation-uncertain calls retain only their exact-work protection.
-The metadata stores prompt and evidence digests, never raw prompt text, tokens,
-credentials, environment values, or process command lines. Independent reviews
-may run concurrently in the same logical repository.
-
 System design of the AI DevOps toolkit. For the canonical operating guide and
 documentation router, see [`../AGENTS.md`](../AGENTS.md).
 
@@ -136,49 +121,18 @@ Parent issue #253 adds a named look-into-this mode with shell and public
 internet in a disposable copy. Formal review stays read-only and never counts
 investigation output as a pass. The contract, child issues, and STATUS live in
 [`plan_reviewer-investigation-mode-option-b.md`](../plan_reviewer-investigation-mode-option-b.md).
-Do not bundle CLI upgrades. Do not implement Grok issue #249 (brokered
-integration-review) inside #253; Grok's Option B child is #513.
+Do not bundle CLI upgrades.
 
 ## Delegate debate continuity
 
-Grok, GLM, and Kimi debates use the provider-neutral
-`templates/delegation/debate-turn.md` contract. The parent agent reuses one
-named provider session, points it to current files, relays the other model's
-actual reasoning, and keeps a consensus ledger. The wrapper keeps provider
-identity, permissions, and cache-relevant settings stable; ordinary turn text
-carries only changed evidence and objections. A debate stops on verified
-consensus, its turn bound, or its cost bound, with unresolved objections stated
-plainly.
-
-Kimi resumes an explicit named session but reports no context, cache, token, cost,
-or returned-model data in headless mode. Its parent therefore treats session reuse
-as transport continuity only. Every material turn re-reads current artifacts, and
-the plan's consensus ledger is the durable source after automatic context compaction.
-Kimi implementation runs use a wrapper-owned disposable worktree with an owner record,
-export the final tree against the original base even if Kimi commits, and clean up from
-one lifecycle trap. The implementation profile removes named web and subagent tools,
-but its Bash tool can reach the network. That is a documented accepted limit, not a
-network sandbox.
-
-Windows review submission has a second, durable lifecycle. `start` preflights the
-current process's access to the credential-bearing `KIMI_CODE_HOME`, writes an
-allowlisted job record, and launches a hidden worker. `wait` is only an observer:
-losing it does not cancel the worker. `status`, `logs`, `result`, `cancel`, and
-`recover` operate on the same job record. Only a terminal `session.resume_hint`
-allows `completed`; every other unproven worker exit is a failed or recovery-needed
-state.
-
-Every named read-only Kimi review uses one private self-contained snapshot, even when
-the source is an ordinary clone. The same directory is refreshed and reused for later
-turns because Kimi binds sessions to their creation directory. Source-checkout edits
-during a review mark its evidence stale without being misreported as Kimi writes.
-Callers select `diff`, `plan`, `architecture`, or `analysis`: only `diff` receives the
-patch-verdict contract. Large Kimi patches are exposed as ordered 40 KB parts while the
-complete sealed patch remains available.
-
-All three delegate wrappers identify repositories from the normalized root path plus
-the origin URL and keep caller names separate. Metadata files are atomic and private on
-Unix. Legacy path-only Grok and Kimi records migrate when first opened.
+Reviewer debates (Codex, GLM, Muse, Antigravity, DeepSeek) use the
+provider-neutral `templates/delegation/debate-turn.md` contract. The parent
+agent reuses one named provider session, points it to current files, relays the
+other model's actual reasoning, and keeps a consensus ledger. The wrapper keeps
+provider identity, permissions, and cache-relevant settings stable; ordinary
+turn text carries only changed evidence and objections. A debate stops on
+verified consensus, its turn bound, or its cost bound, with unresolved
+objections stated plainly.
 
 ## Configuration boundary
 
@@ -190,10 +144,12 @@ never overwrites them. See [`configuration.md`](configuration.md).
 
 ## Shared reviewer evidence contract
 
-Every known reviewer name—Grok, Kimi, GLM, Muse, Gemini, Qwen, Codex,
-DeepSeek, and StepFun—is known to preflight and the scoreboard so historical evidence stays
-readable; only providers `registered` in `config/reviewer-registry.json` (today
-Muse, DeepSeek, GLM, and StepFun, plus the Codex approval-gate wrapper; drawn only where preflight reports it usable) receive reviews. Qwen, Gemini, and Grok are quarantined out of the maintained rotation pool (owner instruction 2026-10-13, popcre/ai-devops#1714) but stay installed and callable by name. Claude is absent from the pool (owner instruction 2026-09-30) and never receives a formal or assigned review. Unsupported metadata
+Exactly five reviewers exist (owner ruling 2026-12-08), tried in this fixed
+order: Codex CLI, GLM 5.4 (ZCode), Muse Spark 1.3 Contributor (direct Meta API,
+then OpenRouter), Antigravity (Gemini) and DeepSeek V4.1 Flash 1017 on the
+cheapest OpenRouter provider. Qwen, Grok, StepFun, Kimi, Hy4 and the separate
+`ai-gemini` wrapper are retired. Claude is absent from the pool (owner
+instruction 2026-09-30) and never receives a formal or assigned review. Unsupported metadata
 is represented as missing, never invented. Scoreboard evidence is
 `current`, `stale`, or `unknown`; only a current verdict is usable. Packets seal
 each relative file name, byte length, and digest. `ai-review-sandbox` publishes

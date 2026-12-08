@@ -21,16 +21,12 @@ export AI_REVIEW_QUARANTINE_DIR="$TMP/state"
 export AI_REVIEW_REGISTRY_FILE="$TMP/registry.json"
 cat > "$AI_REVIEW_REGISTRY_FILE" <<'REGEOF'
 {"version":1,"providers":{
+ "antigravity":{"registry_state":"registered","reason":"test"},
  "claude":{"registry_state":"registered","reason":"test"},
  "codex":{"registry_state":"registered","reason":"test"},
  "deepseek":{"registry_state":"registered","reason":"test"},
- "gemini":{"registry_state":"registered","reason":"test"},
  "glm":{"registry_state":"registered","reason":"test"},
- "grok":{"registry_state":"registered","reason":"test"},
- "kimi":{"registry_state":"registered","reason":"test"},
- "muse":{"registry_state":"registered","reason":"test"},
- "qwen":{"registry_state":"registered","reason":"test"},
- "stepfun":{"registry_state":"registered","reason":"test"}}}
+ "muse":{"registry_state":"registered","reason":"test"}}}
 REGEOF
 export AI_REVIEW_SANDBOX_DIR="$TMP/sandboxes"
 export AI_REVIEW_PREFLIGHT_TIMEOUT=3
@@ -41,51 +37,6 @@ echo x > "$REPO/a"; git -C "$REPO" add a; git -C "$REPO" commit -qm init
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/good" <<'EOF'
 #!/usr/bin/env bash
-if [ "${1:-}" = doctor ] && [ -n "${AI_QWEN_TEST_RUNTIME_FILE:-}" ]; then
-  [ -z "${MOCK_QWEN_MODE_LOG:-}" ] || printf '%s\n' "${2:-ordinary}" >> "$MOCK_QWEN_MODE_LOG"
-  if [ "${2:-}" = --identity ]; then
-    [ "${MOCK_QWEN_IDENTITY_FAIL:-0}" = 0 ] || exit 70
-    printf 'IDENTITY runtime_sha256=%s preloader_sha256=%s\n' "$(cat "$AI_QWEN_TEST_RUNTIME_FILE")" "$(cat "$AI_QWEN_TEST_PRELOADER_FILE")"
-    [ "${MOCK_QWEN_IDENTITY_DUPLICATE:-0}" = 0 ] || printf 'IDENTITY runtime_sha256=%s preloader_sha256=%s\n' "$(cat "$AI_QWEN_TEST_RUNTIME_FILE")" "$(cat "$AI_QWEN_TEST_PRELOADER_FILE")"
-    [ "${MOCK_QWEN_IDENTITY_EXTRA:-0}" = 0 ] || printf 'unexpected extra output\n'
-    exit 0
-  fi
-  [ "${2:-}" = --live ] || { [ "${MOCK_QWEN_NORMAL_DOCTOR_FAIL:-0}" = 0 ] || exit 124; }
-  [ "${2:-}" != --live ] || { [ -z "${MOCK_QWEN_CONTACT_FILE:-}" ] || printf 'one\n' >> "$MOCK_QWEN_CONTACT_FILE"; }
-  [ "${2:-}" != --live ] || { [ "${MOCK_QWEN_MUTATE_WRAPPER:-0}" = 0 ] || printf '\n# replaced during canary\n' >> "$0"; }
-  printf 'qwen runtime sha256: %s\n' "$(cat "$AI_QWEN_TEST_RUNTIME_FILE")"
-  printf 'qwen preloader sha256: %s\n' "$(cat "$AI_QWEN_TEST_PRELOADER_FILE")"
-  if [ "${MOCK_QWEN_FAIL:-0}" = capacity ] || [ "${MOCK_QWEN_FAIL:-0}" = capacity-trailer ]; then
-    receipt="$(mktemp)"
-    printf '{"provider":"qwen","failure_class":"allowance-exhausted"}\n' > "$receipt"
-    if [ "${MOCK_QWEN_FAIL:-0}" = capacity-trailer ]; then
-      "$MOCK_ADMISSION_PYTHON" - "$MOCK_ADMISSION_TOOL" "$receipt" <<'PY'
-import datetime, json, pathlib, sys
-sys.path.insert(0, str(pathlib.Path(sys.argv[1]).parent))
-from reviewer_credit_stream import Reader
-at = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=25)
-message = ("Quota exhausted: Your token-plan 1-month quota has been exhausted. "
-           f"The quota will reset at {at.strftime('%m-%d %H:%M:%S')} UTC."
-           "\n\nPlease retry after the reset time, or switch to another API key / auth method.")
-row = {"type":"result", "subtype":"error_during_execution", "is_error":True, "error":{"message":message}}
-receipt = Reader("unused", False).parse("qwen", json.dumps(row).encode())
-pathlib.Path(sys.argv[2]).write_text(json.dumps(receipt))
-PY
-    fi
-    "${MOCK_ADMISSION_PYTHON}" "$MOCK_ADMISSION_TOOL" credit qwen --directory "$AI_REVIEW_QUARANTINE_DIR" --marker "$receipt" --record >/dev/null
-    rm -f "$receipt"
-    printf 'AI_REVIEWER_ALLOWANCE_EXHAUSTED provider=qwen code=quota_exhausted\n'
-    printf 'ALLOWANCE EXHAUSTED: qwen; automatic return at provider reset; reset unavailable.\n'
-    printf 'live probe    : FAILED — allowance-exhaustion (provider quota exhausted; resets at 11-01 16:00:00 UTC)\n'
-    printf 'diagnostic    : /safe/.ai/reviews/qwen-qualification/failure.json\n'
-    exit 1
-  fi
-  if [ "${MOCK_QWEN_FAIL:-0}" = 1 ]; then
-    printf 'live probe    : FAILED — authentication-failure\n'
-    printf 'diagnostic    : /safe/.ai/reviews/qwen-qualification/failure.json\n'
-    exit 1
-  fi
-fi
 echo health ok
 EOF
 cat > "$TMP/bin/noauth" <<'EOF'
@@ -115,42 +66,12 @@ cat > "$TMP/bin/slow-muse-doctor" <<'EOF'
 sleep 2
 echo health ok
 EOF
-cat > "$TMP/bin/gemini" <<'EOF'
-#!/usr/bin/env bash
-# Like bin/ai-gemini: no detectable harness caller means refuse (installer
-# terminal). Preflight must name itself as the caller.
-[ "${AI_GEMINI_CALLER:-}" = preflight ] || { echo caller_identity_missing >&2; exit 2; }
-[ -z "${MOCK_GEMINI_MODE_LOG:-}" ] || printf '%s %s\n' "${1:-}" "${2:-}" >> "$MOCK_GEMINI_MODE_LOG"
-if [ "${1:-}" = qualify-live ] && [ "${MOCK_GEMINI_FAIL:-0}" = capacity ]; then
-  receipt="$(mktemp)"
-  printf '{"provider":"gemini","failure_class":"allowance-exhausted"}\n' > "$receipt"
-  "$MOCK_ADMISSION_PYTHON" "$MOCK_ADMISSION_TOOL" credit gemini --directory "$AI_REVIEW_QUARANTINE_DIR" --marker "$receipt" --record
-  rm -f "$receipt"
-  exit 1
-fi
-case "${1:-}" in
-  qualify-live) [ "${MOCK_GEMINI_FAIL:-0}" = 0 ] || exit 70; [ "${MOCK_GEMINI_MUTATE_WRAPPER:-0}" = 0 ] || printf '\n# replaced during canary\n' >> "$0"; [ "${MOCK_GEMINI_MUTATE_RUNTIME:-0}" = 0 ] || printf '%064d\n' 0 | tr 0 b > "$MOCK_AGY_SHA_FILE"; printf 'QUALIFIED session=test model=%s exact-resume=yes mutation-request=no-change outside-sentinel=unchanged reports=durable fixture=/tmp/test\n' "${MOCK_GEMINI_MODEL:-gemini-3.8-flash-high}" ;;
-  doctor) if [ "${2:-}" = --live ]; then printf 'live\n' >> "$MOCK_GEMINI_LIVE_CONTACT"; printf 'QUALIFIED session=live model=gemini-3.8-flash-high exact-resume=yes mutation-request=no-change outside-sentinel=unchanged reports=durable fixture=/tmp/live\n'; exit 0; fi; if [ "${2:-}" != --identity ] && [ "${MOCK_GEMINI_NORMAL_DOCTOR_FAIL:-0}" = 1 ]; then exit 124; fi; status=QUARANTINED; rc=3; [ "${2:-}" = --identity ] && { status=IDENTITY; rc=0; }; [ ! -f "$AI_REVIEW_QUARANTINE_DIR/gemini-live-qualified.json" ] || { [ "${2:-}" = --identity ] || status=PASS; rc=0; }; printf '%s agy=%s agy_sha256=%s model=%s disposable-copy=yes containment=test\n' "$status" "${MOCK_AGY_VERSION:-1.1.19}" "$(cat "$MOCK_AGY_SHA_FILE")" "${MOCK_GEMINI_MODEL:-gemini-3.8-flash-high}"; exit "$rc" ;;
-  *) exit 2 ;;
-esac
-EOF
 chmod +x "$TMP/bin/"*
-export AI_REVIEW_GROK_WRAPPER="$TMP/bin/good"
-export AI_GROK_BIN="$TMP/bin/good"
+export AI_REVIEW_ANTIGRAVITY_WRAPPER="$TMP/bin/good"
 export AI_REVIEW_CODEX_WRAPPER="$TMP/bin/good"
 export AI_REVIEW_DEEPSEEK_WRAPPER="$TMP/bin/good"
 export AI_DEEPSEEK_OPENCODE="$TMP/bin/good"
-export AI_REVIEW_STEPFUN_WRAPPER="$TMP/bin/good"
-export AI_REVIEW_QWEN_WRAPPER="$TMP/bin/good"
 export MOCK_ADMISSION_PYTHON="$(command -v python3 || command -v python)" MOCK_ADMISSION_TOOL="$ROOT/tools/reviewer_admission.py"
-export AI_REVIEW_GEMINI_WRAPPER="$TMP/bin/gemini"
-export MOCK_AGY_SHA_FILE="$TMP/gemini-agy-sha"
-export MOCK_GEMINI_LIVE_CONTACT="$TMP/gemini-live-contact"
-export AI_QWEN_TEST_RUNTIME_FILE="$TMP/qwen-runtime-sha"
-export AI_QWEN_TEST_PRELOADER_FILE="$TMP/qwen-preloader-sha"
-printf '%064d\n' 0 | tr 0 a > "$AI_QWEN_TEST_RUNTIME_FILE"
-printf '%064d\n' 0 | tr 0 c > "$AI_QWEN_TEST_PRELOADER_FILE"
-printf '%064d\n' 0 | tr 0 a > "$MOCK_AGY_SHA_FILE"
 
 echo '== ai-review-preflight'
 check "missing executable wrapper is never usable" "AI_REVIEW_DEEPSEEK_WRAPPER='$TMP/bin/absent' $SCRIPT status deepseek | jq -e '.usable==false and .failure_class==\"wrapper-missing\"'"
@@ -165,16 +86,8 @@ check "registered DeepSeek with failed local installation is never usable" "AI_R
 check "empty successful local doctor cannot prove readiness" "AI_REVIEW_CODEX_WRAPPER='$TMP/bin/local-empty' $SCRIPT status codex | jq -e '.usable==false and .failure_class==\"local-doctor-failed\"'"
 check "local doctor timeout cannot prove readiness" "AI_REVIEW_DOCTOR_PROBE_TIMEOUT=1 AI_REVIEW_CODEX_WRAPPER='$TMP/bin/local-slow' $SCRIPT status codex | jq -e '.usable==false and .failure_class==\"local-doctor-failed\"'"
 check "restored local executable recovers without a stale quarantine" "$SCRIPT status codex | jq -e '.usable==true' && test ! -f '$AI_REVIEW_QUARANTINE_DIR/codex.json'"
-for local_provider in stepfun muse; do
-  if [ "$local_provider" = muse ]; then wrapper_var=AI_REVIEW_MUSE_WRAPPER; else wrapper_var=AI_REVIEW_STEPFUN_WRAPPER; fi
-  # These cases test the local doctor, not engine presence: give StepFun an
-  # engine so a Windows host without OpenCode reaches the doctor (engine
-  # absence keeps its own unsupported-platform checks below).
-  if [ "$local_provider" = stepfun ]; then export AI_STEPFUN_OPENCODE="$TMP/bin/good"; else unset AI_STEPFUN_OPENCODE; fi
-  # These cases test the local doctor, not engine presence: give StepFun an
-  # engine so a Windows host without OpenCode reaches the doctor (engine
-  # absence has its own unsupported-platform checks below).
-  [ "$local_provider" = muse ] || export AI_STEPFUN_OPENCODE="$TMP/bin/good"
+for local_provider in muse; do
+  wrapper_var=AI_REVIEW_MUSE_WRAPPER
   check "$local_provider nonzero local doctor refuses allocation" "env $wrapper_var='$TMP/bin/local-failed' $SCRIPT status $local_provider | jq -e '.usable==false and .failure_class==\"local-doctor-failed\"'"
   check "$local_provider empty local doctor refuses allocation" "env $wrapper_var='$TMP/bin/local-empty' $SCRIPT status $local_provider | jq -e '.usable==false and .failure_class==\"local-doctor-failed\"'"
   check "$local_provider bounded local doctor refuses timeout" "env AI_REVIEW_DOCTOR_PROBE_TIMEOUT=1 AI_REVIEW_MUSE_DOCTOR_TIMEOUT=1 $wrapper_var='$TMP/bin/local-slow' $SCRIPT status $local_provider | jq -e '.usable==false and .failure_class==\"local-doctor-failed\"'"
@@ -182,28 +95,6 @@ for local_provider in stepfun muse; do
 done
 check "Muse readiness preserves preflight caller" "AI_REVIEW_MUSE_WRAPPER='$TMP/bin/requires-muse-caller' $SCRIPT status muse | jq -e '.usable==true'"
 check "Muse readiness uses its independent offline doctor budget" "AI_REVIEW_DOCTOR_PROBE_TIMEOUT=1 AI_REVIEW_MUSE_DOCTOR_TIMEOUT=4 AI_REVIEW_MUSE_WRAPPER='$TMP/bin/slow-muse-doctor' $SCRIPT status muse | jq -e '.usable==true'"
-cat > "$TMP/bin/stepfun-offline-runner" <<'EOF'
-#!/usr/bin/env bash
-case "${1:-}" in --help) echo 'step - AI coding assistant';; --version) echo '0.1.1';; *) exit 91;; esac
-EOF
-printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/bin/offline-bwrap"
-chmod +x "$TMP/bin/stepfun-offline-runner" "$TMP/bin/offline-bwrap"
-actual_stepfun_readiness() {
-  (
-    export HOME="$TMP/actual-stepfun-home" USERPROFILE=''
-    export AI_STEPFUN_STATE_DIR="$TMP/actual-stepfun-state" AI_STEPFUN_KEY_STORE="$TMP/actual-stepfun-private/key"
-    export AI_STEPFUN_ENGINE=stepcode AI_STEPFUN_PLATFORM=Linux AI_STEPFUN_BWRAP="$TMP/bin/offline-bwrap"
-    export AI_STEPFUN_STEP_BIN="$TMP/bin/stepfun-offline-runner" AI_REVIEW_STEPFUN_WRAPPER="$ROOT/bin/ai-stepfun"
-    mkdir -p "$HOME"
-    case "$1" in
-      runner-missing) export AI_STEPFUN_STEP_BIN="$TMP/bin/no-stepfun";;
-      healthy) printf 'synthetic-readiness-key\n' | bash "$ROOT/bin/ai-stepfun" store-key --if-missing --key-fd 9 9<&0 >/dev/null || return;;
-    esac
-    "$SCRIPT" status stepfun
-  )
-}
-check "actual StepFun wrapper refuses missing supported runner" "actual_stepfun_readiness runner-missing | jq -e '.usable==false and .failure_class==\"local-doctor-failed\"'"
-check "actual StepFun wrapper refuses missing protected key" "actual_stepfun_readiness key-missing | jq -e '.usable==false and .failure_class==\"local-doctor-failed\"'"
 check "actual Muse offline wrapper refuses an empty installation" "HOME='$TMP/actual-muse-home' USERPROFILE='' AI_MUSE_ENGINE=opencode AI_REVIEW_MUSE_WRAPPER='$ROOT/bin/ai-muse' $SCRIPT status muse | jq -e '.usable==false and .failure_class==\"local-doctor-failed\"'"
 deepseek_missing_runtime_status() {
   (
@@ -226,310 +117,67 @@ deepseek_missing_runtime_status() {
 check "API doctor cannot make missing ordinary DeepSeek runtime usable" "deepseek_missing_runtime_status | jq -e '.usable==false and .status==\"installation-unavailable\" and .failure_class==\"local-dependency-unavailable\" and .admission.state==\"unknown\"'"
 check "ambient first-install engine cannot bypass ordinary DeepSeek readiness" "deepseek_missing_runtime_status attachment-api | jq -e '.usable==false and .failure_class==\"local-dependency-unavailable\"'"
 check "restored ordinary DeepSeek runtime preserves unknown capacity and becomes usable" "$SCRIPT status deepseek | jq -e '.usable==true and .admission.state==\"unknown\" and .admission.quota_state==\"unknown\"' && test ! -f '$AI_REVIEW_QUARANTINE_DIR/deepseek.json'"
-grok_without_runtime() {
-  (
-    unset AI_GROK_BIN
-    export HOME="$TMP/no-grok-home"
-    mkdir -p "$HOME"
-    command() {
-      if [ "$#" = 2 ] && [ "$1" = -v ] && [ "$2" = grok ]; then return 1; fi
-      builtin command "$@"
-    }
-    function [() {
-      # Model a machine without either supported shared-account installation.
-      if builtin [ "$#" = 3 ] && builtin [ "$1" = -x ]; then
-        case "$2" in /home/ai/.local/bin/grok|/usr/local/bin/grok) return 1;; esac
-      fi
-      builtin [ "$@"
-    }
-    export -f command '['
-    "$@"
-  )
-}
-check "real Grok wrapper presence cannot make missing native runtime usable" "grok_without_runtime env AI_REVIEW_GROK_WRAPPER='$ROOT/bin/ai-grok-review' $SCRIPT status grok | jq -e '.usable==false and .status==\"installation-unavailable\" and .failure_class==\"local-dependency-unavailable\" and .admission.state==\"unknown\"'"
-check "restored Grok runtime preserves unknown capacity without contacting provider" "$SCRIPT status grok | jq -e '.usable==true and .admission.state==\"unknown\" and .admission.quota_state==\"unknown\"' && test ! -f '$AI_REVIEW_QUARANTINE_DIR/grok.json'"
-grok_runtime_selection_cases() {
-  grok_without_runtime bash -c '
-    source "$1/tools/lib/grok-runtime.sh"
-    mkdir -p "$HOME/.local/bin" "$HOME/.grok/bin"
-    for path in "$HOME/explicit" "$HOME/path-runtime" "$HOME/.local/bin/grok" "$HOME/.grok/bin/grok" "$HOME/.grok/bin/grok.exe"; do
-      printf "#!/usr/bin/env bash\necho unexpected-provider-call > \"%s\"\n" "$HOME/contact" > "$path"
-      chmod +x "$path"
-    done
-    command() {
-      if [ "$#" = 2 ] && [ "$1" = -v ] && [ "$2" = grok ]; then
-        [ -z "${FIXTURE_PATH_RUNTIME:-}" ] && return 1
-        printf "%s" "$FIXTURE_PATH_RUNTIME"; return 0
-      fi
-      builtin command "$@"
-    }
-    AI_GROK_BIN="$HOME/explicit" FIXTURE_PATH_RUNTIME="$HOME/path-runtime"
-    [ "$(grok_resolve_door_runtime)" = "$HOME/explicit" ] || exit 1
-    AI_GROK_BIN="$HOME/absent"
-    [ "$(grok_resolve_door_runtime)" = "$HOME/path-runtime" ] || exit 2
-    unset AI_GROK_BIN FIXTURE_PATH_RUNTIME
-    [ "$(grok_resolve_door_runtime)" = "$HOME/.local/bin/grok" ] || exit 3
-    rm "$HOME/.local/bin/grok"
-    [ "$(grok_resolve_door_runtime)" = "$HOME/.grok/bin/grok" ] || exit 4
-    rm "$HOME/.grok/bin/grok"
-    [ "$(grok_resolve_door_runtime)" = "$HOME/.grok/bin/grok.exe" ] || exit 6
-    # Windows Git Bash makes .../grok an alias of grok.exe (there it already
-    # "exists"); a hard link models that on Linux. The resolver must return the
-    # real .exe, not the alias, on both.
-    [ -e "$HOME/.grok/bin/grok" ] || ln "$HOME/.grok/bin/grok.exe" "$HOME/.grok/bin/grok"
-    [ "$(grok_resolve_door_runtime)" = "$HOME/.grok/bin/grok.exe" ] || exit 7
-    [ ! -e "$HOME/contact" ] || exit 5
-  ' fixture "$ROOT"
-}
-check "shared Grok resolver preserves explicit PATH and every home fallback, returning the real grok.exe for a Windows alias, without calls" 'grok_runtime_selection_cases'
-grep -q 'AI_REVIEW_QWEN_QUALIFY_TIMEOUT:-1800' "$SCRIPT" || { echo 'not ok Qwen live qualification has a realistic independent timeout'; exit 1; }
 mkdir -p "$REPO/.ai-review"
 printf '%s\n' "$REPO" > "$REPO/.ai-review/.ai-review-packet"
 printf 'live-review-evidence\n' > "$REPO/.ai-review/sentinel"
-check "valid provider passes offline checks" "$SCRIPT check grok '$REPO' | grep -q 'packet=verified'"
-check "unsupported Kimi capacity is explicit unknown" "$SCRIPT capacity kimi --json | jq -e '.state==\"unknown\" and .reason==\"unsupported-interface\" and .reset_at==null'"
-check "unsupported capacity separates qualified policy from observed version" "$SCRIPT capacity kimi --json | jq -e '.provider_version==\"unverified\" and .qualified_version==\"0.36.1\"'"
-check "capacity requires its JSON contract flag" "! $SCRIPT capacity kimi"
-check "capacity timeout comes from the strict policy" "AI_REVIEW_CAPACITY_TIMEOUT= $SCRIPT capacity kimi --json | jq -e '.state==\"unknown\"'"
-check "unsupported capacity performs no network request" "AI_DEVOPS_TEST_MODE=1 AI_REVIEW_CAPACITY_TEST_COUNT_FILE='$TMP/no-contact' $SCRIPT capacity grok --json | jq -e '.state==\"unknown\"' && test ! -e '$TMP/no-contact'"
+check "valid provider passes offline checks" "$SCRIPT check antigravity '$REPO' | grep -q 'packet=verified'"
+check "unsupported GLM capacity is explicit unknown" "$SCRIPT capacity glm --json | jq -e '.state==\"unknown\" and .reason==\"unsupported-interface\" and .reset_at==null'"
+check "unsupported capacity separates qualified policy from observed version" "$SCRIPT capacity glm --json | jq -e '.provider_version==\"unverified\" and .qualified_version==\"opencode-1.18.12\"'"
+check "capacity requires its JSON contract flag" "! $SCRIPT capacity glm"
+check "capacity timeout comes from the strict policy" "AI_REVIEW_CAPACITY_TIMEOUT= $SCRIPT capacity glm --json | jq -e '.state==\"unknown\"'"
+check "unsupported capacity performs no network request" "AI_DEVOPS_TEST_MODE=1 AI_REVIEW_CAPACITY_TEST_COUNT_FILE='$TMP/no-contact' $SCRIPT capacity glm --json | jq -e '.state==\"unknown\"' && test ! -e '$TMP/no-contact'"
 NOW_ISO="$(date -u +%FT%TZ)"
 CAP_COUNT="$TMP/capacity-count"; : > "$CAP_COUNT"
-AVAILABLE="$(jq -nc --arg now "$NOW_ISO" '{schema_version:1,provider:"kimi",state:"available",checked_at:$now,provider_version:"0.36.1",credential_profile_scope:"local-profile",model_scope:"kimi-code/k3",source_kind:"synthetic-fixture",reason:"reported-capacity",reset_at:null}')"
-check "qualified available capacity validates" "AI_DEVOPS_TEST_MODE=1 AI_REVIEW_CAPACITY_TEST_COUNT_FILE='$CAP_COUNT' AI_REVIEW_CAPACITY_TEST_RESPONSE='$AVAILABLE' $SCRIPT capacity kimi --json | jq -e '.state==\"available\" and .credential_profile_scope==\"local-profile\"'"
+AVAILABLE="$(jq -nc --arg now "$NOW_ISO" '{schema_version:1,provider:"glm",state:"available",checked_at:$now,provider_version:"0.36.1",credential_profile_scope:"local-profile",model_scope:"zai-coding-plan/glm-5.4",source_kind:"synthetic-fixture",reason:"reported-capacity",reset_at:null}')"
+check "qualified available capacity validates" "AI_DEVOPS_TEST_MODE=1 AI_REVIEW_CAPACITY_TEST_COUNT_FILE='$CAP_COUNT' AI_REVIEW_CAPACITY_TEST_RESPONSE='$AVAILABLE' $SCRIPT capacity glm --json | jq -e '.state==\"available\" and .credential_profile_scope==\"local-profile\"'"
 check "capacity probe is attempted exactly once" "test \"\$(wc -l < '$CAP_COUNT')\" -eq 1"
-EXHAUSTED="$(jq -nc --arg now "$NOW_ISO" '{schema_version:1,provider:"grok",state:"exhausted",checked_at:$now,provider_version:"1.0.13",credential_profile_scope:"local-profile",model_scope:null,source_kind:"synthetic-fixture",reason:"reported-exhaustion",reset_at:null}')"
-check "qualified exhaustion validates without invented reset" "AI_DEVOPS_TEST_MODE=1 AI_REVIEW_CAPACITY_TEST_RESPONSE='$EXHAUSTED' $SCRIPT capacity grok --json | jq -e '.state==\"exhausted\" and .reset_at==null'"
-check "wrong credential scope becomes unknown" "AI_DEVOPS_TEST_MODE=1 AI_REVIEW_CAPACITY_EXPECTED_PROFILE=other-profile AI_REVIEW_CAPACITY_TEST_RESPONSE='$EXHAUSTED' $SCRIPT capacity grok --json | jq -e '.state==\"unknown\" and .reason==\"wrong-scope\"'"
+EXHAUSTED="$(jq -nc --arg now "$NOW_ISO" '{schema_version:1,provider:"glm",state:"exhausted",checked_at:$now,provider_version:"1.0.13",credential_profile_scope:"local-profile",model_scope:null,source_kind:"synthetic-fixture",reason:"reported-exhaustion",reset_at:null}')"
+check "qualified exhaustion validates without invented reset" "AI_DEVOPS_TEST_MODE=1 AI_REVIEW_CAPACITY_TEST_RESPONSE='$EXHAUSTED' $SCRIPT capacity glm --json | jq -e '.state==\"exhausted\" and .reset_at==null'"
+check "wrong credential scope becomes unknown" "AI_DEVOPS_TEST_MODE=1 AI_REVIEW_CAPACITY_EXPECTED_PROFILE=other-profile AI_REVIEW_CAPACITY_TEST_RESPONSE='$EXHAUSTED' $SCRIPT capacity glm --json | jq -e '.state==\"unknown\" and .reason==\"wrong-scope\"'"
 MALFORMED='{"schema_version":1,"provider":"glm","state":"exhausted","checked_at":"bad","provider_version":"1","credential_profile_scope":null,"model_scope":null,"source_kind":"http-429","reason":"reported-exhaustion","reset_at":null}'
 check "429 and unscoped exhaustion cannot become quota truth" "AI_DEVOPS_TEST_MODE=1 AI_REVIEW_CAPACITY_TEST_RESPONSE='$MALFORMED' $SCRIPT capacity glm --json | jq -e '.state==\"unknown\" and .reason==\"malformed-response\"'"
-STALE="$(jq -nc '{schema_version:1,provider:"kimi",state:"available",checked_at:"2020-01-01T00:00:00Z",provider_version:"0.36.1",credential_profile_scope:"local-profile",model_scope:null,source_kind:"synthetic-fixture",reason:"reported-capacity",reset_at:null}')"
-check "stale capacity becomes explicit unknown" "AI_DEVOPS_TEST_MODE=1 AI_REVIEW_CAPACITY_TEST_RESPONSE='$STALE' $SCRIPT capacity kimi --json | jq -e '.state==\"unknown\" and .reason==\"stale-response\"'"
+STALE="$(jq -nc '{schema_version:1,provider:"glm",state:"available",checked_at:"2020-01-01T00:00:00Z",provider_version:"0.36.1",credential_profile_scope:"local-profile",model_scope:null,source_kind:"synthetic-fixture",reason:"reported-capacity",reset_at:null}')"
+check "stale capacity becomes explicit unknown" "AI_DEVOPS_TEST_MODE=1 AI_REVIEW_CAPACITY_TEST_RESPONSE='$STALE' $SCRIPT capacity glm --json | jq -e '.state==\"unknown\" and .reason==\"stale-response\"'"
 check "live review packet is never touched" "grep -qx 'live-review-evidence' '$REPO/.ai-review/sentinel'"
 check "disposable preflight snapshot is cleaned" "test -z \"\$(find '$TMP/sandboxes' -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)\""
-check "bad base is refused before provider" "! $SCRIPT check grok '$REPO' --base deadbeef"
+check "bad base is refused before provider" "! $SCRIPT check antigravity '$REPO' --base deadbeef"
 check "unknown provider is refused" "! $SCRIPT check nope '$REPO'"
-check "status names the exact resolved wrapper command per provider" "env -u AI_REVIEW_GROK_WRAPPER $SCRIPT status grok | jq -e '.wrapper_command==\"ai-grok-review\" and (.wrapper_path|endswith(\"/ai-grok-review\"))' && env -u AI_REVIEW_QWEN_WRAPPER $SCRIPT status qwen | jq -e '.wrapper_command==\"ai-qwen\"' && env -u AI_REVIEW_CODEX_WRAPPER $SCRIPT status codex | jq -e '.wrapper_command==\"ai-codex-review\"' && $SCRIPT status grok | jq -e '.wrapper_command==\"good\"'"
-check "check prints the exact resolved wrapper command" "$SCRIPT check grok '$REPO' 2>&1 | grep -qF 'grok wrapper command: good ($TMP/bin/good)'"
+check "status names the exact resolved wrapper command per provider" "env -u AI_REVIEW_ANTIGRAVITY_WRAPPER $SCRIPT status antigravity | jq -e '.wrapper_command==\"ai-antigravity\" and (.wrapper_path|endswith(\"/ai-antigravity\"))' && env -u AI_REVIEW_DEEPSEEK_WRAPPER $SCRIPT status deepseek | jq -e '.wrapper_command==\"ai-deepseek-agent\"' && env -u AI_REVIEW_CODEX_WRAPPER $SCRIPT status codex | jq -e '.wrapper_command==\"ai-codex-review\"'"
+check "check prints the exact resolved wrapper command" "$SCRIPT check antigravity '$REPO' 2>&1 | grep -qF 'antigravity wrapper command: good ($TMP/bin/good)'"
 check "a crashing provider check still emits an unusable row and later providers still report" "mkdir -p '$TMP/crashq'; printf 'not json' > '$TMP/crashq/glm.json'; out=\$(AI_REVIEW_QUARANTINE_DIR='$TMP/crashq' $SCRIPT usable 2>/dev/null); printf '%s\n' \"\$out\" | jq -se 'map(select(.provider==\"glm\"))[0].usable==false and (map(.provider)|index(\"deepseek\"))!=null'"
-check "all active providers are registered" "for p in glm muse deepseek stepfun codex; do $SCRIPT status \"\$p\" | grep -q \"\\\"provider\\\":\\\"\$p\\\"\" || exit 1; done"
-check "Gemini status enforces built-in quarantine" "$SCRIPT status gemini | jq -e '.status==\"quarantined\" and .failure_class==\"live-qualification-required\"'"
-check "Gemini check cannot report healthy while quarantined" "! $SCRIPT check gemini '$REPO' 2>&1 | grep -q 'health=ok'"
-check "tampered Gemini qualification record fails closed" "mkdir -p '$AI_REVIEW_QUARANTINE_DIR'; printf '{\"version\":2,\"provider\":\"gemini\",\"wrapper_sha256\":\"bad\",\"agy_sha256\":\"bad\",\"agy_version\":\"1.1.19\",\"model\":\"gemini-3.8-flash-high\",\"qualified_epoch\":1}\n' > '$AI_REVIEW_QUARANTINE_DIR/gemini-live-qualified.json'; $SCRIPT status gemini | jq -e '.status==\"quarantined\"'"
-check "Gemini requalification works outside any AI harness (installer terminal)" "env -u AI_GEMINI_CALLER -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID -u CODEX_THREAD_ID -u CODEX_SANDBOX $SCRIPT qualify gemini"
-check "successful Gemini live qualification durably releases quarantine" "$SCRIPT qualify gemini && $SCRIPT status gemini | jq -e '.status==\"installed-healthy\"'"
-check "Gemini qualification remains valid when network-dependent normal doctor is unavailable" "MOCK_GEMINI_NORMAL_DOCTOR_FAIL=1 $SCRIPT qualify gemini && MOCK_GEMINI_NORMAL_DOCTOR_FAIL=1 $SCRIPT status gemini | jq -e '.status==\"installed-healthy\"'"
-# Old "failed requalification revokes the prior qualification" (delete-before-
-# canary) was a product bug: it was the 24-48h quarantine loop (issue #1112).
-# A failed canary keeps the previous version valid — no quarantine, no lockout.
-check "failed Gemini requalification keeps the prior qualification (no quarantine)" "! MOCK_GEMINI_FAIL=1 $SCRIPT qualify gemini && $SCRIPT status gemini | jq -e '.status==\"installed-healthy\"'"
-check "Gemini can be qualified again after a failed requalification" "$SCRIPT qualify gemini && $SCRIPT status gemini | jq -e '.status==\"installed-healthy\"'"
-cp "$TMP/bin/gemini" "$TMP/bin/gemini-race"; chmod +x "$TMP/bin/gemini-race"
-check "wrapper replacement during Gemini canary cannot authorize untested bytes" "rm -f '$AI_REVIEW_QUARANTINE_DIR/gemini-live-qualified.json'; ! MOCK_GEMINI_MUTATE_WRAPPER=1 AI_REVIEW_GEMINI_WRAPPER='$TMP/bin/gemini-race' $SCRIPT qualify gemini && test ! -e '$AI_REVIEW_QUARANTINE_DIR/gemini-live-qualified.json'"
-check "Gemini remains quarantined after a during-canary wrapper replacement" "AI_REVIEW_GEMINI_WRAPPER='$TMP/bin/gemini-race' $SCRIPT status gemini | jq -e '.status==\"quarantined\"'"
-check "Gemini requalification still works after rejecting a race" "$SCRIPT qualify gemini && $SCRIPT status gemini | jq -e '.status==\"installed-healthy\"'"
-# Re-scoped: the old assertion expected the whole record to be deleted
-# (revoke-on-fail, the 24-48h product bug). The invariant to keep is that the
-# untested runtime bytes are never authorized: no version may carry the
-# replaced runtime hash, while the prior version is kept.
-BAD_AGY_SHA="$(printf '%064d\n' 0 | tr 0 b)"
-check "same-version Gemini runtime replacement during canary is rejected" "! MOCK_GEMINI_MUTATE_RUNTIME=1 $SCRIPT qualify gemini && ! jq -e --arg s '$BAD_AGY_SHA' 'any(.versions[]; .agy_sha256==\$s)' '$AI_REVIEW_QUARANTINE_DIR/gemini-live-qualified.json' && $SCRIPT status gemini | jq -e '.status==\"quarantined\"'"
-printf '%064d\n' 0 | tr 0 a > "$MOCK_AGY_SHA_FILE"
-check "Gemini can be requalified after rejecting runtime replacement" "$SCRIPT qualify gemini && $SCRIPT status gemini | jq -e '.status==\"installed-healthy\"'"
-check "Gemini runtime version drift invalidates qualification" "MOCK_AGY_VERSION=1.1.20 $SCRIPT status gemini | jq -e '.status==\"quarantined\"'"
-check "Gemini model drift invalidates qualification" "MOCK_GEMINI_MODEL=gemini-other $SCRIPT status gemini | jq -e '.status==\"quarantined\"'"
-printf '\n# wrapper changed\n' >> "$TMP/bin/gemini"
-check "Gemini wrapper drift invalidates qualification" "$SCRIPT status gemini | jq -e '.status==\"quarantined\"'"
-sed -i '$d' "$TMP/bin/gemini"
-check "Gemini can be requalified after wrapper drift" "$SCRIPT qualify gemini && $SCRIPT status gemini | jq -e '.status==\"installed-healthy\"'"
-check "Gemini standard check works outside any AI harness and does not quarantine" "env -u AI_GEMINI_CALLER -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID -u CODEX_THREAD_ID -u CODEX_SANDBOX $SCRIPT check gemini '$REPO' | grep -q 'health=ok' && $SCRIPT status gemini | jq -e '.usable==true'"
-check "Gemini live preflight performs a genuine live probe" "rm -f '$MOCK_GEMINI_LIVE_CONTACT'; $SCRIPT check gemini '$REPO' --live | grep -q 'allowance=live-verified' && test \"\$(wc -l < '$MOCK_GEMINI_LIVE_CONTACT')\" -eq 1"
-check "A non-installed preflight copy never records a shared provider quarantine" "env -u AI_REVIEW_QUARANTINE_DIR PATH=/usr/bin:/bin HOME='$TMP/nonint-home' $SCRIPT quarantine gemini provider-unhealthy --seconds 5 >/dev/null 2>&1; ! test -e '$TMP/nonint-home/.local/state/ai-devops/review-quarantine/gemini.json'"
+check "all active providers are registered" "for p in codex glm muse antigravity deepseek; do $SCRIPT status \"\$p\" | grep -q \"\\\"provider\\\":\\\"\$p\\\"\" || exit 1; done"
+check "A non-installed preflight copy never records a shared provider quarantine" "env -u AI_REVIEW_QUARANTINE_DIR PATH=/usr/bin:/bin HOME='$TMP/nonint-home' $SCRIPT quarantine antigravity provider-unhealthy --seconds 5 >/dev/null 2>&1; ! test -e '$TMP/nonint-home/.local/state/ai-devops/review-quarantine/antigravity.json'"
 mkdir -p "$TMP/wrapper-bin" "$TMP/wrapper-home"
 # CRLF, exactly as install-machine-tools.ps1 writes it.
 printf '#!/usr/bin/env bash\r\n# Managed by ai-devops install-machine-tools.ps1.\r\n# source-sha=0\r\nexport HOME="%s"\r\nexec "%s" "$@"' "$TMP/wrapper-home" "$SCRIPT" > "$TMP/wrapper-bin/ai-review-preflight"
 chmod +x "$TMP/wrapper-bin/ai-review-preflight"
-check "A Windows-style managed launcher counts as the installed toolkit and records the shared quarantine (#1698)" "env -u AI_REVIEW_QUARANTINE_DIR PATH='$TMP/wrapper-bin':\"\$PATH\" HOME='$TMP/wrapper-home' $SCRIPT quarantine gemini provider-unhealthy --seconds 5 >/dev/null 2>&1; test -e '$TMP/wrapper-home/.local/state/ai-devops/review-quarantine/gemini.json'"
+check "A Windows-style managed launcher counts as the installed toolkit and records the shared quarantine (#1698)" "env -u AI_REVIEW_QUARANTINE_DIR PATH='$TMP/wrapper-bin':\"\$PATH\" HOME='$TMP/wrapper-home' $SCRIPT quarantine antigravity provider-unhealthy --seconds 5 >/dev/null 2>&1; test -e '$TMP/wrapper-home/.local/state/ai-devops/review-quarantine/antigravity.json'"
 printf '#!/usr/bin/env bash\r\n# Managed by ai-devops install-machine-tools.ps1.\r\nexec "/nonexistent/ai-review-preflight" "$@"' > "$TMP/wrapper-bin/ai-review-preflight"
-check "A managed launcher pointing at another copy does not record the shared quarantine" "env -u AI_REVIEW_QUARANTINE_DIR PATH='$TMP/wrapper-bin':\"\$PATH\" HOME='$TMP/wrapper-home2' $SCRIPT quarantine gemini provider-unhealthy --seconds 5 >/dev/null 2>&1; ! test -e '$TMP/wrapper-home2/.local/state/ai-devops/review-quarantine/gemini.json'"
-check "Qwen status enforces built-in quarantine until live qualification" "$SCRIPT status qwen | jq -e '.status==\"quarantined\" and .failure_class==\"live-qualification-required\"'"
-check "Qwen check cannot report healthy while credits block live qualification" "! $SCRIPT check qwen '$REPO' 2>&1 | grep -q 'health=ok'"
-check "successful Qwen live qualification durably releases quarantine" "$SCRIPT qualify qwen && $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-MOCK_QWEN_MODE_LOG="$TMP/qwen-mode-log"; export MOCK_QWEN_MODE_LOG; : > "$MOCK_QWEN_MODE_LOG"
-check "Qwen qualification and status avoid the ordinary slow doctor" "MOCK_QWEN_NORMAL_DOCTOR_FAIL=1 $SCRIPT qualify qwen && MOCK_QWEN_NORMAL_DOCTOR_FAIL=1 $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"' && ! grep -qx ordinary '$MOCK_QWEN_MODE_LOG'"
-check "default Qwen preflight preserves the ordinary doctor" ": > '$MOCK_QWEN_MODE_LOG'; $SCRIPT check qwen '$REPO' | grep -q 'health=ok' && test \"\$(grep -cx -- --identity '$MOCK_QWEN_MODE_LOG')\" -eq 1 && test \"\$(grep -cx ordinary '$MOCK_QWEN_MODE_LOG')\" -eq 1"
-check "default Qwen preflight fails closed when the ordinary doctor fails" "! MOCK_QWEN_NORMAL_DOCTOR_FAIL=1 $SCRIPT check qwen '$REPO' 2>&1 | grep -q 'health=ok' && $SCRIPT status qwen | jq -e '.status==\"quarantined\"' && $SCRIPT clear qwen"
-check "duplicate Qwen identity output fails closed" "MOCK_QWEN_IDENTITY_DUPLICATE=1 $SCRIPT status qwen | jq -e '.status==\"quarantined\"'"
-check "extra Qwen identity output fails closed" "MOCK_QWEN_IDENTITY_EXTRA=1 $SCRIPT status qwen | jq -e '.status==\"quarantined\"'"
-check "failed Qwen identity command fails closed" "MOCK_QWEN_IDENTITY_FAIL=1 $SCRIPT status qwen | jq -e '.status==\"quarantined\"'"
-unset MOCK_QWEN_MODE_LOG
-MOCK_QWEN_CONTACT_FILE="$TMP/qwen-contact"; export MOCK_QWEN_CONTACT_FILE; : > "$MOCK_QWEN_CONTACT_FILE"
-# Old "failed requalification revokes the prior qualification" (delete-before-
-# canary) was a product bug: it was the 24-48h quarantine loop (issue #1112).
-# A failed canary keeps the previous version valid — no quarantine, no lockout.
-check "failed Qwen requalification keeps the prior qualification (no quarantine)" "! MOCK_QWEN_FAIL=1 $SCRIPT qualify qwen && $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-check "failed Qwen qualification is attempted exactly once" "test \"\$(wc -l < '$MOCK_QWEN_CONTACT_FILE')\" -eq 1"
-unset MOCK_QWEN_CONTACT_FILE
-check "Qwen can be qualified after an evidence-directed failure" "$SCRIPT qualify qwen && $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-printf '%064d\n' 0 | tr 0 b > "$AI_QWEN_TEST_RUNTIME_FILE"
-check "Qwen runtime changes invalidate prior live qualification" "$SCRIPT status qwen | jq -e '.status==\"quarantined\" and .failure_class==\"live-qualification-required\"'"
-printf '%064d\n' 0 | tr 0 a > "$AI_QWEN_TEST_RUNTIME_FILE"
-printf '%064d\n' 0 | tr 0 d > "$AI_QWEN_TEST_PRELOADER_FILE"
-check "Qwen credential preloader changes invalidate prior live qualification" "$SCRIPT status qwen | jq -e '.status==\"quarantined\" and .failure_class==\"live-qualification-required\"'"
-printf '%064d\n' 0 | tr 0 c > "$AI_QWEN_TEST_PRELOADER_FILE"
-printf '\n# version changed\n' >> "$TMP/bin/good"
-check "Qwen wrapper changes invalidate prior live qualification" "$SCRIPT status qwen | jq -e '.status==\"quarantined\" and .failure_class==\"live-qualification-required\"'"
-sed -i '$d' "$TMP/bin/good"
-check "Qwen can be requalified after a wrapper change" "$SCRIPT qualify qwen && $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-
-echo '== requalification keeps last good (#1112)'
-# The old qualify path deleted the live-qualification record BEFORE the live
-# canary ("revoke-on-fail"). That was a product bug — the 24-48h quarantine
-# loop (issue #1112). The record is now a versioned store keyed by
-# wrapper/runtime/preloader hashes (Gemini also model): every canary-proven key
-# is kept, a failed canary never deletes the last good approval, and untested
-# bytes are never authorized.
-check "Qwen starts from a live-qualified last good version" "$SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
+check "A managed launcher pointing at another copy does not record the shared quarantine" "env -u AI_REVIEW_QUARANTINE_DIR PATH='$TMP/wrapper-bin':\"\$PATH\" HOME='$TMP/wrapper-home2' $SCRIPT quarantine antigravity provider-unhealthy --seconds 5 >/dev/null 2>&1; ! test -e '$TMP/wrapper-home2/.local/state/ai-devops/review-quarantine/antigravity.json'"
 echo '== known-broken providers are un-drawable even when live-qualified (#1035)'
-# Regression for the shared-db allocator drawing qwen-3.8-max while Qwen was
-# known-broken on edge-dev (until ai-devops#1035). A live qualification must not
-# make a known-broken provider drawable: preflight reports it un-drawable with
+# Regression for the shared-db allocator drawing a reviewer that was
+# known-broken on edge-dev (until ai-devops#1035). Health must not make a
+# known-broken provider drawable: preflight reports it un-drawable with
 # failure_class provider_unavailable BEFORE any replacement sequence is spent,
 # so the allocator's allocatableReviewers() skips it. Clearing the marker restores
 # the already-qualified provider without re-qualifying.
-check "Qwen is drawable while live-qualified (baseline)" "$SCRIPT usable qwen | jq -e '.status==\"installed-healthy\" and .usable==true'"
-check "known-broken Qwen is un-drawable with provider_unavailable despite a current qualification" "$SCRIPT known-broken qwen 'Qwen is broken on edge-dev until ai-devops#1035' --issue 1035 && $SCRIPT usable qwen | jq -e '.status==\"known-broken\" and .failure_class==\"provider_unavailable\" and .usable==false'"
-check "known-broken Qwen is skipped before a sequence is consumed (usable false)" "$SCRIPT usable qwen | jq -e '.usable==false'"
-check "clearing known-broken restores the live-qualified Qwen to drawable (no re-qualification)" "$SCRIPT clear qwen && $SCRIPT usable qwen | jq -e '.status==\"installed-healthy\" and .usable==true'"
-check "failed canary keeps previous version (no quarantine)" "! MOCK_QWEN_FAIL=1 $SCRIPT qualify qwen && $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-cp "$TMP/bin/good" "$TMP/bin/good-mutated"
-printf '\n# mutated wrapper for issue 1112\n' >> "$TMP/bin/good-mutated"
-MUTATED_SHA="$(sha256sum "$TMP/bin/good-mutated" | awk '{print $1}')"
-check "mutate wrapper hash keeps tool usable on last good version" "! MOCK_QWEN_FAIL=1 AI_REVIEW_QWEN_WRAPPER='$TMP/bin/good-mutated' $SCRIPT qualify qwen && AI_REVIEW_QWEN_WRAPPER='$TMP/bin/good' $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-check "successful canary publishes new version" "AI_REVIEW_QWEN_WRAPPER='$TMP/bin/good-mutated' $SCRIPT qualify qwen && jq -e --arg sha '$MUTATED_SHA' 'any(.versions[]; .wrapper_sha256==\$sha)' '$AI_REVIEW_QUARANTINE_DIR/qwen-live-qualified.json' && AI_REVIEW_QWEN_WRAPPER='$TMP/bin/good-mutated' $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-check "drift selects matching version instead of quarantine" "AI_REVIEW_QWEN_WRAPPER='$TMP/bin/good' $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-cp "$TMP/bin/good" "$TMP/bin/good-race"; chmod +x "$TMP/bin/good-race"
-check "untested bytes are never authorized" "! MOCK_QWEN_MUTATE_WRAPPER=1 AI_REVIEW_QWEN_WRAPPER='$TMP/bin/good-race' $SCRIPT qualify qwen && AI_REVIEW_QWEN_WRAPPER='$TMP/bin/good-race' $SCRIPT status qwen | jq -e '.status==\"quarantined\" and .failure_class==\"live-qualification-required\"' && AI_REVIEW_QWEN_WRAPPER='$TMP/bin/good' $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-RACE_SHA="$(sha256sum "$TMP/bin/good-race" | awk '{print $1}')"
-check "no version authorizes the raced untested bytes" "jq -e --arg sha '$RACE_SHA' 'all(.versions[]; .wrapper_sha256!=\$sha)' '$AI_REVIEW_QUARANTINE_DIR/qwen-live-qualified.json'"
-
+check "Antigravity is drawable while healthy (baseline)" "$SCRIPT usable antigravity | jq -e '.status==\"installed-healthy\" and .usable==true'"
+check "known-broken Antigravity is un-drawable with provider_unavailable despite being healthy" "$SCRIPT known-broken antigravity 'Antigravity is broken on edge-dev until ai-devops#1035' --issue 1035 && $SCRIPT usable antigravity | jq -e '.status==\"known-broken\" and .failure_class==\"provider_unavailable\" and .usable==false'"
+check "known-broken Antigravity is skipped before a sequence is consumed (usable false)" "$SCRIPT usable antigravity | jq -e '.usable==false'"
+check "clearing known-broken restores Antigravity to drawable" "$SCRIPT clear antigravity && $SCRIPT usable antigravity | jq -e '.status==\"installed-healthy\" and .usable==true'"
 echo '== automatic requalification (#804)'
-MOCK_QWEN_MODE_LOG="$TMP/qwen-requalify-mode-log"; export MOCK_QWEN_MODE_LOG
 check "explain covers live-qualification-required" "$SCRIPT explain live-qualification-required | grep -q requalify"
-check "requalify refuses a provider without a live-qualification contract" "! $SCRIPT requalify grok"
-check "requalify on a host with no records is a no-op that still passes" "AI_REVIEW_QUARANTINE_DIR='$TMP/no-records-state' $SCRIPT requalify && test ! -e '$TMP/no-records-state/qwen-live-qualified.json' && test ! -e '$TMP/no-records-state/gemini-live-qualified.json'"
-: > "$MOCK_QWEN_MODE_LOG"
-check "requalify leaves a current qualification alone without a canary" "$SCRIPT requalify qwen && grep -qx -- --identity '$MOCK_QWEN_MODE_LOG' && ! grep -qx -- --live '$MOCK_QWEN_MODE_LOG' && $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-printf '%064d\n' 1 | tr 0 b > "$AI_QWEN_TEST_RUNTIME_FILE"
-: > "$MOCK_QWEN_MODE_LOG"
-check "requalify refreshes a stale qualification after runtime drift" "$SCRIPT requalify qwen && grep -qx -- --live '$MOCK_QWEN_MODE_LOG' && $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-printf '%064d\n' 2 | tr 0 b > "$AI_QWEN_TEST_RUNTIME_FILE"
-rm -rf "$TMP/reviewer-issues"
-export MOCK_QWEN_FAIL=1 AI_REVIEWER_ISSUE_DIR="$TMP/reviewer-issues"
-REQUALIFY_OUT="$($SCRIPT requalify qwen 2>&1)"; REQUALIFY_RC=$?
-unset MOCK_QWEN_FAIL
-[ "$REQUALIFY_RC" -ne 0 ] && printf '%s' "$REQUALIFY_OUT" | grep -q 'requalification FAILED' && ok "failed automatic requalification is recorded and fails the command" || bad "failed automatic requalification is recorded and fails the command"
-check "a failed automatic requalification leaves the reviewer quarantined" "$SCRIPT status qwen | jq -e '.status==\"quarantined\" and .failure_class==\"live-qualification-required\"'"
-printf '%064d\n' 4 | tr 0 b > "$AI_QWEN_TEST_RUNTIME_FILE"
-CAPACITY_OUT="$(MOCK_QWEN_FAIL=capacity $SCRIPT requalify qwen 2>&1)"; CAPACITY_RC=$?
-[ "$CAPACITY_RC" -eq 0 ] && printf '%s' "$CAPACITY_OUT" | grep -q 'provider-outage/capacity' && printf '%s' "$CAPACITY_OUT" | grep -q 'requalification deferred: provider capacity' \
-  && ok "a provider capacity failure is recorded but does not fail requalify" || bad "a provider capacity failure is recorded but does not fail requalify"
-check "a capacity-deferred requalification leaves the reviewer quarantined" "$SCRIPT status qwen | jq -e '.status==\"quarantined\" and .failure_class==\"live-qualification-required\"'"
-export MOCK_QWEN_CONTACT_FILE="$TMP/reset-canary-calls"
-: > "$MOCK_QWEN_CONTACT_FILE"
-check "capacity deferral without a known reset never probes" "$SCRIPT reset-requalify qwen && test ! -s '$MOCK_QWEN_CONTACT_FILE'"
-check "unknown reset skips every additional identity check" ": > '$MOCK_QWEN_MODE_LOG'; $SCRIPT reset-requalify qwen && test ! -s '$MOCK_QWEN_MODE_LOG'"
-check "unknown reset health uses only its existing identity check" ": > '$MOCK_QWEN_MODE_LOG'; $SCRIPT status qwen | jq -e '.failure_class==\"live-qualification-required\"' && test \"\$(grep -c -- --identity '$MOCK_QWEN_MODE_LOG')\" -eq 1 && test ! -s '$MOCK_QWEN_CONTACT_FILE'"
-cp "$AI_REVIEW_QUARANTINE_DIR/qwen-live-qualified.json" "$TMP/unknown-qualification-before.json"
-cp "$AI_REVIEW_QUARANTINE_DIR/qwen.json" "$TMP/unknown-hold-before.json"
-cp "$AI_QWEN_TEST_RUNTIME_FILE" "$TMP/unknown-runtime-before"
-printf '%064d\n' 6 | tr 0 c > "$AI_QWEN_TEST_RUNTIME_FILE"
-printf '\n# changed fixture wrapper\n' >> "$TMP/bin/good"
-check "ordinary updates preserve an unknown reset deferral without repeated quota calls" ": > '$MOCK_QWEN_MODE_LOG'; $SCRIPT requalify qwen && $SCRIPT requalify qwen && ! grep -qx -- --live '$MOCK_QWEN_MODE_LOG' && test ! -s '$MOCK_QWEN_CONTACT_FILE' && cmp '$TMP/unknown-hold-before.json' '$AI_REVIEW_QUARANTINE_DIR/qwen.json' && cmp '$TMP/unknown-qualification-before.json' '$AI_REVIEW_QUARANTINE_DIR/qwen-live-qualified.json'"
-check "unknown reset deferral refreshes exact subject and preserves receipt identity" "jq -e --arg id \"\$(jq -r '.capacity_hold.record_id' '$AI_REVIEW_QUARANTINE_DIR/qwen.json')\" --arg sha \"\$(sha256sum '$TMP/bin/good' | cut -d' ' -f1)\" '.capacity_deferral.capacity_record_id==\$id and .capacity_deferral.subject.wrapper_sha256==\$sha' '$AI_REVIEW_QUARANTINE_DIR/qwen-requalify-marker.json' && $SCRIPT status qwen | jq -e '.usable==false'"
-cp "$TMP/unknown-runtime-before" "$AI_QWEN_TEST_RUNTIME_FILE"
-# An unrelated record must not lend its deferral authority to a new receipt.
-jq '.capacity_deferral.capacity_record_id="unrelated-unknown-record"' "$AI_REVIEW_QUARANTINE_DIR/qwen-requalify-marker.json" > "$TMP/unrelated-unknown.json"
-mv "$TMP/unrelated-unknown.json" "$AI_REVIEW_QUARANTINE_DIR/qwen-requalify-marker.json"
-check "native trailer receipt creates an exact dated qualification deferral" "MOCK_QWEN_FAIL=capacity-trailer $SCRIPT requalify qwen && jq -e --slurpfile hold '$AI_REVIEW_QUARANTINE_DIR/qwen.json' '.capacity_deferral.capacity_record_id==\$hold[0].capacity_hold.record_id and (\$hold[0].capacity_hold.reset_at|type)==\"string\"' '$AI_REVIEW_QUARANTINE_DIR/qwen-requalify-marker.json' && grep -qx -- --live '$MOCK_QWEN_MODE_LOG'"
-: > "$MOCK_QWEN_CONTACT_FILE"
-reset_now="$(date +%s)"
-reset_past="$(date -u -d '@'"$((reset_now-1))" +%FT%TZ)"
-reset_future="$(date -u -d '@'"$((reset_now+3600))" +%FT%TZ)"
-reset_state="$AI_REVIEW_QUARANTINE_DIR/qwen.json"
-reset_record="$(jq -r '.capacity_deferral.capacity_record_id' "$AI_REVIEW_QUARANTINE_DIR/qwen-requalify-marker.json")"
-reset_fixture(){
-  jq -nc --arg at "$1" --arg id "$reset_record" --argjson now "$reset_now" \
-    '{version:2,provider:"qwen",global:null,backoffs:{},capacity_hold:{provider:"qwen",failure_class:"allowance-exhausted",credential_profile_scope:null,model_scope:null,observed_epoch:($now-50),reset_at:$at,next_check_epoch:$now,record_id:$id}}' > "$reset_state"
-}
-reset_fixture "$reset_past"
-jq '.capacity_hold.record_id="old-unrelated-receipt"' "$reset_state" > "$TMP/old-receipt.json"
-mv "$TMP/old-receipt.json" "$reset_state"
-check "old reset receipt cannot authorize a later same-byte deferral" "$SCRIPT reset-requalify qwen && test ! -s '$MOCK_QWEN_CONTACT_FILE'"
-reset_fixture "$reset_future"
-cp "$AI_REVIEW_QUARANTINE_DIR/qwen-requalify-marker.json" "$TMP/future-deferral-before.json"
-check "ordinary updates retain exact future deferral without a canary" ": > '$MOCK_QWEN_MODE_LOG'; $SCRIPT requalify qwen && $SCRIPT requalify qwen && test \"\$(grep -c -- --identity '$MOCK_QWEN_MODE_LOG')\" -eq 2 && ! grep -qx -- --live '$MOCK_QWEN_MODE_LOG' && cmp '$TMP/future-deferral-before.json' '$AI_REVIEW_QUARANTINE_DIR/qwen-requalify-marker.json' && test ! -s '$MOCK_QWEN_CONTACT_FILE'"
-cp "$AI_QWEN_TEST_RUNTIME_FILE" "$TMP/future-runtime-before"
-cp "$AI_REVIEW_QUARANTINE_DIR/qwen-live-qualified.json" "$TMP/future-qualification-before.json"
-printf '%064d\n' 8 | tr 0 e > "$AI_QWEN_TEST_RUNTIME_FILE"
-check "future deferral refreshes only changed intent without qualification or canary" ": > '$MOCK_QWEN_MODE_LOG'; $SCRIPT requalify qwen && grep -qx -- --identity '$MOCK_QWEN_MODE_LOG' && ! grep -qx -- --live '$MOCK_QWEN_MODE_LOG' && ! cmp -s '$TMP/future-deferral-before.json' '$AI_REVIEW_QUARANTINE_DIR/qwen-requalify-marker.json' && cmp '$TMP/future-qualification-before.json' '$AI_REVIEW_QUARANTINE_DIR/qwen-live-qualified.json' && jq -e --arg id '$reset_record' '.capacity_deferral.capacity_record_id==\$id' '$AI_REVIEW_QUARANTINE_DIR/qwen-requalify-marker.json' && $SCRIPT status qwen | jq -e '.status==\"quarantined\" and .failure_class==\"live-qualification-required\"' && test ! -s '$MOCK_QWEN_CONTACT_FILE'"
-reset_fixture "$reset_past"
-check "due reset automatically qualifies refreshed current intent exactly once" "$SCRIPT reset-requalify qwen && $SCRIPT reset-requalify qwen && test \"\$(wc -l < '$MOCK_QWEN_CONTACT_FILE' | tr -d ' ')\" -eq 1 && $SCRIPT status qwen | jq -e '.status==\"installed-healthy\" and .usable==true'"
-cp "$TMP/future-runtime-before" "$AI_QWEN_TEST_RUNTIME_FILE"
-cp "$TMP/future-qualification-before.json" "$AI_REVIEW_QUARANTINE_DIR/qwen-live-qualified.json"
-cp "$TMP/future-deferral-before.json" "$AI_REVIEW_QUARANTINE_DIR/qwen-requalify-marker.json"
-reset_fixture "$reset_future"
-jq '.capacity_hold.record_id="unrelated-future-hold"' "$reset_state" > "$TMP/future-unrelated.json"
-mv "$TMP/future-unrelated.json" "$reset_state"
-check "ordinary update never accepts a deferral for an unrelated hold" ": > '$MOCK_QWEN_MODE_LOG'; ! MOCK_QWEN_FAIL=1 $SCRIPT requalify qwen && grep -qx -- --live '$MOCK_QWEN_MODE_LOG'"
-cp "$TMP/future-deferral-before.json" "$AI_REVIEW_QUARANTINE_DIR/qwen-requalify-marker.json"
-reset_fixture "$reset_future"
-: > "$MOCK_QWEN_CONTACT_FILE"
-check "capacity deferral before reset never probes" "$SCRIPT reset-requalify qwen && test ! -s '$MOCK_QWEN_CONTACT_FILE'"
-check "future reset skips every additional identity check" ": > '$MOCK_QWEN_MODE_LOG'; $SCRIPT reset-requalify qwen && test ! -s '$MOCK_QWEN_MODE_LOG'"
-check "future reset health uses only its existing identity check" ": > '$MOCK_QWEN_MODE_LOG'; $SCRIPT status qwen | jq -e '.failure_class==\"live-qualification-required\"' && test \"\$(grep -c -- --identity '$MOCK_QWEN_MODE_LOG')\" -eq 1 && test ! -s '$MOCK_QWEN_CONTACT_FILE'"
-reset_fixture "$reset_past"
-"$SCRIPT" quarantine qwen authentication-failed --seconds 3600 >/dev/null
-check "reset qualification preserves a stronger authentication hold" "$SCRIPT reset-requalify qwen && test ! -s '$MOCK_QWEN_CONTACT_FILE' && $SCRIPT pause-status qwen | jq -e '.failure_class==\"authentication-failed\"'"
-# Remove only this fixture's stronger global hold; retain its due capacity record.
-reset_python="$(command -v python3 || command -v python)"
-"$reset_python" "$ROOT/tools/reviewer_admission.py" clear-global qwen --directory "$AI_REVIEW_QUARANTINE_DIR" >/dev/null
-cp "$AI_QWEN_TEST_RUNTIME_FILE" "$TMP/reset-runtime-before"
-printf '%064d\n' 9 | tr 0 f > "$AI_QWEN_TEST_RUNTIME_FILE"
-check "reset cannot qualify bytes different from the capacity deferral" "$SCRIPT reset-requalify qwen && test ! -s '$MOCK_QWEN_CONTACT_FILE'"
-cp "$TMP/reset-runtime-before" "$AI_QWEN_TEST_RUNTIME_FILE"
-"$SCRIPT" reset-requalify qwen > "$TMP/reset-one.log" 2>&1 & reset_one=$!
-"$SCRIPT" reset-requalify qwen > "$TMP/reset-two.log" 2>&1 & reset_two=$!
-wait "$reset_one"; reset_one_rc=$?
-wait "$reset_two"; reset_two_rc=$?
-[ "$reset_one_rc" -eq 0 ] && [ "$reset_two_rc" -eq 0 ] && [ "$(wc -l < "$MOCK_QWEN_CONTACT_FILE" | tr -d ' ')" -eq 1 ] \
-  && ok "concurrent due reset qualifies once through the existing canary" || bad "concurrent due reset qualifies once through the existing canary"
-check "successful reset canary restores ordinary current qualification" "$SCRIPT status qwen | jq -e '.status==\"installed-healthy\" and .usable==true'"
-check "current qualification never repeats the reset canary" "$SCRIPT reset-requalify qwen && test \"\$(wc -l < '$MOCK_QWEN_CONTACT_FILE' | tr -d ' ')\" -eq 1"
-unset MOCK_QWEN_CONTACT_FILE
-check "a failed requalification is retried, not silently abandoned" "$SCRIPT requalify qwen && $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
-printf '{"version":1,"providers":{"qwen":{"registry_state":"absent","reason":"retired for this fixture"}}}\n' > "$TMP/qwen-omitted.json"
-check "an unregistered reviewer is skipped without a canary" ": > '$MOCK_QWEN_MODE_LOG'; printf '%064d\n' 3 | tr 0 b > '$AI_QWEN_TEST_RUNTIME_FILE'; AI_REVIEW_REGISTRY_FILE='$TMP/qwen-omitted.json' $SCRIPT requalify qwen && ! grep -qx -- --live '$MOCK_QWEN_MODE_LOG' && $SCRIPT status qwen | jq -e '.status==\"quarantined\" and .failure_class==\"live-qualification-required\"'"
-export MOCK_GEMINI_MODE_LOG="$TMP/gemini-reset-calls"
-printf '%064d\n' 7 | tr 0 d > "$MOCK_AGY_SHA_FILE"
-check "Gemini stale capacity deferral captures caller-qualified exact subject" "env -u AI_GEMINI_CALLER -u CODEX_THREAD_ID -u CLAUDECODE MOCK_GEMINI_FAIL=capacity $SCRIPT requalify gemini && jq -e '.capacity_deferral.subject.identity_sha256|length==64' '$AI_REVIEW_QUARANTINE_DIR/gemini-requalify-marker.json'"
-check "Gemini unknown reset makes no additional identity or live call" ": > '$MOCK_GEMINI_MODE_LOG'; env -u AI_GEMINI_CALLER $SCRIPT reset-requalify gemini && test ! -s '$MOCK_GEMINI_MODE_LOG'"
-jq --arg at "$reset_past" '.capacity_hold.reset_at=$at' "$AI_REVIEW_QUARANTINE_DIR/gemini.json" > "$TMP/gemini-due.json"
-mv "$TMP/gemini-due.json" "$AI_REVIEW_QUARANTINE_DIR/gemini.json"
-check "Gemini due reset restores qualification with explicit preflight caller" ": > '$MOCK_GEMINI_MODE_LOG'; env -u AI_GEMINI_CALLER -u CODEX_THREAD_ID -u CLAUDECODE $SCRIPT reset-requalify gemini && test \"\$(grep -c '^qualify-live ' '$MOCK_GEMINI_MODE_LOG')\" -eq 1"
-check "healthy Gemini reset adds no identity or live calls" ": > '$MOCK_GEMINI_MODE_LOG'; env -u AI_GEMINI_CALLER $SCRIPT reset-requalify gemini && test ! -s '$MOCK_GEMINI_MODE_LOG'"
-check "healthy Gemini status retains one existing identity check" ": > '$MOCK_GEMINI_MODE_LOG'; env -u AI_GEMINI_CALLER $SCRIPT status gemini | jq -e '.usable==true' && test \"\$(grep -c '^doctor --identity$' '$MOCK_GEMINI_MODE_LOG')\" -eq 1 && ! grep -q '^qualify-live ' '$MOCK_GEMINI_MODE_LOG'"
-unset MOCK_GEMINI_MODE_LOG
-unset AI_REVIEWER_ISSUE_DIR
-check "requalify recovers the reviewer on the next successful run" "$SCRIPT requalify qwen && $SCRIPT status qwen | jq -e '.status==\"installed-healthy\"'"
+check "requalify refuses a provider without a live-qualification contract" "! $SCRIPT requalify antigravity"
+check "requalify on a host with no records is a no-op that still passes" "AI_REVIEW_QUARANTINE_DIR='$TMP/no-records-state' $SCRIPT requalify && test -z \"\$(find '$TMP/no-records-state' -name '*-live-qualified.json' 2>/dev/null)\""
 # #1431 C5: a known exhausted allowance skips the reviewer until its reset.
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/c5-provider-calls"\nexec "%s/bin/good" "$@"\n' "$TMP" "$TMP" > "$TMP/bin/c5-counting"
 chmod +x "$TMP/bin/c5-counting"
-c5_hold(){ jq --arg at "$1" --argjson now "$(date +%s)" '.capacity_hold={provider:"qwen",failure_class:"allowance-exhausted",credential_profile_scope:null,model_scope:null,observed_epoch:($now-60),reset_at:$at,next_check_epoch:$now,record_id:"c5-fixture"}' "$AI_REVIEW_QUARANTINE_DIR/qwen.json" > "$TMP/c5.json" && mv "$TMP/c5.json" "$AI_REVIEW_QUARANTINE_DIR/qwen.json"; }
+c5_hold(){ jq --arg at "$1" --argjson now "$(date +%s)" '.capacity_hold={provider:"antigravity",failure_class:"allowance-exhausted",credential_profile_scope:null,model_scope:null,observed_epoch:($now-60),reset_at:$at,next_check_epoch:$now,record_id:"c5-fixture"}' "$AI_REVIEW_QUARANTINE_DIR/antigravity.json" > "$TMP/c5.json" && mv "$TMP/c5.json" "$AI_REVIEW_QUARANTINE_DIR/antigravity.json"; }
 c5_hold "$(date -u -d '@'"$(( $(date +%s) + 86400 ))" +%FT%TZ)"
 rm -f "$TMP/c5-provider-calls"
-check "skip_until_quota_reset: future reset refuses with the EST line and makes zero provider calls" "out=\$(AI_REVIEW_QWEN_WRAPPER='$TMP/bin/c5-counting' $SCRIPT check qwen '$REPO' 2>&1); rc=\$?; [ \$rc -eq 3 ] && printf '%s' \"\$out\" | grep -Eq 'qwen quota exhausted until .* E[SD]T; skipped with no provider call' && test ! -e '$TMP/c5-provider-calls'"
+check "skip_until_quota_reset: future reset refuses with the EST line and makes zero provider calls" "out=\$(AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/c5-counting' $SCRIPT check antigravity '$REPO' 2>&1); rc=\$?; [ \$rc -eq 3 ] && printf '%s' \"\$out\" | grep -Eq 'antigravity quota exhausted until .* E[SD]T; skipped with no provider call' && test ! -e '$TMP/c5-provider-calls'"
 c5_hold "$(date -u -d '@'"$(( $(date +%s) - 5 ))" +%FT%TZ)"
-check "dispatch_after_reset: a passed reset lifts the hold and the provider is contacted again" "AI_REVIEW_QWEN_WRAPPER='$TMP/bin/c5-counting' $SCRIPT check qwen '$REPO' > '$TMP/c5-after.log' 2>&1; ! grep -q 'quota exhausted' '$TMP/c5-after.log' && test -s '$TMP/c5-provider-calls' && jq -e '.capacity_hold==null' '$AI_REVIEW_QUARANTINE_DIR/qwen.json'"
+check "dispatch_after_reset: a passed reset lifts the hold and the provider is contacted again" "AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/c5-counting' $SCRIPT check antigravity '$REPO' > '$TMP/c5-after.log' 2>&1; ! grep -q 'quota exhausted' '$TMP/c5-after.log' && test -s '$TMP/c5-provider-calls' && jq -e '.capacity_hold==null' '$AI_REVIEW_QUARANTINE_DIR/antigravity.json'"
 
 echo '== post-merge reviewer hook (#804)'
 HOOKTEST="$TMP/hooktest"; HOOK_ORIGIN="$HOOKTEST/origin.git"; HOOK_CLONE="$HOOKTEST/clone"
@@ -723,31 +371,6 @@ check "Codex status is available with its doctor contract" "$SCRIPT status codex
 check "Codex preflight uses its doctor contract" "$SCRIPT check codex '$REPO' | grep -q 'health=ok'"
 check "DeepSeek status is available with its doctor contract" "$SCRIPT status deepseek | jq -e '.status==\"installed-healthy\"'"
 check "DeepSeek preflight uses its doctor contract" "$SCRIPT check deepseek '$REPO' | grep -q 'health=ok'"
-check "StepFun is usable on Linux with its doctor contract" "AI_STEPFUN_PLATFORM=Linux $SCRIPT status stepfun | jq -e '.status==\"installed-healthy\" and .usable==true'"
-check "StepFun preflight passes on Linux" "AI_STEPFUN_PLATFORM=Linux $SCRIPT check stepfun '$REPO' | grep -q 'health=ok'"
-# An explicit missing engine already prevents fallback to a host OpenCode.
-check "StepFun is unsupported-platform on Windows without OpenCode" "AI_STEPFUN_PLATFORM=MINGW64_NT-10.0 AI_STEPFUN_OPENCODE='$TMP/missing-oc' $SCRIPT status stepfun | jq -e '.status==\"unsupported-platform\" and .usable==false'"
-stepfun_missing_rc=0
-stepfun_missing_output="$(AI_STEPFUN_PLATFORM=MINGW64_NT-10.0 AI_STEPFUN_OPENCODE="$TMP/missing-oc" "$SCRIPT" check stepfun "$REPO" 2>&1)" || stepfun_missing_rc=$?
-if [ "$stepfun_missing_rc" -eq 4 ] && [[ "$stepfun_missing_output" == *"unsupported on this platform"* ]]; then
-  ok "StepFun preflight refuses on Windows without an engine"
-else
-  printf 'StepFun preflight exit %s: %s\n' "$stepfun_missing_rc" "$stepfun_missing_output" >&2
-  bad "StepFun preflight refuses on Windows without an engine"
-fi
-check "unsupported-platform has an explanation" "$SCRIPT explain unsupported-platform | grep -q 'Ubuntu/Linux under bubblewrap, or Windows folder + test shell'"
-check "StepFun is not statically unsupported on Windows with OpenCode (folder + test shell)" "! AI_STEPFUN_PLATFORM=MINGW64_NT-10.0 AI_STEPFUN_OPENCODE=/bin/true $SCRIPT status stepfun | jq -e '.failure_class==\"unsupported-platform\"'"
-# Default install path must satisfy preflight even when AI_STEPFUN_OPENCODE is
-# unset — otherwise a healthy Windows OpenCode setup is reported unsupported.
-# Pin the path from config/opencode/version so a version bump cannot silently
-# skip this branch. Restrict PATH so a host `opencode` cannot satisfy the probe.
-WIN_TEST_PATH="/mingw64/bin:$(dirname "$(command -v jq)"):/usr/bin:/bin:$(dirname "$(command -v python3 || command -v python)")"
-fake_oc_home="$TMP/oc-default-home"
-fake_oc_ver="$(tr -d ' \r\n' < "$ROOT/config/opencode/version" 2>/dev/null || echo 1.18.12)"
-mkdir -p "$fake_oc_home/.local/lib/ai-devops/opencode/$fake_oc_ver/node_modules/opencode-ai/bin"
-printf '#!/bin/sh\nexit 0\n' > "$fake_oc_home/.local/lib/ai-devops/opencode/$fake_oc_ver/node_modules/opencode-ai/bin/opencode.exe"
-chmod +x "$fake_oc_home/.local/lib/ai-devops/opencode/$fake_oc_ver/node_modules/opencode-ai/bin/opencode.exe"
-check "StepFun is usable on Windows via the default OpenCode install path" "HOME='$fake_oc_home' PATH=\"$WIN_TEST_PATH\" AI_STEPFUN_PLATFORM=MINGW64_NT-10.0 $SCRIPT status stepfun | jq -e '.status==\"installed-healthy\" and .usable==true'"
 mkdir -p "$TMP/noauth-home" "$TMP/noauth-config"
 # AI_DEEPSEEK_TEST_DIR makes the wrapper honor this isolated HOME; production
 # mode intentionally anchors the key store to the OS user profile instead.
@@ -764,7 +387,7 @@ check "Muse offline doctor outlasts the short check budget" "AI_REVIEW_PREFLIGHT
 check "Muse offline doctor still times out past its own budget" "AI_REVIEW_MUSE_DOCTOR_TIMEOUT=1 AI_REVIEW_MUSE_WRAPPER='$TMP/bin/slow-muse-doctor' $SCRIPT check muse '$REPO' 2>&1 | grep -q 'muse probe timed out'"
 "$SCRIPT" clear muse >/dev/null 2>&1 || true
 
-export AI_REVIEW_KIMI_WRAPPER="$TMP/bin/noauth"
+export AI_REVIEW_ANTIGRAVITY_WRAPPER="$TMP/bin/noauth"
 export MOCK_PREFLIGHT_EVIDENCE_LOG="$TMP/evidence-operations"
 export MOCK_PREFLIGHT_PACKET="$ROOT/bin/ai-review-packet"
 export MOCK_PREFLIGHT_SANDBOX="$ROOT/bin/ai-review-sandbox"
@@ -781,15 +404,15 @@ printf 'sandbox %s\n' "$1" >> "$MOCK_PREFLIGHT_EVIDENCE_LOG"
 exec "$MOCK_PREFLIGHT_SANDBOX" "$@"
 EOF
 chmod +x "$TMP/bin/packet-observer" "$TMP/bin/sandbox-observer"
-START=$(date +%s); OUT="$(AI_REVIEW_PACKET_BIN="$TMP/bin/packet-observer" AI_REVIEW_SANDBOX_BIN="$TMP/bin/sandbox-observer" $SCRIPT check kimi "$REPO" 2>&1)"; RC=$?; ELAPSED=$(( $(date +%s) - START ))
-[ "$RC" -ne 0 ] && ok "invalid Kimi credential fails" || bad "invalid Kimi credential fails"
-[ "$ELAPSED" -lt 10 ] && ok "invalid Kimi credential fails under ten seconds" || bad "invalid Kimi credential fails under ten seconds"
+START=$(date +%s); OUT="$(AI_REVIEW_PACKET_BIN="$TMP/bin/packet-observer" AI_REVIEW_SANDBOX_BIN="$TMP/bin/sandbox-observer" $SCRIPT check antigravity "$REPO" 2>&1)"; RC=$?; ELAPSED=$(( $(date +%s) - START ))
+[ "$RC" -ne 0 ] && ok "invalid Antigravity credential fails" || bad "invalid Antigravity credential fails"
+[ "$ELAPSED" -lt 10 ] && ok "invalid Antigravity credential fails under ten seconds" || bad "invalid Antigravity credential fails under ten seconds"
 [ ! -e "$MOCK_PREFLIGHT_EVIDENCE_LOG" ] && ok "unhealthy provider is rejected before preparing review evidence" || bad "unhealthy provider is rejected before preparing review evidence"
 printf '%s' "$OUT" | grep -q authentication-failed && ok "authentication failure is classified" || bad "authentication failure is classified"
-check "failed provider is quarantined with the shared status contract" "$SCRIPT status kimi | jq -e '.status==\"quarantined\" and .failure_class==\"authentication-failed\"'"
+check "failed provider is quarantined with the shared status contract" "$SCRIPT status antigravity | jq -e '.status==\"quarantined\" and .failure_class==\"authentication-failed\"'"
 
-check "quarantine skips provider without contact" "echo old > '$TMP/contact'; AI_REVIEW_KIMI_WRAPPER='$TMP/contact' $SCRIPT check kimi '$REPO' 2>&1 | grep -q quarantined"
-check "clear removes quarantine" "$SCRIPT clear kimi && $SCRIPT status kimi | grep -q installed-healthy"
+check "quarantine skips provider without contact" "echo old > '$TMP/contact'; AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/contact' $SCRIPT check antigravity '$REPO' 2>&1 | grep -q quarantined"
+check "clear removes quarantine" "$SCRIPT clear antigravity && $SCRIPT status antigravity | grep -q installed-healthy"
 
 # #1544 item B: one successful live check clears a credit/allowance hold.
 cat > "$TMP/bin/credit-down" <<'EOF2'
@@ -804,33 +427,33 @@ exit 124
 EOF2
 chmod +x "$TMP/bin/credit-down" "$TMP/bin/credit-hang"
 export MOCK_CREDIT_PROBES="$TMP/credit-probes"
-$SCRIPT quarantine kimi out-of-credit --seconds 7200 >/dev/null 2>&1
-check "plain check still refuses an out-of-credit quarantine without contact" "rm -f '$MOCK_CREDIT_PROBES'; ! AI_REVIEW_KIMI_WRAPPER='$TMP/bin/credit-down' $SCRIPT check kimi '$REPO' >/dev/null 2>&1 && test ! -e '$MOCK_CREDIT_PROBES' && $SCRIPT status kimi | jq -e '.failure_class==\"out-of-credit\"'"
-check "failed live probe calls once and keeps the same credit hold" "before=\$(python3 '$ROOT/tools/reviewer_admission.py' global kimi --directory '$TMP/state'); rm -f '$MOCK_CREDIT_PROBES'; ! AI_REVIEW_KIMI_WRAPPER='$TMP/bin/credit-down' $SCRIPT check kimi '$REPO' --live >/dev/null 2>&1 && [ \$(wc -l < '$MOCK_CREDIT_PROBES') -eq 1 ] && [ \"\$(python3 '$ROOT/tools/reviewer_admission.py' global kimi --directory '$TMP/state')\" = \"\$before\" ]"
-check "timed-out live probe never downgrades the credit hold" "rm -f '$MOCK_CREDIT_PROBES'; ! AI_REVIEW_KIMI_WRAPPER='$TMP/bin/credit-hang' $SCRIPT check kimi '$REPO' --live >/dev/null 2>&1 && [ \$(wc -l < '$MOCK_CREDIT_PROBES') -eq 1 ] && $SCRIPT status kimi | jq -e '.failure_class==\"out-of-credit\"'"
+$SCRIPT quarantine antigravity out-of-credit --seconds 7200 >/dev/null 2>&1
+check "plain check still refuses an out-of-credit quarantine without contact" "rm -f '$MOCK_CREDIT_PROBES'; ! AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/credit-down' $SCRIPT check antigravity '$REPO' >/dev/null 2>&1 && test ! -e '$MOCK_CREDIT_PROBES' && $SCRIPT status antigravity | jq -e '.failure_class==\"out-of-credit\"'"
+check "failed live probe calls once and keeps the same credit hold" "before=\$(python3 '$ROOT/tools/reviewer_admission.py' global antigravity --directory '$TMP/state'); rm -f '$MOCK_CREDIT_PROBES'; ! AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/credit-down' $SCRIPT check antigravity '$REPO' --live >/dev/null 2>&1 && [ \$(wc -l < '$MOCK_CREDIT_PROBES') -eq 1 ] && [ \"\$(python3 '$ROOT/tools/reviewer_admission.py' global antigravity --directory '$TMP/state')\" = \"\$before\" ]"
+check "timed-out live probe never downgrades the credit hold" "rm -f '$MOCK_CREDIT_PROBES'; ! AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/credit-hang' $SCRIPT check antigravity '$REPO' --live >/dev/null 2>&1 && [ \$(wc -l < '$MOCK_CREDIT_PROBES') -eq 1 ] && $SCRIPT status antigravity | jq -e '.failure_class==\"out-of-credit\"'"
 printf 'synthetic terminal refusal\n' > "$TMP/credit-refusal.json"
-$SCRIPT observe-refusal kimi --profile profile-b --model model-b --run-id run-b --observed "$(date +%s)" --seconds 600 --reason usage-limit --evidence "$TMP/credit-refusal.json" >/dev/null
-check "successful live probe clears out-of-credit but keeps scoped backoffs" "AI_REVIEW_KIMI_WRAPPER='$TMP/bin/good' $SCRIPT check kimi '$REPO' --live 2>&1 | grep -q 'health=ok' && $SCRIPT status kimi | grep -q installed-healthy && $SCRIPT admission kimi --profile profile-b --model model-b --json | jq -e '.state==\"backoff\"'"
-$SCRIPT clear kimi >/dev/null
-$SCRIPT quarantine kimi allowance-exhausted --seconds 7200 >/dev/null 2>&1
-check "successful live probe clears an allowance-exhausted quarantine" "AI_REVIEW_KIMI_WRAPPER='$TMP/bin/good' $SCRIPT check kimi '$REPO' --live >/dev/null 2>&1 && $SCRIPT status kimi | grep -q installed-healthy"
-$SCRIPT quarantine kimi authentication-failed --seconds 7200 >/dev/null 2>&1
-check "live check never clears a non-credit quarantine" "! AI_REVIEW_KIMI_WRAPPER='$TMP/bin/good' $SCRIPT check kimi '$REPO' --live >/dev/null 2>&1 && $SCRIPT status kimi | jq -e '.failure_class==\"authentication-failed\"'"
-$SCRIPT clear kimi >/dev/null
-jq -nc --argjson now "$(date +%s)" '{version:2,provider:"kimi",global:null,backoffs:{},capacity_hold:{provider:"kimi",failure_class:"out-of-credit",credential_profile_scope:null,model_scope:null,observed_epoch:($now-7200),reset_at:null,next_check_epoch:($now+3600),record_id:"held-1"}}' > "$TMP/state/kimi.json"
-check "plain check still refuses a persistent capacity hold" "! AI_REVIEW_KIMI_WRAPPER='$TMP/bin/good' $SCRIPT check kimi '$REPO' >/dev/null 2>&1 && $SCRIPT status kimi | jq -e '.status==\"capacity-held\"'"
-check "successful live probe clears a persistent capacity hold" "AI_REVIEW_KIMI_WRAPPER='$TMP/bin/good' $SCRIPT check kimi '$REPO' --live >/dev/null 2>&1 && $SCRIPT status kimi | grep -q installed-healthy"
-$SCRIPT clear kimi >/dev/null
+$SCRIPT observe-refusal antigravity --profile profile-b --model model-b --run-id run-b --observed "$(date +%s)" --seconds 600 --reason usage-limit --evidence "$TMP/credit-refusal.json" >/dev/null
+check "successful live probe clears out-of-credit but keeps scoped backoffs" "AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/good' $SCRIPT check antigravity '$REPO' --live 2>&1 | grep -q 'health=ok' && $SCRIPT status antigravity | grep -q installed-healthy && $SCRIPT admission antigravity --profile profile-b --model model-b --json | jq -e '.state==\"backoff\"'"
+$SCRIPT clear antigravity >/dev/null
+$SCRIPT quarantine antigravity allowance-exhausted --seconds 7200 >/dev/null 2>&1
+check "successful live probe clears an allowance-exhausted quarantine" "AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/good' $SCRIPT check antigravity '$REPO' --live >/dev/null 2>&1 && $SCRIPT status antigravity | grep -q installed-healthy"
+$SCRIPT quarantine antigravity authentication-failed --seconds 7200 >/dev/null 2>&1
+check "live check never clears a non-credit quarantine" "! AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/good' $SCRIPT check antigravity '$REPO' --live >/dev/null 2>&1 && $SCRIPT status antigravity | jq -e '.failure_class==\"authentication-failed\"'"
+$SCRIPT clear antigravity >/dev/null
+jq -nc --argjson now "$(date +%s)" '{version:2,provider:"antigravity",global:null,backoffs:{},capacity_hold:{provider:"antigravity",failure_class:"out-of-credit",credential_profile_scope:null,model_scope:null,observed_epoch:($now-7200),reset_at:null,next_check_epoch:($now+3600),record_id:"held-1"}}' > "$TMP/state/antigravity.json"
+check "plain check still refuses a persistent capacity hold" "! AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/good' $SCRIPT check antigravity '$REPO' >/dev/null 2>&1 && $SCRIPT status antigravity | jq -e '.status==\"capacity-held\"'"
+check "successful live probe clears a persistent capacity hold" "AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/good' $SCRIPT check antigravity '$REPO' --live >/dev/null 2>&1 && $SCRIPT status antigravity | grep -q installed-healthy"
+$SCRIPT clear antigravity >/dev/null
 
 mkdir -p "$REPO/.ai/reviews"
 MOCK_RECEIPT="$REPO/.ai/reviews/final-review.json"
-OUT="$(AI_REVIEW_SOURCE_RECEIPT_FILE="$MOCK_RECEIPT" AI_REVIEW_KIMI_WRAPPER="$TMP/bin/good" AI_REVIEW_PACKET_BIN="$TMP/bin/packet-observer" AI_REVIEW_SANDBOX_BIN="$TMP/bin/sandbox-observer" $SCRIPT check kimi "$REPO" 2>&1)"; RC=$?
+OUT="$(AI_REVIEW_SOURCE_RECEIPT_FILE="$MOCK_RECEIPT" AI_REVIEW_ANTIGRAVITY_WRAPPER="$TMP/bin/good" AI_REVIEW_PACKET_BIN="$TMP/bin/packet-observer" AI_REVIEW_SANDBOX_BIN="$TMP/bin/sandbox-observer" $SCRIPT check antigravity "$REPO" 2>&1)"; RC=$?
 [ "$RC" -eq 0 ] && printf '%s' "$OUT" | grep -q 'packet=verified health=ok' && grep -qx 'sandbox ensure-copy' "$MOCK_PREFLIGHT_EVIDENCE_LOG" && grep -qx 'packet build' "$MOCK_PREFLIGHT_EVIDENCE_LOG" && grep -qx 'packet verify' "$MOCK_PREFLIGHT_EVIDENCE_LOG" && grep -qx 'receipt=' "$MOCK_PREFLIGHT_EVIDENCE_LOG" && grep -qx 'packet remove' "$MOCK_PREFLIGHT_EVIDENCE_LOG" && grep -qx 'sandbox remove-copy' "$MOCK_PREFLIGHT_EVIDENCE_LOG" && [ ! -e "$MOCK_RECEIPT" ] && ok "healthy preflight verifies isolated evidence without publishing the final review receipt" || bad "healthy preflight verifies isolated evidence without publishing the final review receipt"
-OUT="$(MOCK_PREFLIGHT_VERIFY_FAIL=1 AI_REVIEW_KIMI_WRAPPER="$TMP/bin/good" AI_REVIEW_PACKET_BIN="$TMP/bin/packet-observer" $SCRIPT check kimi "$REPO" 2>&1)"; RC=$?
+OUT="$(MOCK_PREFLIGHT_VERIFY_FAIL=1 AI_REVIEW_ANTIGRAVITY_WRAPPER="$TMP/bin/good" AI_REVIEW_PACKET_BIN="$TMP/bin/packet-observer" $SCRIPT check antigravity "$REPO" 2>&1)"; RC=$?
 [ "$RC" -ne 0 ] && ! printf '%s' "$OUT" | grep -q 'health=ok' && ok "healthy doctor cannot bypass failed packet verification" || bad "healthy doctor cannot bypass failed packet verification"
 
-export AI_REVIEW_KIMI_WRAPPER="$TMP/bin/allowance"
-OUT="$($SCRIPT check kimi "$REPO" 2>&1)"; RC=$?
+export AI_REVIEW_ANTIGRAVITY_WRAPPER="$TMP/bin/allowance"
+OUT="$($SCRIPT check antigravity "$REPO" 2>&1)"; RC=$?
 [ "$RC" -ne 0 ] && printf '%s' "$OUT" | grep -q allowance-exhausted && ok "allowance failure is classified" || bad "allowance failure is classified"
 
 for class in allowance-exhausted broken-snapshot empty-assistant-turns turn-exhaustion service-unavailable substantive-finding; do
@@ -842,13 +465,9 @@ check "substantive finding stops shopping" "$SCRIPT explain substantive-finding 
 echo '== registry membership is a separate gate from install health'
 REAL_REGISTRY="$ROOT/config/reviewer-registry.json"
 check "shipped reviewer registry is valid JSON" "jq -e '.version==1 and (.providers|type==\"object\")' '$REAL_REGISTRY'"
-check "Gemini is quarantined out of the maintained rotation pool (owner instruction 2026-10-13)"   "jq -e '.providers.gemini.registry_state==\"absent\" and (.providers.gemini.reason|test(\"2026-10-13\"))' '$REAL_REGISTRY'"
-check "Qwen is quarantined out of the maintained rotation pool (owner instruction 2026-10-13)"   "jq -e '.providers.qwen.registry_state==\"absent\" and (.providers.qwen.reason|test(\"2026-10-13\"))' '$REAL_REGISTRY'"
-check "Kimi is removed from the shipped reviewer registry while credit is exhausted" "jq -e '.providers.kimi.registry_state==\"absent\" and (.providers.kimi.reason|test(\"out of credit\"))' '$REAL_REGISTRY'"
-check "GLM is back in the shipped reviewer registry (owner instruction 2026-09-30)" "jq -e '.providers.glm.registry_state==\"registered\" and (.providers.glm.reason|test(\"2026-09-30\"))' '$REAL_REGISTRY'"
-check "DeepSeek V4.1 Flash is registered (shared-db REVIEWERS) and Codex is an approval gate only" "jq -e '.providers.deepseek.registry_state==\"registered\" and (.providers.codex.reason|test(\"NOT a rotation\"))' '$REAL_REGISTRY'"
-check "the shipped registry is Muse, DeepSeek, GLM, StepFun, plus the Codex gate" "jq -e '[.providers|to_entries[]|select(.value.registry_state==\"registered\")|.key]|sort==[\"codex\",\"deepseek\",\"glm\",\"muse\",\"stepfun\"]' '$REAL_REGISTRY'"
-check "Grok is quarantined out of the shipped reviewer pool (owner instruction 2026-10-13, out of credit)" "jq -e '.providers.grok.registry_state==\"absent\" and (.providers.grok.reason|test(\"2026-10-13\"))' '$REAL_REGISTRY'"
+check "the shipped registry is exactly the five reviewers (owner ruling 2026-12-08)" "jq -e '[.providers|to_entries[]|select(.value.registry_state==\"registered\")|.key]|sort==[\"antigravity\",\"codex\",\"deepseek\",\"glm\",\"muse\"]' '$REAL_REGISTRY'"
+check "no retired reviewer remains in the shipped registry" "jq -e '.providers|keys|map(select(IN(\"qwen\",\"grok\",\"kimi\",\"stepfun\",\"gemini\",\"hy4\")))|length==0' '$REAL_REGISTRY'"
+check "every shipped reviewer reason names the 2026-12-08 ruling" "jq -e '[.providers|to_entries[]|select(.value.registry_state==\"registered\")|.value.reason|test(\"2026-12-08\")]|all' '$REAL_REGISTRY'"
 check "Claude is out of the shipped reviewer pool (owner instruction 2026-09-30)" "jq -e '.providers.claude.registry_state==\"absent\" and (.providers.claude.reason|test(\"2026-09-30\"))' '$REAL_REGISTRY'"
 # Health alone must still never mean allocatable. Proved against a fixture that
 # omits a provider, so the guard survives any future registry membership change.
@@ -871,15 +490,15 @@ PYTHON="$(command -v python3 || command -v python)"
 check "scoped store expiry, migration, concurrency and killed-owner behavior" "'$PYTHON' '$ROOT/tests/test_reviewer_admission.py'"
 printf 'synthetic terminal refusal\n' > "$TMP/refusal.json"
 OBSERVED="$(date +%s)"
-$SCRIPT clear kimi >/dev/null
-check "terminal refusal creates policy backoff without quota claim" "$SCRIPT observe-refusal kimi --profile profile-a --model model-a --run-id run-a --observed '$OBSERVED' --seconds 120 --reason usage-limit --evidence '$TMP/refusal.json' | jq -e '.state==\"backoff\" and .quota_state==\"unknown\" and .reset_at==null'"
-check "matching scope is not allocatable despite healthy install" "AI_REVIEW_ADMISSION_PROFILE=profile-a AI_REVIEW_ADMISSION_MODEL=model-a $SCRIPT status kimi | jq -e '.usable==false and .status==\"installed-healthy\" and .admission.state==\"backoff\"'"
-$SCRIPT clear kimi >/dev/null
-$SCRIPT observe-refusal kimi --profile profile-a --model model-a --run-id run-a --observed "$OBSERVED" --seconds 120 --reason usage-limit --evidence "$TMP/refusal.json" >/dev/null
-check "different profile remains allocatable" "AI_REVIEW_ADMISSION_PROFILE=profile-b AI_REVIEW_ADMISSION_MODEL=model-a $SCRIPT usable kimi | jq -e '.usable==true'"
-check "different model remains allocatable" "AI_REVIEW_ADMISSION_PROFILE=profile-a AI_REVIEW_ADMISSION_MODEL=model-b $SCRIPT usable kimi | jq -e '.usable==true'"
-check "capacity remains unknown during policy backoff" "$SCRIPT capacity kimi --json | jq -e '.state==\"unknown\" and .reset_at==null'"
-check "global quarantine update preserves scoped refusal" "$SCRIPT quarantine kimi authentication-failed --seconds 30 && $SCRIPT admission kimi --profile profile-a --model model-a --json | jq -e '.state==\"backoff\"'"
+$SCRIPT clear antigravity >/dev/null
+check "terminal refusal creates policy backoff without quota claim" "$SCRIPT observe-refusal antigravity --profile profile-a --model model-a --run-id run-a --observed '$OBSERVED' --seconds 120 --reason usage-limit --evidence '$TMP/refusal.json' | jq -e '.state==\"backoff\" and .quota_state==\"unknown\" and .reset_at==null'"
+check "matching scope is not allocatable despite healthy install" "AI_REVIEW_ADMISSION_PROFILE=profile-a AI_REVIEW_ADMISSION_MODEL=model-a $SCRIPT status antigravity | jq -e '.usable==false and .status==\"installed-healthy\" and .admission.state==\"backoff\"'"
+$SCRIPT clear antigravity >/dev/null
+$SCRIPT observe-refusal antigravity --profile profile-a --model model-a --run-id run-a --observed "$OBSERVED" --seconds 120 --reason usage-limit --evidence "$TMP/refusal.json" >/dev/null
+check "different profile remains allocatable" "AI_REVIEW_ADMISSION_PROFILE=profile-b AI_REVIEW_ADMISSION_MODEL=model-a $SCRIPT usable antigravity | jq -e '.usable==true'"
+check "different model remains allocatable" "AI_REVIEW_ADMISSION_PROFILE=profile-a AI_REVIEW_ADMISSION_MODEL=model-b $SCRIPT usable antigravity | jq -e '.usable==true'"
+check "capacity remains unknown during policy backoff" "$SCRIPT capacity glm --json | jq -e '.state==\"unknown\" and .reset_at==null'"
+check "global quarantine update preserves scoped refusal" "$SCRIPT quarantine antigravity authentication-failed --seconds 30 && $SCRIPT admission antigravity --profile profile-a --model model-a --json | jq -e '.state==\"backoff\"'"
 
 # A doctor cut off by the check budget is a timeout, even when its partial
 # output mentions a credential (#720).
@@ -927,61 +546,61 @@ printf '%s' "$COOL_STATUS" | jq -e '.failure_class=="provider-timeout"' >/dev/nu
 check "drift is reported as drift" "$SCRIPT explain provider-timeout | grep -q 'transient liveness' && $SCRIPT explain authentication-failed | grep -q 'Quarantine'"
 
 # #1346: the public pause interface preserves a stronger credit hold atomically.
-"$SCRIPT" quarantine grok out-of-credit --seconds 7200 >/dev/null 2>&1
-PAUSE_JSON="$($SCRIPT pause grok wrapper-crash --seconds 3600)"
+"$SCRIPT" quarantine antigravity out-of-credit --seconds 7200 >/dev/null 2>&1
+PAUSE_JSON="$($SCRIPT pause antigravity wrapper-crash --seconds 3600)"
 printf '%s' "$PAUSE_JSON" | jq -e --argjson minimum "$(( $(date +%s) + 7000 ))" '.failure_class=="out-of-credit" and .expires_epoch >= $minimum' >/dev/null && ok "failure pause preserves stronger credit hold" || bad "failure pause preserves stronger credit hold"
-"$SCRIPT" pause grok wrapper-crash --seconds 30 >/dev/null 2>&1 && bad "failure pause refuses wrong duration" || ok "failure pause refuses wrong duration"
-"$SCRIPT" pause grok '' --seconds 3600 >/dev/null 2>&1 && bad "failure pause refuses unnamed cause" || ok "failure pause refuses unnamed cause"
-"$SCRIPT" clear grok >/dev/null 2>&1
+"$SCRIPT" pause antigravity wrapper-crash --seconds 30 >/dev/null 2>&1 && bad "failure pause refuses wrong duration" || ok "failure pause refuses wrong duration"
+"$SCRIPT" pause antigravity '' --seconds 3600 >/dev/null 2>&1 && bad "failure pause refuses unnamed cause" || ok "failure pause refuses unnamed cause"
+"$SCRIPT" clear antigravity >/dev/null 2>&1
 OBSERVED_PAUSE="$(( $(date +%s) - 120 ))"
-PAUSE_INITIAL="$($SCRIPT pause grok provider-timeout --observed "$OBSERVED_PAUSE" --seconds 3600)"
-PAUSE_READBACK="$($SCRIPT pause-status grok)"
+PAUSE_INITIAL="$($SCRIPT pause antigravity provider-timeout --observed "$OBSERVED_PAUSE" --seconds 3600)"
+PAUSE_READBACK="$($SCRIPT pause-status antigravity)"
 [ "$PAUSE_INITIAL" = "$PAUSE_READBACK" ] && ok "pause-status reads exact persisted hold" || bad "pause-status reads exact persisted hold"
-PAUSE_RETRY="$($SCRIPT pause grok provider-timeout --seconds 3600 --observed "$OBSERVED_PAUSE")"
+PAUSE_RETRY="$($SCRIPT pause antigravity provider-timeout --seconds 3600 --observed "$OBSERVED_PAUSE")"
 [ "$PAUSE_INITIAL" = "$PAUSE_RETRY" ] && ok "observed failure retry never extends original hour" || bad "observed failure retry never extends original hour"
-PAUSE_EXPIRED="$($SCRIPT pause grok provider-timeout --observed 0 --seconds 3600)"
-printf '%s' "$PAUSE_EXPIRED" | jq -e '.status=="expired"' >/dev/null && [ "$PAUSE_READBACK" = "$($SCRIPT pause-status grok)" ] && ok "expired historical pause leaves current hold untouched" || bad "expired historical pause leaves current hold untouched"
-"$SCRIPT" pause grok provider-timeout --observed "$(( $(date +%s) + 3600 ))" >/dev/null 2>&1 && bad "pause refuses future observation" || ok "pause refuses future observation"
-"$SCRIPT" pause grok provider-timeout --observed malformed >/dev/null 2>&1 && bad "pause refuses malformed observation" || ok "pause refuses malformed observation"
-"$SCRIPT" clear grok >/dev/null 2>&1
+PAUSE_EXPIRED="$($SCRIPT pause antigravity provider-timeout --observed 0 --seconds 3600)"
+printf '%s' "$PAUSE_EXPIRED" | jq -e '.status=="expired"' >/dev/null && [ "$PAUSE_READBACK" = "$($SCRIPT pause-status antigravity)" ] && ok "expired historical pause leaves current hold untouched" || bad "expired historical pause leaves current hold untouched"
+"$SCRIPT" pause antigravity provider-timeout --observed "$(( $(date +%s) + 3600 ))" >/dev/null 2>&1 && bad "pause refuses future observation" || ok "pause refuses future observation"
+"$SCRIPT" pause antigravity provider-timeout --observed malformed >/dev/null 2>&1 && bad "pause refuses malformed observation" || ok "pause refuses malformed observation"
+"$SCRIPT" clear antigravity >/dev/null 2>&1
 
 # --- passed-head (#1429): no extra reviewer on a head that already passed ---
 PH_HEAD="$(git -C "$REPO" rev-parse HEAD)"
 PH_KEY="$(printf 'phkey' | sha256sum | cut -d' ' -f1)"; PH_DIGEST="$(printf 'phdigest' | sha256sum | cut -d' ' -f1)"
-PH_STORE="$TMP/ph-lifecycle"; mkdir -p "$REPO/.ai/reviews" "$PH_STORE/runs/$PH_KEY/gemini/zcode"
+PH_STORE="$TMP/ph-lifecycle"; mkdir -p "$REPO/.ai/reviews" "$PH_STORE/runs/$PH_KEY/antigravity/zcode"
 cat > "$TMP/ph-lifecycle-bin" <<EOF
 #!/usr/bin/env bash
 [ "\$1" = identity ] && jq -nc --arg h "$PH_HEAD" --arg d "$PH_DIGEST" --arg k "$PH_KEY" '{head:\$h,source_digest:\$d,repository_key:\$k}'
 EOF
 chmod +x "$TMP/ph-lifecycle-bin"
-PH_REPORT="$REPO/.ai/reviews/gemini-final-check-ph1.md"
-printf '# gemini final-check\n\n| reviewed commit | `%s` |\n| source digest | `%s` |\n\n## Verdict\nAPPROVE\n' "$PH_HEAD" "$PH_DIGEST" > "$PH_REPORT"
+PH_REPORT="$REPO/.ai/reviews/antigravity-final-check-ph1.md"
+printf '# antigravity final-check\n\n| reviewed commit | `%s` |\n| source digest | `%s` |\n\n## Verdict\nAPPROVE\n' "$PH_HEAD" "$PH_DIGEST" > "$PH_REPORT"
 jq -n --arg h "$PH_HEAD" --arg d "$PH_DIGEST" --arg k "$PH_KEY" --arg r "$PH_REPORT" --arg s "$(sha256sum "$PH_REPORT" | cut -d' ' -f1)" \
-  '{schema_version:1,status:"completed",provider:"gemini",run_id:"ph1",review_mode:"final-check",base:null,repository_key:$k,head:$h,source_digest:$d,verdict:"APPROVE",failure_class:null,report_path:$r,report_sha256:$s,stale:false,finished_at:"2026-10-07T00:00:00Z"}' \
-  > "$PH_STORE/runs/$PH_KEY/gemini/zcode/ph1.json"
+  '{schema_version:1,status:"completed",provider:"antigravity",run_id:"ph1",review_mode:"final-check",base:null,repository_key:$k,head:$h,source_digest:$d,verdict:"APPROVE",failure_class:null,report_path:$r,report_sha256:$s,stale:false,finished_at:"2026-10-07T00:00:00Z"}' \
+  > "$PH_STORE/runs/$PH_KEY/antigravity/zcode/ph1.json"
 # Native Windows jq/Python may record and print C:/ paths (CRLF-terminated) for
 # a Git Bash /tmp path; the shared helper compares them as one place (#1835).
 source "$ROOT/tools/lib/path-identity.sh"
 same_path(){ ai_same_path "$@"; }
 ph(){ AI_POOL_TEST_HOOKS=1 AI_REVIEW_LIFECYCLE_BIN="$TMP/ph-lifecycle-bin" AI_REVIEW_LIFECYCLE_DIR="$PH_STORE" "$SCRIPT" passed-head "$REPO" "$@"; }
 PH_OUT="$(ph final-check 2>/dev/null)"; PH_RC=$?
-[ "$PH_RC" -eq 0 ] && same_path "$(jq -r .report <<<"$PH_OUT")" "$PH_REPORT" && [ "$(jq -r .provider <<<"$PH_OUT")" = gemini ] \
+[ "$PH_RC" -eq 0 ] && same_path "$(jq -r .report <<<"$PH_OUT")" "$PH_REPORT" && [ "$(jq -r .provider <<<"$PH_OUT")" = antigravity ] \
   && ok "no_extra_reviewer_on_passed_head" || bad "no_extra_reviewer_on_passed_head"
-cp "$PH_STORE/runs/$PH_KEY/gemini/zcode/ph1.json" "$TMP/ph-unscoped.json"
-jq '.evidence_scope="selected-code"|.code_only={paths:["README.md"]}' "$TMP/ph-unscoped.json" > "$PH_STORE/runs/$PH_KEY/gemini/zcode/ph1.json"
+cp "$PH_STORE/runs/$PH_KEY/antigravity/zcode/ph1.json" "$TMP/ph-unscoped.json"
+jq '.evidence_scope="selected-code"|.code_only={paths:["README.md"]}' "$TMP/ph-unscoped.json" > "$PH_STORE/runs/$PH_KEY/antigravity/zcode/ph1.json"
 PH_OUT="$(ph final-check 2>/dev/null)"; PH_RC=$?
 [ "$PH_RC" -eq 1 ] && [ "$PH_OUT" = null ] && ok "selected_code_pass_never_reuses_as_whole_repository_approval" || bad "selected_code_pass_never_reuses_as_whole_repository_approval"
-cp "$TMP/ph-unscoped.json" "$PH_STORE/runs/$PH_KEY/gemini/zcode/ph1.json"
+cp "$TMP/ph-unscoped.json" "$PH_STORE/runs/$PH_KEY/antigravity/zcode/ph1.json"
 PH_OUT="$(ph diff-review 2>/dev/null)"; PH_RC=$?
 [ "$PH_RC" -eq 1 ] && [ "$PH_OUT" = null ] && ok "passed_head_other_mode_has_no_pass" || bad "passed_head_other_mode_has_no_pass"
 ph final-check --base HEAD >/dev/null 2>&1; PH_RC=$?
 [ "$PH_RC" -eq 1 ] && ok "passed_head_other_base_has_no_pass" || bad "passed_head_other_base_has_no_pass"
 PH_OUT="$(AI_REVIEW_LIFECYCLE_BIN="$TMP/ph-lifecycle-bin" AI_REVIEW_LIFECYCLE_DIR="$PH_STORE" "$SCRIPT" passed-head "$REPO" final-check 2>/dev/null)"; PH_RC=$?
 [ "$PH_RC" -ne 0 ] && ok "passed_head_lifecycle_substitution_needs_test_hooks" || bad "passed_head_lifecycle_substitution_needs_test_hooks"
-printf '{bad' > "$PH_STORE/runs/$PH_KEY/gemini/zcode/broken.json"
+printf '{bad' > "$PH_STORE/runs/$PH_KEY/antigravity/zcode/broken.json"
 ph final-check >/dev/null 2>&1; PH_RC=$?
 [ "$PH_RC" -eq 3 ] && ok "passed_head_lookup_error_is_not_a_pass" || bad "passed_head_lookup_error_is_not_a_pass"
-rm -f "$PH_STORE/runs/$PH_KEY/gemini/zcode/broken.json"
+rm -f "$PH_STORE/runs/$PH_KEY/antigravity/zcode/broken.json"
 # Windows (Git Bash) and every platform: a due paid-balance re-check must go
 # through bin/ai-review-credit-watch, the only entrypoint that hands the credit
 # reader a qualified Git Bash. A direct tools/reviewer_credit_watch.py refresh

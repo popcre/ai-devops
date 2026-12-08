@@ -223,41 +223,11 @@ and seals a ⚠️ note into the manifest when a command runs past
 `AI_REVIEW_TEST_WARN_SECONDS` (default 120 s); the warning is advisory and never
 fails a build.
 
-For Grok, GLM, or Kimi debate changes, keep the shared field contract in
-`templates/delegation/debate-turn.md`. Test headings and safety guidance
-offline in `tests/test-ai-grok-review.sh`. Grok has a minimum CLI version
-in `config/provider-cli-versions.json` (a floor within one major version, issue
-#686); the wrappers refuse paid work against an older build or a new major, so a
-new major or a higher floor means changing that policy file and re-qualifying,
-not relaxing the check. Do not add runtime parsing for
-semantic fields: missing evidence is a skill review failure, while the wrapper
-continues to enforce terminal completion, fixed permissions, session reuse,
-cache reporting, and cost reporting.
-
-Advisory look-into-this work is `ai-grok-implement investigate` (issue #513):
-shell and public internet in a remote-less copy, labeled not-formal-approval.
-Do not add Bash or web search to `ai-grok-review`. Do not implement the #249
-broker in that command. Test both wrappers in
-`tests/test-ai-grok-implement.sh` and `tests/test-ai-grok-review.sh`.
-
-Kimi is the exception to metrics reporting: its headless output exposes no context,
-cache, token, cost, or returned-model values. Test exact-id session reuse, current-file
-re-reading, and same-session durable-state recovery instead. Never inspect or edit its
-raw session files.
-
-Kimi 0.32.0 also has no prompt-file or stdin option for headless prompts, so `-p` puts
-brief text in the local process arguments. Never put secrets in a Kimi brief. Its
-implementation profile removes named web and subagent tools, but Bash still has network
-access by owner decision. Test the disposable-worktree, patch-recovery, and cleanup
-controls instead of claiming a network sandbox.
-
-A failed Kimi implementation remains nonzero. If Git proves that the disposable
-worktree changed, the wrapper exports a binary `.incomplete.patch` and adjacent
-`.incomplete.md` report, then removes the worktree. It creates no empty patch for a
-failure before changes and preserves the exact worktree only when safe artifact export
-fails. Tests must cover usage limits, generic provider failures, deadlines, cancellation,
-binary changes, bounded secret-safe reports, failed export, forged ownership, and
-idempotent finalization. No complete or incomplete patch is ever auto-applied.
+For reviewer debate changes, keep the shared field contract in
+`templates/delegation/debate-turn.md`. Do not add runtime parsing for semantic
+fields: missing evidence is a skill review failure, while the wrapper continues
+to enforce terminal completion, fixed permissions, session reuse, cache
+reporting, and cost reporting.
 
 Windows GLM service changes need both offline suites and a controlled live crash test.
 `tests/test-windows-scripts.sh` proves the generated recovery is bounded and observable;
@@ -305,7 +275,7 @@ pwsh -NoProfile -File tests/test-all.ps1
 On Ubuntu, run `bash tests/test-all.sh`. The GitHub `verify` workflow runs the
 complete deterministic Bash set on Linux. For ordinary pull requests, Windows
 runs every PowerShell suite plus the Bash suites classified as Windows-sensitive;
-the separate `windows-reviewer-safety` lane owns Codex and Grok. A fallback
+the separate `windows-reviewer-safety` lane owns Codex. A fallback
 watchdog reruns those omitted suites if the preferred lane does not report
 success. The verify test jobs (Linux and Windows) run on GitHub-hosted
 (`ubuntu-24.04`, `windows-2025`; owner
@@ -338,7 +308,7 @@ the authoritative local gate. While diagnosing one failed check, narrow the run
 instead of paying for the whole set:
 
 ```bash
-bash tests/test-all.sh --only grok-review
+bash tests/test-all.sh --only muse
 ```
 
 `--only <pattern>` matches the suite file name as a substring and fails with
@@ -555,16 +525,13 @@ python3 tests/test-ai-doc-health.py
 bash tests/test-ai-install-skills.sh
 bash tests/test-ai-memory-sync.sh
 bash tests/test-ai-sync-memory-replace.sh
-AI_TEST_PART=all bash tests/test-ai-qwen.sh
 bash tests/test-codex-trigger-eval.sh
 bash tests/test-installer-parity.sh
 bash tests/test-ai-adopt-globals.sh
 ```
 
-The long Qwen and Muse suites (`test-ai-qwen.sh`, `test-ai-muse.sh`,
-`test-ai-muse-code.sh`) run as parts so each Windows CI section stays under
-its time limit: the suite file runs part 1 and `tests/<suite>-partN.sh` runs
-part N. `AI_TEST_PART=all` runs every part in one process; see
+A long suite can run as parts so each Windows CI section stays under its time
+limit: the suite file runs part 1 and `tests/<suite>-partN.sh` runs part N. `AI_TEST_PART=all` runs every part in one process; see
 `tests/lib-test-part.sh`.
 
 `tests/test-ai-adopt-globals.sh` covers `bin/ai-adopt-globals`, the wrapper that

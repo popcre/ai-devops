@@ -7,6 +7,10 @@ read-when: Reading history of reviewer harness consolidation
 
 # How one plumbing covers native harnesses and OpenCode
 
+> **Retired reviewers (owner ruling 2026-12-08):** only Codex, GLM, Muse,
+> Antigravity and DeepSeek review now. Qwen, Grok, StepFun, Kimi, Hy4 and the
+> `ai-gemini` wrapper are retired; text about them below is history.
+
 **Parent issue:** [#1110](https://github.com/popcre/ai-devops/issues/1110) · **Child:** [#1114](https://github.com/popcre/ai-devops/issues/1114)  
 **Audience:** Albert (plain English first), then implementers.
 
