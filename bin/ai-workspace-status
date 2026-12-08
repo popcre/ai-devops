@@ -79,8 +79,11 @@ echo
 c_head "Sync with origin"
 FETCHED=0
 if git remote get-url origin >/dev/null 2>&1; then
-  timeout -k 2 "$LIMIT" git fetch --quiet origin "$DEFAULT_MAIN_BRANCH"
+  # Keep fetch's helpers (ssh) off our stdout/stderr: on Windows a timed-out
+  # git leaves them running, and they would hold the caller's pipe open.
+  timeout -k 2 "$LIMIT" git fetch --quiet origin "$DEFAULT_MAIN_BRANCH" </dev/null >/dev/null 2>"$PR_DIR/fetch.err"
   FETCH_RC=$?
+  [ "$FETCH_RC" -eq 0 ] || [ "$FETCH_RC" -eq 124 ] || [ "$FETCH_RC" -eq 137 ] || cat "$PR_DIR/fetch.err" >&2
   if [ "$FETCH_RC" -eq 0 ]; then FETCHED=1
   elif [ "$FETCH_RC" -eq 124 ] || [ "$FETCH_RC" -eq 137 ]; then
     c_warn "Origin did not answer within ${LIMIT}s; fetch deferred, so remote counts below are not current."

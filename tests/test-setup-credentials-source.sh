@@ -176,7 +176,7 @@ os.environ["USERPROFILE"] = home  # Windows expanduser reads USERPROFILE, not HO
 for _var in ("HOMEDRIVE", "HOMEPATH"):
     os.environ.pop(_var, None)
 shutil.which = lambda name: None
-exe = os.path.join(home, ".npm-global", "bin", "railway")
+exe = os.path.normpath(os.path.join(home, ".npm-global", "bin", "railway"))
 cfg = os.path.join(home, ".railway", "config.json")
 os.makedirs(os.path.dirname(exe))
 os.makedirs(os.path.dirname(cfg))
