@@ -182,7 +182,7 @@ try {
     $claudeBin = Split-Path -Parent $nativeClaude
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     if (-not (($userPath -split ';') -contains $claudeBin)) {
-      [Environment]::SetEnvironmentVariable('Path', (($userPath.TrimEnd(';'), $claudeBin) -join ';').TrimStart(';'), 'User')
+      [Environment]::SetEnvironmentVariable('Path', ((([string]$userPath).TrimEnd(';'), $claudeBin) -join ';').TrimStart(';'), 'User')
     }
     if ($wingetClaude) {
       winget uninstall --id Anthropic.ClaudeCode -e --disable-interactivity
