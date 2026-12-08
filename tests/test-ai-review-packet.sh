@@ -96,7 +96,7 @@ fi
 check "missing_decision_file_is_refused" "! '$SCRIPT' build '$R' invalid-decision --decision-file '$TMP/missing-decision' >/dev/null 2>&1"
 check "empty_decision_file_is_refused" ": > '$TMP/empty-decision' && ! '$SCRIPT' build '$R' invalid-decision --decision-file '$TMP/empty-decision' >/dev/null 2>&1"
 
-# Loaded Grok readiness waits observe this test-only marker while the packet is
+# Loaded reviewer readiness waits observe this test-only marker while the packet is
 # still being prepared. Production builds must ignore it completely.
 PROGRESS_FILE="$TMP/packet-progress"
 "$SCRIPT" remove "$R" progress
@@ -116,14 +116,7 @@ check "shas_are_40_characters"                "[ \${#HEAD_SHA} -eq 40 ]"
 check "base_selection_rule_is_stated"         "grep -q 'Base selection rule:' '$M'"
 check "verdict_is_bound_to_head"              "grep -q 'applies to head' '$M'"
 check "manifest_demands_every_finding_and_sibling_issues" "grep -q 'report EVERY finding' '$M' && grep -q 'sibling issues' '$M'"
-for wrapper in ai-deepseek-agent ai-gemini ai-grok-review ai-kimi ai-qwen; do
-  if [ "$wrapper" = ai-gemini ]; then
-    # Gemini delegates its prompt to the shared provider contract. Check the
-    # emitted instruction as well as the wrapper's actual contract invocation.
-    GEMINI_CONTRACT="$(. "$REPO_ROOT/tools/lib/gemini-review-contract.sh"; gemini_review_contract .sealed-packet)"
-    check "reviewer_${wrapper}_reads_the_shared_manifest_prompt" "grep -q 'tools/lib/gemini-review-contract.sh' '$REPO_ROOT/bin/$wrapper' && grep -q 'brief(){ gemini_review_contract' '$REPO_ROOT/bin/$wrapper' && printf '%s' \"\$GEMINI_CONTRACT\" | grep -qF 'Read .sealed-packet/MANIFEST.md first.'"
-    continue
-  fi
+for wrapper in ai-deepseek-agent; do
   check "reviewer_${wrapper}_reads_the_shared_manifest_prompt" "grep -q 'MANIFEST[.]md' '$REPO_ROOT/bin/$wrapper' && grep -Eq 'Return ALL findings|MANIFEST[.]md first|MANIFEST[.]md in this directory|source_files=[(]..saved/MANIFEST' '$REPO_ROOT/bin/$wrapper'"
 done
 
@@ -308,10 +301,6 @@ check "split_index_and_manifest_name_every_real_part" \
   "for p in \$(cd '$PKT' && ls patch.part-*); do sz=\$(wc -c < '$PKT/'\$p | tr -d ' '); grep -qF \"\$p\\\`: \$sz bytes\" '$PKT/patch.diff' && grep -qF \"\$p\\\`: \$sz bytes\" '$PKT/MANIFEST.md' || exit 1; done"
 check "split_parts_reassemble_every_byte"     "cat '$PKT'/patch.part-* | cmp -s - '$PKT/patch.full.diff' && grep -q 'big.txt' '$PKT/patch.full.diff' && [ \$(wc -c < '$PKT/patch.full.diff') -gt 40000 ]"
 check "split_index_states_total_bytes"        "grep -q \"\$(wc -c < '$PKT/patch.full.diff' | tr -d ' ') bytes\" '$PKT/patch.diff'"
-for W in ai-grok-review; do
-  check "${W}_instructions_point_to_every_split_part" \
-    "grep -q 'read EVERY numbered patch.part-\\* file' '$REPO_ROOT/bin/$W'"
-done
 
 # --- long file lists ----------------------------------------------------------
 # Regression for 2026-08-18: an unrelated untracked scratch directory produced a
@@ -598,7 +587,7 @@ mkdir -p "$GUARD"; touch "$GUARD/someone-elses-file"
 git -C "$TMP/guard" init -q 2>/dev/null
 check "remove_refuses_unmanaged"              "! '$SCRIPT' remove '$TMP/guard'; [ -f '$GUARD/someone-elses-file' ]"
 
-# --- defects found by an independent Grok review, 2026-08-18 -------------------
+# --- defects found by an independent AI review, 2026-08-18 ---------------------
 # The original tests always removed the packet before rebuilding, so none of
 # these were exercised. That blind spot is the reason they existed.
 "$SCRIPT" remove "$R"

@@ -16,7 +16,7 @@ check() { # check <label> <expected> <actual>
 }
 cats() { printf '%s\n' "$1" | selection_categories_for_paths "$ROOT"; }
 
-SUITES='test-ai-grok-review.sh test-ai-install-skills.sh test-ai-adopt-globals.sh test-workflow-policy.sh test-markdown-links.sh test-ai-facts.sh'
+SUITES='test-ai-muse.sh test-ai-install-skills.sh test-ai-adopt-globals.sh test-workflow-policy.sh test-markdown-links.sh test-ai-facts.sh'
 # shellcheck disable=SC2086
 sel() { selection_by_categories "$1" $SUITES | tr '\n' ' ' | sed 's/ $//'; }
 

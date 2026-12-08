@@ -3,9 +3,9 @@
 #
 # WHY THIS EXISTS
 #
-# Every delegated reviewer we drive (Grok, GLM, Kimi) runs with `Read` and
-# `Grep` over its review directory and NO shell: `--deny Bash` for Grok,
-# `bash: false` in GLM's review agent, and a toolset without bash for Kimi.
+# Every delegated reviewer we drive runs with `Read` and `Grep` over its
+# review directory and NO shell (for example `bash: false` in GLM's review
+# agent).
 # That read-only boundary is correct and is not negotiable — a shell is
 # arbitrary execution and would end structural read-only review.
 #
@@ -104,7 +104,7 @@ SCRIPT_DIR="$(cd "${_self_dir:-/}" && pwd)"; unset _self_dir
 # review directory. Two reviewers started from the SAME checkout therefore wrote
 # to the SAME path, and the second build deleted and replaced the first one's
 # evidence WHILE the first reviewer was still reading it. Observed live on
-# 2026-08-20 (shared-db#1296): ai-grok-review and ai-glm both reported
+# 2026-08-20 (shared-db#1296): two reviewer wrappers both reported
 # `/c/repos/shared-db/.ai-review`, with different content hashes, minutes apart.
 #
 # A reviewer whose packet is swapped mid-review can produce a confident verdict
@@ -671,7 +671,7 @@ cmd_build() {
   # real checkout. Needed here because the recorded base is pinned in the
   # SOURCE repository below; reused later for the manifest and the identity.
   # (Naming the throwaway copy as "the repository" misled durable evidence —
-  # reported by an independent Grok review of this script, 2026-08-18.)
+  # reported by an independent AI review of this script, 2026-08-18.)
   local real_root="$root" snapshot_note=""
   if [ -f "$root/.ai-review-sandbox" ]; then
     if [ "$code_only" = 1 ]; then
@@ -703,7 +703,7 @@ cmd_build() {
   # Never rebuild ON TOP of an existing packet. Files that only some runs create
   # (patch.full.diff, *-files.txt) would survive, get hashed into the seal, and
   # `verify` would then bless a mixture of two different reviews as valid.
-  # Reported by an independent Grok review of this script, 2026-08-18.
+  # Reported by an independent AI review of this script, 2026-08-18.
   if [ -e "$pkt" ]; then
     is_managed "$pkt" \
       || die "refusing to overwrite $pkt: it exists and is not a managed review packet. Move or delete it yourself; this script does not touch directories it did not create."
@@ -743,7 +743,7 @@ cmd_build() {
   # packet could describe two different trees and the reviewer would be judging
   # a picture that never existed. Tests run first; everything describing the
   # tree is then captured together, and a tree that moved is announced.
-  # Reported by an independent Grok review of this script, 2026-08-18.
+  # Reported by an independent AI review of this script, 2026-08-18.
   local test_block tree_before tree_after tree_note=""
   tree_before="$(git -C "$root" status --porcelain 2>/dev/null | sort)"
   if [ -n "$OPT_TESTS" ]; then

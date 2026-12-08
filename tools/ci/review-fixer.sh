@@ -135,7 +135,7 @@ last="$root/last.txt"
 # no reviewer provider keys in its environment (plan section 8.5). Codex's
 # workspace-write sandbox also has no network access.
 scrub=(env -u GH_TOKEN -u GITHUB_TOKEN -u MODEL_API_KEY -u AI_MUSE_KEY
-  -u DEEPSEEK_API_KEY -u STEPFUN_API_KEY -u AI_STEPFUN_KEY -u ZHIPU_API_KEY
+  -u DEEPSEEK_API_KEY -u ZHIPU_API_KEY
   -u ZAI_API_KEY -u AI_REVIEW_SIMPLE_SECRETS_DIR -u OP_SERVICE_ACCOUNT_TOKEN)
 case "$agent" in
   codex)

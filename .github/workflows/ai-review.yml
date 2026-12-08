@@ -1,12 +1,11 @@
 name: ai-review
 
 # Advisory AI review (#2041, plan_simple-reviewer-rebuild.md REVISION phase A).
-# One reviewer per PR, picked by PR number mod 4 over muse, glm, deepseek,
-# stepfun, falling through to the next on unavailable. Since the #2531
-# activation (2026-11-17) that rotation expands into the qualified candidate
-# routes (muse -> muse-meta with same-model OpenRouter failover, deepseek ->
-# deepseek-openrouter, hy4-openrouter as the final fallback; glm and stepfun
-# stay legacy). It runs once per PR, skips docs-only PRs, posts one comment
+# The only five reviewers (owner ruling 2026-12-08), tried in this fixed order
+# until one returns a verdict: codex, glm, muse, antigravity, deepseek. The
+# candidate plan expands muse -> muse-meta then muse-openrouter (same model)
+# and deepseek -> deepseek-openrouter (cheapest provider, :floor); codex, glm
+# and antigravity run their own engines. It runs once per PR, skips docs-only PRs, posts one comment
 # and records an `ai-review` check that is success or neutral, never failure.
 # A REJECT or REVISE opens a `review-finding` issue for the automatic fixer
 # (review-fixer.yml). Provider keys stay in runner-local config, never here.
@@ -103,10 +102,10 @@ jobs:
           script="$GITHUB_WORKSPACE/toolkit/bin/ai-review-simple"
           base="$(git -C pr merge-base "$BASE_SHA" "$HEAD_SHA")"
           mkdir -p results; : > results/order
-          # Activation (#2531, 2026-11-17): the normal rotation now expands
-          # into the qualified candidate route plan (muse -> muse-meta then
-          # muse-openrouter same-model failover, deepseek -> deepseek-openrouter,
-          # hy4-openrouter as the final fallback; glm and stepfun stay legacy).
+          # The fixed five-reviewer order (owner ruling 2026-12-08) expands
+          # into the candidate route plan (muse -> muse-meta then
+          # muse-openrouter same-model failover, deepseek -> deepseek-openrouter;
+          # codex, glm and antigravity run their own engines).
           # AI_REVIEW_CANDIDATE_ROUTES or the candidate_routes input still
           # forces an explicit plan; reverting this commit restores the legacy
           # rotation unchanged.

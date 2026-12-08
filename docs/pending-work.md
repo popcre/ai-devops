@@ -9,6 +9,25 @@ read-when: Finding which plan covers an open issue
 
 Index of active plan pointers, moved from [`AGENTS.md`](../AGENTS.md) (#1881 phase 4). Read the linked plan STATUS first.
 
+## Retired reviewer plans (owner ruling 2026-12-08)
+
+Only five reviewers exist: Codex, GLM, Muse, Antigravity and DeepSeek
+([ruling](owner-rulings.md)). Every plan for a retired reviewer is closed and
+must not be resumed; the files stay as history:
+`plan_ai-gemini-wrapper.md`, `plan_gemini_reviewer_safety_repair.md`,
+`plan_reintegrate-gemini-flash-3-8-qwen-3-8-max.md`,
+`plan_qwen_reviewer_evidence_repair.md`, `plan_ai-grok-review.md`,
+`plan_grok-build-1.0.13-wrapper-integration.md`, `plan_grok-debate-continuity.md`,
+`plan_grok-review-concurrency-cancellation-observability.md`,
+`plan_grok_integration-review-access.md`, `plan_grok_reviewer_runtime_repair.md`,
+`plan_kimi-debate-context-continuity.md`,
+`plan_kimi-incomplete-implementation-recovery.md`,
+`plan_kimi-persistent-implementation-sessions.md`,
+`plan_kimi-review-failure-recovery.md`,
+`plan_kimi-windows-execution-reliability.md`,
+`plan_kimi_reviewer_completion_repair.md`, `plan_mimo-reviewer-wrappers.md`,
+`plan_stepfun-harness-efficiency.md`, `plan_stepfun-windows-folder-shell.md`.
+
 ## Issue implementation plans
 
 For PostgreSQL impact analysis, read [the SchemaGraph trial STATUS](../plan_schemagraph-evaluation.md) first.

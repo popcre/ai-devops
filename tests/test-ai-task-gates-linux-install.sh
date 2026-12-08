@@ -123,8 +123,8 @@ jq 'del(.transaction_sha256,.stage_marker_sha256,.manifest_sha256,.stage_report_
 cp "$TMP/old-completion.json" "$TMP/state/install-completions/last.json"
 
 (cd "$TMP/candidate" && bin/ai-task-gates start --class installation) >/dev/null
-printf '#!/bin/sh\n' > "$TMP/candidate/bin/ai-grok-review"
-git -C "$TMP/candidate" add bin/ai-grok-review
+printf '#!/bin/sh\n' > "$TMP/candidate/bin/ai-muse"
+git -C "$TMP/candidate" add bin/ai-muse
 git -C "$TMP/candidate" commit -qm protected
 protected="$(git -C "$TMP/candidate" rev-parse HEAD)"
 git -C "$TMP/candidate" push -q origin HEAD:main

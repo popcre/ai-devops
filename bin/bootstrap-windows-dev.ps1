@@ -209,10 +209,10 @@ try {
   if ($TestOnly) { $providerArgs += '-TestOnly' }
   & powershell.exe @providerArgs
   if ($LASTEXITCODE -eq 0) {
-    Add-Result 'Grok and Kimi CLIs' $(if ($TestOnly) { 'COMPLIANT' } else { 'APPLIED' }) 'Official Grok Build and Kimi Code installers'
+    Add-Result 'Antigravity CLI' $(if ($TestOnly) { 'COMPLIANT' } else { 'APPLIED' }) 'Official Google Antigravity (agy) installer'
   } elseif ($LASTEXITCODE -eq 2 -and $TestOnly) {
-    Add-Result 'Grok and Kimi CLIs' 'DRIFT' 'One or both provider CLIs are missing.'
-  } else { throw "Grok/Kimi CLI setup failed with exit code $LASTEXITCODE." }
+    Add-Result 'Antigravity CLI' 'DRIFT' 'The Antigravity CLI is missing or off-policy.'
+  } else { throw "Antigravity CLI setup failed with exit code $LASTEXITCODE." }
 
   if (-not $SkipRemoteAccess) {
     if (-not $TestOnly) {

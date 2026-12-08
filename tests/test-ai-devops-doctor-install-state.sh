@@ -38,7 +38,7 @@ grep -q 'managed command/skill hashes match manifest' "$TMP/missing-state.out" |
 
 grep -q 'check_required npx' "$ROOT/bin/ai-devops" || { echo 'FAIL: npx is not required'; exit 1; }
 mkdir -p "$TMP/bin"
-for p in glm muse stepfun; do
+for p in glm muse antigravity; do
   if [ "$p" = muse ]; then printf '#!/usr/bin/env bash\nexit 3\n' > "$TMP/bin/ai-$p"
   else printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/bin/ai-$p"; fi
   chmod +x "$TMP/bin/ai-$p"

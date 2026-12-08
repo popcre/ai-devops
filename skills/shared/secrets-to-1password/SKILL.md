@@ -200,9 +200,9 @@ same change. Never add a value, address, or project identifier.
   Personal Access Token`, `Supabase Preview Branch Credentials - shared POP
   database (shared-db-schema-rehearsal)`
 - Reviewer/model keys: `deepseek API key for reviewer only`, `GLM z.ai API`,
-  `Meta ai Muse Spark API Key`, `stepfun step5 ai api key`, `qwen coder alibaba
-  token plan api key`, `grok xai x.ai`, `Anthropic Claude API for shared-db`,
-  `ai provider api keys openai deepseek chatgpt qwen`
+  `Meta ai Muse Spark API Key`, `Anthropic Claude API for shared-db`,
+  `ai provider api keys openai deepseek chatgpt qwen` (vault title; Qwen itself
+  is retired)
 - GitHub: `GitHub App - pop-ai-watchers`, `GitHub PAT - u2giants repo push
   access`, `GitHub PAT ai-devops RUNNER pool read token`
 - Revoked public trial recovery: `REVOKED - Buildkite agent token - Entire #2022 XPS one-job 2026-11-01`

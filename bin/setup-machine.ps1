@@ -955,33 +955,6 @@ if (Test-Path -LiteralPath $machineToolsInstaller) {
 } else {
   Warn "$machineToolsInstaller is missing; local AI commands were not installed."
 }
-if (Get-Command kimi -ErrorAction SilentlyContinue) {
-  try {
-    $kimiVersion = (& kimi --version 2>$null) -join " "
-    if ([string]::IsNullOrWhiteSpace($kimiVersion)) { Ok "kimi found" }
-    else { Ok "kimi found: $kimiVersion" }
-    Note "Verify auth when needed with: kimi -p `"reply with OK`""
-  } catch {
-    Warn "kimi exists but `kimi --version` failed: $($_.Exception.Message)"
-  }
-} else {
-  Warn "Kimi Code CLI not found; the kimi-code-delegation skill is installed, but local Kimi jobs will not run."
-  Warn "  Install Kimi Code CLI and run `kimi login` once, then re-run this script."
-}
-if (Get-Command qwen -ErrorAction SilentlyContinue) {
-  try {
-    $qwenVersion = (& qwen --version 2>$null) -join " "
-    if ([string]::IsNullOrWhiteSpace($qwenVersion)) { Ok "qwen found" }
-    else { Ok "qwen found: $qwenVersion" }
-    Note "Verify the full integration when needed with: ai-qwen doctor --live"
-  } catch {
-    Warn "qwen exists but `qwen --version` failed: $($_.Exception.Message)"
-  }
-} else {
-  Warn "Qwen Code CLI not found; the qwen-code skill is installed, but local Qwen jobs will not run."
-  Warn "  Install the official Qwen Code CLI, configure Alibaba Coding Plan authentication, then run: ai-qwen doctor --live"
-}
-
 # ZCode desktop app (Z.AI GLM agent). Presence-only policy: the app self-updates
 # through electron-updater and carries two independently-drifting version numbers
 # (desktop app + CLI core zcode.cjs), so it is never version-pinned here; the

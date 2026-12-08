@@ -35,7 +35,7 @@ defaults, **and the secret/MCP/SSH plumbing** (Phase 2 of
 | Blocker-watch timer (re-surfaces stuck state; registration is OUT) | repo → machine, exact schedule checked and repaired only when needed (step 1c) | `bin/ai-blocker-watch schedule-ensure` |
 | Auto-memory | machine ↔ private memory hub (lossless transaction) | `bin/ai-memory-sync` |
 | gcloud dflow defaults | apply on machine | `bin/ai-gcloud-dflow` |
-| Local AI commands (Grok, Kimi, DeepSeek, GLM launcher) | repo → machine, checked every run | `bin/ai-machine-tools-doctor` + narrow platform installer |
+| Local AI commands (reviewer launchers: Codex, GLM, Muse, Antigravity, DeepSeek) | repo → machine, checked every run | `bin/ai-machine-tools-doctor` + narrow platform installer |
 | Codex's own memory feature (separate store from Claude's; OFF by default) | enabled on machine, **checked every run (step 6c)** | `bin/ai-codex-memories` |
 | Memory-index hook (blocks a memory from going unindexed) | installed on machine, **checked every run (step 6c2)** | `bin/ai-install-memory-hook` |
 | Claude closeout hook (keeps a turn from closing while work is still named) | installed on machine, **checked every run (step 6c2b)** | `bin/ai-install-completion-check-hook` |
@@ -151,7 +151,7 @@ skills,” run the full procedure below.
    DeepSeek API account is retired (owner ruling 2026-12-08): never store its
    key, top it up, or check it.
 1b. **Reconcile local AI commands before installing skills.** Run
-   `bin/ai-machine-tools-doctor`. If it fails for Grok, Kimi, or DeepSeek, run
+   `bin/ai-machine-tools-doctor`. If it fails for a reviewer launcher, run
    Windows `pwsh -NoProfile -ExecutionPolicy Bypass -File <repo>\bin\install-machine-tools.ps1 -RepoPath <repo>`
    or Ubuntu `<repo>/bin/install-machine-tools.sh`, then re-run the doctor. The
    Windows launcher installer validates the source gate before stamping a
@@ -345,7 +345,7 @@ skills,” run the full procedure below.
    correcting them would mean force-pushing shared release history. The script
    also sets `user.useConfigOnly=true`, so if the config is ever lost Git FAILS
    LOUDLY instead of guessing. It is machine-level on purpose: Claude, Codex,
-   GLM, Grok and Kimi all shell out to the same `git`, so one setting covers
+   GLM, MiMo and Antigravity all shell out to the same `git`, so one setting covers
    every agent — there is nothing per-agent to configure. Relay any warning it
    prints about a repo-local override or a Git Bash `$HOME` that differs from
    the Windows profile.

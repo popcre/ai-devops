@@ -55,7 +55,7 @@ check 'text output includes the non-Gemini group too' "printf %s \"\$out\" | gre
 
 j="$(run full --json || true)"
 check 'json parses' "printf %s \"\$j\" | jq -e . "
-check 'json reports the provider' "printf %s \"\$j\" | jq -e '.provider==\"gemini\"'"
+check 'json reports the provider' "printf %s \"\$j\" | jq -e '.provider==\"antigravity\"'"
 check 'json carries the bucket id' "printf %s \"\$j\" | jq -e '[.groups[].buckets[].id]|index(\"gemini-5h\")'"
 check 'json converts the fraction to a percentage' "printf %s \"\$j\" | jq -e '[.groups[].buckets[]|select(.id==\"gemini-weekly\").remaining_percent]|.[0]==87.6'"
 check 'json carries the reset timestamp' "printf %s \"\$j\" | jq -e '[.groups[].buckets[]|select(.id==\"gemini-5h\").reset_time]|.[0]==\"2036-09-07T04:30:29Z\"'"

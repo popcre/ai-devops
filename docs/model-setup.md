@@ -17,19 +17,21 @@ roles, adapting CLI flags, and how the scripts use the commands.
 
 - **GPT-5.6-Sol / Codex (medium reasoning)** — planning, implementation, testing,
   and fixing. Only implementation and testing receive workspace write access.
-- **Pipeline review stages** — a registered pool reviewer (default Muse; override
-  with `AI_PIPELINE_REVIEW_PROVIDER`). Claude left the reviewer pool on
-  2026-09-30 and is no longer an approval reviewer. Discretionary pipeline review
-  runs only for `popcre/shared-db` work and for task classes whose gate already
+- **Pipeline review stages** — a registered pool reviewer (override with
+  `AI_PIPELINE_REVIEW_PROVIDER`). Claude left the reviewer pool on 2026-09-30
+  and is no longer an approval reviewer. Discretionary pipeline review runs
+  only for `popcre/shared-db` work and for task classes whose gate already
   demands a review (owner 2026-10-13, popcre/ai-devops#1714).
-- **GLM-5.3** — rotation reviewer (restored 2026-09-30). Never reviews
-  GLM-orchestrated (ZCode) work. Also usable as an explicitly requested second
-  opinion through `ai-glm`. The rotation pool is Muse, DeepSeek, GLM, and StepFun
-  (owner 2026-10-13, popcre/ai-devops#1714).
-- **Grok Build 4.6** — frozen 2026-10-13: installed and callable by name through
-  `ai-grok-review` (read-only) and `ai-grok-implement`, but not maintained as a
-  rotation reviewer. Advisory look-into-this work uses `ai-grok-implement
-  investigate`; that is not a formal pass.
+- **Reviewers (owner ruling 2026-12-08)** — exactly five, tried in this fixed
+  order: Codex CLI (subscription), GLM 5.4 (z.ai coding-plan subscription;
+  never reviews GLM-orchestrated ZCode work), Muse Spark 1.3 Contributor
+  (direct Meta API, then OpenRouter),
+  Antigravity + Gemini via `ai-antigravity` (subscription), and DeepSeek V4.1
+  Flash 1017 on the cheapest OpenRouter provider
+  (`deepseek/deepseek-v4.1-flash-1017:floor`). Qwen, Grok, StepFun, Kimi, Hy4
+  and the separate `ai-gemini` wrapper are retired. GLM and Muse still run
+  on the OpenCode engine: the ZCode CLI and Muse Code review paths Albert named
+  are not built yet (see `docs/owner-rulings.md` 2026-12-08).
 
 ## GLM configuration
 
@@ -48,46 +50,6 @@ silently substituted model.
 
 There is no local GLM server on Windows. Windows Claude and Codex sessions run
 `ai-glm` on the Ubuntu host over the normal SSH workflow.
-
-## Kimi Code on Windows
-
-`ai-kimi` uses `KIMI_CODE_HOME` for Kimi's own data. That directory holds both
-OAuth sign-in material and Kimi sessions, so it is credential-bearing. Keep its
-normal user-only permissions. Do not point it into a repository, worktree, or
-shared writable folder.
-
-Before any Kimi review, the wrapper tests its own state folder, the effective
-Kimi home, the read-only review profile, and provider availability. A restricted
-task that cannot pass receives `execution-context-denied` and must send the same
-request to the Full Access main task. It must not retry, change permissions, or
-copy credentials.
-
-## Grok Build
-
-Grok has a minimum CLI version in `config/provider-cli-versions.json`
-(currently 1.0.13, `version_match: minimum`). Both wrappers accept that build or
-a newer build of the same major version (issue #686) and refuse anything else.
-
-The model is locked to Grok 4.6 (owner ruling 2026-09-25; `model_pin` and
-`dismiss_campaigns` in the same policy file). xAI's remote "launch campaigns"
-replace the default model and beat `config.toml`, so both provider installers
-mark those campaigns dismissed in `~/.grok/campaigns_state.json` and set
-`models.default` and `allowed_models = ["grok-4.6*"]` in `~/.grok/config.toml`.
-`~/.grok/requirements.toml` cannot hold the pin: Grok's deployment sync deletes
-it. If xAI launches a new campaign, Grok refuses to start (never runs another
-model) until the provider installer is rerun.
-
-- Formal review: `ai-grok-review`. Bash and web search stay denied. Investigation
-  is not added to this command.
-- Isolated edits: `ai-grok-implement run`. Bash stays denied unless you pass
-  `--allow-shell`.
-- Look-into-this: `ai-grok-implement investigate <name> --repo <path> --prompt-file <f>`.
-  This reuses the isolated copy with the shell allowed. The report is labeled
-  `INVESTIGATION — ADVISORY, NOT FORMAL APPROVAL`. It is not issue #249.
-  On pin 1.0.13, live Windows headless Bash currently returns cancelled for
-  both this command and `run --allow-shell`. Offline tests prove the flags.
-
-Never call `grok` directly for these jobs.
 
 ## Standalone ZCode CLI (Windows and Ubuntu)
 

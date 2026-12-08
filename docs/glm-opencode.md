@@ -460,7 +460,7 @@ first and then re-measure before touching it.
    There is no second-directory option to turn on, so `ai-glm` routes the review
    directory through `review_boundary()` → `bin/ai-review-sandbox`, which builds a
    self-contained disposable clone carrying HEAD, uncommitted edits and untracked files.
-   The same wiring exists in `ai-kimi`, `ai-qwen` and `ai-grok-review`. Do not hand any
+   Do not hand any
    reviewer a raw worktree path, and do not try to widen a boundary instead.
 
 ### Windows - every one of these cost a failed setup run in front of Albert

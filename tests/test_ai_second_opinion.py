@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline tests for bin/ai-second-opinion and its ai-glm/ai-muse/ai-stepfun shims (#2074).
+"""Offline tests for bin/ai-second-opinion and its ai-glm/ai-muse shims (#2074).
 
 A fake OpenCode records its arguments and answers; no provider is contacted."""
 import json
@@ -77,7 +77,7 @@ class SecondOpinion(unittest.TestCase):
             fake += ".cmd"
         secrets = os.path.join(t, "secrets")
         os.makedirs(secrets)
-        for name in ("muse-api-key", "stepfun-api-key"):
+        for name in ("muse-api-key",):
             with open(os.path.join(secrets, name), "w") as fh:
                 fh.write("k-123456789\n")
         with open(os.path.join(secrets, "zai-coding-plan-key.json"), "w") as fh:
@@ -100,7 +100,7 @@ class SecondOpinion(unittest.TestCase):
                         AI_OPENCODE_MODELS_URL=pathlib.Path(t, "catalogue.json").as_uri())
         with open(os.path.join(t, "catalogue.json"), "w") as fh:
             json.dump({"zai-coding-plan": {"models": {"glm-5.4": {}}}}, fh)
-        for k in ("AI_MUSE_KEY", "AI_STEPFUN_KEY", "ZAI_API_KEY"):
+        for k in ("AI_MUSE_KEY", "ZAI_API_KEY"):
             self.env.pop(k, None)
 
     def tearDown(self):
@@ -160,7 +160,7 @@ class SecondOpinion(unittest.TestCase):
         self.assertEqual(self.run_tool("muse", "list").stdout, "")
 
     def test_review_without_verdict_is_incomplete(self):
-        r = self.run_tool("stepfun", "review", "--base", "HEAD")
+        r = self.run_tool("glm", "review", "--base", "HEAD")
         # #2853: the provider answered, so this is not exit 3 "unavailable".
         self.assertEqual(r.returncode, 4)
         self.assertIn("without a VERDICT", r.stderr)
@@ -173,7 +173,7 @@ class SecondOpinion(unittest.TestCase):
     def test_review_includes_diff(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("verdict")
-        r = self.run_tool("stepfun", "review", "--base", "HEAD")
+        r = self.run_tool("glm", "review", "--base", "HEAD")
         self.assertEqual(r.returncode, 0, r.stderr)
         prompt = self.calls()[0]["prompt"]
         self.assertIn("+two", prompt)
@@ -182,12 +182,12 @@ class SecondOpinion(unittest.TestCase):
     def test_implement_returns_diff_and_leaves_checkout(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("write")
-        r = self.run_tool("stepfun", "implement", "i1", "add a file")
+        r = self.run_tool("glm", "implement", "i1", "add a file")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("implement", self.calls()[0]["args"])
         self.assertIn("+made by fake", r.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.repo, "NEW.txt")))
-        self.assertIn("+made by fake", self.run_tool("stepfun", "diff", "i1").stdout)
+        self.assertIn("+made by fake", self.run_tool("glm", "diff", "i1").stdout)
 
     def test_cp1252_stdout_prints_non_cp1252_answers(self):
         """#2869: Windows defaults a redirected stdout to cp1252."""
@@ -200,9 +200,9 @@ class SecondOpinion(unittest.TestCase):
                 (("muse", "new", "u1", "first"), answer),
                 (("muse", "ask", "u1", "second"), answer),
                 (("muse", "transcript", "u1"), answer),
-                (("stepfun", "review", "--base", "HEAD"), answer),
-                (("stepfun", "implement", "u2", "add a file"), diff),
-                (("stepfun", "diff", "u2"), diff)):
+                (("glm", "review", "--base", "HEAD"), answer),
+                (("glm", "implement", "u2", "add a file"), diff),
+                (("glm", "diff", "u2"), diff)):
             r = subprocess.run([sys.executable, TOOL, *args], cwd=self.repo, env=self.env,
                                input=b"", capture_output=True)
             self.assertEqual(r.returncode, 0, (args, r.stderr))
@@ -232,24 +232,23 @@ class SecondOpinion(unittest.TestCase):
         self.assertEqual(self.run_tool("muse", "doctor").returncode, 3)
 
     def test_store_key_if_missing_and_stdin(self):
-        r = self.run_tool("stepfun", "store-key", "--if-missing")
+        r = self.run_tool("muse", "store-key", "--if-missing")
         self.assertIn("already present", r.stdout)
-        os.remove(os.path.join(self.env["AI_REVIEW_SIMPLE_SECRETS_DIR"], "stepfun-api-key"))
-        r = self.run_tool("stepfun", "store-key", stdin="new-key-value\n")
+        os.remove(os.path.join(self.env["AI_REVIEW_SIMPLE_SECRETS_DIR"], "muse-api-key"))
+        r = self.run_tool("muse", "store-key", stdin="new-key-value\n")
         self.assertEqual(r.returncode, 0, r.stderr)
-        p = os.path.join(self.env["AI_REVIEW_SIMPLE_SECRETS_DIR"], "stepfun-api-key")
+        p = os.path.join(self.env["AI_REVIEW_SIMPLE_SECRETS_DIR"], "muse-api-key")
         with open(p) as fh:
             self.assertEqual(fh.read(), "new-key-value\n")
         if os.name != "nt":  # NTFS has no POSIX mode bits to check
             self.assertEqual(os.stat(p).st_mode & 0o777, 0o600)
 
     def test_shims_route_to_provider(self):
-        for prov in ("glm", "muse", "stepfun"):
+        for prov in ("glm", "muse"):
             r = self.run_tool("ask", f"hi from {prov}", tool=os.path.join(ROOT, "bin", f"ai-{prov}" + (".cmd" if os.name == "nt" else "")))
             self.assertEqual(r.returncode, 0, r.stderr)
         models = [c["args"][c["args"].index("--model") + 1] for c in self.calls()]
-        self.assertEqual(models, ["zai-coding-plan/glm-5.4", "meta-model-api/muse-spark-1.3-contributor",
-                                  "stepfun-api/step-5-preview"])
+        self.assertEqual(models, ["zai-coding-plan/glm-5.4", "meta-model-api/muse-spark-1.3-contributor"])
 
     def doctor_receipt(self):
         import pathlib

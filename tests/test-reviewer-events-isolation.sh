@@ -86,7 +86,7 @@ check "deepseek agent forwards the marker" 'grep -q "AI_REVIEW_EVENT_DIR AI_REVI
 # A real begin under isolation lands in the private directory only.
 priv="$TMP/events"
 (cd "$TMP" && git init -q repo) >/dev/null 2>&1
-id="$(cd "$TMP/repo" && env AI_REVIEW_TEST_ISOLATION=1 AI_REVIEW_EVENT_DIR="$priv" "$PY" "$ROOT/tools/reviewer_events.py" begin qwen invocation 2>/dev/null)"
+id="$(cd "$TMP/repo" && env AI_REVIEW_TEST_ISOLATION=1 AI_REVIEW_EVENT_DIR="$priv" "$PY" "$ROOT/tools/reviewer_events.py" begin antigravity invocation 2>/dev/null)"
 check "isolated begin records in the private directory" '[[ "$id" =~ ^[0-9a-f]{32}$ ]] && grep -q "$id" "$priv/events.jsonl"'
 check "isolated begin left no row in the live ledger" '! grep -qs "$id" "$live/events.jsonl"'
 

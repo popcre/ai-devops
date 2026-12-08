@@ -20,7 +20,6 @@
     { "glob": "bin/setup_dev_computer_internal.ps1", "class": "code" },
     { "glob": "bin/run_me_setup_dev_comp.bat", "class": "code" },
     { "glob": "tests/test-windows-source-gate.ps1", "class": "code" },
-    { "glob": "tests/test-windows-ai-kimi-shim.ps1", "class": "code" },
     { "glob": "tools/lib/task-gates.sh", "class": "code" },
     { "glob": "tools/ci/validate-task-gates.py", "class": "code" },
     { "glob": "config/task-gates*.json", "class": "code" },

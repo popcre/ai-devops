@@ -10,7 +10,7 @@ export AI_REVIEW_TEST_ISOLATION=1
 # session that bin/ai-review exported (operation, gate mode, implementer,
 # reviewer approval). Those describe the caller's review, not the fixtures:
 # an inherited AI_REVIEW_OPERATION made every fake pool dispatch in
-# tests/test-ai-grok-review.sh refuse during a stale-manifest recovery review.
+# a retired reviewer wrapper suite refuse during a stale-manifest recovery review.
 # Suites set these inline per case when a case needs one.
 unset AI_REVIEW_OPERATION AI_REVIEW_GATE_MODE AI_REVIEW_IMPLEMENTER AI_REVIEW_REVIEWER_APPROVAL
 # Offline child suites own their fixture doors and lifecycle state. The outer

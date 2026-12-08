@@ -2,9 +2,8 @@
 # ai-gemini-usage - report Antigravity subscription allowance and reset times.
 #
 # This is a read-only allowance query. It never copies a repository, never runs
-# a review, and never starts a conversation, so it deliberately lives outside
-# bin/ai-gemini: that wrapper's bytes are pinned by the live-qualification
-# record, and editing it would re-quarantine every Gemini review.
+# a review, and never starts a conversation; Antigravity reviews and second
+# opinions run through bin/ai-antigravity.
 #
 # Missing or unparseable fields are reported as "unavailable" and never as
 # zero. A zero remaining fraction is a real exhausted bucket; a missing field
@@ -42,7 +41,7 @@ raw_agy(){
   for a in "${AI_GEMINI_BIN:-}" "$(command -v agy 2>/dev/null || true)" "$HOME/.local/bin/agy" "${LOCALAPPDATA:-}/agy/bin/agy.exe"; do
     [ -n "$a" ] && [ -x "$a" ] && { printf %s "$a"; return; }
   done
-  die 'local_dependency_unavailable: the LOCAL agy runtime is not installed. This is not a Gemini provider fault. Run: ai-gemini doctor'
+  die 'local_dependency_unavailable: the LOCAL agy runtime is not installed. This is not a Gemini provider fault. Run: ai-antigravity doctor'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -80,7 +79,7 @@ NORMALIZED="$(jq -c --argjson now "$NOW_EPOCH" --arg checked "$(date -u +%Y-%m-%
                 then (try (($t|fromdateiso8601) - $now) catch null)
                 else null end;
   {
-    provider: "gemini",
+    provider: "antigravity",
     checked_at: $checked,
     groups: [ .command.data.groups[]? | {
       name: (.name // "unavailable"),

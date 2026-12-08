@@ -3,7 +3,7 @@
 #
 # WHY THIS EXISTS
 #
-# Every delegated reviewer we drive (GLM/OpenCode, Kimi, Qwen, Grok, Codex,
+# Every delegated reviewer we drive (Codex, GLM, Muse, Antigravity,
 # DeepSeek) is given exactly ONE directory as its boundary. That is fine in an
 # ordinary clone, where `.git/` sits inside that directory. It is NOT fine in a
 # linked worktree: there `.git` is a one-line FILE pointing at

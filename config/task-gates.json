@@ -392,19 +392,7 @@
           "class": "code"
         },
         {
-          "glob": "bin/ai-grok-review",
-          "class": "code"
-        },
-        {
           "glob": "bin/ai-deepseek-agent",
-          "class": "code"
-        },
-        {
-          "glob": "bin/ai-stepfun*",
-          "class": "code"
-        },
-        {
-          "glob": "bin/ai-gemini*",
           "class": "code"
         },
         {
@@ -412,19 +400,19 @@
           "class": "code"
         },
         {
+          "glob": "bin/ai-antigravity*",
+          "class": "code"
+        },
+        {
+          "glob": "bin/ai-codex*",
+          "class": "code"
+        },
+        {
           "glob": "bin/ai-second-opinion*",
           "class": "code"
         },
         {
-          "glob": "bin/ai-kimi",
-          "class": "code"
-        },
-        {
           "glob": "bin/ai-muse",
-          "class": "code"
-        },
-        {
-          "glob": "bin/ai-qwen",
           "class": "code"
         },
         {

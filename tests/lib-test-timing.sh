@@ -7,7 +7,7 @@
 # budgets — sub-five-second ceilings against a 900-second production default.
 # A constant that is generous on an idle CI runner is a lost race on a loaded
 # developer machine, so the same commit passed in GitHub Actions and failed
-# intermittently on `edge-dev`. Measured on that box, one Grok wrapper round
+# intermittently on `edge-dev`. Measured on that box, one reviewer wrapper round
 # trip cost 15 seconds against roughly 1 second on the CI runner. The full
 # diagnosis is in fix_test_ai.md at the repository root.
 #

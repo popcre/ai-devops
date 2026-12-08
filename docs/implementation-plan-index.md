@@ -29,18 +29,16 @@ record merely to reduce the file count.
 | [`plan_ast-grep-multi-machine-management.md`](../plan_ast-grep-multi-machine-management.md) | [#187](https://github.com/popcre/ai-devops/issues/187) | In flight in PR #192; do not duplicate it |
 | [`plan_cross_repo_routing_and_gate_enforcement.md`](../plan_cross_repo_routing_and_gate_enforcement.md) | Historical [#335](https://github.com/popcre/ai-devops/issues/335); bounded 2026-10-08 repair [#1490](https://github.com/popcre/ai-devops/issues/1490), Codex parent | Read the appended exact DesignFlow source-release repair; preserve historic rollout evidence and installed/private-memory boundary |
 | [`plan_full-strategy-remediation.md`](../plan_full-strategy-remediation.md) | [#62](https://github.com/popcre/ai-devops/issues/62) | First non-complete STATUS row; externally blocked work stays explicit |
-| [`plan_grok_integration-review-access.md`](../plan_grok_integration-review-access.md) | [#249](https://github.com/popcre/ai-devops/issues/249) | Step 0; no implementation has landed |
-| [`plan_repo-throughput-restructure.md`](../plan_repo-throughput-restructure.md) | [#159](https://github.com/popcre/ai-devops/issues/159) | #212 is complete; #169 source is merged but Kimi removal from the shared-db allocator is awaiting its active owner; #166 remains last and needs explicit owner authority for the live ruleset cutover |
+| [`plan_repo-throughput-restructure.md`](../plan_repo-throughput-restructure.md) | [#159](https://github.com/popcre/ai-devops/issues/159) | #212 is complete; #169 source is merged (Kimi is retired; owner ruling 2026-12-08); #166 remains last and needs explicit owner authority for the live ruleset cutover |
 | [`plan_reviewer-assisted-problem-solving.md`](../plan_reviewer-assisted-problem-solving.md) | [#198](https://github.com/popcre/ai-devops/issues/198) | Step 0; no implementation has started |
 | [`plan_reviewer-cache-efficiency.md`](../plan_reviewer-cache-efficiency.md) | [#333](https://github.com/popcre/ai-devops/issues/333) | Step 2.1; only provider-returned cache reporting remains |
-| [`plan_reviewer-investigation-mode-option-b.md`](../plan_reviewer-investigation-mode-option-b.md) | [#253](https://github.com/popcre/ai-devops/issues/253) | Step 0 still open. Grok #513 landed `7f0f8f6c` 2026-09-16 — do not redo. Remaining children #254–#257. No CLI upgrades; #249 stays separate |
+| [`plan_reviewer-investigation-mode-option-b.md`](../plan_reviewer-investigation-mode-option-b.md) | [#253](https://github.com/popcre/ai-devops/issues/253) | Step 0 still open. Remaining children #254–#257 for the five current reviewers only (owner ruling 2026-12-08). No CLI upgrades |
 | [`plan_agent_evidence_and_jujutsu_pilot.md`](../plan_agent_evidence_and_jujutsu_pilot.md) | [#903](https://github.com/popcre/ai-devops/issues/903) | Reconcile existing owners first; GitHub stays authoritative; pilot remains reversible |
 | [`plan_ai-muse-native-engine-parity.md`](../plan_ai-muse-native-engine-parity.md) | [#542](https://github.com/popcre/ai-devops/issues/542) | Phase A coordination done; remaining phases open |
 | [`plan_cut-unneeded-github-traffic.md`](../plan_cut-unneeded-github-traffic.md) | (see plan STATUS) | Measure and reduce remaining unneeded traffic; preserve workflow and separate quota buckets |
 | [`plan_reviewer-scoped-ci-selection.md`](../plan_reviewer-scoped-ci-selection.md) | [#1563](https://github.com/popcre/ai-devops/issues/1563) | Complete — live proof PR #1571 (7 of 143 suites) |
 | [`plan_github-request-reduction.md`](../plan_github-request-reduction.md) | [#658](https://github.com/popcre/ai-devops/issues/658) | P5 (BlockerWatch → existing App) before any multi-App split |
 | [`plan_mimo-windows-support.md`](../plan_mimo-windows-support.md) | (see plan STATUS) | Follow the Claude/Codex/ZCode per-client pattern; skills write root is `~/.config/mimocode/skills/` |
-| [plan_mimo-reviewer-wrappers.md](../plan_mimo-reviewer-wrappers.md) | [#1696](https://github.com/popcre/ai-devops/issues/1696) | Step 0 first: install and qualify `mimo run` on both platforms; one door, two engine paths (StepFun pattern) |
 | [`plan_model_tier_delegation.md`](../plan_model_tier_delegation.md) | [#782](https://github.com/popcre/ai-devops/issues/782) | Steps 5–6 open: re-adopt globals on edge-dev, land PR, add router row |
 | [`plan_review-packet-race-and-evidence-speed.md`](../plan_review-packet-race-and-evidence-speed.md) | (see plan STATUS) | Only the target-ref tip check gains ancestry tolerance; HEAD/digest/merge-base stay strict |
 | [`plan_reviewer-pipeline-core.md`](../plan_reviewer-pipeline-core.md) | (see plan STATUS) | Phases A–C then D–E; new 2026-09-29, index retro-fix |
@@ -93,6 +91,7 @@ text.
 
 | Plan | Current owner or successor |
 |---|---|
+| `plan_grok_integration-review-access.md`, `plan_mimo-reviewer-wrappers.md`, and every other Qwen, Grok, StepFun, Kimi, Hy4, MiMo-reviewer or `ai-gemini` plan | Retired by owner ruling 2026-12-08 (`docs/owner-rulings.md`): only Codex, GLM, Muse, Antigravity and DeepSeek are reviewers |
 | `plan_ai-gemini-wrapper.md` | `plan_gemini_reviewer_safety_repair.md`; issue #38 is closed |
 | `plan_deepseek_reviewer_safety_repair.md`, `plan_glm_reviewer_startup_repair.md`, `plan_grok_reviewer_runtime_repair.md` | Remaining cross-machine and landing gates are consolidated under `plan_full-strategy-remediation.md` and open issue #62 |
 | `plan_delegate-wrapper-hardening.md` | Current provider wrappers and their provider-specific safety plans |

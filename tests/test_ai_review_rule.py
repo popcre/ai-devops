@@ -47,17 +47,22 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(ars.combine([r("muse", "REJECT", head="b" * 40)], HEAD)["state"], "neutral")
 
     def test_first_finished_verdict_decides(self):
-        s = ars.combine([r("deepseek", None), r("stepfun", "APPROVE"), r("muse", "REJECT")], HEAD)
-        self.assertEqual((s["state"], s["reviewer"]), ("pass", "stepfun"))
+        s = ars.combine([r("deepseek", None), r("antigravity", "APPROVE"), r("muse", "REJECT")], HEAD)
+        self.assertEqual((s["state"], s["reviewer"]), ("pass", "antigravity"))
 
     def test_rotation_is_codex_for_every_review(self):
-        # Owner decision 2026-12-07: Codex (gpt-6.2-astra, low effort) first for every
-        # PR, then GLM, Muse and DeepSeek in a fixed order.
+        # Owner ruling 2026-12-08: the only five reviewers, Codex first for every
+        # PR, then GLM, Muse, Antigravity and DeepSeek in a fixed order.
+        five = ["codex", "glm", "muse", "antigravity", "deepseek"]
         for pr in (0, 3, 7, 2046):
-            self.assertEqual(ars.rotation(pr), ["codex", "glm", "muse", "deepseek"])
+            self.assertEqual(ars.rotation(pr), five)
         out = subprocess.run([sys.executable, SCRIPT, "--rotation", "7"], capture_output=True,
                              text=True, check=True).stdout.split()
-        self.assertEqual(out, ["codex", "glm", "muse", "deepseek"])
+        self.assertEqual(out, five)
+        plan = subprocess.run([sys.executable, SCRIPT, "--candidate-plan", "7"],
+                              capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(plan, ["codex", "glm", "muse-meta", "muse-openrouter",
+                                "antigravity", "deepseek-openrouter"])
         self.assertEqual(ars.PROVIDERS["codex"]["engine"], "codex")
         if not os.environ.get("AI_CODEX_MODEL"):
             self.assertEqual(ars.PROVIDERS["codex"]["model"], "gpt-6.2-astra")
@@ -92,7 +97,7 @@ class RuleTests(unittest.TestCase):
                              cwd=ROOT, capture_output=True, text=True, check=True).stdout
         with open(os.path.join(ROOT, "templates", "review-rules.md"), encoding="utf-8") as fh:
             self.assertEqual(out.strip(), fh.read().strip())
-        for name in ("ai-gemini", "ai-qwen", "ai-kimi", "ai-deepseek-agent"):
+        for name in ("ai-deepseek-agent",):
             with open(os.path.join(ROOT, "bin", name), encoding="utf-8") as fh:
                 self.assertIn("review_rules_text", fh.read(), name)
 
@@ -287,7 +292,7 @@ class RuleTests(unittest.TestCase):
                 with open(p, "w") as fh:
                     json.dump(row, fh)
                 paths.append(p)
-            paths.append(os.path.join(t, "stepfun.json"))  # missing result
+            paths.append(os.path.join(t, "deepseek.json"))  # missing result
             comment = os.path.join(t, "comment.md")
             out = subprocess.run([sys.executable, SCRIPT, "--combine", *paths, "--head", HEAD,
                                   "--comment-out", comment], capture_output=True, text=True,
@@ -296,7 +301,7 @@ class RuleTests(unittest.TestCase):
             self.assertEqual((summary["state"], summary["reviewer"]), ("findings", "glm"))
             with open(comment) as fh:
                 body = fh.read()
-            self.assertIn("| stepfun | unavailable |", body)
+            self.assertIn("| deepseek | unavailable |", body)
             self.assertIn("Unavailable: result missing", body)
             self.assertIn("**Outcome: findings.** Review is advisory", body)
             self.assertIn("review-finding", body)

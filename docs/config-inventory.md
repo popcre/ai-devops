@@ -25,8 +25,8 @@ defined inline.
 credentials. `bin/install-machine-tools.ps1` repairs the Windows Bash and cmd
 launchers in `%USERPROFILE%\.local\bin`; `bin/install-machine-tools.sh` repairs
 catalog links on Ubuntu. Windows `ai-glm.cmd` remains owned by
-`setup-opencode-glm.ps1`. Missing optional provider programs `grok` and `kimi`
-are reported as information, not as broken repo launchers. `ai-install-skills`
+`setup-opencode-glm.ps1`. A missing optional provider program is reported as
+information, not as a broken repo launcher. `ai-install-skills`
 also runs a fail-closed bootstrap check so a sync using an older loaded skill
 cannot quietly claim complete after pulling a newer command catalog.
 
@@ -36,14 +36,12 @@ cannot quietly claim complete after pulling a newer command catalog.
 version this repository has qualified. A provider with a pinned version must
 report exactly that version, or, with `version_match: minimum`, that version or a
 newer build of the same major version; anything else is unqualified and is
-refused before any paid work runs. Grok uses a minimum (issue #686 owner ruling:
-Grok auto-updates, and an exact pin blocked every review when it did); Kimi and
-Qwen are deliberately unpinned so a Grok upgrade never forces theirs.
-`bin/ai-provider-version` is the only reader: both installers use it to bring an
-out-of-policy build to the policy version with a restorable backup, both Grok wrappers use it to refuse an
-unqualified build, and both doctors report installed against required. The file
-is secret-free by contract -- never add credentials, hosts or account
-identifiers. See [`grok-build-1.0.13-release-disposition.md`](grok-build-1.0.13-release-disposition.md).
+refused before any paid work runs. Grok, Kimi and Qwen entries were removed
+when those reviewers were retired (owner ruling 2026-12-08).
+`bin/ai-provider-version` is the only reader: the installers use it to bring an
+out-of-policy build to the policy version with a restorable backup, and the
+doctors report installed against required. The file is secret-free by contract
+-- never add credentials, hosts or account identifiers.
 
 ## Repository identity allow-list
 
@@ -126,35 +124,11 @@ tools run via git-bash on Windows).
 | **User `PATH` → Codex** (Windows) | Which `codex.exe` a terminal resolves — and therefore whether `codex exec` can write at all | ✅ `bin/setup-machine.ps1` step "Codex PATH" prepends `%USERPROFILE%\.codex\packages\standalone\current\bin` | No |
 | **`codex-cli` MCP entry** (Claude Desktop config + `~/.claude.json`) | Lets Claude call Codex as a tool (`codex`, `codex-reply`) instead of shelling out | ✅ Windows: `bin/setup-machine.ps1`; Ubuntu: `bin/setup-secrets.sh` | No — Codex carries its own `codex login`, so it is **not** wrapped in the op launcher and never touches `mcp.env` |
 | **Railway CLI + hosted MCP** | Manages Railway projects from the terminal and gives Claude/Codex OAuth-based Railway tools at `https://mcp.railway.com` | ✅ Windows bootstrap installs `@railway/cli`; `bin/setup-machine.ps1` adds Railway to the shared MCP set and gives Codex Railway's authenticated CLI proxy | No repo secret — CLI and MCP use Railway's interactive login/OAuth |
-| **Kimi Code CLI** (`kimi`) | Optional local delegation target used by the shared `kimi-code-delegation` skill | ⚠️ Skill is synced by `ai-devops`; CLI install/auth are per-machine. Windows setup installs `ai-kimi` launchers in `%USERPROFILE%\.local\bin` for both PowerShell and Git Bash | No repo secret — Kimi carries its own interactive login |
-| **Grok Build CLI** (`grok`) | Optional xAI coding-agent target used by the shared `grok-cli` skill | ⚠️ Skill is synced by `ai-devops`; this machine's native install, docs, config, sessions, and login live under `%USERPROFILE%\.grok`; `%USERPROFILE%\.grok\bin` is on User PATH. Windows setup also installs `ai-grok-review` and `ai-grok-implement` launchers in `%USERPROFILE%\.local\bin` for both PowerShell and Git Bash, so neither wrapper depends on the repo `bin/` being on PATH | No repo secret — never read or sync machine-local `.grok/auth.json` |
-| **Qwen Code CLI** (`qwen`) | Qwen coding-agent target used by the shared `qwen-code` skill | ⚠️ The repo-owned wrapper, protected per-user key store, isolation, exact named sessions, model pin, and offline safety suite are configured. Installation or explicit `ai-qwen store-key` refreshes the store from 1Password; reviewer turns never call `op`. Write turns retain the full shell/write/edit toolset inside Qwen's sandbox and a disposable worktree. The real provider key crosses one mode-0600 handoff inside Qwen's private runtime directory into a repository-owned Node preloader; the file is deleted before application code starts, the key is available only through Qwen's direct non-enumerable in-memory lookup, and it is absent from Qwen/tool-child OS environments. After every install or upgrade, the repo installer also backs up, patches, and behaviorally proves Qwen's child sanitizer as defense in depth. An npm `qwen` on PATH is not accepted: the wrapper only uses the vendor standalone (`%LOCALAPPDATA%\qwen-code\bin\qwen.cmd` on Windows). `ai-review-preflight status qwen` is the live answer; proof is bound to the exact wrapper, runtime, and preloader hashes and invalidates automatically after a change | The live key is sourced from the `credential` field of `qwen coder alibaba token plan api key` in `vibe_coding`, then held at `~/.config/ai-devops/secrets/qwen-token-plan-key` with owner-only permissions. `qwen-endpoint` files are ignored. Qwen sessions stay under a private-permission `~/.qwen` |
-| **GLM sessions** (`ai-glm`) | Named, persistent GLM-5.3 sessions on a loopback-only OpenCode server; read-only reviews and worktree-isolated implementation | ✅ repo-owned client, pinned OpenCode, canonical agents, systemd user service, `ai-glm doctor` | Z.ai key stays in 1Password; only an `op://` reference is distributed |
+| **GLM sessions** (`ai-glm`) | Named, persistent GLM-5.4 sessions on a loopback-only OpenCode server; read-only reviews and worktree-isolated implementation | ✅ repo-owned client, pinned OpenCode, canonical agents, systemd user service, `ai-glm doctor` | Z.ai key stays in 1Password; only an `op://` reference is distributed |
 | **Muse conversations** (`ai-muse`) | Named, persistent Muse Spark 1.3 Contributor reviews and debates in a disposable self-contained copy | ✅ repo-owned direct-session runner, exact session resume, pinned OpenCode, evidence packet, 1M-token context with caching-aware compaction, `AI_MUSE_CALLER=codex ai-muse doctor` | Explicit `ai-muse store-key` maintenance copies the Meta key from the `vibe_coding` 1Password item to a protected local store; review turns read only that store. Persistence uses the exact session ID and needs no long-running Muse service |
 | **DeepSeek debates** (`ai-deepseek-agent`) | Bounded text-and-file debates used by the shared `deepseek-second-opinion` skill | ✅ repo-owned wrapper and skill; each turn resends the stored conversation | The installer copies the key from the managed 1Password reference into an owner-only per-user store. Reviews read only that store; `ai-deepseek-agent store-key` explicitly refreshes it outside a review. |
-| **StepFun Step 5** (`ai-stepfun`, StepCode CLI `step`) | Allocator rotation reviewer (shared-db#3657) and Linux implementer used by the shared `stepfun` skill | ✅ repo-owned wrapper, skill, and offline suite. Reviews and `ask` may write and run code only inside a disposable, remote-less review copy (#974); `implement` gets read/bash/edit/write with auto approval in a new remote-less clone; a run that commits or adds a remote is refused. Every turn runs under bubblewrap with an empty home, /tmp and /run and a cleared environment, so no SSH, git, gh, 1Password, or Docker credentials or sockets are visible; reviews use the shared sealed evidence packet. On Linux it refuses to run without bubblewrap; Windows runs review/ask only, through the OpenCode folder + test shell. Its hashed runner allowlist permits in-folder `ls` and `cat`, `head -n` for 1–200 lines, and `grep -n -F` for up to 200 literal matches; the path clamp and disabled file tools remain. A large single match line can still cost tokens, as with `cat`. The Linux OpenCode engine gets the same bubblewrap sandbox with a fresh per-run state tree (#1086). Live review and implementation proven on 2026-09-25 | Key is the vibe_coding item `stepfun step5 ai api key`, copied once by `ai-stepfun store-key` into the owner-only `~/.config/ai-devops/secrets/stepfun-api-key`; endpoint `https://api.stepfun.ai/v1`, model `step/step-5-preview` |
 
-StepFun session and cache decision (2026-10-06): 429 retries remain cold, and no
-warm directory is shared across reviews. OpenCode can accept a session ID, but
-its session files live in writable per-turn XDG state that is deleted after the
-turn. A saved ID alone cannot restore those files. Retaining the tree for a
-retry would also retain model-writable data that could contain the exported
-StepFun key. StepCode's session directory has the same exposure when mounted
-for a resumed turn. Sharing a warm cache across reviews could expose one
-review's copied code, tool output, or key to another. The fake-engine suite
-checks that data and cache markers from one OpenCode turn are absent in the
-next; neither engine resumes across wrapper turns. This keeps the #1086 wipe
-and cross-review isolation in force; no cache hit or token saving is claimed.
-
-Each StepFun turn writes an owner-only `turn.*.json` counter file under
-`~/.local/state/ai-devops/stepfun/reports/` (or `AI_STEPFUN_STATE_DIR/reports/`).
-It records engine, retry count, resume state, and available input/output and
-cache read/write token counts. OpenCode reads only numeric `step_finish` usage
-fields from its event stream; StepCode runs with `--mode json` and sums the usage
-on each assistant `message_end` (counted as `provider_calls`). These counters do not establish a cache saving by
-themselves; compare real turns before making that claim.
-
-The completed reconciliation plan is [`plan_sync-machine-wrapper-reconciliation.md`](../plan_sync-machine-wrapper-reconciliation.md). The command catalog now covers Grok, Kimi, Qwen, GLM, and DeepSeek launchers.
+The completed reconciliation plan is [`plan_sync-machine-wrapper-reconciliation.md`](../plan_sync-machine-wrapper-reconciliation.md). The command catalog covers the reviewer launchers (Codex, GLM, Muse, Antigravity, DeepSeek); Grok, Kimi and Qwen launchers were removed with their retirement (owner ruling 2026-12-08).
 
 ## GLM: persistent sessions on a local OpenCode server
 
@@ -373,47 +347,10 @@ only picks up a separately changed host setting.
   transaction. Per-machine path slugs are canonicalized to one project key;
   indexes are unioned, only tombstones delete, and a rejected push preserves
   the exact commit for retry. See `memory/README.md`.
-- **Kimi Code CLI** — the skill is now repo-owned under `skills/shared/` and
-  installs into both Claude and Codex/ChatGPT. The CLI binary and login remain
-  machine-local: verify with `kimi --version` and `kimi -p "reply with OK"`.
-  If auth fails, run `kimi login` and complete the device flow once; do not
-  attempt to automate authentication inside a delegated coding prompt.
-- **Qwen Code CLI** — the skill and `ai-qwen` wrapper are repo-owned. Install the
-  official **standalone** CLI (not the npm package) and the managed central
-  reference file. Installation prepares the owner-only Qwen key store from
-  1Password; `ai-qwen store-key` refreshes it outside review turns. The Model
-  Studio Token Plan subscription uses its pinned endpoint. Prove the full path
-  with `ai-qwen doctor --live` then `ai-review-preflight qualify qwen`. A version
-  string, or `qwen` resolving from npm, is not enough. A missing or hollow
-  Windows standalone is repaired with
-  `bin/install-windows-ai-provider-clis.ps1 -SelectedProvider qwen`; an npm
-  `qwen` on PATH no longer hides it.
-- **Installing the three vendor CLIs (Grok, Kimi, Qwen)** — repo-owned, per
-  machine, per user:
-  - Windows: `bin/install-windows-ai-provider-clis.ps1` (run by
-    `bootstrap-windows-dev.ps1`).
-  - Linux/macOS: `install-ai-provider-clis.sh [grok|kimi|qwen ...]`.
-  Run it as the user that runs AI sessions — on hetz that is `ai`, not root.
-  The vendor installers write into `$HOME` (`~/.grok/bin`, `~/.kimi-code/bin`,
-  `~/.local/bin`), so installing as root leaves the session user still broken;
-  the script refuses to run as root for that reason. Qwen deliberately uses the
-  vendor standalone installer rather than npm, because the npm package needs
-  Node 22+ and hetz ships Node 20. **Login stays interactive and manual on every
-  platform** — never automate it inside a delegated coding prompt. Windows
-  downloads are executed only after their exact SHA-256 matches a reviewed pin
-  in the installer; an upstream script change fails closed until that pin is
-  deliberately reviewed and updated.
-  Each vendor installer edits a shell rc file to put its own directory on PATH,
-  and that is unreliable — on hetz all three CLIs were installed and working
-  while `kimi` never reached PATH at all. The script therefore links every
-  provider into `~/.local/bin`, which the default Ubuntu profile already puts on
-  PATH, and repairs that link on re-runs even when nothing needs installing.
-  `ai-machine-tools-doctor` reporting `<provider> provider unavailable` means
-  the vendor CLI is not reachable on PATH: either not installed, or installed
-  and unlinked. Run the installer; it handles both. Note the doctor sees a
-  non-login shell's PATH when run over a bare `ssh host 'cmd'`, so check with a
-  login shell (`ssh host 'bash -lc "command -v grok kimi qwen"'`) before
-  concluding anything is missing.
+- **Retired reviewer CLIs** — Grok, Kimi, Qwen and StepFun were retired as
+  reviewers by owner ruling 2026-12-08; their wrappers, skills and installer
+  entries are gone. Leftover vendor installs under `~/.grok`, `~/.kimi-code` or
+  `~/.qwen` on a machine are unmanaged and unused.
 - **gcloud defaults** — per-machine. Correct dflow values: project
   `lithe-breaker-323913`, region `us-east4` (Cloud Run/Build/Artifacts/Compute).
   Set via `bin/ai-gcloud-dflow`. **Why regional matters:** Cloud Build here is

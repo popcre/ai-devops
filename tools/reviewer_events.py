@@ -618,7 +618,7 @@ def sandbox_source_chain(sandbox):
     """Original repo behind a managed-copy chain (pool sandbox -> runner copy).
 
     ai-review-pool snapshots the live tree, then the provider runner
-    (ai-muse/ai-qwen/...) snapshots again from inside that copy. Each
+    (ai-muse/ai-deepseek-agent/...) snapshots again from inside that copy. Each
     .ai-review-sandbox marker names its immediate source; the original
     repository is the first source that is not itself a managed sandbox.
     """
@@ -794,102 +794,6 @@ def verify_prepared(directory, provider, run_id, kind, artifact):
     return references
 
 
-def implementation_archive_source(directory, provider, metadata):
-    require(provider in {"qwen", "kimi"}, "implementation state archive has no authoritative provider adapter")
-    metadata = physical(metadata)
-    _, metadata_data = snapshot(metadata, "log")
-    meta = json.loads(metadata_data)
-    require(isinstance(meta, dict) and meta.get("version") == 2 and meta.get("mode") == "implement",
-            "only canonical implementation state may be archived")
-    name, caller, base = meta.get("name"), meta.get("caller"), meta.get("base_sha")
-    require(name and caller and metadata.name == "metadata.json" and
-            metadata.parent.name == caller + "--" + name + ".d" and
-            re.fullmatch(r"[0-9a-f]{40}([0-9a-f]{24})?", base or ""), "legacy canonical metadata identity is unproven")
-    repo = physical(meta.get("repo") or "")
-    result = subprocess.run(["git", "-C", str(repo), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
-    require(result.returncode == 0 and physical(result.stdout.strip()) == repo,
-            "legacy canonical repository is unavailable or changed")
-    result = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", base + "^{commit}"], capture_output=True)
-    require(result.returncode == 0, "legacy canonical base commit is unavailable")
-    manifest = physical(metadata.parent / "owner.json")
-    _, manifest_data = snapshot(manifest, "log")
-    owner = json.loads(manifest_data)
-    require(isinstance(owner, dict) and owner.get("version") == 1 and physical(owner.get("owner_dir", "")) == metadata.parent and
-            physical(owner.get("metadata", "")) == metadata and owner.get("patch_pattern") == "cumulative-<generation>-<sha256>.patch",
-            "legacy canonical owner manifest is unproven")
-    patch = physical(meta.get("canonical_patch") or "")
-    require(patch.parent == metadata.parent and
-            (patch.name == "cumulative.patch" or re.fullmatch(r"cumulative-[0-9]+-[0-9a-f]{64}\.patch", patch.name)),
-            "legacy canonical patch path is unproven")
-    patch_boundary, patch_data = snapshot(patch, "log")
-    patch_sha256 = digest(patch_data)
-    claimed_patch_sha256 = meta.get("patch_sha256")
-    require(patch_boundary["exists"] and (not patch_data or patch_data.startswith(b"diff --git ")),
-            "legacy canonical patch is missing or malformed")
-    if meta.get("evidence_run_id"):
-        verify_prepared(directory, provider, meta["evidence_run_id"], "git-binary-patch", patch)
-    files = {metadata: metadata_data, manifest: manifest_data, patch: patch_data}
-    for candidate in metadata.parent.glob("cumulative-*.patch"):
-        candidate = physical(candidate)
-        match = re.fullmatch(r"cumulative-[0-9]+-([0-9a-f]{64})\.patch", candidate.name)
-        _, data = snapshot(candidate, "log")
-        require(match and digest(data) == match[1] and (not data or data.startswith(b"diff --git ")),
-                "historical canonical patch name or bytes are unproven")
-        files[candidate] = data
-    preserved = meta.get("preserved_generation_artifacts", [])
-    require(isinstance(preserved, list), "preserved generation metadata is invalid")
-    for item in preserved:
-        require(isinstance(item, dict), "preserved generation entry is invalid")
-        candidate = physical(item.get("path", ""))
-        require(candidate.parent == metadata.parent / "recovery", "preserved generation is outside owned recovery directory")
-        boundary, data = snapshot(candidate, "log")
-        require(boundary["exists"] and digest(data) == item.get("sha256") and (not data or data.startswith(b"diff --git ")),
-                "preserved generation bytes are unproven")
-        files[candidate] = data
-    actual = set()
-    for item in metadata.parent.rglob("*"):
-        item = physical(item)
-        if item.is_dir():
-            require(item == metadata.parent / "recovery", "unowned directory in legacy implementation state")
-        else:
-            actual.add(item)
-    require(actual == set(files), "legacy implementation state contains unowned or missing artifacts")
-    value = {"schema_version": 1, "provider": provider, "operation": "legacy-state-archive",
-             "repository": str(repo), "caller": caller, "base": base,
-             "historical_source_authorization": "unknown", "original_paid_result": "unknown",
-             "canonical_patch_integrity": "metadata-match" if claimed_patch_sha256 == patch_sha256 else "metadata-mismatch",
-             "claimed_patch_sha256": claimed_patch_sha256, "archived_patch_sha256": patch_sha256,
-             "files": [{"path": str(path), "sha256": digest(data), "text": data.decode("utf-8")}
-                       for path, data in sorted(files.items(), key=lambda item: str(item[0]))]}
-    return digest(encoded(value))[:32], value
-
-
-def archive_implementation_state(directory, provider, metadata):
-    run_id, value = implementation_archive_source(directory, provider, metadata)
-    event = {"schema_version": 1, "event": "started", "provider": provider, "operation": "local-reconciliation",
-             "parent_run_id": None, "run_id": run_id, "timestamp": now(), "repo": value["repository"],
-             "head": "", "caller": value["caller"]}
-    append(directory, lambda rows: None if any(row.get("run_id") == run_id for row in rows) else event)
-    target = evidence_root(directory, run_id) / "implementation-state-archive.json"
-    if target.exists():
-        require(read_json(target) == value, "immutable implementation archive conflicts")
-    else:
-        publish(target, value)
-    require(implementation_archive_source(directory, provider, metadata) == (run_id, value), "legacy state changed during archival")
-    finish_reconciliation(directory, provider, run_id, [])
-    return {"archive_id": run_id, "historical_source_authorization": "unknown", "original_paid_result": "unknown"}
-
-
-def verify_implementation_archive(directory, provider, metadata):
-    run_id, value = implementation_archive_source(directory, provider, metadata)
-    require(read_json(evidence_root(directory, run_id) / "implementation-state-archive.json") == value,
-            "exact legacy implementation state is not archived")
-    start = invocation(directory, provider, run_id)
-    require(start.get("operation") == "local-reconciliation" and start.get("head") == "" and
-            start.get("parent_run_id") is None, "legacy archive must not claim a paid invocation")
-    return {"archive_id": run_id, "historical_source_authorization": "unknown", "original_paid_result": "unknown"}
-
-
 def reconcile_owner(directory, provider, owner, metadata, report):
     """Publish proven legacy report/patch before allowing exact owned cleanup."""
     path, _, owner_data, row, repo, workspace = owner_identity(owner)
@@ -927,24 +831,7 @@ def reconcile_owner(directory, provider, owner, metadata, report):
     _, report_data = snapshot(report, "log")
     require(report_data, "legacy implementation report is unavailable")
     text = report_data.decode("utf-8")
-    if provider in {"qwen", "kimi"}:
-        require(meta.get("version") == 2 and meta.get("mode") == "implement" and
-                metadata.name == "metadata.json" and metadata.parent.name == caller + "--" + name + ".d",
-                "legacy implementation canonical metadata path is unproven")
-        state = metadata.parent.parent.parent.parent
-        expected = state / "worktrees" / (provider + "." + metadata.parent.parent.name + "-" + caller + "-" + name) / "wt"
-        require(workspace == physical(expected) and path == physical(workspace.parent / "owner.json"),
-                "legacy implementation workspace identity mismatch")
-        sid = meta.get(provider + "_session_id")
-        require(original or (sid and (f"- Session: `{sid}`" in text or f"- {provider.title()} session ID: `{sid}`" in text) and report.name.startswith(provider + "-" + name + "-")),
-                "legacy implementation report session mismatch")
-        require(original or f"- Repo: `{meta['repo']}`" in text or f"- Repository: `{meta['repo']}`" in text,
-                "legacy implementation report repository mismatch")
-        patch_path = physical(meta.get("canonical_patch") or "")
-        require(patch_path.parent == metadata.parent, "legacy canonical patch is outside its owned metadata")
-        _, patch_data = snapshot(patch_path, "log")
-        require(digest(patch_data) == meta.get("patch_sha256"), "legacy canonical patch hash mismatch")
-    elif provider == "glm":
+    if provider == "glm":
         require(path == metadata and meta.get("type") == "implementation" and
                 metadata.name == caller + "--" + name + ".json", "legacy GLM owner metadata mismatch")
         state = metadata.parent.parent.parent
@@ -1072,25 +959,6 @@ def reconcile_sandbox(directory, provider, sandbox, metadata, reports):
             sid = meta.get("session_id") or meta.get("returned_session_id")
             require(sid and (f"| session | `{sid}` |" in text or f"- returned session: `{sid}`" in text or
                              f"- requested session: `{sid}`" in text), "legacy Muse session mismatch")
-        elif provider == "grok":
-            sid = meta.get("grok_session_id")
-            require(sid and report.name.startswith("grok-" + meta.get("name", "") + "-") and
-                    f"- Session: `{sid}`" in text and any(f"- Repo: `{root}`" in text for root in roots),
-                    "legacy Grok session/report mismatch")
-        elif provider == "gemini":
-            sid = meta.get("conversation_id")
-            require(sid and f"Conversation: {sid}" in text and f"Head: {meta.get('head')}" in text and
-                    f"Packet: {meta.get('packet_sha256')}" in text, "legacy Gemini exact conversation evidence mismatch")
-        elif provider == "kimi":
-            canonical = meta.get("artifact_paths", {}).get("canonical")
-            sid = meta.get("kimi_session_id")
-            require(canonical and physical(canonical) == report and sid and f"- Kimi session: `{sid}`" in text and
-                    f"- Job: `{meta.get('job_id')}`" in text, "legacy Kimi canonical job evidence mismatch")
-        elif provider == "qwen":
-            sid = meta.get("qwen_session_id") or meta.get("session_id")
-            require(sid and report.name.startswith("qwen-" + meta.get("name", "") + "-") and
-                    f"- Session: `{sid}`" in text and any(f"- Repo: `{root}`" in text for root in roots),
-                    "legacy Qwen exact session evidence mismatch")
         elif provider == "glm":
             sid = meta.get("opencode_session_id")
             require(sid and f"| session id | `{sid}` |" in text and
@@ -1128,7 +996,7 @@ def reconcile_sandbox(directory, provider, sandbox, metadata, reports):
     return {"run_id": run_id, "report_count": len(report_values), "historical_source_authorization": "unknown"}
 
 
-LOST_REPORT_PROVIDERS = {"codex", "gemini", "glm", "grok", "kimi", "muse", "qwen"}
+LOST_REPORT_PROVIDERS = {"codex", "glm", "muse"}
 
 
 def _examined(path):
@@ -1150,49 +1018,24 @@ def _examined(path):
 def _report_search_roots(provider, source, directory=None, run_id=None):
     """Every tree a provider may leave a recoverable report or staging file in."""
     roots = [source / ".ai" / "reviews"]
-    if provider == "kimi":
-        # Canonical reports live under the Kimi state root. Search the current
-        # environment AND the default location: reconciliation may run under a
-        # different AI_KIMI_STATE_DIR than the review that wrote the report.
-        # Plus any root the worker itself recorded: a fully custom state dir
-        # is only discoverable from the run's own evidence.
-        default_state = Path(_home()) / ".local/state/ai-devops/kimi"
-        env_state = Path(os.environ.get("AI_KIMI_STATE_DIR") or default_state)
-        for state in (env_state, default_state):
-            jobs = state / "jobs"
-            if jobs not in roots:
-                roots.append(jobs)
-        # Sibling kimi state roots under the shared base (custom AI_KIMI_STATE_DIR
-        # values that still live next to the default). An unreadable base is an
-        # incomplete search — fail closed rather than inventing a loss.
-        base = Path(_home()) / ".local/state/ai-devops"
-        base_stat = _examined(base)
-        if base_stat is not None and stat_module.S_ISDIR(base_stat.st_mode):
+    # Plus any root the worker itself recorded: a fully custom state dir
+    # is only discoverable from the run's own evidence.
+    if run_id is not None:
+        event_dir = Path(directory) if directory is not None else (
+            Path(os.environ.get("AI_REVIEW_EVENT_DIR") or
+                 (Path(_home()) / ".local/state/ai-devops/reviewer-events")))
+        recorded = evidence_root(event_dir, run_id) / "report_search_roots"
+        recorded_stat = _examined(recorded)
+        if recorded_stat is not None and stat_module.S_ISREG(recorded_stat.st_mode):
             try:
-                for child in base.iterdir():
-                    jobs = child / "jobs"
-                    if child.name.startswith("kimi") and jobs not in roots:
-                        jobs_stat = _examined(jobs)
-                        if jobs_stat is not None and stat_module.S_ISDIR(jobs_stat.st_mode):
-                            roots.append(jobs)
+                for line in recorded.read_text(encoding="utf-8").splitlines():
+                    line = line.strip()
+                    if line:
+                        root = Path(line)
+                        if root not in roots:
+                            roots.append(root)
             except OSError as error:
-                raise Blocked(f"report search cannot enumerate {base}; loss not recorded: {error}")
-        if run_id is not None:
-            event_dir = Path(directory) if directory is not None else (
-                Path(os.environ.get("AI_REVIEW_EVENT_DIR") or
-                     (Path(_home()) / ".local/state/ai-devops/reviewer-events")))
-            recorded = evidence_root(event_dir, run_id) / "report_search_roots"
-            recorded_stat = _examined(recorded)
-            if recorded_stat is not None and stat_module.S_ISREG(recorded_stat.st_mode):
-                try:
-                    for line in recorded.read_text(encoding="utf-8").splitlines():
-                        line = line.strip()
-                        if line:
-                            root = Path(line)
-                            if root not in roots:
-                                roots.append(root)
-                except OSError as error:
-                    raise Blocked(f"report search cannot read {recorded}; loss not recorded: {error}")
+                raise Blocked(f"report search cannot read {recorded}; loss not recorded: {error}")
     return roots
 
 
@@ -1210,8 +1053,6 @@ def _recoverable_report_file(path, provider, run_id):
     if run_id is not None and run_id in name:
         return True
     if re.search(r"(?i)(?:^|[^a-z0-9])" + re.escape(provider) + r"(?:[^a-z0-9]|$)", name):
-        return True
-    if provider == "kimi" and name.startswith("review-"):
         return True
     try:
         with path.open("rb") as handle:
@@ -1304,7 +1145,7 @@ def _detached_worker_gone(directory, run_id):
     """True only when an async-submission's detached worker cannot publish again.
 
     The launcher's exit is not the worker's death: the guard records
-    `finished` when the launcher exits while a durable Kimi worker is still
+    `finished` when the launcher exits while a durable detached worker is still
     running and can publish the paid report. Proof requires a recorded
     worker_pid that is no longer alive, or a terminal-job marker written by
     the worker after its last publication. No recorded worker_pid cannot be
@@ -1332,7 +1173,7 @@ def record_lost(directory, provider, run_id, sandbox, reason):
         has_finished = any(json.loads(line).get("run_id") == run_id and json.loads(line).get("event") == "finished"
                            for line in data.splitlines())
         if start.get("operation") == "async-submission":
-            # A detached worker outlives the submitting supervisor (Kimi durable
+            # A detached worker outlives the submitting supervisor (durable
             # jobs). Supervisor death is not death of the publisher: a premature
             # launcher finish is not proof the worker is gone. Refuse loss until
             # the invocation is finished OR every recorded PID is dead, AND the
@@ -1614,8 +1455,7 @@ def main():
         # find-passing-report PROVIDER|any MODE HEAD DIGEST REPO_KEY [BASE_SHA] [IMPLEMENTER]
         require(len(sys.argv) in {7, 8, 9}, "find-passing-report requires provider, mode, head, digest and repository key")
         provider = sys.argv[2]
-        require(provider == "any" or provider in {"claude", "codex", "deepseek", "gemini", "glm", "grok", "kimi",
-                                                  "muse", "qwen", "stepfun"}, "unknown reviewer provider")
+        require(provider == "any" or provider in {"antigravity", "claude", "codex", "deepseek", "glm", "muse"}, "unknown reviewer provider")
         print(json.dumps(find_passing_report(lifecycle_location(), provider, *sys.argv[3:])))
         return
     if sys.argv[1] == "verify-sandbox":
@@ -1629,14 +1469,10 @@ def main():
         print(json.dumps(verify_failed_invocation(location(), provider, *sys.argv[3:])))
         return
     operation, provider = sys.argv[1:3]
-    require(provider in {"claude", "codex", "deepseek", "gemini", "glm", "grok", "kimi", "muse", "qwen", "stepfun"},
+    require(provider in {"antigravity", "claude", "codex", "deepseek", "glm", "muse"},
             "unknown reviewer provider")
     directory = location()
-    if operation in {"archive-implementation-state", "verify-implementation-archive"}:
-        require(len(sys.argv) == 4, "implementation archive requires provider and exact canonical metadata")
-        action = archive_implementation_state if operation == "archive-implementation-state" else verify_implementation_archive
-        print(json.dumps(action(directory, provider, sys.argv[3])))
-    elif operation == "verify-prepared":
+    if operation == "verify-prepared":
         require(len(sys.argv) == 6, "verify-prepared requires provider, original invocation, kind and exact path")
         print(json.dumps({"references": verify_prepared(directory, provider, sys.argv[3], sys.argv[4], sys.argv[5])}))
     elif operation == "reconcile-owner":
@@ -1659,7 +1495,7 @@ def main():
                  "owner_pid": _owner_pid_from_env(),
                  "caller": os.environ.get("AI_" + provider.upper() + "_CALLER",
                            os.environ.get("AI_" + provider.upper() + "_REVIEW_CALLER",
-                                          "codex" if provider in {"claude", "codex", "gemini"} else "unknown"))}
+                                          "codex" if provider in {"claude", "codex"} else "unknown"))}
         append(directory, event)
         # child_pending closes the fork gap: from begin until note-child records
         # the child PID, loss must refuse (the child may still publish).
@@ -1690,7 +1526,7 @@ def main():
         print(json.dumps({"run_id": sys.argv[3], "worker_pid": worker_pid}))
     elif operation == "note-report-root":
         # The worker records the exact directory its report will land in, so
-        # reconciliation can find a custom AI_KIMI_STATE_DIR tree without
+        # reconciliation can find a custom provider state tree without
         # guessing. Missing this note only weakens the negative search; it
         # never authorises a loss by itself.
         require(len(sys.argv) == 5, "note-report-root requires provider, run_id and directory")

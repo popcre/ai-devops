@@ -7,6 +7,10 @@ read-when: Judging StepFun review token cost
 
 # StepFun review cost — measured findings (2026-10-07/08)
 
+> **Retired reviewers (owner ruling 2026-12-08):** only Codex, GLM, Muse,
+> Antigravity and DeepSeek review now. Qwen, Grok, StepFun, Kimi, Hy4 and the
+> `ai-gemini` wrapper are retired; text about them below is history.
+
 Related: [issue #1336](https://github.com/popcre/ai-devops/issues/1336),
 [PR #1422](https://github.com/popcre/ai-devops/pull/1422),
 [PR #1482](https://github.com/popcre/ai-devops/pull/1482),

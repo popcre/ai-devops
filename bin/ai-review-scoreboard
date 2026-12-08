@@ -16,7 +16,7 @@ LOCK_WAIT="${AI_REVIEW_SCOREBOARD_LOCK_WAIT:-10}"
 SCOREBOARD_LOCK=""
 
 die(){ printf 'ai-review-scoreboard: error: %s\n' "$*" >&2; exit 1; }
-valid_provider(){ case "$1" in claude|grok|kimi|glm|muse|gemini|qwen|codex|deepseek|stepfun) return 0 ;; *) return 1 ;; esac; }
+valid_provider(){ case "$1" in claude|codex|glm|muse|antigravity|deepseek) return 0 ;; *) return 1 ;; esac; }
 
 lock_acquire(){
   local lock="$LEDGER.lock" waited=0
@@ -38,7 +38,7 @@ append_row(){ # PROVIDER META ELAPSED VERDICT FAILURE STALE
   repo="$(jq -r '.repo // .repository_root // empty' "$meta")"
   head="$(jq -r '.head // empty' "$meta")"
   run_id="$(jq -r '.run_id // .job_id // empty' "$meta")"
-  session_id="$(jq -r '.session_id // .name // .grok_session_id // .opencode_session_id // .kimi_session_id // .qwen_session_id // .conversation_id // empty' "$meta")"
+  session_id="$(jq -r '.session_id // .name // .opencode_session_id // .conversation_id // empty' "$meta")"
   caller="$(jq -r '.caller // empty' "$meta")"
   source_digest="$(jq -r '.source_digest // empty' "$meta")"
   upstream="$(jq -r '.normalized_upstream // empty' "$meta")"

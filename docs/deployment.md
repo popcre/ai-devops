@@ -69,8 +69,8 @@ introduces it. Concrete addresses and keys stay in the private machine atlas
 `install.sh`. Access to the host is via ordinary SSH; there is no deploy
   automation over SSH.
 
-Dotfiles sync uses commands-only repair tools for repo-owned Grok, Kimi,
-DeepSeek, and GLM launchers. The shared list is `config/machine-tools.tsv`.
+Dotfiles sync uses commands-only repair tools for the repo-owned reviewer
+launchers (Codex, GLM, Muse, Antigravity, DeepSeek). The shared list is `config/machine-tools.tsv`.
 Use `bin/ai-machine-tools-doctor` to check it, then the matching narrow installer
 in `bin/`. These tools do not change secrets, MCP, SSH, packages, or services.
 The generic executable loop in `install.sh` remains the Ubuntu fresh-install
@@ -171,10 +171,10 @@ cd /worksp/ai-devops
    agent call, and installs the protected Muse review profile into its isolated
    configuration root; non-interactive updates reuse the existing protected
    bootstrap file automatically and never change normal Claude/Codex
-   authentication. The user install also prepares Qwen's and DeepSeek's
-   protected per-user key stores. Their reviews read those stores without
-   calling 1Password; `ai-qwen store-key` and `ai-deepseek-agent store-key`
-   explicitly refresh them after key rotation.
+   authentication. The user install also prepares DeepSeek's
+   protected per-user key store. Its reviews read that store without
+   calling 1Password; `ai-deepseek-agent store-key` explicitly refreshes it
+   after key rotation.
 7. Clones, validates, and manually seeds the private portable-memory hub. On a
    new Claude home with no project memory yet, this truthfully reports a
    fresh-machine seed and uploads nothing; matching project memory is applied

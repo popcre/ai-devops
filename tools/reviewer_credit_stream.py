@@ -6,7 +6,6 @@ contain normalized refusal evidence, never arbitrary provider response content.
 from __future__ import annotations
 
 import json
-import datetime
 import os
 import re
 import time
@@ -14,44 +13,9 @@ from pathlib import Path
 
 from reviewer_admission import credit_match_text
 
-PROVIDERS = frozenset(("grok", "muse", "qwen", "gemini", "deepseek", "stepfun", "glm"))
+PROVIDERS = frozenset(("muse", "deepseek", "glm"))
 LIMIT = 65536
 INTERVAL = .25
-
-
-def qwen_monthly_reset(message: str, observed: datetime.datetime | None = None) -> str | None:
-    """Resolve the actual International one-month Token Plan refusal grammar.
-
-    A partial month/day is authority only when exactly one future UTC date lies
-    within the plan's bounded monthly window; arbitrary dates remain unknown.
-    """
-    frame = re.fullmatch(r"\[API Error: ([^\r\n]*)\]", message)
-    if frame:
-        message = frame.group(1)
-    # Qwen 0.24.5 formatQuotaExhaustedMessage adds only this fixed advice
-    # trailer to the provider refusal. Keep the core grammar fully anchored;
-    # arbitrary following text must never become reset authority.
-    trailer = "\n\nPlease retry after the reset time, or switch to another API key / auth method."
-    if message.endswith(trailer):
-        message = message[:-len(trailer)]
-    match = re.fullmatch(r"Quota exhausted: Your token-plan 1-month quota has been exhausted\. The quota will reset at ((?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}:\d{2}) UTC\.", message)
-    if not match:
-        return None
-    observed = observed or datetime.datetime.now(datetime.timezone.utc)
-    observed = observed.astimezone(datetime.timezone.utc)
-    raw = match.group(1)
-    values = [raw] if len(raw) == 19 else [f"{year}-{raw}" for year in (observed.year, observed.year + 1)]
-    candidates = []
-    for value in values:
-        try:
-            date = datetime.datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=datetime.timezone.utc)
-        except ValueError:
-            continue
-        if observed < date <= observed + datetime.timedelta(days=32):
-            candidates.append(date)
-    if len(candidates) != 1:
-        return None
-    return candidates[0].isoformat().replace("+00:00", "Z")
 
 
 def error_payload(provider: str, row: object) -> object | None:
@@ -67,18 +31,6 @@ def error_payload(provider: str, row: object) -> object | None:
         payload = row.get("payload")
         if isinstance(payload, dict):
             return {k: v for k, v in payload.items() if k not in ("text", "response", "content")}
-    if provider == "gemini":
-        if row.get("event") == "result":
-            return error_payload(provider, row.get("result"))
-        if row.get("status") != "SUCCESS" and isinstance(row.get("error"), (dict, str)):
-            return row["error"]
-    if provider == "qwen" and kind == "result":
-        result = row.get("result")
-        # The CLI places its own API refusal in an otherwise successful result.
-        if isinstance(result, str) and re.fullmatch(r"\[API Error: [^\r\n]*\]", result):
-            return {"message": result}
-        if row.get("is_error") is True:
-            return row.get("error") or {"message": result}
     # The direct DeepSeek HTTP API's documented error body has only .error.
     # Unknown event kinds never inherit that shape: they may carry tool output.
     if provider == "deepseek" and not kind and set(row) == {"error"} and isinstance(row.get("error"), dict):
@@ -92,13 +44,11 @@ def refusal(provider: str, error: object) -> dict | None:
     except (ValueError, TypeError, RecursionError):
         return None
     credit = credit_match_text(text.lower(), provider)
-    allowance = ((provider == "qwen" and bool(re.search(r"token.plan.{0,80}quota.{0,30}exhaust", text, re.I)))
-                 or (provider == "glm" and bool(re.search(r"limit exhausted|\b1310\b", text, re.I)))
-                 or (provider == "gemini" and bool(re.search(r"quota_exhausted|daily quota.{0,30}exhaust", text, re.I))))
+    allowance = provider == "glm" and bool(re.search(r"limit exhausted|\b1310\b", text, re.I))
     if not credit and not allowance:
         return None
     message = "out of credits" if credit else "subscription quota exhausted"
-    code = "Arrearage" if provider == "qwen" and credit else ("1310" if provider == "glm" and allowance else "credit_exhausted" if credit else "quota_exhausted")
+    code = "1310" if provider == "glm" and allowance else "credit_exhausted" if credit else "quota_exhausted"
     receipt = {"provider": provider, "failure_class": "out-of-credit" if credit else "allowance-exhausted",
                "error": {"code": code, "message": message}}
     # Preserve only explicit provider dates, never infer from retry-after/backoff.
@@ -112,12 +62,6 @@ def refusal(provider: str, error: object) -> dict | None:
     if reset:
         receipt["provider_quota_reset_at"] = reset.group(1)
         receipt["error"]["message"] += "; quota will reset at " + reset.group(1)
-    if provider == "qwen" and allowance:
-        message = error.get("message") if isinstance(error, dict) else error
-        resolved = qwen_monthly_reset(message) if isinstance(message, str) else None
-        if resolved:
-            receipt["reset_at"] = resolved
-            receipt["reset_source"] = "qwen-international-monthly-token-plan-error"
     return receipt
 
 
@@ -177,11 +121,6 @@ class Reader:
         try:
             row = json.loads(text)
         except (ValueError, RecursionError):
-            if provider == "stepfun" and re.match(r"^4\d\d: \{", text):
-                try:
-                    return refusal(provider, json.loads(text.split(": ", 1)[1]))
-                except (ValueError, RecursionError):
-                    return None
             # Stderr must explicitly identify a provider/API error. JSON-looking
             # incomplete fragments stay buffered; arbitrary quoted text is ignored.
             if self.stderr and re.match(r"^(?:Error:|API error)", text, re.I):

@@ -223,8 +223,8 @@ node scripts/manage-migration-author-lanes.mjs --assign-reviewer \
 ```
 
 The GitHub-backed allocator and its current roster are authoritative. The
-maintained pool is Muse, DeepSeek, GLM and StepFun, excluding the implementing
-engine; GLM never reviews GLM-authored ZCode work. A provider must pass
+maintained pool is Codex, GLM, Muse, Antigravity and DeepSeek (owner ruling 2026-12-08),
+excluding the implementing engine; GLM never reviews GLM-authored ZCode work. A provider must pass
 `ai-review-preflight usable <provider>` before allocation. Installed health alone
 is insufficient; never change registry membership to make an assignment succeed.
 Retrying the same issue/PR/head returns the same assignment. Use only its
@@ -243,7 +243,7 @@ repository manager, never by hand-editing evidence. A one-shot historical Codex
 verdict has no persistent session to continue; do not import it as a new approval.
 
 **No reviewer review ever blocks another independent review.** Every reviewer
-wrapper (`ai-muse`, `ai-glm`, `ai-deepseek-agent`, `ai-stepfun`) locks only the exact review session or submission, never the
+wrapper (`ai-codex`, `ai-glm`, `ai-muse`, `ai-antigravity`, `ai-deepseek-agent`) locks only the exact review session or submission, never the
 repository or the provider, so any number of reviews by one provider run at once
 in the same or different repositories (plan Step 7A, decision 21). Never skip a
 provider because it is already reviewing, and never read a provider running other
@@ -265,9 +265,7 @@ After every review, append objective evidence to
 `C:\repos\ai-devops\docs\archive\models_comparison_grok_kim_glm.md` through an ai-devops PR:
 issue/PR, model/version requested and proven, verdict, confirmed and disproved
 findings, defects caught, false positives, policy/tool adherence, continuity,
-latency, turns, tokens/cache/cost only when reported, and final outcome. Kimi's
-headless token/cache/cost/returned-model figures are unavailable and must remain
-marked unavailable.
+latency, turns, tokens/cache/cost only when reported, and final outcome.
 
 After approval, green checks, guarded merge, and a successful merged-main preview
 rehearsal, the preview workflow automatically derives the exact source PR,

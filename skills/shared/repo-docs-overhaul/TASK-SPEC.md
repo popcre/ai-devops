@@ -356,7 +356,7 @@ Ignore files MUST align with the “What to ignore” section of AGENTS.md.
 HANDOFF RULE
 Handoffs are ONE WRITE-ONCE FILE PER SESSION. Many AI agents work these repos concurrently, sometimes in the same working copy; a shared rewritten handoff loses one session's work with no merge to resolve.
 IF any work is unfinished, blocked, or in progress:
-MUST create exactly ONE NEW file of your own: HANDOFF.d/<UTC-timestamp>-<machine>-<agent>-<slug>.md (timestamp `date -u +%Y-%m-%dT%H%MZ`, time included; machine = short hostname lowercased; agent = claude/codex/grok/glm/kimi/qwen; slug = 2-5 word kebab-case topic).
+MUST create exactly ONE NEW file of your own: HANDOFF.d/<UTC-timestamp>-<machine>-<agent>-<slug>.md (timestamp `date -u +%Y-%m-%dT%H%MZ`, time included; machine = short hostname lowercased; agent = claude/codex/zcode/glm/mimo/antigravity; slug = 2-5 word kebab-case topic).
 MUST NOT rewrite the root HANDOFF.md — it is a short STATIC pointer telling readers that active handoffs live in HANDOFF.d/, to read the open ones newest-first, and not to rewrite it. Create it if absent (see `templates/system/handoff-standard.md` for the exact text, including the `handoff-pointer: v1` marker on line 1).
 MUST NOT open, edit, tidy, or delete another session's HANDOFF.d/ file.
 IF the root HANDOFF.md exists and line 1 lacks `handoff-pointer: v1`, it is a LEGACY full-document handoff: MUST `git mv` it verbatim into HANDOFF.d/ as one open workstream, then write the pointer, then write your own file.

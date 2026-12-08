@@ -2,21 +2,10 @@
   "schema_version": 3,
   "windows_offline_powershell_shard": 3,
   "suspended_bash": [
-    "test-ai-gemini-request-precheck.sh",
-    "test-ai-gemini-usage.sh",
-    "test-ai-gemini.sh",
-    "test-ai-grok-implement.sh",
-    "test-ai-grok-review.sh",
-    "test-ai-kimi.sh",
-    "test-ai-qwen-cli.sh",
-    "test-ai-qwen-part2.sh",
-    "test-ai-qwen.sh"
+    "test-ai-gemini-usage.sh"
   ],
-  "suspended_powershell": [
-    "test-kimi-windows-execution.ps1",
-    "test-windows-ai-kimi-shim.ps1"
-  ],
-  "_comment_suspended": "Suites suspended from every CI lane (declared here, honored by tests/test-all.sh and tests/test-all.ps1). Kimi suspended 2026-09-17: the provider is out of credit and registry-absent since 2026-09-10; the wrapper, suites, and timing entries are retained for re-entry. Grok-implement/Qwen/Gemini/Claude-review suspended 2026-10-13 (owner, popcre/ai-devops#1714): frozen tooling \u2014 installed and callable by name, not maintained as rotation. test-ai-grok-review.sh suspended 2026-10-15 (#1714 complete freeze): shared debate-template checks live in tests/test-delegation-templates.sh; pool dispatch coverage lives in tests/test-pool-dispatch-doors.sh. test-ai-codex-review.sh stays running: Codex remains the approval-gate wrapper. Remove the entries from the suspended lists to restore the lanes.",
+  "suspended_powershell": [],
+  "_comment_suspended": "Suites suspended from every CI lane (declared here, honored by tests/test-all.sh and tests/test-all.ps1). test-ai-gemini-usage.sh suspended 2026-10-13 (owner, popcre/ai-devops#1714). Every retired reviewer wrapper and its suites were deleted by owner ruling 2026-12-08 (five reviewers: Codex, GLM, Muse, Antigravity, DeepSeek). Remove an entry from the suspended lists to restore its lane.",
   "affected_suite_rules": {
     "_comment": "Explicit companion mappings take precedence over select_all_globs and naming conventions. Missing companion suites select every available suite. Launcher and PowerShell script guards also apply.",
     "select_all_globs": [
@@ -93,17 +82,6 @@
         "test-ai-deepseek-agent.sh",
         "test-ai-lock-doctor.sh"
       ],
-      "bin/ai-qwen.cmd": [
-        "test-ai-qwen.sh",
-        "test-ai-qwen-part2.sh",
-        "test-ai-lock-doctor.sh",
-        "test-bin-cmd-launchers.sh"
-      ],
-      "bin/ai-qwen": [
-        "test-ai-qwen.sh",
-        "test-ai-qwen-part2.sh",
-        "test-ai-lock-doctor.sh"
-      ],
       "bin/ai-public-boundary-check*": [
         "test-public-boundary.sh"
       ],
@@ -151,9 +129,6 @@
         "test-ai-review-simple.sh"
       ],
       "bin/ai-glm*": [
-        "test-ai-review-simple.sh"
-      ],
-      "bin/ai-stepfun*": [
         "test-ai-review-simple.sh"
       ],
       "bin/promote-windows-runner-to-service.ps1": [
@@ -230,16 +205,8 @@
       "tests/test_ai_second_opinion.py": [
         "test-ai-review-simple.sh"
       ],
-      "tools/lib/grok-paid-keys.sh": [
-        "test-ai-grok-implement.sh",
-        "test-ai-grok-review.sh"
-      ],
       "tools/lib/provider-wrapper-common.sh": [
-        "test-ai-gemini.sh",
-        "test-ai-kimi.sh",
         "test-ai-lock-doctor.sh",
-        "test-ai-qwen-part2.sh",
-        "test-ai-qwen.sh",
         "test-provider-wrapper-common.sh",
         "test-reviewer-caller-detection.sh",
         "test-workflow-policy.sh"
@@ -252,7 +219,6 @@
         "test-ai-preflight-pinbump.sh"
       ],
       "tools/reviewer_credit_stream.py": [
-        "test-ai-gemini.sh",
         "test-reviewer-credit-stream.sh"
       ],
       "tools/reviewer_credit_watch.py": [
@@ -260,8 +226,6 @@
       ],
       "tools/reviewer_maintenance.py": [
         "test-reviewer-maintenance.sh",
-        "test-ai-gemini-request-precheck.sh",
-        "test-ai-gemini.sh",
         "test-workflow-policy.sh"
       ],
       "tools/reviewer_usage.py": [
@@ -292,9 +256,6 @@
         "test-reviewer-routes.sh"
       ],
       "tools/deepseek_harness_chat.py": [
-        "test-reviewer-routes.sh"
-      ],
-      "bin/ai-hy4*": [
         "test-reviewer-routes.sh"
       ],
       "config/deepseek-harness/version": [

@@ -21,9 +21,10 @@ ai-second-opinion PROVIDER ask [NAME] [--repo DIR] (--prompt-file F | TEXT...)
 ai-second-opinion PROVIDER doctor [--live]
 ```
 
-PROVIDER is glm, muse, stepfun, deepseek, antigravity or codex (`ai-glm`,
-`ai-muse`, `ai-stepfun` are shortcuts). Review is advice only; CI's rotating
-reviewer is `bin/ai-review-simple`. The review that authorizes an
+PROVIDER is codex, glm, muse, antigravity or deepseek — the only five
+reviewers, in their fixed fallback order (owner ruling 2026-12-08); `ai-glm`
+and `ai-muse` are shortcuts. Review is advice only; CI's reviewer is
+`bin/ai-review-simple`. The review that authorizes an
 installation operation is `ai-review-install` below.
 
 ## ai-review-install (`bin/ai-review-install`)

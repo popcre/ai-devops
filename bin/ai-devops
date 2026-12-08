@@ -183,7 +183,7 @@ check_provider_registry() {
   # Second opinions are advisory (#2104); ask the shared simple path whether
   # its OpenCode binary and keys are present. Never a failure.
   local provider
-  for provider in glm muse stepfun; do
+  for provider in glm muse antigravity; do
     if have "ai-$provider" && "ai-$provider" doctor >/dev/null 2>&1; then
       c_ok "second opinion $provider ready"
     else

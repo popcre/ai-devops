@@ -646,7 +646,7 @@ run_user_stage required "Protected machine configuration" "$REPO_ROOT/bin/ai-pri
 # 4.6 Git commit identity. Without a global identity Git does not stop — it
 #     silently invents one from the OS account and stamps it on every commit.
 #     That already put 231 wrong-identity commits into merged dflow history.
-#     Machine-level on purpose: every agent (Claude, Codex, GLM, Grok, Kimi)
+#     Machine-level on purpose: every agent (Claude, Codex, GLM, Muse, DeepSeek)
 #     uses the same git binary, so one setting covers all of them.
 # --------------------------------------------------------------------------
 run_user_stage required "Git commit identity" "$REPO_ROOT/bin/ai-git-identity"
@@ -898,40 +898,6 @@ else
   run_stage optional "OpenRouter reviewer key store" openrouter_reviewer_key_store
 fi
 
-# StepFun key store (Linux only; StepCode has no Windows build yet). Same
-# pattern as the Muse store: op -> ai-stepfun -> owner-only file, never argv.
-if [ "$(uname -s)" != Linux ] || [ "$(id -u)" -eq 0 ]; then
-  stage_results+=("SKIP\toptional\tStepFun key store (Linux user install only)")
-elif ! command -v op >/dev/null 2>&1; then
-  stage_results+=("SKIP\toptional\tStepFun key store (1Password CLI not on PATH)")
-elif [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] && [ ! -s "$HOME/.config/ai-devops/op-service-account" ]; then
-  stage_results+=("SKIP\toptional\tStepFun key store (no 1Password service-account token yet)")
-else
-  stepfun_key_store() {
-    local token="${OP_SERVICE_ACCOUNT_TOKEN:-}"
-    [ -n "$token" ] || token="$(cat "$HOME/.config/ai-devops/op-service-account")"
-    OP_SERVICE_ACCOUNT_TOKEN="$token" "$REPO_ROOT/bin/ai-stepfun" store-key --if-missing </dev/null
-  }
-  run_stage optional "StepFun key store" stepfun_key_store
-fi
-
-# Qwen reviews read only this owner-protected store. Resolve its managed
-# 1Password reference during installation, never inside a provider turn.
-if [ "$(id -u)" -eq 0 ]; then
-  stage_results+=("SKIP\toptional\tQwen key store (root install)")
-elif ! command -v op >/dev/null 2>&1; then
-  stage_results+=("SKIP\toptional\tQwen key store (1Password CLI not on PATH)")
-elif [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] && [ ! -s "$HOME/.config/ai-devops/op-service-account" ]; then
-  stage_results+=("SKIP\toptional\tQwen key store (no 1Password service-account token yet)")
-else
-  qwen_key_store() {
-    local token="${OP_SERVICE_ACCOUNT_TOKEN:-}"
-    [ -n "$token" ] || token="$(cat "$HOME/.config/ai-devops/op-service-account")"
-    OP_SERVICE_ACCOUNT_TOKEN="$token" "$REPO_ROOT/bin/ai-qwen" store-key --if-missing </dev/null
-  }
-  run_stage optional "Qwen key store" qwen_key_store
-fi
-
 # DeepSeek runs only through OpenRouter's cheapest reliable provider (route
 # deepseek-openrouter); the direct DeepSeek API account is retired (2026-12-08).
 # Optional: a provider or credit failure only warns; the review chain falls back.
@@ -978,7 +944,8 @@ if [ "$(uname -s)" = Linux ] && [ "$(id -u)" -ne 0 ]; then
   run_stage optional "Muse Code (Linux)" install_muse_code_linux
 fi
 
-# Reviewer provider CLIs (Grok Build, Kimi Code, Qwen Code, Antigravity for Gemini, and StepCode on Linux). Per-user and
+# Reviewer provider CLIs (Antigravity `agy`; the other reviewers have their own
+# setup stages). Per-user and
 # idempotent: current installs are skipped. Sign-in stays manual.
 if [ "$(id -u)" -eq 0 ]; then
   stage_results+=("SKIP\toptional\tReviewer provider CLIs (root install)")

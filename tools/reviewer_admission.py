@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 CREDIT_EXIT = 92
 CREDIT_SECONDS = 3600
 CREDIT_SCAN_BYTES = 1 << 20
-SUBSCRIPTIONS = ('glm', 'qwen', 'gemini', 'kimi')
+SUBSCRIPTIONS = ('glm', 'antigravity')
 
 
 def reset_epoch(value):
@@ -40,7 +40,7 @@ def qualified_reset(provider, value, now):
         return None
     try:
         epoch = reset_epoch(value)
-        maximum = (8 if provider in ('glm', 'gemini') else 32) * 86400
+        maximum = (8 if provider in ('glm', 'antigravity') else 32) * 86400
         return value if now < epoch <= now + maximum else None
     except (ValueError, TypeError, OverflowError):
         return None
@@ -130,7 +130,7 @@ def capacity_status(data):
 # Sources: real provider error bodies (xAI 403 team-credit text, OpenAI-style
 # insufficient_quota used by Meta and DeepSeek-compatible APIs, DeepSeek 402
 # "Insufficient Balance", DashScope Arrearage / FreeTierOnly / prepayment, and
-# Gemini "prepayment credits are depleted").
+# "prepayment credits are depleted").
 CREDIT_PATTERNS = tuple(re.compile(p) for p in (
     r'insufficient[ _-]?(balance|credits?|funds)',
     r'insufficient_quota',
@@ -143,22 +143,8 @@ CREDIT_PATTERNS = tuple(re.compile(p) for p in (
     r'(purchase|buy|add) (more )?credits',
     r'make sure your account is in good standing|account is not in good standing',
 ))
-# DashScope (Qwen) status codes are meaningful only in Qwen's own errors.
-PROVIDER_CREDIT_PATTERNS = {'qwen': tuple(re.compile(p) for p in (
-    r'\barrearage\b',
-    r'\bfreetieronly\b',
-    r'free tier of the model has been exhausted',
-    r'\bout_of_service\b',
-)),
-    # StepFun: HTTP 402 with type quota_exceeded is its unpaid-balance reply.
-    'stepfun': tuple(re.compile(p) for p in (
-        r'\b402\b.*quota_exceeded',
-        r'exceeded your current quota, please check your plan and billing details',
-    )),
-}
-# DashScope uses insufficient_quota for rate limiting too, so it proves nothing
-# about Qwen's balance; Qwen relies on its own status codes above.
-PROVIDER_EXCLUDED_PATTERNS = {'qwen': ('insufficient_quota',)}
+PROVIDER_CREDIT_PATTERNS = {}
+PROVIDER_EXCLUDED_PATTERNS = {}
 # #1115 failure streams. Provider-side policy and downtime must not enter the
 # code-defect stream. A bare HTTP 404 (or 403) is code/config unless separate
 # credit, capacity, or provider-down evidence appears in the same text.
@@ -200,13 +186,8 @@ PROVIDER_DOWN_PATTERNS = tuple(re.compile(p) for p in (
 ))
 CREDIT_MESSAGES = {
     'glm': 'the GLM subscription allowance is exhausted',
-    'kimi': 'the Kimi subscription allowance is exhausted',
-    'grok': 'the xAI (Grok) account has run out of credits or hit its monthly spending limit - add credits at https://console.x.ai',
     'muse': 'the Meta (Muse) API account has run out of credits - add credits at https://dev.meta.ai',
-    'qwen': 'the Alibaba Model Studio (Qwen) account is out of balance or its free quota is used up - top up at https://usercenter2-intl.console.alibabacloud.com/billing/#/account/overview',
-    'gemini': 'the Google Gemini API project has run out of prepaid credits - add credits at https://ai.studio/projects',
     'deepseek': 'the DeepSeek account balance is used up - top up at https://platform.deepseek.com/top_up',
-    'stepfun': 'the StepFun (Step 5) API account is out of credit - add credits at https://platform.stepfun.ai',
 }
 
 
@@ -552,7 +533,7 @@ def pause_failure(data, provider, reason, now, seconds=3600, observed=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=('profile', 'admission', 'observe', 'quarantine', 'pause', 'pause-status', 'capacity-status', 'capacity-observe', 'reset-qualification-claim', 'global', 'clear', 'clear-global', 'clear-credit', 'credit', 'classify'))
-    parser.add_argument('provider', choices=('claude','codex','deepseek','gemini','glm','grok','kimi','muse','qwen','stepfun'))
+    parser.add_argument('provider', choices=('antigravity', 'claude', 'codex', 'deepseek', 'glm', 'muse'))
     parser.add_argument('--directory', type=pathlib.Path)
     parser.add_argument('--profile', default=''); parser.add_argument('--model', default='')
     parser.add_argument('--home')

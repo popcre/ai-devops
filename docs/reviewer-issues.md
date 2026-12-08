@@ -7,6 +7,10 @@ read-when: Recording a reviewer incident
 
 # Reviewer issue recording
 
+> **Retired reviewers (owner ruling 2026-12-08):** only Codex, GLM, Muse,
+> Antigravity and DeepSeek review now. Qwen, Grok, StepFun, Kimi, Hy4 and the
+> `ai-gemini` wrapper are retired; text about them below is history.
+
 For the October 15 edge-dev3 recurrences, read the [repair plan](../plan_reviewer-recurrence-repair.md) STATUS first. It accounts for all local unresolved incidents and preserves existing repair ownership; incident collection alone is not a repair.
 
 For the current end-to-end repair and cache/session qualification work, read
@@ -159,17 +163,9 @@ All nine wrappers now use the shared invocation recorder:
 
 - Claude and Codex: `ai-claude-review` / `ai-codex-review`; retain their existing
   per-run `review-lifecycle/runs/**` state and scoreboard accounting.
-- Grok: `ai-grok-review`; reusable `grok/sessions/**`, session/turn records, and
-  retained uncertain-work records remain supporting evidence.
-- Kimi: `ai-kimi`; reusable `kimi/sessions/**` plus Windows `kimi/jobs/**/job.json`
-  and owned worker logs remain supporting evidence. Detached workers get their
-  own invocation records; submission success does not mean worker completion.
 - GLM: `ai-glm`; reusable `glm/sessions/**` records remain supporting evidence.
 - Muse: `ai-muse`; reusable `muse/sessions/**` state remains supporting evidence.
-- Gemini: `ai-gemini`; reusable `gemini/sessions/**` and preserved failure
-  artifacts remain supporting evidence, with its existing qualification gate.
-- Qwen: `ai-qwen`; reusable `qwen/sessions/**`, pending events, and qualification
-  diagnostics remain supporting evidence.
+- Antigravity: `ai-antigravity` (Gemini through `agy`).
 - DeepSeek: `ai-deepseek-agent`; repository-local `.ai/deepseek-sessions/*.meta.json`
   sidecars remain supporting evidence. Raw conversation JSON is not a scan source.
 
@@ -215,7 +211,7 @@ to disable a reviewer.
 
 ## Exact-run diagnostics and capacity preflight
 
-Kimi, Grok, and GLM record a bounded exact-run diagnostic envelope through
+GLM records a bounded exact-run diagnostic envelope through
 the shared lifecycle validator. It contains phases, safe terminal observations,
 local health and cancellation certainty, plus the capacity result; it never
 contains prompts, responses, unrestricted provider text, commands, environment,
@@ -225,27 +221,13 @@ the private incident package and accepts older runs with no envelope.
 Before each affected review submission, `ai-review-preflight capacity <provider>
 --json` returns `available`, `exhausted`, or `unknown`. Exhausted stops before
 generation. Unknown prints one explanation and preserves the review capability.
-The installed Kimi, Grok, and GLM interfaces currently return unknown without
-network access because none has a qualified structured non-generating capacity
+The installed GLM interface currently returns unknown without network access
+because it has no qualified structured non-generating capacity
 contract. The measured matrix is in `tests/verification/reviewer-diagnostics-quota/`.
 
 The implementation plan for durable maintenance-round log checkpoints is
 [`plan_reviewer-log-repair-checkpoints.md`](../plan_reviewer-log-repair-checkpoints.md).
 Read its STATUS table before implementing or changing incremental repair scans.
-
-## Grok lock scope
-
-Grok reviews are not globally or repository-wide serialized. Only the same
-exact named session/turn or an idempotently identical submission is serialized.
-Independent reviews may run concurrently in the same logical repository.
-
-When recording an interrupted or cancellation-uncertain Grok run, capture its
-caller, logical session name, durable provider identifier when available,
-source identity, prompt/packet digest prefix, timestamps, and cancellation
-confirmation state. A retained exact-work record protects only that provider
-call; it must never be interpreted as a repository-wide stop. Do not capture
-raw prompts, credentials, command lines, authentication files, or secret
-environment values.
 
 Use `ai-reviewer-issue` when a reviewer fails, returns no decision, reviews the
 wrong change, takes an unusual amount of time, or behaves differently from its
@@ -265,9 +247,9 @@ context. Albert does not need to type command options or repeat the problem.
 Example:
 
 ```bash
-ai-reviewer-issue record --provider grok \
+ai-reviewer-issue record --provider glm \
   --summary "No decision after 15 minutes" \
-  --command "ai-grok-review ask pricing-review --prompt-file review.md" \
+  --command "ai-glm review --prompt-file review.md" \
   --details "The reviewer completed its run but returned neither approval nor rejection. It was the first attempt; no retry has been made."
 ```
 
@@ -339,7 +321,7 @@ hide results: CRLF in Bash scripts, PowerShell 5.1 stripping native argument
 quotes, the gh keyring being unreadable over SSH. EDGE-ALIEN and Envy are not
 review hosts.
 
-## Kimi issue #46 qualification record
+## Kimi issue #46 qualification record (history; Kimi retired 2026-12-08)
 
 The 2026-08-19 Kimi evidence exposed report-persistence, partial-output, and
 terminal-diagnostic defects. Those repairs passed exact-head independent review,
@@ -411,7 +393,7 @@ artifact; a different report from the same session cannot replace a paid result.
 `ai-reviewer-issue evidence verify-prepared PROVIDER ORIGINAL_RUN_ID KIND PATH`
 checks that proof even after the disposable owner file has been removed.
 
-Explicit Qwen and Kimi implementation-state deletion first archives the complete
+Explicit implementation-state deletion first archives the complete
 owned local state in the existing private evidence store. The equivalent local
 commands are `ai-reviewer-issue evidence archive-implementation-state PROVIDER
 METADATA` and `ai-reviewer-issue evidence verify-implementation-archive PROVIDER

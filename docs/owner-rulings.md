@@ -360,3 +360,39 @@ unused. `ai-deepseek-agent` modes that needed the direct account (`--review`,
 `--governed-verdict`, `--system`, `--repo-tools`, `balance`) are retired;
 implementation runs use `ai-second-opinion deepseek implement`. Setup checks the
 OpenRouter route and treats a failure as a warning.
+
+## 2026-12-08 — Five reviewers only; Qwen dropped
+
+Verbatim, from Albert's chat: "drop qwen. we only have 5 reviewers now: codex
+CLI via my subscription; glm 5.4 (z-code cli harness) via my subscription;
+Muse Spark 1.3 contributor (on the muse code harness) first via direct api and
+if not then via openrouter; ask-antigravity via my subscription; deepseek v4.1
+flash 1017 via the cheapest provider on openrouter. this is the 10th time i am
+saying this. find EVERYWHERE that talks about reviewers and update it to this."
+
+Current rule: exactly five reviewers exist, tried in this fixed order for
+every review (CI `ai-review`, `bin/ai-review-simple`, installation reviews and
+second opinions):
+
+1. Codex CLI (`ai-codex`), on Albert's subscription.
+2. GLM 5.4 (`ai-glm`), on Albert's z.ai coding-plan subscription.
+3. Muse Spark 1.3 Contributor (`ai-muse`): the direct Meta API first
+   (`muse-meta`), then OpenRouter (`muse-openrouter`).
+4. Antigravity + Gemini (`ai-antigravity`, the `ask-antigravity` skill), on
+   Albert's subscription.
+5. DeepSeek V4.1 Flash 1017 (`ai-deepseek-agent`) on OpenRouter, slug
+   `deepseek/deepseek-v4.1-flash-1017:floor` so the cheapest provider is
+   chosen live per request.
+
+This supersedes every earlier reviewer roster, rotation and fallback ruling
+above. Qwen, Grok, StepFun, Kimi and Hy4 are retired as reviewers and their
+review wrappers, skills, routes and installers are removed; the separate
+Gemini CLI review wrapper (`ai-gemini`) is retired too (Gemini reviews run
+only through Antigravity). No other provider (MiMo included) is a reviewer.
+Older entries above stay as history.
+
+Harness gap (open): Albert named the ZCode CLI harness for GLM and the Muse
+Code harness for Muse. No tested headless review path exists on either yet
+(`bin/ai-zcode` carries no reviewer mode), so both reviews still run on the
+pinned OpenCode engine with the same models and subscriptions until that
+path is built and proven.

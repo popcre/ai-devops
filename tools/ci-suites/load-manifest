@@ -20,7 +20,7 @@
 #     linux_seconds    optional non-negative integer (bash only); absent means
 #                      the suite has no Linux timing measurement yet
 #     windows          membership tags: "offline" (the Windows-sensitive
-#                      offline lane) and "reviewer-safety" (the Codex/Grok
+#                      offline lane) and "reviewer-safety" (the Codex
 #                      reviewer fallback lane; implies "offline")
 #     windows_section  1-based hosted section owner; required for every
 #                      "offline" suite that is not reviewer-safety whenever

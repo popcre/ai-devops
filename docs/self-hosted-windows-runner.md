@@ -43,8 +43,7 @@ and scheduled verification remains hosted.
 For pull requests, `windows-offline-section` runs the Windows-sensitive Bash set
 and all PowerShell suites, divided into eight declared sections on eight
 independent hosted machines (issue #210), while `windows-reviewer-safety` requires hosted Codex
-proof. The frozen Grok suite (#1714) runs in the advisory
-`windows-reviewer-fallback-grok` job, which never gates a merge. A qualified-pool diagnostic is available only on an explicit full
+proof. A qualified-pool diagnostic is available only on an explicit full
 manual run. The section boundaries live
 in `config/ci-suite-manifest.json`, and `tests/test-all.sh` refuses to run a
 section unless the declared sections reconstitute the lane exactly. Scheduled
@@ -55,9 +54,9 @@ not use the reduced pull-request manifest. Qualification and no-argument local
 entrypoints retain their serial behavior. A single
 aggregate job keeps the stable name `windows-offline` and fails closed on any
 lane result other than success. The ordinary pull-request
-hosted matrix omits Codex and Grok only after assigning both unchanged suites
-to `windows-reviewer-fallback-codex` and `windows-reviewer-fallback-grok` on
-independent GitHub-hosted `windows-2025` hosts (P6; owner
+hosted matrix omits Codex only after assigning its unchanged suite to
+`windows-reviewer-fallback-codex` on an independent GitHub-hosted
+`windows-2025` host (P6; owner
 2026-10-02: "use blacksmith to run your tests", superseded 2026-11-03: Blacksmith removed). The Codex job (or a
 preferred-host Codex pass) is the required pull-request and scheduled proof. The qualified self-hosted
 lane remains available on an explicit full manual run for host-bound diagnosis,
@@ -69,11 +68,10 @@ host can fence its own shared runtime, never unrelated hosted capacity.
 The prior 30-minute hosted experiment could intermittently go red on healthy
 `main` with a recognisable duration signature:
 
-- `test-ai-grok-review.sh` takes 2000s or more against a ~650s green baseline,
+- the former Grok reviewer suite (retired with Grok, owner ruling 2026-12-08)
+  took 2000s or more against a ~650s green baseline,
   and total `BASH SUITE TIMINGS seconds=` lands near 5700-5800 instead of ~4400.
-- The failures are the Grok concurrency and lock-serialization assertions, e.g.
-  `different_named_sessions_can_ask_concurrently`,
-  `same_next_ask_turn_is_serialized`, `uncertain_ask_blocks_its_exact_retry`.
+- The failures were that suite's concurrency and lock-serialization assertions.
 - `windows-reviewer-safety` passed in the same run, on the same commit.
 
 That duration ceiling is not reused. The complete hosted reviewer proof has a

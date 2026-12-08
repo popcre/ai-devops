@@ -7,6 +7,10 @@ read-when: Checking an original audit finding or its severity
 
 # Repository-wide strategy audit — 2026-08-21
 
+> **Retired reviewers (owner ruling 2026-12-08):** findings about the Qwen,
+> Grok, StepFun, Kimi, Hy4 and `ai-gemini` wrappers are closed as moot; those
+> wrappers were removed. Only Codex, GLM, Muse, Antigravity and DeepSeek review.
+
 > **Implementation route:** the Codex/Claude Opus 5 debate corrected and expanded
 > this audit to 30 findings. Execute only through
 > [`plan_full-strategy-remediation.md`](plan_full-strategy-remediation.md); its

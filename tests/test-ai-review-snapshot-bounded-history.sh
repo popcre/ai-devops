@@ -116,7 +116,7 @@ check "unresolvable_hint_is_ignored"        "test -n '$IGNORED_SNAP' && grep -q 
 "$SCRIPT" remove-copy "$MAIN" ignoredbad
 
 # Issue #802: the explicit base hint must also reach the recorded-directory
-# refresh path (refresh-copy), not only a fresh ensure-copy. A Kimi session
+# refresh path (refresh-copy), not only a fresh ensure-copy. A reviewer session
 # created with --base that later refreshes a recorded snapshot must rebuild it
 # with the same hinted ref, or the following packet build with --base fails.
 NEAR_BASE2="$(git -C "$MAIN" rev-parse 'origin/main~2')"

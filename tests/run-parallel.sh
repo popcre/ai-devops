@@ -24,7 +24,7 @@ detect_cpus() {
 # A quarter of the cores by default, and never more than 8.
 #
 # This is measured, not guessed. On a 20-core desktop, -j 10 turned two suites
-# red that pass on their own — test-ai-grok-review.sh and
+# red that pass on their own — a since-retired reviewer suite and
 # test-ai-review-lifecycle.sh, both of which wait on wall-clock deadlines. A
 # loaded machine makes every wait slower, which is precisely the defect class of
 # issue #89. Until every reviewer suite derives its budgets from a measured
@@ -122,7 +122,7 @@ fi
 
 # Slowest first: with a fixed number of slots, starting a 16-minute suite last
 # leaves every other slot idle waiting for it.
-KNOWN_SLOW='test-ai-grok-review.sh test-ai-glm.sh test-ai-qwen.sh test-ai-gemini.sh test-ai-kimi.sh test-ai-muse.sh test-ai-codex-review.sh test-ai-claude-review.sh test-ai-review-packet.sh test-ai-memory-health.sh test-ai-review-sandbox.sh test-ai-run-task.sh test-ai-config-migrate.sh'
+KNOWN_SLOW='test-ai-glm.sh test-ai-muse.sh test-ai-codex-review.sh test-ai-claude-review.sh test-ai-review-packet.sh test-ai-memory-health.sh test-ai-review-sandbox.sh test-ai-run-task.sh test-ai-config-migrate.sh'
 
 # Slowest known suites first, then everything else in discovery order.
 order_by_cost() {
