@@ -1587,9 +1587,7 @@ case "$SUBCMD" in
     done
     [ -n "$ROUTE" ] || ROUTE=deepseek-openrouter
     [ "$ROUTE" = deepseek-openrouter ] || { echo 'Error: --route accepts only deepseek-openrouter.' >&2; exit 2; }
-    CREDENTIAL_READY=0
-    if [ -n "$DEEPSEEK_PROVIDER_KEY" ] || key_store_ok; then CREDENTIAL_READY=1; fi
-    [ -n "$ROUTE" ] || [ "$CREDENTIAL_READY" -eq 1 ] || { echo 'Error: DeepSeek protected key store is unavailable. Run ai-deepseek-agent store-key outside a review.' >&2; exit 1; }
+    key_store_ok "$OR_KEY_STORE" || { echo 'Error: openrouter reviewer key store is missing or insecure. Store it with: ai-second-opinion deepseek-openrouter store-key outside a review.' >&2; exit 1; }
     printf 'PASS  curl available\nPASS  Python available (%s)\nPASS  bounded provider timeout (%ss)\n' "$PYTHON" "$CALL_TIMEOUT"
     if [ "$LIVE" -eq 1 ] && [ -n "$ROUTE" ]; then
       harness_ready
