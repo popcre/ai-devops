@@ -304,7 +304,7 @@ class SecondOpinion(unittest.TestCase):
     def test_doctor_local_exception_is_redacted_retained_and_fails_without_retry(self):
         code = """import runpy, sys, os
 ns = runpy.run_path(sys.argv[1])
-def fail(*args):
+def fail(*args, **kwargs):
     with open(os.path.join(os.environ['AI_REVIEW_SIMPLE_FAKE_STATE'], 'probe-path'), 'w') as fh:
         fh.write(args[2])
     raise RuntimeError('local failure k-123456789')

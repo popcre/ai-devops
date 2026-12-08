@@ -409,6 +409,8 @@ def build(app, sid, name=""):
 
 
 def main(argv):
+    # Titles may hold non-ASCII; a Windows console code page would mangle them.
+    sys.stdout.reconfigure(encoding="utf-8")
     app_raw = ""
     sid = ""
     i = 1
