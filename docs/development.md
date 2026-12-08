@@ -74,6 +74,13 @@ an hour and uses the last good policy on refresh errors. On an initial read
 failure, the request stops before OpenRouter. Direct provider routes do not
 use this connection.
 
+Machine setup does this automatically with `bin/setup-openrouter-registry.sh`
+(both OSes): it installs the client for `python3`, writes the read-only login
+from 1Password, and uses the Supabase root CA pinned in
+`config/openrouter-registry/`. The DeepSeek reviewer goes through OpenRouter to
+the cheapest reliable provider and needs this picker; it never uses the direct
+DeepSeek API. The manual steps below remain for runners.
+
 Provision `tools/openrouter-provider-registry-requirements.txt` in the Python
 runtime that launches the tool on Ubuntu, Windows and reviewer runners.
 Use a dedicated dependency directory for each runtime account and expose it

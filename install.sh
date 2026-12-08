@@ -947,6 +947,15 @@ else
     OP_SERVICE_ACCOUNT_TOKEN="$token" "$REPO_ROOT/bin/ai-deepseek-agent" store-key --if-missing </dev/null
   }
   run_stage optional "DeepSeek key store" deepseek_key_store
+  # Reviews reach DeepSeek only through OpenRouter's cheapest reliable provider
+  # (route deepseek-openrouter), never the direct DeepSeek API. Optional: a
+  # provider or credit failure only warns; the review chain falls back.
+  run_stage optional "OpenRouter provider picker (cheapest reliable)" \
+    "$REPO_ROOT/bin/setup-openrouter-registry.sh"
+  deepseek_openrouter_live() {
+    "$REPO_ROOT/bin/ai-second-opinion" deepseek doctor --route deepseek-openrouter --live </dev/null
+  }
+  run_stage optional "DeepSeek reviewer via OpenRouter (live)" deepseek_openrouter_live
 fi
 
 # Muse Code on Linux: when the pinned binary is absent, run Meta's official

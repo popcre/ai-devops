@@ -141,6 +141,14 @@ skills,” run the full procedure below.
    own OS route, then prove each installed HEAD. Never touch the networking-only
    hosts (edge-alien, edge-runn-envy, edge-runn-xps). Report any host you could
    not reach as `Blocked —` with the reason.
+1a. **DeepSeek reviewer = OpenRouter, cheapest reliable provider.** Reviews
+   and machine setup reach DeepSeek only through route `deepseek-openrouter`
+   (OpenRouter, provider chosen live from the shared-db validated list), never
+   the direct DeepSeek API. Setup provisions it with
+   `bin/setup-deepseek-harness.sh` and `bin/setup-openrouter-registry.sh`, then
+   checks `ai-second-opinion deepseek doctor --route deepseek-openrouter --live`.
+   A failure there is a warning, never a reason to stop the sync; an
+   out-of-credit direct DeepSeek account is irrelevant.
 1b. **Reconcile local AI commands before installing skills.** Run
    `bin/ai-machine-tools-doctor`. If it fails for Grok, Kimi, or DeepSeek, run
    Windows `pwsh -NoProfile -ExecutionPolicy Bypass -File <repo>\bin\install-machine-tools.ps1 -RepoPath <repo>`

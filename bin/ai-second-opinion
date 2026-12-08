@@ -1158,24 +1158,29 @@ def main(argv):
             oc = ars.resolve_opencode()
             print(f"opencode: {oc or 'MISSING'}")
             ok &= bool(oc)
-            has_key = bool(ars.read_key(p))
-            print(f"{p} key: {'present' if has_key else 'MISSING'}")
+            route_spec = ars.spec_for(p, args.route) if args.route in RR.routes() else None
+            has_key = bool(RR.read_key(route_spec) if route_spec else ars.read_key(p))
+            print(f"{args.route if route_spec else p} key: {'present' if has_key else 'MISSING'}")
             ok &= has_key
-        print(f"model: {ars.PROVIDERS[p]['model'] or '(codex default)'}")
+        shown = ars.spec_for(p, args.route) if args.route in RR.routes() else ars.PROVIDERS[p]
+        print(f"model: {shown['model'] or '(codex default)'}")
         if ok and args.live:
             import tempfile
             diagnostic_path = doctor_diagnostics(p, STATE)
             attempts = []
             save_doctor_diagnostics(diagnostic_path, p, attempts, "running")
             try:
-                with tempfile.TemporaryDirectory() as tmp:
+                with tempfile.TemporaryDirectory() as scratch:
+                    # Keep session state beside the probe repo, never inside it, or
+                    # a retry copies the earlier attempt's files into its own copy.
+                    tmp = os.path.join(scratch, "repo")
                     subprocess.run(["git", "init", "-q", tmp], check=True)
                     with open(os.path.join(tmp, "README"), "w", encoding="utf-8") as fh:
                         fh.write("probe\n")
                     subprocess.run(["git", "-C", tmp, "add", "README"], check=True)
                     subprocess.run(["git", "-C", tmp, "-c", "user.name=p", "-c", "user.email=p@l",
                                     "commit", "-qm", "p"], check=True)
-                    STATE = os.path.join(tmp, "state")
+                    STATE = os.path.join(scratch, "state")
                     # The provider or OpenCode sometimes answers a single call with a
                     # transient "Unexpected server error" (about one call in five for
                     # GLM on 2026-10-31), which failed whole installs. Retry a failed
@@ -1187,8 +1192,8 @@ def main(argv):
                         exit_code = 0
                         try:
                             with contextlib.redirect_stderr(errors):
-                                sdir, meta = start(p, f"doctor{attempt}", tmp, False)
-                                ans = run_opencode(p, sdir, meta, "Reply with exactly the word READY.")
+                                sdir, meta = start(p, f"doctor{attempt}", tmp, False, route=args.route)
+                                ans = run_opencode(p, sdir, meta, "Reply with exactly the word READY.", route=args.route)
                         except SystemExit as error:
                             ans = ""
                             exit_code = error.code if type(error.code) is int else 1
@@ -1206,7 +1211,8 @@ def main(argv):
                     print(f"live: {ars.redact(ans.strip(), ars.read_key(p))[:80]}")
                     ok &= "READY" in ans.upper()
             except Exception as error:
-                problem = ars.redact(f"{type(error).__name__}: {error}", ars.read_key(p))[-4000:]
+                import traceback
+                problem = ars.redact(f"{type(error).__name__}: {error} | {traceback.format_exc()}", ars.read_key(p))[-4000:]
                 attempts.append({"attempt": len(attempts) + 1, "outcome": "local_error", "exit_code": 1,
                                  "elapsed_ms": 0, "error": problem, "answer_excerpt": ""})
                 save_doctor_diagnostics(diagnostic_path, p, attempts, "failed")
