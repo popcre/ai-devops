@@ -43,7 +43,8 @@ let orphanTimer = null
 
 // Windows .cmd/.bat shims cannot be spawn()ed directly (ENOENT). The repo's own
 // catalog documents this: batch files need a shell. Wrap them in cmd /c.
-if (isWin && /\.(cmd|bat)$/i.test(command)) {
+// A bare name such as `npx` is a .cmd shim too; cmd resolves it through PATHEXT.
+if (isWin && (/\.(cmd|bat)$/i.test(command) || !/\.[a-z0-9]+$/i.test(command))) {
   commandArgs = ['/c', command, ...commandArgs]
   command = process.env.ComSpec || 'cmd.exe'
 }

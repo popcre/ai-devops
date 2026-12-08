@@ -39,7 +39,10 @@ function Write-EncryptedCache {
   }
   @{ createdUtc = [DateTime]::UtcNow.ToString('o'); values = $values } |
     ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $cacheFile -Encoding utf8
-  & icacls $cacheFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
+  # Grant by SID: $env:USERNAME is empty in some launch contexts, and icacls
+  # then grants a bogus principal, locking the owner out of the cache.
+  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  & icacls $cacheFile /inheritance:r /grant:r "*${sid}:(R,W)" | Out-Null
 }
 
 function Ensure-Cache {
