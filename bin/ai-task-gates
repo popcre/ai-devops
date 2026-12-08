@@ -1623,7 +1623,7 @@ cmd_check(){
     [ -n "$installed_checkout" ] && [ -n "$installed_launcher" ] || blocked 'ai-task-gates: STOP. A same-source toolkit installation needs the installed checkout and launcher paths.'
     local same_root same_head expected_launcher
     same_root="$(cd "$installed_checkout" 2>/dev/null && pwd -P)" || blocked 'ai-task-gates: STOP. Installed checkout path is unavailable.'
-    [ "$same_root" = "$(cd "$TOPLEVEL" && pwd -P)" ] || blocked 'ai-task-gates: STOP. Same-source installation must run from the installed checkout.'
+    [ "$same_root" -ef "$TOPLEVEL" ] || blocked 'ai-task-gates: STOP. Same-source installation must run from the installed checkout.'
     [ "$(git -C "$same_root" rev-parse --path-format=absolute --git-dir 2>/dev/null)" = "$(git -C "$same_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" ] || blocked 'ai-task-gates: STOP. Same-source installation requires a durable primary checkout.'
     same_head="$(git -C "$same_root" rev-parse HEAD 2>/dev/null)" || blocked 'ai-task-gates: STOP. Installed checkout HEAD is unavailable.'
     [ -z "$target_head" ] || [ "$target_head" = "$same_head" ] || blocked 'ai-task-gates: STOP. Same-source target differs from the installed commit.'
