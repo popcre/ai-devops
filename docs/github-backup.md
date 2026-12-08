@@ -1,5 +1,5 @@
 ---
-summary: Nightly off-GitHub backup of every u2giants and popcre repository (code, wiki, issues, PRs) to edge-dev3's drive, the Synology NAS and Dropbox, and how to restore.
+summary: Nightly off-GitHub backup of every u2giants and popcre repository (code, wiki, issues, PRs) to edge-dev4's drive (WSL; edge-dev3 is retired), the Synology NAS and Dropbox, and how to restore.
 kind: ops
 status: current
 read-when: Restoring a repository after a GitHub outage, or checking or changing the GitHub backup
@@ -7,7 +7,7 @@ read-when: Restoring a repository after a GitHub outage, or checking or changing
 
 # GitHub backup
 
-`bin/ai-github-backup` runs nightly at 02:15 local on edge-dev3 (systemd user
+`bin/ai-github-backup` runs nightly at 02:15 local on edge-dev4 in WSL (systemd user
 timer `ai-github-backup.timer`, installed by `install.sh`; other hosts SKIP).
 It backs up every repository the `u2giants` login can reach, which includes
 the `popcre` organization.
@@ -32,7 +32,7 @@ verdicts (approve / changes requested; review *comments* are kept).
 ## Failure alerts
 
 A failed nightly run opens (or comments on) the issue "GitHub backup failed on
-edge-dev3" in `popcre/ai-devops`. The run also fails if the repository list
+edge-dev4" in `popcre/ai-devops`. The run also fails if the repository list
 drops by more than 10% from the last run (lost access or token scope); to
 accept a deliberate drop, run once with `GITHUB_BACKUP_ACCEPT_SHRINK=1`.
 
