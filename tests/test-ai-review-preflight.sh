@@ -444,6 +444,19 @@ jq -nc --argjson now "$(date +%s)" '{version:2,provider:"antigravity",global:nul
 check "plain check still refuses a persistent capacity hold" "! AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/good' $SCRIPT check antigravity '$REPO' >/dev/null 2>&1 && $SCRIPT status antigravity | jq -e '.status==\"capacity-held\"'"
 check "successful live probe clears a persistent capacity hold" "AI_REVIEW_ANTIGRAVITY_WRAPPER='$TMP/bin/good' $SCRIPT check antigravity '$REPO' --live >/dev/null 2>&1 && $SCRIPT status antigravity | grep -q installed-healthy"
 $SCRIPT clear antigravity >/dev/null
+# GLM runs on ZCode and has a live doctor: --live calls it, and an old credit
+# hold gets exactly that one live probe instead of blocking the retry.
+cat > "$TMP/bin/glm-live" <<'EOF2'
+#!/usr/bin/env bash
+printf '%s
+' "$*" >> "$MOCK_CREDIT_PROBES"
+echo health ok
+EOF2
+chmod +x "$TMP/bin/glm-live"
+check "GLM declares a live doctor" "! jq -e '.capabilities.glm.no_live_doctor' '$ROOT/config/review-runner-doors.json' >/dev/null"
+$SCRIPT quarantine glm out-of-credit --seconds 7200 >/dev/null 2>&1
+check "GLM live check probes its live doctor once and clears an old credit hold" "rm -f '$MOCK_CREDIT_PROBES'; AI_REVIEW_GLM_WRAPPER='$TMP/bin/glm-live' $SCRIPT check glm '$REPO' --live >/dev/null 2>&1 && [ \"\$(cat '$MOCK_CREDIT_PROBES')\" = 'doctor --live' ] && $SCRIPT status glm | grep -q installed-healthy"
+$SCRIPT clear glm >/dev/null
 
 mkdir -p "$REPO/.ai/reviews"
 MOCK_RECEIPT="$REPO/.ai/reviews/final-review.json"

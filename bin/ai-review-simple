@@ -687,7 +687,10 @@ def build_prompt(repo, base, head, variant=None):
         tpl = CONCISE_REVIEW + tpl
     tpl = review_rules() + tpl
     if len(diff) > MAX_DIFF:
-        diff = diff[:MAX_DIFF] + "\n[diff truncated; read the files directly]\n"
+        # Every changed path stays discoverable past the cut-off.
+        names = git(repo, "diff", "--name-status", f"{base}...{head}")
+        diff = (diff[:MAX_DIFF] + "\n[diff truncated; read the files directly]\n"
+                "[complete changed-file list (name-status)]\n" + names)
     stat_text = git(repo, "diff", "--stat", f"{base}...{head}")
     if len(stat_text) > MAX_STAT:
         stat_text = stat_text[:MAX_STAT] + "\n[stat truncated]\n"

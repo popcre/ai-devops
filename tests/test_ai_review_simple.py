@@ -282,6 +282,25 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("`````diff\n", prompt)
         self.assertNotIn("{fence}", prompt)
 
+    def test_truncated_diff_keeps_the_complete_changed_file_list(self):
+        with open(os.path.join(self.repo, "a.txt"), "a") as fh:
+            fh.write("x" * 400 + "\n")
+        with open(os.path.join(self.repo, "zz-late.txt"), "w") as fh:
+            fh.write("late\n")
+        subprocess.run(["git", "-C", self.repo, "add", "-A"], check=True)
+        subprocess.run(["git", "-C", self.repo, "commit", "-qm", "big"], check=True)
+        head = subprocess.check_output(["git", "-C", self.repo, "rev-parse", "HEAD"], text=True).strip()
+        old = ars.MAX_DIFF
+        ars.MAX_DIFF = 50  # the cut-off falls before zz-late.txt's diff
+        try:
+            prompt = ars.build_prompt(self.repo, self.base, head)
+        finally:
+            ars.MAX_DIFF = old
+        self.assertIn("[diff truncated; read the files directly]", prompt)
+        listing = prompt.split("[complete changed-file list (name-status)]\n", 1)[1]
+        self.assertIn("M\ta.txt", listing)
+        self.assertIn("A\tzz-late.txt", listing)
+
     def test_provider_error_is_redacted(self):
         rc, res, _ = self.run_review("secret")
         self.assertEqual(rc, 3)

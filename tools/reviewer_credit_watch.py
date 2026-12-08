@@ -112,7 +112,7 @@ def normalize(provider, value, now):
         return result
     result['observed_epoch'] = observed_epoch(value['checked_at'])
     if provider in ('deepseek', 'glm'):
-        version, source, model = {'deepseek': ('user-balance-v1', 'official-user-balance', 'deepseek-flash'),
+        version, source, model = {'deepseek': ('openrouter-key-credits-v1', 'official-openrouter-key-credits', 'deepseek-flash'),
                                  'glm': ('zai-model-quota-v1', 'official-zai-model-quota', 'glm-5.4')}[provider]
         if (value.get('qualified_version') != version
                 or value.get('source_kind') != source
