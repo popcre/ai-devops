@@ -401,31 +401,50 @@ try {
     Assert-True (-not (Test-Path (Join-Path $fixture ".git\hooks\post-merge"))) "retired post-merge hook was not removed from the fixture"
     Assert-True (-not ($output -match "Re-qualifying reviewers")) "retired reviewer requalification still runs (#2074)"
 
-    # Exercise the DeepSeek (OpenRouter) install stage with a fixture
-    # ai-second-opinion that stores the key only for the exact route command.
+    # Exercise the DeepSeek (OpenRouter) install stage with fixtures: the
+    # harness and registry setup scripts, a store-key that must see the one
+    # default secrets directory (no override), and DeepSeek's own doctor as
+    # the readiness check.
     $fixture = New-Fixture "deepseek-key-store"
-    $fixtureSecondOpinion = Join-Path $fixture "bin\ai-second-opinion"
+    $fixtureBin = Join-Path $fixture "bin"
+    # Markers live beside the fixture checkout, never inside it (the install
+    # refuses a dirty checkout).
+    $markers = Split-Path -Parent $fixture
     $deepseekFixtureScript = @'
 import os, sys
 if sys.argv[1:] != ["muse", "store-key", "--route", "muse-openrouter", "--if-missing"]:
     sys.exit(18)
-d = os.environ["AI_REVIEW_SIMPLE_SECRETS_DIR"]
-os.makedirs(d, exist_ok=True)
-open(os.path.join(d, "openrouter-reviewer-key"), "w").write("fixture-key\n")
+if os.environ.get("AI_REVIEW_SIMPLE_SECRETS_DIR"):
+    sys.exit(19)
+open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "key-stored"), "w").write("ok\n")
 '@
-    [IO.File]::WriteAllText($fixtureSecondOpinion, $deepseekFixtureScript + "`n")
-    git -C $fixture add bin/ai-second-opinion
-    git -C $fixture -c "core.hooksPath=$NoHooks" commit -m "add reviewer key-store fixtures" | Out-Null
+    [IO.File]::WriteAllText((Join-Path $fixtureBin "ai-second-opinion"), $deepseekFixtureScript + "`n")
+    foreach ($setup in @("setup-deepseek-harness.sh", "setup-openrouter-registry.sh")) {
+        [IO.File]::WriteAllText((Join-Path $fixtureBin $setup), "#!/usr/bin/env bash`n[ -f `"`$(dirname `"`$0`")/../../fail-$setup`" ] && exit 7`ntouch `"`$(dirname `"`$0`")/../../ran-$setup`"`n")
+    }
+    [IO.File]::WriteAllText((Join-Path $fixtureBin "ai-deepseek-agent"), "#!/usr/bin/env bash`n[ `"`$*`" = 'doctor --route deepseek-openrouter' ] && [ -f `"`$(dirname `"`$0`")/../../key-stored`" ]`n")
+    git -C $fixture add bin
+    git -C $fixture -c "core.hooksPath=$NoHooks" commit -m "add DeepSeek install fixtures" | Out-Null
     git -C $fixture push | Out-Null
     $oldSecrets = $env:AI_REVIEW_SIMPLE_SECRETS_DIR
-    $env:AI_REVIEW_SIMPLE_SECRETS_DIR = Join-Path $TempRoot "deepseek-key-store\secrets"
+    $env:AI_REVIEW_SIMPLE_SECRETS_DIR = Join-Path $TempRoot "deepseek-key-store\elsewhere"
     try {
         $output = Invoke-Installer $fixture (Join-Path $TempRoot "deepseek-key-store\claude") (Join-Path $TempRoot "deepseek-key-store\codex")
+        $deepseekExit = $LASTEXITCODE
     } finally {
         $env:AI_REVIEW_SIMPLE_SECRETS_DIR = $oldSecrets
     }
-    Assert-True (Test-Path (Join-Path $TempRoot "deepseek-key-store\secrets\openrouter-reviewer-key")) "DeepSeek install stage did not store the OpenRouter reviewer key"
-    Assert-True ($output -match "DeepSeek \(OpenRouter\) protected key store is ready") "DeepSeek install stage did not report protected key-store readiness"
+    Assert-True ((Test-Path (Join-Path $markers "ran-setup-deepseek-harness.sh")) -and (Test-Path (Join-Path $markers "ran-setup-openrouter-registry.sh"))) "DeepSeek install stage did not run the harness and registry setup"
+    Assert-True (Test-Path (Join-Path $markers "key-stored")) "DeepSeek install stage did not store the OpenRouter reviewer key in the default secrets directory"
+    Assert-True ($output -match "DeepSeek \(OpenRouter\) harness, registry and protected key store are ready") "DeepSeek install stage did not report readiness"
+    Assert-True ($deepseekExit -eq 0 -and -not ($output -match "Install incomplete")) "a complete DeepSeek install was reported incomplete"
+    # A failed required local step is reported, and the install exits nonzero.
+    Remove-Item -LiteralPath (Join-Path $markers "ran-setup-openrouter-registry.sh")
+    Set-Content -LiteralPath (Join-Path $markers "fail-setup-deepseek-harness.sh") -Value x
+    $output = Invoke-Installer $fixture (Join-Path $TempRoot "deepseek-key-store\claude") (Join-Path $TempRoot "deepseek-key-store\codex")
+    $deepseekExit = $LASTEXITCODE
+    Assert-True ($deepseekExit -ne 0 -and $output -match "Install incomplete" -and $output -match "setup-deepseek-harness.sh exited 7") "a failed DeepSeek harness install was not reported as incomplete"
+    Assert-True (-not ($output -match "harness, registry and protected key store are ready")) "a failed DeepSeek harness install was reported ready"
     # Owner ruling 2026-12-08: Qwen is a retired reviewer; the installer never prepares its store.
     Assert-True (-not ($output -match "Qwen")) "the Windows installer still runs a retired Qwen stage"
 

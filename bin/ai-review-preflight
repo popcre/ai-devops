@@ -344,11 +344,12 @@ health_status() { # PROVIDER
       fi
   fi
   if [ "$1" = deepseek ]; then
-    # The attachment API doctor proves credentials, not the ordinary review
-    # runtime. First-install attachment reviews remain explicitly scoped in
-    # their door; they do not make ordinary allocation usable without OpenCode.
-    source "$REGISTRY_REAL_DIR/../tools/lib/deepseek-opencode.sh"
-    if ! deepseek_resolve_opencode "$REGISTRY_REAL_DIR/.." >/dev/null 2>&1; then
+    # DeepSeek's offline doctor proves the protected OpenRouter key store the
+    # live turn reads. The review runtime is the pinned DeepSeek Harness;
+    # resolve it exactly as the live turn does (tools/reviewer_routes.py).
+    local ds_python
+    ds_python="$(command -v python3 || command -v python)" || ds_python=""
+    if [ -z "$ds_python" ] || ! "$ds_python" -c 'import sys; sys.path.insert(0, sys.argv[1]); import reviewer_routes as r; sys.exit(0 if r.resolve_deepseek_harness() else 1)' "$REGISTRY_REAL_DIR/../tools" >/dev/null 2>&1; then
       printf '{"provider":"deepseek","status":"installation-unavailable","failure_class":"local-dependency-unavailable"}\n'
       return 1
     fi

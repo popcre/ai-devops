@@ -243,6 +243,40 @@ class SecondOpinion(unittest.TestCase):
         if os.name != "nt":  # NTFS has no POSIX mode bits to check
             self.assertEqual(os.stat(p).st_mode & 0o777, 0o600)
 
+    def assert_owner_only(self, path):
+        """The same check ai-deepseek-agent's key_store_ok makes before a turn."""
+        if os.name != "nt":
+            self.assertEqual(os.stat(os.path.dirname(path)).st_mode & 0o777, 0o700)
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+            return
+        ps = shutil.which("pwsh") or shutil.which("powershell")
+        helper = os.path.join(ROOT, "bin", "windows-private-file.ps1")
+        r = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                            f". '{helper}'; Assert-AiDevOpsPrivateAcl -Path '{os.path.dirname(path)}'; "
+                            f"Assert-AiDevOpsPrivateAcl -Path '{path}'"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_store_key_protects_new_and_existing_route_key(self):
+        secrets = self.env["AI_REVIEW_SIMPLE_SECRETS_DIR"]
+        p = os.path.join(secrets, "openrouter-reviewer-key")
+        r = self.run_tool("muse", "store-key", "--route", "muse-openrouter", stdin="or-key\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assert_owner_only(p)
+        # An existing key left readable by others is protected, not just accepted.
+        if os.name == "nt":
+            subprocess.run(["icacls", secrets, "/grant", "*S-1-5-32-545:(OI)(CI)(RX)"], check=True,
+                           capture_output=True)
+            subprocess.run(["icacls", p, "/grant", "*S-1-5-32-545:(RX)"], check=True, capture_output=True)
+        else:
+            os.chmod(secrets, 0o755)
+            os.chmod(p, 0o644)
+        r = self.run_tool("muse", "store-key", "--route", "muse-openrouter", "--if-missing")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("already present", r.stdout)
+        self.assert_owner_only(p)
+        with open(p) as fh:
+            self.assertEqual(fh.read(), "or-key\n")
+
     def test_shims_route_to_provider(self):
         for prov in ("glm", "muse"):
             r = self.run_tool("ask", f"hi from {prov}", tool=os.path.join(ROOT, "bin", f"ai-{prov}" + (".cmd" if os.name == "nt" else "")))
