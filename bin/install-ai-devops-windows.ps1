@@ -1428,20 +1428,37 @@ if ($SkillsDryRun) {
 }
 
 # DeepSeek formal reviews must never ask 1Password for a key. DeepSeek runs only
-# through OpenRouter; store the shared OpenRouter reviewer key (the
-# muse-openrouter route's key file) before the installer's live qualification pass.
+# through OpenRouter: install the pinned DeepSeek Harness and the provider
+# registry client, store the shared OpenRouter reviewer key (the
+# muse-openrouter route's key file) in the one default secrets directory
+# ai-deepseek-agent reads, then check it exactly as DeepSeek does before a turn.
+# A failure here leaves the install incomplete (reported at the end).
+$script:InstallIncomplete = @()
+$deepseekBash = Get-GitBash
 $deepseekPython = Get-Command python, python3 -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($deepseekPython) {
-    $deepseekKeyProbe = Invoke-NativeProbe -Command $deepseekPython.Source -Arguments @((Join-Path $RepoPath 'bin\ai-second-opinion'), 'muse', 'store-key', '--route', 'muse-openrouter', '--if-missing')
-    $deepseekSecrets = if ($env:AI_REVIEW_SIMPLE_SECRETS_DIR) { $env:AI_REVIEW_SIMPLE_SECRETS_DIR } else { Join-Path $HOME '.config\ai-devops\secrets' }
-    $deepseekKeyFile = Join-Path $deepseekSecrets 'openrouter-reviewer-key'
-    if ($deepseekKeyProbe.ExitCode -eq 0 -and (Test-Path -LiteralPath $deepseekKeyFile) -and (Get-Item -LiteralPath $deepseekKeyFile).Length -gt 0) {
-        Write-Note 'DeepSeek (OpenRouter) protected key store is ready.'
-    } else {
-        Write-Note 'DeepSeek (OpenRouter) key store setup failed; review qualification remains unavailable until ai-second-opinion muse store-key --route muse-openrouter succeeds.'
-    }
+if (-not $deepseekBash -or -not $deepseekPython) {
+    $script:InstallIncomplete += 'DeepSeek reviewer: Git Bash and Python are required.'
 } else {
-    Write-Note 'Python is needed to prepare the DeepSeek (OpenRouter) key store.'
+    $deepseekFailures = @()
+    foreach ($deepseekSetup in @('setup-deepseek-harness.sh', 'setup-openrouter-registry.sh')) {
+        $probe = Invoke-NativeProbe -Command $deepseekBash.Source -Arguments @('--noprofile', '--norc', ((Join-Path $RepoPath "bin\$deepseekSetup") -replace '\\', '/'))
+        if ($probe.ExitCode -ne 0) { $deepseekFailures += "$deepseekSetup exited $($probe.ExitCode)" }
+    }
+    $oldSecrets = $env:AI_REVIEW_SIMPLE_SECRETS_DIR
+    try {
+        $env:AI_REVIEW_SIMPLE_SECRETS_DIR = $null
+        $probe = Invoke-NativeProbe -Command $deepseekPython.Source -Arguments @((Join-Path $RepoPath 'bin\ai-second-opinion'), 'muse', 'store-key', '--route', 'muse-openrouter', '--if-missing')
+    } finally {
+        $env:AI_REVIEW_SIMPLE_SECRETS_DIR = $oldSecrets
+    }
+    if ($probe.ExitCode -ne 0) { $deepseekFailures += 'ai-second-opinion muse store-key --route muse-openrouter failed' }
+    $probe = Invoke-NativeProbe -Command $deepseekBash.Source -Arguments @('--noprofile', '--norc', ((Join-Path $RepoPath 'bin\ai-deepseek-agent') -replace '\\', '/'), 'doctor', '--route', 'deepseek-openrouter')
+    if ($probe.ExitCode -ne 0) { $deepseekFailures += 'ai-deepseek-agent doctor refused the OpenRouter key store' }
+    if ($deepseekFailures.Count -eq 0) {
+        Write-Note 'DeepSeek (OpenRouter) harness, registry and protected key store are ready.'
+    } else {
+        foreach ($failure in $deepseekFailures) { $script:InstallIncomplete += "DeepSeek reviewer: $failure." }
+    }
 }
 
 # Repo-level managed hook plus the update's one reviewer-requalification gate.
@@ -1678,6 +1695,12 @@ Write-Host "Codex skills:  $(Join-Path $CodexHome 'skills')"
 Write-Host "Claude skills: $(Join-Path $ClaudeHome 'skills')"
 Write-Host ""
 Write-Host "Future updates on this computer: rerun this same script."
+if ($script:InstallIncomplete.Count -gt 0) {
+    Write-Host ""
+    Write-Host "Install incomplete; fix these and rerun this script:" -ForegroundColor Yellow
+    foreach ($item in $script:InstallIncomplete) { Write-Host "  - $item" -ForegroundColor Yellow }
+    exit 1
+}
 } finally {
     if ($installMutexHeld) { $installMutex.ReleaseMutex() }
     $installMutex.Dispose()

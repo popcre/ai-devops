@@ -130,6 +130,30 @@ def utf8_output():
             reconfigure(encoding="utf-8", errors="backslashreplace")
 
 
+def protect_key_store(secrets, path):
+    """Make the key store owner-only, as ai-deepseek-agent's key_store_ok demands.
+
+    Windows uses the shared private-file helper for the directory and, when it
+    exists, the file (an existing key included); elsewhere 0700/0600."""
+    if os.name != "nt":
+        os.chmod(secrets, 0o700)
+        if os.path.exists(path):
+            os.chmod(path, 0o600)
+        return True
+    ps = shutil.which("pwsh") or shutil.which("powershell")
+    if not ps:
+        return False
+    env = dict(os.environ, AI_DEVOPS_PRIVATE_HELPER=os.path.join(HERE, "windows-private-file.ps1"),
+               AI_DEVOPS_PRIVATE_PARENT=secrets, AI_DEVOPS_PRIVATE_TARGET=path)
+    script = (". $env:AI_DEVOPS_PRIVATE_HELPER; "
+              "Protect-AiDevOpsPrivatePath -Path $env:AI_DEVOPS_PRIVATE_PARENT -Directory; "
+              "if (Test-Path -LiteralPath $env:AI_DEVOPS_PRIVATE_TARGET) { "
+              "Protect-AiDevOpsPrivatePath -Path $env:AI_DEVOPS_PRIVATE_TARGET }")
+    r = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+                       env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+    return r.returncode == 0
+
+
 def die(msg, code=1):
     print(f"ai-second-opinion: {msg}", file=sys.stderr)
     sys.exit(code)
@@ -1126,6 +1150,8 @@ def main(argv):
         path = os.path.join(secrets, key_file)
         if if_missing and (os.path.isfile(path) and os.path.getsize(path) > 0
                            if route else ars.read_key(p)):
+            if os.path.isfile(path) and not protect_key_store(secrets, path):
+                die(f"store-key: could not make the existing {p} key store owner-only.")
             print(f"{p}: key store already present")
             return 0
         key = "" if sys.stdin.isatty() else sys.stdin.readline().strip()
@@ -1143,11 +1169,16 @@ def main(argv):
         if p == "glm":
             die("glm keys are stored by bin/setup-opencode-glm.sh; nothing written.")
         os.makedirs(secrets, mode=0o700, exist_ok=True)
+        # Protect the directory first so the new file inherits owner-only access.
+        if not protect_key_store(secrets, path):
+            die(f"store-key: could not make the {p} key store owner-only; nothing written.")
         tmp = path + ".tmp"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as fh:
             fh.write(key + "\n")
         os.replace(tmp, path)
+        if not protect_key_store(secrets, path):
+            die(f"store-key: the {p} key was written but could not be made owner-only.")
         print(f"{p}: key stored")
         return 0
 

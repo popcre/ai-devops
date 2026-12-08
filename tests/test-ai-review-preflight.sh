@@ -96,24 +96,24 @@ done
 check "Muse readiness preserves preflight caller" "AI_REVIEW_MUSE_WRAPPER='$TMP/bin/requires-muse-caller' $SCRIPT status muse | jq -e '.usable==true'"
 check "Muse readiness uses its independent offline doctor budget" "AI_REVIEW_DOCTOR_PROBE_TIMEOUT=1 AI_REVIEW_MUSE_DOCTOR_TIMEOUT=4 AI_REVIEW_MUSE_WRAPPER='$TMP/bin/slow-muse-doctor' $SCRIPT status muse | jq -e '.usable==true'"
 check "actual Muse offline wrapper refuses an empty installation" "HOME='$TMP/actual-muse-home' USERPROFILE='' AI_MUSE_ENGINE=opencode AI_REVIEW_MUSE_WRAPPER='$ROOT/bin/ai-muse' $SCRIPT status muse | jq -e '.usable==false and .failure_class==\"local-doctor-failed\"'"
+# The pinned DeepSeek Harness (tools/reviewer_routes.py resolver) is the
+# DeepSeek review runtime. Stand in for an installed one by default.
+export AI_REVIEW_SIMPLE_DSH="$TMP/bin/good"
 deepseek_missing_runtime_status() {
   (
-    unset AI_DEEPSEEK_OPENCODE AI_DEEPSEEK_ENGINE
+    unset AI_REVIEW_SIMPLE_DSH AI_DEEPSEEK_ENGINE
     [ -z "${1:-}" ] || export AI_DEEPSEEK_ENGINE="$1"
-    export HOME="$TMP/no-opencode-home" USERPROFILE=''
+    export HOME="$TMP/no-harness-home"
+    export USERPROFILE="$HOME"
     mkdir -p "$HOME"
     # Hide only the provider runtime. The actual wrapper's doctor reads the
     # operating-system profile's protected key store, which clean CI runners
     # lack, so a passing offline doctor stands in for it here; the runtime
     # gate under test lives in preflight, not in the wrapper.
-    command() {
-      if [ "$#" = 2 ] && [ "$1" = -v ] && [ "$2" = opencode ]; then return 1; fi
-      builtin command "$@"
-    }
-    export -f command
     AI_REVIEW_DEEPSEEK_WRAPPER="$TMP/bin/good" "$SCRIPT" status deepseek
   )
 }
+check "an installed OpenCode cannot stand in for the missing DeepSeek Harness" "( export AI_DEEPSEEK_OPENCODE='$TMP/bin/good'; deepseek_missing_runtime_status ) | jq -e '.usable==false and .failure_class==\"local-dependency-unavailable\"'"
 check "API doctor cannot make missing ordinary DeepSeek runtime usable" "deepseek_missing_runtime_status | jq -e '.usable==false and .status==\"installation-unavailable\" and .failure_class==\"local-dependency-unavailable\" and .admission.state==\"unknown\"'"
 check "ambient first-install engine cannot bypass ordinary DeepSeek readiness" "deepseek_missing_runtime_status attachment-api | jq -e '.usable==false and .failure_class==\"local-dependency-unavailable\"'"
 check "restored ordinary DeepSeek runtime preserves unknown capacity and becomes usable" "$SCRIPT status deepseek | jq -e '.usable==true and .admission.state==\"unknown\" and .admission.quota_state==\"unknown\"' && test ! -f '$AI_REVIEW_QUARANTINE_DIR/deepseek.json'"
