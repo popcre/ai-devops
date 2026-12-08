@@ -10,7 +10,7 @@
 #     wiki bundle and all Git LFS objects (lfs/<owner>/<repo>/objects)
 #   - open-PR commits (refs/pull/*) are kept in the mirror and bundle
 # Where it goes (three copies):
-#   1. local drive   $GITHUB_BACKUP_ROOT   (default /mnt/secondary-hdd/github-backup)
+#   1. local drive   $GITHUB_BACKUP_ROOT   (default /mnt/d/github-backup, edge-dev4 D: drive)
 #   2. Synology NAS  $GITHUB_BACKUP_NAS    (default edgesynology1:/volume1/homes/ai/github-backup)
 #      bundles + metadata only (tar over ssh; the NAS refuses rsync).
 #   3. Dropbox       $GITHUB_BACKUP_DROPBOX (default ~/Dropbox/backups/github)
@@ -30,7 +30,7 @@
 #   <root>/meta/<owner>/<repo>/.
 set -uo pipefail
 
-ROOT="${GITHUB_BACKUP_ROOT:-/mnt/secondary-hdd/github-backup}"
+ROOT="${GITHUB_BACKUP_ROOT:-/mnt/d/github-backup}"
 NAS="${GITHUB_BACKUP_NAS:-edgesynology1:/volume1/homes/ai/github-backup}"
 DROPBOX="${GITHUB_BACKUP_DROPBOX:-$HOME/Dropbox/backups/github}"
 BACKUP_HOST="${GITHUB_BACKUP_HOST:-edge-dev4}"
