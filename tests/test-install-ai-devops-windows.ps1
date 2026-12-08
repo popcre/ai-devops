@@ -401,22 +401,31 @@ try {
     Assert-True (-not (Test-Path (Join-Path $fixture ".git\hooks\post-merge"))) "retired post-merge hook was not removed from the fixture"
     Assert-True (-not ($output -match "Re-qualifying reviewers")) "retired reviewer requalification still runs (#2074)"
 
-    # Exercise the DeepSeek install stage with a fixture wrapper. The stub leaves
-    # a marker only when store-key --if-missing is actually invoked by Git Bash.
+    # Exercise the DeepSeek (OpenRouter) install stage with a fixture
+    # ai-second-opinion that stores the key only for the exact route command.
     $fixture = New-Fixture "deepseek-key-store"
-    $fixtureDeepSeek = Join-Path $fixture "bin\ai-deepseek-agent"
+    $fixtureSecondOpinion = Join-Path $fixture "bin\ai-second-opinion"
     $deepseekFixtureScript = @'
-#!/usr/bin/env bash
-[ "$1" = store-key ] && [ "$2" = --if-missing ] || exit 18
-printf ready > "$(dirname "$0")/deepseek-store-called"
+import os, sys
+if sys.argv[1:] != ["muse", "store-key", "--route", "muse-openrouter", "--if-missing"]:
+    sys.exit(18)
+d = os.environ["AI_REVIEW_SIMPLE_SECRETS_DIR"]
+os.makedirs(d, exist_ok=True)
+open(os.path.join(d, "openrouter-reviewer-key"), "w").write("fixture-key\n")
 '@
-    [IO.File]::WriteAllText($fixtureDeepSeek, $deepseekFixtureScript + "`n")
-    git -C $fixture add bin/ai-deepseek-agent
+    [IO.File]::WriteAllText($fixtureSecondOpinion, $deepseekFixtureScript + "`n")
+    git -C $fixture add bin/ai-second-opinion
     git -C $fixture -c "core.hooksPath=$NoHooks" commit -m "add reviewer key-store fixtures" | Out-Null
     git -C $fixture push | Out-Null
-    $output = Invoke-Installer $fixture (Join-Path $TempRoot "deepseek-key-store\claude") (Join-Path $TempRoot "deepseek-key-store\codex")
-    Assert-True (Test-Path (Join-Path $fixture "bin\deepseek-store-called")) "DeepSeek install stage did not invoke store-key --if-missing"
-    Assert-True ($output -match "DeepSeek protected per-user key store is ready") "DeepSeek install stage did not report protected key-store readiness"
+    $oldSecrets = $env:AI_REVIEW_SIMPLE_SECRETS_DIR
+    $env:AI_REVIEW_SIMPLE_SECRETS_DIR = Join-Path $TempRoot "deepseek-key-store\secrets"
+    try {
+        $output = Invoke-Installer $fixture (Join-Path $TempRoot "deepseek-key-store\claude") (Join-Path $TempRoot "deepseek-key-store\codex")
+    } finally {
+        $env:AI_REVIEW_SIMPLE_SECRETS_DIR = $oldSecrets
+    }
+    Assert-True (Test-Path (Join-Path $TempRoot "deepseek-key-store\secrets\openrouter-reviewer-key")) "DeepSeek install stage did not store the OpenRouter reviewer key"
+    Assert-True ($output -match "DeepSeek \(OpenRouter\) protected key store is ready") "DeepSeek install stage did not report protected key-store readiness"
     # Owner ruling 2026-12-08: Qwen is a retired reviewer; the installer never prepares its store.
     Assert-True (-not ($output -match "Qwen")) "the Windows installer still runs a retired Qwen stage"
 

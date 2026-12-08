@@ -18,7 +18,7 @@ the `popcre` organization.
 |---|---|---|
 | Local drive | `/mnt/d/github-backup` (edge-dev4 `D:\github-backup`) | git mirrors (+ wikis, open-PR refs), bundles, wiki bundles, Git LFS objects, metadata JSON |
 | Synology NAS | `edgesynology1:/volume1/homes/ai/github-backup` | bundles, wiki bundles, Git LFS objects, metadata JSON (sent with tar over ssh; the NAS refuses rsync for this account; files whose ctime is newer than the last good copy are sent, and an unreadable tree fails the copy) |
-| Dropbox | `~/Dropbox/backups/github` (edge-dev4: `D:\Dropbox`, selective sync must include `backups`) | bundles, wiki bundles, Git LFS objects, metadata JSON (Dropbox keeps version history) |
+| Dropbox | `~/Dropbox/backups/github` (edge-dev4: `D:\Dropbox`, selective sync must include `backups`; `--install` links `~/Dropbox` to `/mnt/d/Dropbox`, and a run fails rather than write to a folder without Dropbox's `.dropbox` marker) | bundles, wiki bundles, Git LFS objects, metadata JSON (Dropbox keeps version history) |
 
 Metadata per repository (`meta/<owner>/<repo>/`): issues, issue comments,
 pull requests, PR review comments, releases, labels, milestones, repo settings.
