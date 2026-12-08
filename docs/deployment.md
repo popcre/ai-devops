@@ -325,7 +325,8 @@ update must be followed by a full install before beginning another release.
 For Windows four-line launchers, use the explicit
 `authorize-install --legacy-migration` route, including a reviewed cross-commit
 update. Linux legacy migration remains an unchanged-checkout operation. The
-independent exact-head review must examine the full target source and the
+independent exact-head review must examine the change since the installed
+commit (untouched code blocks only if it makes the installation unsafe) and the
 `legacy-managed-launcher-refresh` operation; its approved report must contain the exact line `Approved legacy-managed-launcher-refresh.` for that
 operation. The one-use authority records hashes of both launcher files and
 the original installed gate source, which the installer checks again before
@@ -344,6 +345,14 @@ checkout's Git ownership:
 ```bash
 bin/ai-review-install --provider glm --implementer claude   --operation first-managed-install --base <installed commit> --tests 'tests/run-parallel.sh'
 ```
+
+**New machine (no reviewer installed yet).** The managed reviewers (GLM, Muse,
+DeepSeek) arrive with the install this review authorizes, so a first install
+cannot use them. Use `--provider codex`: it needs only the Codex CLI on `PATH`
+and signed in (`codex login status`), and it runs from the review worktree's
+own `bin/` with no managed launcher, key file, or prior install (on Windows it
+also uses the built-in Windows PowerShell, or PowerShell 7 when present).
+Install the CLI with `npm install -g @openai/codex` if it is absent.
 
 It accepts only `legacy-managed-launcher-refresh`, `first-managed-install`,
 `partial-managed-launcher-recovery`, and `stale-linux-manifest-recovery`. It

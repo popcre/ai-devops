@@ -951,7 +951,10 @@ fi
 
 # Muse Code on Linux: when the pinned binary is absent, run Meta's official
 # installer (Albert approved automatic install, 2026-09-25), then verify the
-# pinned version and SHA-256. ai-muse runs only that hashed file.
+# pinned version and SHA-256. ai-muse runs only that hashed file. The installer
+# script itself must match config/muse-code/linux-installer-sha256 before it
+# runs (same rule as windows-installer-sha256): a changed script is refused
+# until someone reviews it and re-pins.
 if [ "$(uname -s)" = Linux ] && [ "$(id -u)" -ne 0 ]; then
   install_muse_code_linux() {
     local pin="$REPO_ROOT/config/muse-code/linux-$(uname -m)" ver want bin
@@ -959,7 +962,13 @@ if [ "$(uname -s)" = Linux ] && [ "$(id -u)" -ne 0 ]; then
     ver="$(tr -d ' \r\n' < "$pin/version")"; want="$(tr -d ' \r\n' < "$pin/sha256")"; bin="$HOME/.local/bin/muse-bin-$ver"
     if [ ! -f "$bin" ]; then
       local script; script="$(mktemp)" || return 1
-      curl -fsSL https://dev.meta.ai/install.sh -o "$script" </dev/null && bash "$script" </dev/null >/dev/null
+      local want_installer; want_installer="$(tr -d ' \r\n' < "$REPO_ROOT/config/muse-code/linux-installer-sha256" 2>/dev/null)"
+      [ -n "$want_installer" ] || { rm -f -- "$script"; echo "no pinned Muse Code installer SHA-256"; return 1; }
+      curl -fsSL https://dev.meta.ai/install.sh -o "$script" </dev/null \
+        || { rm -f -- "$script"; echo "Meta's Muse Code installer download failed"; return 1; }
+      [ "$(sha256sum "$script" | cut -d' ' -f1)" = "$want_installer" ] \
+        || { rm -f -- "$script"; echo "Meta's Muse Code installer changed; review it and re-pin config/muse-code/linux-installer-sha256"; return 1; }
+      bash "$script" </dev/null >/dev/null
       local rc=$?; rm -f -- "$script"; [ "$rc" -eq 0 ] || { echo "Meta's Muse Code installer failed"; return 1; }
     fi
     [ -f "$bin" ] || { echo "Meta installed a different Muse Code than the pinned $ver; re-pin $pin"; return 1; }

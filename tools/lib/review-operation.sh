@@ -53,5 +53,6 @@ review_operation_request() {
     printf '%s\n' "The review wrapper read this host evidence from the local machine; it will be recorded in the report header and the installation gate re-checks it against the machine:" "$evidence" \
       "Approve this operation only if moving this host from the live installed SHA (whose installed manifest still names the stale manifest SHA) to this reviewed head is safe."
   fi
-  printf '%s\n' "Examine the full target source and that operation. If, and only if, your verdict is APPROVE and you approve that operation, write this exact line on a line by itself before the Verdict heading:" "Approved $op." "If you do not approve that operation, do not write that line."
+  printf '%s\n' "Scope: judge the change from the installed commit to this head (the diff below) and the operation itself, reading any other file you need to judge them. Code this change does not touch was already reviewed when it merged: report a problem there as a Note, and make it Blocking only if it makes this installation unsafe for this host."
+  printf '%s\n' "If, and only if, your verdict is APPROVE and you approve that operation, write this exact line on a line by itself before the Verdict heading:" "Approved $op." "If you do not approve that operation, do not write that line."
 }

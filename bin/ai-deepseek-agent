@@ -1391,6 +1391,11 @@ If a conclusion would need evidence you were not given, name the missing
 evidence and return BLOCKED instead of inferring it.
 
 End the response with a literal ## Verdict heading followed on the next line by exactly APPROVE, REJECT, or BLOCKED.'
+# Shared review rules (templates/review-rules.md) go in each review MESSAGE,
+# not the system boundary: an existing conversation's system prompt must stay
+# byte-identical (review_system_present), so changing it would strand them.
+. "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../tools/lib/review-rules.sh"
+REVIEW_RULES="$(review_rules_text)"
 
 # --- Candidate engine: DeepSeek Harness through OpenRouter (#2549) --------
 # New ordinary second opinions use deepseek-openrouter. Formal review and
@@ -1666,7 +1671,9 @@ for m in data:
     MSG="$(with_files_appended "$MSG" ${REVIEW_FILES[@]+"${REVIEW_FILES[@]}"})" || exit 1
     [ "$REVIEW" = 0 ] || MSG="$MSG
 
-$REVIEW_INSTRUCTION"
+${REVIEW_RULES:+$REVIEW_RULES
+
+}$REVIEW_INSTRUCTION"
 
     if [ -z "$ROUTE" ] && [ "$REVIEW" = 0 ] && [ -z "$GOVERNED_HEAD$SYSTEM" ] && [ "$REPO_TOOLS" = 0 ]; then
       ROUTE="$(harness_default_route)" || exit 2
@@ -1802,7 +1809,9 @@ PY
     MSG="$(with_files_appended "$MSG" ${REVIEW_FILES[@]+"${REVIEW_FILES[@]}"})" || exit 1
     [ "$REVIEW" = 0 ] || MSG="$MSG
 
-$REVIEW_INSTRUCTION"
+${REVIEW_RULES:+$REVIEW_RULES
+
+}$REVIEW_INSTRUCTION"
 
     if [ -n "$ROUTE" ]; then
       harness_ready

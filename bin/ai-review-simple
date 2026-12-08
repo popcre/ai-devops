@@ -31,6 +31,7 @@ import signal
 import stat
 import subprocess
 import sys
+import secrets
 import tempfile
 import time
 
@@ -39,8 +40,36 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import reviewer_routes as RR  # shared candidate routes (#2549/#2550)
 
 TEMPLATE = os.path.join(ROOT, "templates", "review-prompt-simple.md")
+RULES = os.path.join(ROOT, "templates", "review-rules.md")
+
+
+def review_rules():
+    """The shared rules every reviewer gets: one complete pass, Blocking vs
+    Note, verdict follows the Blocking list, prior findings checked first."""
+    try:
+        with open(RULES, encoding="utf-8") as fh:
+            return fh.read().strip() + "\n\n"
+    except OSError:
+        return ""
+
+
+def prior_findings_section(path):
+    """Earlier findings for a re-review (--prior-findings or AI_REVIEW_PRIOR_FINDINGS)."""
+    path = path or os.environ.get("AI_REVIEW_PRIOR_FINDINGS")
+    if not path:
+        return ""
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        text = fh.read().strip()[:MAX_SAVED_FINDINGS]
+    return ("\n\n## Earlier findings (prior round)\n\nCheck each of these first and say "
+            "whether it is fixed, then review the rest of the change.\n\n" + text + "\n")
+
+
 VERDICTS = ("APPROVE", "REJECT", "REVISE")
 MAX_DIFF, MAX_STAT, MAX_FINDINGS = 300_000, 20_000, 4000
+# Saved findings keep the whole one-pass report (a re-review's prior report and
+# ai-review-install's "Approved" line read them); MAX_FINDINGS caps only the
+# rendered PR comment.
+MAX_SAVED_FINDINGS = 60_000  # under GitHub's 65,536-character issue body
 
 # Provider facts for the advisory CI reviewer and bin/ai-second-opinion
 # (ai-glm, ai-muse, ai-stepfun), from config/opencode-*/opencode.json. GLM uses
@@ -95,12 +124,13 @@ PROVIDERS = {
         "timeout": 1200, "provider": None,
     },
     # Owner decision 2026-12-07: every review uses Codex on gpt-6.2-astra at
-    # low reasoning effort ("light"). Runs read-only with the host's own
-    # Codex sign-in; AI_CODEX_MODEL / AI_CODEX_EFFORT override per call.
+    # medium reasoning effort (raised from low the same day: low stopped after
+    # the first finding, so reviews took many rounds). Runs read-only with the
+    # host's own Codex sign-in; AI_CODEX_MODEL / AI_CODEX_EFFORT override per call.
     "codex": {
         "engine": "codex",
         "model": os.environ.get("AI_CODEX_MODEL") or "gpt-6.2-astra",
-        "effort": os.environ.get("AI_CODEX_EFFORT") or "low",
+        "effort": os.environ.get("AI_CODEX_EFFORT") or "medium",
         "key_file": None, "key_env": None, "override": None,
         "timeout": 1200, "provider": None,
     },
@@ -326,7 +356,7 @@ def final_report(final, full):
     text = final if parse_verdict(final) or not parse_verdict(full) else full
     lines = [ln for ln in (text or "").splitlines() if not VERDICT_RE.match(ln)]
     out = redact("\n".join(lines).strip())
-    return out if len(out) <= MAX_FINDINGS else out[:MAX_FINDINGS] + "\n[findings truncated]"
+    return out if len(out) <= MAX_SAVED_FINDINGS else out[:MAX_SAVED_FINDINGS] + "\n[findings truncated]"
 
 
 def git(repo, *args):
@@ -530,6 +560,7 @@ def build_prompt(repo, base, head, variant=None):
         tpl = LEAN_REVIEW + heading + scope
     if variant == "concise":
         tpl = CONCISE_REVIEW + tpl
+    tpl = review_rules() + tpl
     if len(diff) > MAX_DIFF:
         diff = diff[:MAX_DIFF] + "\n[diff truncated; read the files directly]\n"
     stat_text = git(repo, "diff", "--stat", f"{base}...{head}")
@@ -554,8 +585,96 @@ def _force_rmtree(path):
     shutil.rmtree(path, onerror=onerror)
 
 
-def make_workspace(repo, head, provider, tmp, spec=None, cache=None, affinity_id=None):
-    work = os.path.join(tmp, "work")
+
+# Windows: create a Codex review-copy folder with a fixed ACL in one call.
+# Full control: this user, SYSTEM, Administrators. Read only: Codex's local
+# sandbox accounts and group (by SID). Nobody else, whatever the temp folder
+# grants. Works in Windows PowerShell 5.1 and PowerShell 7.
+_CREATE_REVIEW_DIR_PS = r"""
+$ErrorActionPreference = 'Stop'
+$sec = [Security.AccessControl.DirectorySecurity]::new()
+$sec.SetAccessRuleProtection($true, $false)
+$all = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
+$none = [Security.AccessControl.PropagationFlags]::None
+function Grant($sid, $rights) {
+  $sec.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+    [Security.Principal.SecurityIdentifier]$sid, [Security.AccessControl.FileSystemRights]$rights, $all, $none, 'Allow'))
+}
+foreach ($sid in @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-18', 'S-1-5-32-544')) { Grant $sid 'FullControl' }
+$codex = 0
+foreach ($n in @('CodexSandboxUsers', 'CodexSandboxOffline', 'CodexSandboxOnline')) {
+  try { Grant ([Security.Principal.NTAccount]::new($env:COMPUTERNAME, $n).Translate([Security.Principal.SecurityIdentifier]).Value) 'ReadAndExecute'; $codex++ } catch { }
+}
+if ($codex -eq 0) { throw 'no Codex sandbox accounts on this machine; run Codex once to set up its sandbox' }
+$dir = [IO.DirectoryInfo]::new($env:AI_REVIEW_WORK_DIR)
+if ($dir.Exists) { throw "review folder already exists: $($dir.FullName)" }
+$ext = 'System.IO.FileSystemAclExtensions' -as [type]
+if ($ext) { $ext::Create($dir, $sec) } else { $dir.Create($sec) }
+"""
+
+
+def create_review_dir(path):
+    """Create `path` atomically with the review-copy ACL described above."""
+    shell = shutil.which("pwsh") or shutil.which("powershell")
+    if not shell:
+        raise OSError("PowerShell is required to create the Windows review copy")
+    env = dict(os.environ, AI_REVIEW_WORK_DIR=path)
+    proc = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", _CREATE_REVIEW_DIR_PS],
+                          env=env, capture_output=True, text=True, timeout=120)
+    if proc.returncode != 0 or not os.path.isdir(path):
+        raise OSError("could not create the protected review copy: "
+                      + (proc.stderr or proc.stdout or "").strip()[-300:])
+
+
+def sandbox_work_dir(spec):
+    """A separate review copy folder for Windows Codex; None means keep it in tmp.
+
+    On Windows, Python 3.13+ gives mkdtemp an owner-only ACL. The Codex
+    read-only sandbox runs under separate sandbox identities, so it could not
+    read a checkout inside it and answered "checkout inaccessible". The sandbox
+    can enter only the user's temp folder (elsewhere, such as %LOCALAPPDATA%,
+    Windows refuses the working directory with error 267). So the checkout goes
+    directly under the temp folder, created in one call with a fixed ACL:
+    full control for this user, SYSTEM and Administrators, read-only for the
+    Codex sandbox accounts, nothing for anyone else. Codex's answer file and home stay in the
+    private mkdtemp folder. The caller keeps the returned path and removes it.
+    """
+    if os.name != "nt" or spec.get("engine") != "codex":
+        return None
+    root = os.path.realpath(tempfile.gettempdir())
+    for _ in range(100):
+        path = os.path.join(root, "ai-review-work-" + secrets.token_hex(8))
+        if os.path.exists(path):
+            continue
+        try:
+            create_review_dir(path)
+        except OSError as exc:
+            # A fresh machine: Codex creates its sandbox accounts on its first
+            # sandboxed run, not at install. Make that run once, then retry.
+            if "no Codex sandbox accounts" not in str(exc) or not provision_codex_sandbox():
+                raise
+            create_review_dir(path)
+        return path
+    raise FileExistsError("no unused review checkout name")
+
+
+def provision_codex_sandbox():
+    """One trivial read-only Codex run, which sets up its Windows sandbox accounts."""
+    codex = resolve_codex()
+    if not codex:
+        return False
+    try:
+        subprocess.run([codex, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only",
+                        "-"], input="Reply with exactly: PONG\n", capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=300, cwd=tempfile.gettempdir())
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return True
+
+
+def make_workspace(repo, head, provider, tmp, spec=None, cache=None, affinity_id=None, work_root=None):
+    spec = spec or PROVIDERS[provider]
+    work = os.path.join(work_root, "work") if work_root else os.path.join(tmp, "work")
     subprocess.run(["git", "clone", "--quiet", "--no-checkout", "--no-hardlinks", repo, work],
                    check=True, capture_output=True)
     subprocess.run(["git", "-C", work, "checkout", "--quiet", "--detach", head],
@@ -566,7 +685,6 @@ def make_workspace(repo, head, provider, tmp, spec=None, cache=None, affinity_id
             p = os.path.join(d, f)
             if not os.path.islink(p):
                 os.chmod(p, stat.S_IRUSR | stat.S_IRGRP)
-    spec = spec or PROVIDERS[provider]
     home = os.path.join(tmp, "home")
     os.makedirs(home)
     if spec.get("engine") in ("antigravity", "codex"):
@@ -795,7 +913,7 @@ def run_codex_once(spec, prompt, work, tmp, timeout, observe=None):
             env[n] = os.environ[n]
     last = os.path.join(tmp, "codex-last-message.txt")
     cmd = [codex, "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only",
-           "-m", spec["model"], "-c", f"model_reasoning_effort={spec.get('effort') or 'low'}",
+           "-m", spec["model"], "-c", f"model_reasoning_effort={spec.get('effort') or 'medium'}",
            "-o", last, "-"]
     proc = subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -945,26 +1063,31 @@ def review(args):
         return finish(2)
     result["head"] = head
     key = None
-    if spec.get("engine") != "antigravity":
+    # Antigravity and Codex use the host's own sign-in, not an API key file.
+    if spec.get("engine") not in ("antigravity", "codex"):
         key = read_key(spec)
         if not key:
             result["error"] = "local: credential missing"
             return finish(3)
     timeout = args.timeout or spec["timeout"]
     tmp = None
+    work_root = None
     try:
         prompt = build_prompt(args.repo, base, head, variant)
         appendix = getattr(args, "prompt_appendix", None)
         if appendix:  # bin/ai-review-install: the installation operation request
             with open(appendix, encoding="utf-8") as fh:
                 prompt += "\n" + fh.read()
+        prompt += prior_findings_section(getattr(args, "prior_findings", None))
         tmp = tempfile.mkdtemp(prefix=f"ai-review-simple-{result['provider']}-")
+        work_root = sandbox_work_dir(spec)
         cache_fields = RR.cache_fields(route, args.repo, head) if route else None
         if cache_fields and variant:
             cache_fields["prompt_cache_key"] += "-" + variant
         affinity_id = billing_id or RR.cache_affinity_id(route, args.repo, head)
         work, home = make_workspace(args.repo, head, provider, tmp, spec=spec,
-                                    cache=cache_fields, affinity_id=affinity_id)
+                                    cache=cache_fields, affinity_id=affinity_id,
+                                    work_root=work_root)
         receipts = None
         for _attempt in range(2):  # retry once, never on credit, timeout or refusal
             attempt_start = time.monotonic()
@@ -984,6 +1107,8 @@ def review(args):
         result["error"] = "local: " + redact(f"{type(exc).__name__}: {detail}".strip(), key)[:300]
         return finish(3)
     finally:
+        if work_root:
+            _force_rmtree(work_root)
         if tmp:
             _force_rmtree(tmp)
     result["findings"] = text
@@ -1000,13 +1125,15 @@ def review(args):
     return finish(0 if verdict else 3)
 
 
-ROTATION = ("codex",)  # owner decision 2026-12-07: Codex for every review
+ROTATION = ("codex", "glm", "muse", "deepseek")  # owner decision 2026-12-07
 
 
 def rotation(pr):
-    """REVISION rule 2: one reviewer per PR, PR number mod len(ROTATION), then fall through."""
-    start = int(pr) % len(ROTATION)
-    return list(ROTATION[start:] + ROTATION[:start])
+    """Owner decision 2026-12-07: Codex first for every PR, then GLM 5.4 high,
+    Muse (direct, then OpenRouter) and DeepSeek on the cheapest OpenRouter
+    provider, in that fixed order. The PR number no longer picks the start."""
+    int(pr)
+    return list(ROTATION)
 
 
 def run_plan(args):
@@ -1036,7 +1163,8 @@ def run_plan(args):
             continue
         one = argparse.Namespace(provider=RR.route(rid)["reviewer"] if rid else entry,
                                  route=rid, repo=args.repo, base=args.base, head=args.head,
-                                 out=out, timeout=args.timeout)
+                                 out=out, timeout=args.timeout,
+                                 prior_findings=args.prior_findings)
         try:
             code = review(one)
         except RR.RouteError as exc:
@@ -1165,6 +1293,9 @@ def main(argv=None):
     ap.add_argument("--docs-only", metavar="FILE_LIST")
     ap.add_argument("--prompt-appendix", metavar="FILE",
                     help="append FILE to a single review's prompt (bin/ai-review-install)")
+    ap.add_argument("--prior-findings", metavar="FILE",
+                    help="a previous round's findings, checked first in this review "
+                         "(also AI_REVIEW_PRIOR_FINDINGS)")
     args = ap.parse_args(argv)
     if args.rotation is not None:
         print(" ".join(rotation(args.rotation)))

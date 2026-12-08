@@ -281,13 +281,16 @@ class RegistryTests(Base):
     def test_candidate_plan_expands_rotation_and_keeps_default(self):
         self.assertEqual(RR.candidate_plan(["muse", "glm", "deepseek", "stepfun"]),
                          ["muse-meta", "muse-openrouter", "glm", "deepseek-openrouter",
-                          "stepfun", "hy4-openrouter"])
+                          "stepfun"])
         proc = subprocess.run([sys.executable, SCRIPT, "--rotation", "3"], env=self.env,
                               capture_output=True, text=True)
-        self.assertEqual(proc.stdout.split(), ["codex"])
+        self.assertEqual(proc.stdout.split(), ["codex", "glm", "muse", "deepseek"])
         proc = subprocess.run([sys.executable, SCRIPT, "--candidate-plan", "3"], env=self.env,
                               capture_output=True, text=True)
-        self.assertEqual(proc.stdout.split(), ["codex", "hy4-openrouter"])
+        self.assertEqual(proc.stdout.split(), ["codex", "glm", "muse-meta", "muse-openrouter",
+                                               "deepseek-openrouter"])
+        # DeepSeek goes to whichever OpenRouter provider is cheapest at call time.
+        self.assertTrue(RR.route("deepseek-openrouter")["model"].endswith(":floor"))
 
     def test_classification_order(self):
         self.assertEqual(RR.classify("HTTP 403 forbidden"), ("terminal", "policy"))
@@ -330,7 +333,7 @@ class SecretScopeTests(Base):
         self.assertNotIn("DEEPSEEK_API_KEY", call["env"])
         self.assertNotIn("MODEL_API_KEY", call["env"])
         self.assertRegex(call["patch"], r"baseURL: http://127\.0\.0\.1:\d+/api/v1")
-        self.assertIn("id: \"deepseek/deepseek-v4.1-flash-1017\"", call["patch"])
+        self.assertIn("id: \"deepseek/deepseek-v4.1-flash-1017:floor\"", call["patch"])
         self.assertEqual(call["remote"], "")  # workspace has no git remote
         self.assertIn("--json", call["args"])
         self.assertEqual(call["args"][call["args"].index("--permission-mode") + 1],

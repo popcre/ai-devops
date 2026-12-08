@@ -59,3 +59,9 @@ provider_wrapper_resolve_caller() {
   detected="$(provider_wrapper_detect_caller)" || return 1
   printf '%s\n' "$detected"
 }
+
+# Shared review rules (templates/review-rules.md). A copy of this file without
+# the helper beside it (a test fixture) gets a no-op instead of failing.
+_ai_rules_lib="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/review-rules.sh"
+if [ -f "$_ai_rules_lib" ]; then . "$_ai_rules_lib"; else review_rules_text() { return 0; }; fi
+unset _ai_rules_lib

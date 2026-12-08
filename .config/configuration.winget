@@ -62,10 +62,6 @@ properties:
     id: CodexDesktop
     directives: { description: Install the Codex Windows desktop app from Microsoft Store }
     settings: { id: 9PLM9XGG6VKS, source: msstore }
-  - resource: Microsoft.WinGet.DSC/WinGetPackage
-    id: ZCode
-    directives: { description: Install the ZCode desktop app (Z.AI GLM agent) }
-    settings: { id: ZhipuAI.ZCode, source: winget }
   - resource: Microsoft.Windows.Developer/EnableLongPathSupport
     id: EnableLongPaths
     directives:

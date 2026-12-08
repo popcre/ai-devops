@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# ai-codex-review: readiness probe for the Codex reviewer.
+#
+# Reviews themselves run through bin/ai-review-simple (`codex exec --sandbox
+# read-only`). This file exists only so bin/ai-review-preflight can prove the
+# Codex CLI is present and signed in. The old full wrapper was deleted in
+# #2131, but preflight kept pointing here, so every Codex review failed
+# preflight. That blocked the first managed install on a new machine, where
+# the Codex CLI is the only reviewer present before the toolkit is installed.
+set -euo pipefail
+die(){ printf 'ai-codex-review: %s\n' "$*" >&2; exit 1; }
+usage(){ printf 'usage: ai-codex-review doctor [--live]\n'; }
+
+codex_bin(){
+  if [ -n "${AI_REVIEW_SIMPLE_CODEX:-}" ]; then printf '%s' "$AI_REVIEW_SIMPLE_CODEX"; return; fi
+  command -v codex 2>/dev/null || true
+}
+
+doctor(){
+  local live=0 codex
+  case "${1:-}" in '') ;; --live) live=1 ;; *) usage >&2; exit 2 ;; esac
+  codex="$(codex_bin)"
+  [ -n "$codex" ] || die 'Codex command not found; install the Codex CLI and run `codex login`.'
+  "$codex" --version >/dev/null 2>&1 || die "Codex command did not run: $codex"
+  "$codex" login status >/dev/null 2>&1 || die 'Codex is not signed in; run `codex login`.'
+  if [ "$live" = 1 ]; then
+    local out err rc
+    err="$(mktemp)"
+    # Same model and effort as bin/ai-review-simple uses for real reviews.
+    set +e
+    out="$(printf 'Reply with exactly: PONG\n' | "$codex" exec --skip-git-repo-check --ephemeral --sandbox read-only \
+      -m "${AI_CODEX_MODEL:-gpt-6.2-astra}" -c "model_reasoning_effort=${AI_CODEX_EFFORT:-medium}" - 2>"$err")"
+    rc=$?
+    set -e
+    if [ "$rc" -ne 0 ]; then
+      # Keep Codex's own last error lines: preflight classifies quota and
+      # authentication failures from this text. Strip anything token-shaped.
+      tail -5 "$err" | sed -E 's/(sk-|eyJ)[A-Za-z0-9._-]{8,}/[redacted]/g' >&2
+      rm -f "$err"
+      die "Codex live probe failed (exit $rc)."
+    fi
+    rm -f "$err"
+    printf '%s' "$out" | grep -q PONG || die 'Codex live probe returned no answer.'
+  fi
+  printf 'PASS provider=codex sandbox=read-only command=%s\n' "$codex"
+}
+
+case "${1:-}" in
+  doctor) shift; doctor "$@" ;;
+  ''|-h|--help|help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

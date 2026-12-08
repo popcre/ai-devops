@@ -14,7 +14,7 @@ Read the summary; open a document only when it matches your task.
 
 | File | Status | Summary | Read when |
 |---|---|---|---|
-| [docs/ai-tools-cheat-sheet.md](ai-tools-cheat-sheet.md) | current | Cheat sheet of in-house ai-* commands such as ai-review with their usage lines. | Looking up which ai-* command to run and its flags |
+| [docs/ai-tools-cheat-sheet.md](ai-tools-cheat-sheet.md) | current | Cheat sheet of in-house ai-* commands such as ai-second-opinion with their usage lines. | Looking up which ai-* command to run and its flags |
 | [docs/architecture.md](architecture.md) | current | System design of the AI DevOps toolkit - reviewer concurrency safety, packet and verdict contracts, and component layout. | Understanding how the toolkit components fit together |
 | [docs/branch-workflow-for-non-programmer.md](branch-workflow-for-non-programmer.md) | current | Plain-English guide to branches, pull requests and safe habits for a non-programmer owner. | Explaining the branch and pull request workflow to Albert |
 | [docs/config-inventory.md](config-inventory.md) | current | Exhaustive map of where every AI-tool, shell, SSH and cloud config lives across Albert's machines. | Finding where a machine-level config lives and what manages it |

@@ -583,8 +583,9 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
             "-c", 'approval_policy="never"']
     if spec.get("model"):
         opts += ["-m", spec["model"]]
-    # Owner rule: low by default, medium allowed, never high or none.
-    effort = os.environ.get("AI_CODEX_EFFORT") or "low"
+    # Owner rule: medium by default (raised from low 2026-12-07), low allowed,
+    # never high or none.
+    effort = os.environ.get("AI_CODEX_EFFORT") or "medium"
     if effort not in ("low", "medium"):
         die(f"{provider}: AI_CODEX_EFFORT must be low or medium, not {effort!r}.", 2)
     opts += ["-c", f'model_reasoning_effort="{effort}"']
@@ -1011,7 +1012,9 @@ def main(argv):
         runs = [len(m) for m in __import__("re").findall(r"`{3,}", diff)]
         fence = "`" * max([3] + [n + 1 for n in runs])
         brief = read_prompt(args) if (args.prompt_file or args.text) else "Review this change."
-        prompt = brief + REVIEW_SUFFIX.format(base=base, fence=fence, diff=diff)
+        prompt = (ars.review_rules() + brief
+                  + REVIEW_SUFFIX.format(base=base, fence=fence, diff=diff)
+                  + ars.prior_findings_section(None))
         sdir, meta = start(p, None, repo, False, base,
                            route=route,
                            billing_id=billing_id)

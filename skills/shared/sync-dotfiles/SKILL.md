@@ -43,6 +43,7 @@ defaults, **and the secret/MCP/SSH plumbing** (Phase 2 of
 | Weekly read-only memory-health report | per-machine timer; exact schedule checked every run, repaired only when needed (step 6d) | Unix: `bin/ai-memory-health schedule-ensure`; Windows: existing `bin/ai-memory-health schedule` registration followed by native `schedule-check` through `bin/install-memory-health-task.ps1` → `bin/ai-memory-health` |
 | Secret plumbing (1Password token file, `mcp.env`), MCP launchers + token-free MCP wiring, SSH aliases, 916-alien key, Codex PATH | repo → machine, **checked every run (step 2)**; installed by the per-OS script when missing | `bin/setup-machine.ps1` (Windows) / `bin/setup-secrets.sh` (Ubuntu) |
 | GLM server (pinned OpenCode, agents, service, `ai-glm` on PATH) | repo → machine, **checked every run (step 2b)** via `ai-glm doctor`; installed/repaired when it fails | `bin/setup-opencode-glm.ps1` (Windows) / `bin/setup-opencode-glm.sh` (Ubuntu) |
+| Standalone ZCode CLI | repo → machine, **checked every run (step 2c)**; installs the pinned build when missing or outdated | `bin/setup-zcode-cli.sh` (Windows Git Bash and Ubuntu) |
 | Dropbox scripts | **retired — not a config source.** Never send anyone there | — |
 
 ## The installed copy is a build output — never edit it
@@ -116,6 +117,13 @@ skills,” run the full procedure below.
    stages agree with the pinned release, including supported capacity deferrals.
    Preserve capacity holds; installation does not prove
    provider credit availability. On failure, STOP and report — never force or reset.
+   **New machine:** if the installer refuses with "needs a pinned target and
+   one-use task gate authorization" and no managed launchers exist yet, this
+   is a first managed install. Run the `first-managed-install` route in
+   `docs/deployment.md` with `bin/ai-review-install --provider codex`: Codex
+   needs only its signed-in CLI, so the review does not depend on the reviewers
+   this sync is about to install. Then issue `authorize-install --first-install`
+   and rerun the installer with `-ExpectedHead`.
    **Ubuntu sudo password (any Ubuntu host or WSL distro where `sudo -n true` fails):**
    AI never has or resets the login password. Run `sudo -n true` first; ask for
    the password only if it fails. Write the candidate-worktree
@@ -223,6 +231,13 @@ skills,” run the full procedure below.
    The pinned OpenCode version lives in `config/opencode/version`; when a pull changes
    it, the setup script installs the new build and doctor verifies the running server
    matches. That is why this step runs on every sync and not only on a fresh machine.
+
+2c. **Reconcile the standalone ZCode CLI** on Windows and Ubuntu development
+   machines. Run `<repo>/bin/setup-zcode-cli.sh` in Git Bash on Windows and Bash
+   on Ubuntu. A current build returns immediately. Installation or repair builds
+   the pinned vendor source and verifies `zcode-cli --version` before reporting
+   success. Report a failed installation as incomplete. First-time account
+   setup uses `zcode-cli login zai --no-browser` and model selection in the CLI.
 
 3. **Memory is one transaction, and it runs at most once a day.** Step 7 does the
    whole round trip; there is no separate pull step. Memory is the slow half of a

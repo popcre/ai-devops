@@ -19,9 +19,9 @@ VERDICT: APPROVE
 VERDICT: REJECT
 VERDICT: REVISE
 
-Use APPROVE when the change is safe to merge as is, REJECT when it must not
-merge, and REVISE when it needs specific fixes first. Write the word VERDICT
-only on that last line.
+Use REVISE when Blocking findings need specific fixes and REJECT when the
+change must not merge at all. With only Notes, use APPROVE and list the
+Notes. Write the word VERDICT only on that last line.
 
 ## Review scope
 
