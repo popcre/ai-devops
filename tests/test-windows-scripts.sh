@@ -83,6 +83,12 @@ else bad "longest tracked path is $longest chars (Windows checkout risk)"; fi
 if git ls-files claude_chats | grep -q .; then bad "claude_chats/ is tracked again"; else ok "claude_chats/ is not tracked"; fi
 
 echo "== setup must not clone a second copy of itself =="
+if grep -Fq -- '--exec wslpath -a $AnsibleRepoPath' bin/configure-wsl-ansible-controller.ps1 &&
+   grep -Fq -- '--exec ansible-galaxy collection install -r "$linuxRepo/requirements.yml"' bin/configure-wsl-ansible-controller.ps1; then
+  ok "WSL passes Ansible paths without shell rewriting"
+else
+  bad "WSL rewrites the Windows Ansible path or the collection file path"
+fi
 for f in bin/setup-machine.ps1 bin/setup-opencode-glm.ps1; do
   if grep -q 'PSCommandPath' "$f"; then ok "$(basename "$f") defaults to its own checkout"
   else bad "$(basename "$f") does not derive RepoPath from its own location"; fi
