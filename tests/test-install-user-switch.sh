@@ -67,6 +67,36 @@ init_user_switch
 check 'AI_PRIVATE_CONFIG_HOME override keeps root context' '[ "${#AS_USER[@]}" = 0 ]'
 unset AI_PRIVATE_CONFIG_HOME
 
+# Audit #9: per-user reviewer stages run as SUDO_USER instead of skipping.
+eval "$(sed -n '/^dev_user_known() {/p' "$ROOT/install.sh")"
+eval "$(sed -n '/^as_dev_user() {/,/^}/p' "$ROOT/install.sh")"
+REPO_ROOT=/repo
+reviewer_fn() { echo "ran $1" > "$TMP/fn-out"; }
+reset; FAKE_UID=1000; SUDO_USER=alice; HOME=/home/self
+init_user_switch
+check 'non-root has a development user' 'dev_user_known'
+run_stage required "fn direct" as_dev_user reviewer_fn x
+check 'non-root reviewer function runs directly' '[ ! -e "$TMP/sudo-args" ] && [ "$(cat "$TMP/fn-out")" = "ran x" ]'
+reset; FAKE_UID=0; SUDO_USER=alice; HOME=/root
+init_user_switch
+check 'sudo with a known user has a development user' 'dev_user_known'
+run_stage required "fn as user" as_dev_user reviewer_fn x
+args="$(tr '\n' ' ' < "$TMP/sudo-args")"
+check 'reviewer function runs through the user switch' '[[ "$args" == "-u alice -H "*" REPO_ROOT=/repo bash -c "*"reviewer_fn"*" as_dev_user reviewer_fn x " ]]'
+reset; SUDO_USER=""
+init_user_switch
+check 'bare root has no development user' '! dev_user_known'
+for gate in 'if ! dev_user_known; then' 'if [ "$(uname -s)" = Linux ] && dev_user_known; then'; do
+  check "reviewer section gated on the development user: $gate" 'grep -Fxq "$gate" "$ROOT/install.sh"'
+done
+check 'no reviewer stage skips merely because the installer is root' '! grep -Fq "if [ \"\$(id -u)\" -eq 0 ]; then" "$ROOT/install.sh"'
+# The function body really reaches the switched shell and runs there.
+export TMP; sudo() { while [ "$1" != -- ]; do shift; done; shift; "$@"; }
+reset; FAKE_UID=0; SUDO_USER=alice
+init_user_switch
+run_stage required "real bash" as_dev_user reviewer_fn y
+check 'switched shell runs the exported function' '[ "$(cat "$TMP/fn-out")" = "ran y" ] && [ "${stage_results[0]}" = "PASS\trequired\treal bash" ]'
+
 check 'manifest records the invoking home' 'grep -Fq -- "--home \"\$INVOKING_HOME\" --source-sha" "$ROOT/install.sh"'
 check 'installer stops when the switch cannot be set up' 'grep -Fxq "init_user_switch || exit 1" "$ROOT/install.sh"'
 printf 'install-user-switch: %d passed, %d failed\n' "$pass" "$fail"
