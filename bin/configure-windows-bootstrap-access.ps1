@@ -54,10 +54,14 @@ if ([string]::IsNullOrWhiteSpace($PublicKeyPath)) {
   $gitBash = 'C:\Program Files\Git\bin\bash.exe'
   $resolver = Join-Path $RepoPath 'bin\ai-private-config'
   if (-not (Test-Path -LiteralPath $gitBash)) { throw "Git Bash is required at $gitBash." }
-  $PublicKeyPath = (& $gitBash $resolver path bootstrap_authorized_key | Select-Object -Last 1).Trim()
-  if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the protected bootstrap SSH key.' }
+  $resolvedKeyPath = & $gitBash $resolver path bootstrap_authorized_key | Select-Object -Last 1
+  if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($resolvedKeyPath)) {
+    throw 'Could not resolve the protected bootstrap SSH key.'
+  }
+  . (Join-Path $PSScriptRoot 'windows-git-bash-path.ps1')
+  $PublicKeyPath = ConvertFrom-GitBashPath -Path $resolvedKeyPath.Trim() -GitBashPath $gitBash
 }
-if (-not (Test-Path -LiteralPath $PublicKeyPath)) { throw "Missing protected public key: $PublicKeyPath" }
+if (-not (Test-Path -LiteralPath $PublicKeyPath -PathType Leaf)) { throw "Missing protected public key: $PublicKeyPath" }
 
 if (-not $TestOnly -and $capability.State -eq 'Installed') {
   Set-Service sshd -StartupType Automatic

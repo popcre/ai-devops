@@ -107,6 +107,7 @@ try {
   Remove-Item -LiteralPath $syncTestRoot -Recurse -Force
 }
 $remoteText = Get-Content -Raw $remoteAccess
+Assert ($remoteText -match '\$PublicKeyPath = ConvertFrom-GitBashPath -Path \$resolvedKeyPath\.Trim\(\)') 'bootstrap must translate the protected SSH key path before testing it on Windows'
 Assert ($remoteText -match 'OpenSSH\.Server~~~~0\.0\.1\.0') 'remote bootstrap must install Windows OpenSSH Server'
 Assert ($remoteText -match '100\.64\.0\.0/10') 'remote bootstrap must restrict SSH sources to Tailscale IPv4'
 Assert ($remoteText -match 'PasswordAuthentication no') 'remote bootstrap must enforce key-only SSH'
