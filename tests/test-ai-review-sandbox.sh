@@ -85,7 +85,7 @@ check "worktree_gets_a_sandbox_path"          "[ '$STAGE' != '$WT' ] && [ -d '$S
 check "worktree_sandbox_is_self_contained" \
   "[ -d '$STAGE/.git' ] && [ ! -f '$STAGE/.git' ] && git -C '$STAGE' status --porcelain >/dev/null"
 check "sandbox_git_dir_is_inside_the_boundary" \
-  "[ \"\$(cd \"\$(git -C '$STAGE' rev-parse --absolute-git-dir)\" && pwd -P)\" = \"\$(cd '$STAGE/.git' && pwd -P)\" ]"
+  "[ \"\$(git -C '$STAGE' rev-parse --absolute-git-dir)\" -ef '$STAGE/.git' ]"
 
 # Content fidelity: committed, uncommitted and untracked all reproduced.
 check "committed_worktree_content_present"    "grep -q committed-in-worktree '$STAGE/b.txt'"

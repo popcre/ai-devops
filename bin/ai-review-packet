@@ -158,6 +158,13 @@ test_progress() {
 }
 
 canon() { (cd "$1" 2>/dev/null && pwd -P) || die "no such directory: $1"; }
+# Directory identity for comparisons. Git Bash mounts the Windows user temp
+# folder at /tmp, and `pwd -P` keeps whichever spelling (/tmp/x or
+# /c/Users/.../Temp/x) the caller used, so compare Windows absolute forms.
+canon_key() {
+  local p; p="$(canon "$1")" || return 1
+  if command -v cygpath >/dev/null 2>&1; then cygpath -am "$p"; else printf '%s\n' "$p"; fi
+}
 
 # jq.exe on Windows ends every -r output line with CRLF (observed with jq 1.8.2
 # on Git-for-Windows hosts). Every `jq -r` text capture in this script is
@@ -272,7 +279,7 @@ retain_packet() { # retain_packet PACKET_DIR -> prints durable path; 0 on succes
   # live-source packet can never later claim to be isolated evidence.
   if [ -n "$root" ] && [ -n "$source" ] && [ "$source" != null ]; then
     if [ -d "$root" ] && [ -d "$source" ]; then
-      [ "$(canon "$root")" != "$(canon "$source")" ] && isolated=true
+      [ "$(canon_key "$root")" != "$(canon_key "$source")" ] && isolated=true
     elif [ "$root" != "$source" ]; then
       isolated=true
     fi
@@ -283,7 +290,7 @@ retain_packet() { # retain_packet PACKET_DIR -> prints durable path; 0 on succes
 
   # Retaining a packet that already sits at its durable destination must not
   # rm/cp onto its own input. Already-in-store only when that copy verifies.
-  if [ -d "$dest" ] && [ "$(canon "$dest")" = "$(canon "$d")" ]; then
+  if [ -d "$dest" ] && [ "$(canon_key "$dest")" = "$(canon_key "$d")" ]; then
     if retained_dest_verifies "$dest"; then
       printf '%s' "$dest"
       return 0
@@ -513,7 +520,7 @@ validate_identity() { # validate_identity JSON [REVIEW_ROOT]
     local review_source="$review"
     if jq -e '.code_only.mode == "code-only"' < "$file" >/dev/null 2>&1; then
       review_source="$source"
-    elif [ "$(canon "$review")" = "$(canon "$source")" ]; then
+    elif [ "$(canon_key "$review")" = "$(canon_key "$source")" ]; then
       # In-place build: the review root IS the sealed source. When that source
       # is itself a review snapshot (a repository test or nested review run
       # inside one), its marker names the PARENT checkout, which is not the
@@ -522,9 +529,9 @@ validate_identity() { # validate_identity JSON [REVIEW_ROOT]
     elif [ -f "$review/.ai-review-sandbox" ]; then
       review_source="$(head -1 "$review/.ai-review-sandbox")"
     fi
-    [ "$(canon "$review_source")" = "$(canon "$source")" ] || die "source-repository-mismatch"
+    [ "$(canon_key "$review_source")" = "$(canon_key "$source")" ] || die "source-repository-mismatch"
     [ "$(git -C "$review" rev-parse HEAD)" = "$head" ] || die "snapshot-head-mismatch"
-    if [ "$(canon "$review")" != "$(canon "$source")" ]; then
+    if [ "$(canon_key "$review")" != "$(canon_key "$source")" ]; then
       [ "$("$SCRIPT_DIR/ai-review-sandbox" digest "$review")" = "$digest" ] || die "snapshot-digest-mismatch"
     fi
     git -C "$review" cat-file -e "$base" || die "snapshot-base-missing"
@@ -551,10 +558,10 @@ validate_retained_identity() { # validate sealed snapshot without trusting moved
     git -C "$review" cat-file -e "$base" || die "snapshot-base-missing"
     return 0
   fi
-  [ "$(canon "$review")" != "$(canon "$source")" ] || die "retained-verification-requires-isolated-snapshot"
+  [ "$(canon_key "$review")" != "$(canon_key "$source")" ] || die "retained-verification-requires-isolated-snapshot"
   review_source="$review"
   [ ! -f "$review/.ai-review-sandbox" ] || review_source="$(head -1 "$review/.ai-review-sandbox")"
-  [ "$(canon "$review_source")" = "$(canon "$source")" ] || die "source-repository-mismatch"
+  [ "$(canon_key "$review_source")" = "$(canon_key "$source")" ] || die "source-repository-mismatch"
   [ "$(git -C "$review" rev-parse HEAD)" = "$head" ] || die "snapshot-head-mismatch"
   [ "$("$SCRIPT_DIR/ai-review-sandbox" digest "$review")" = "$digest" ] || die "snapshot-digest-mismatch"
   git -C "$review" cat-file -e "$base" || die "snapshot-base-missing"
@@ -570,7 +577,7 @@ publish_receipt() { # publish_receipt PACKET HASH
   source="$(jqr .repository "$pkt/identity.json")"
   [ ! -L "$source/.ai" ] && [ ! -L "$source/.ai/reviews" ] && [ ! -L "$receipt" ] || die "source-receipt-linked-path"
   parent="$(canon "$(dirname "$receipt")")"
-  [ "$parent" = "$(canon "$source")/.ai/reviews" ] || die "source-receipt-outside-reports"
+  [ "$(canon_key "$parent")" = "$(canon_key "$source")/.ai/reviews" ] || die "source-receipt-outside-reports"
   git -C "$source" check-ignore --no-index -q -- .ai/reviews/ || die "source-receipt-reports-not-ignored"
   tmp="$(mktemp "$parent/.source-receipt.XXXXXX")" || die "source-receipt-unavailable"
   jq -sS --arg hash "$hash" \

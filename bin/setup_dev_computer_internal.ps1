@@ -177,6 +177,16 @@ if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
     Step "winget is available."
 }
 
+# Windows long paths: the toolkit tests and Python tools nest temp folders
+# past 260 characters, which fail without this machine setting.
+$fsKey = "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem"
+if ((Get-ItemProperty -Path $fsKey -Name LongPathsEnabled -ErrorAction SilentlyContinue).LongPathsEnabled -ne 1) {
+    Set-ItemProperty -Path $fsKey -Name LongPathsEnabled -Value 1 -Type DWord
+    Step "Enabled Windows long paths."
+} else {
+    Step "Windows long paths already enabled."
+}
+
 # Helper: install a winget package if missing, upgrade it if present
 function Ensure-Winget($Id, $Name, $VerifyCmd = $null) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
