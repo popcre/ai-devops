@@ -83,6 +83,8 @@ mkdir -p "$fixture/bin" "$fixture/config" "$fixture/templates/system" \
   "$fixture/skills/claude/client-claude" "$fixture/skills/codex/client-codex" \
   "$fixture/skills/shared/shared-one/agents"
 cp "$REPO_ROOT/bin/ai-install-skills" "$fixture/bin/ai-install-skills"
+# The full Windows installer also requires the standalone reviewer runtime.
+printf '#!/usr/bin/env bash\nexit 0\n' > "$fixture/bin/setup-zcode-cli.sh"
 mkdir -p "$fixture/tools/lib" && cp "$REPO_ROOT/tools/lib/"{globals-common,path-identity}.sh "$fixture/tools/lib/"
 printf '%s\n' '---' 'name: client-claude' 'description: test' '---' > "$fixture/skills/claude/client-claude/SKILL.md"
 printf '%s\n' '---' 'name: client-codex' 'description: test' '---' > "$fixture/skills/codex/client-codex/SKILL.md"
