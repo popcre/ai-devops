@@ -61,7 +61,9 @@ authorization, then open `zcode-cli` and select a model.
 
 For a manual read-only second opinion, use `zcode-cli --mode plan
 --disallowed-tools "Bash Edit Write ApplyPatch" --prompt "<review request>"`.
-The registered GLM reviewer continues to use OpenCode.
+The registered GLM reviewer (`ai-glm`, the advisory CI reviewer and
+`ai-glm doctor --live`) runs through this same CLI and login, read-only in plan
+mode; it needs GLM-5.4 selected as the CLI's default model.
 
 ## ZCode desktop integration (Windows)
 

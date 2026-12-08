@@ -10,13 +10,14 @@ advice only (owner ruling 2026-10-29, #2104): nothing waits on GLM. The
 2026-09-17 independence ruling still binds: GLM never reviews GLM-orchestrated
 (ZCode) work.
 
-`ai-glm` is a thin entry to `bin/ai-second-opinion glm`, the same OpenCode path
-and provider definition the advisory CI reviewer uses. Every call runs on a
+`ai-glm` is a thin entry to `bin/ai-second-opinion glm`, the same path and
+provider definition the advisory CI reviewer uses: the ZCode CLI on Albert's
+subscription login (`zcode-cli login zai`), GLM-5.4 as its default model. Every call runs on a
 private copy of the repository (HEAD plus uncommitted changes, no git remote);
 your checkout is never touched.
 
 ```bash
-ai-glm doctor [--live]                         # key and OpenCode present; --live makes one tiny call
+ai-glm doctor [--live]                         # ZCode CLI and GLM-5.4 selected; --live makes one tiny call
 ai-glm ask "Is this retry loop bounded?"       # one-shot question about the current repo
 ai-glm new <name> --prompt-file "$brief"       # start a named read-only session
 ai-glm ask <name> --prompt-file "$next"        # continue that same session

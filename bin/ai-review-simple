@@ -72,26 +72,16 @@ MAX_DIFF, MAX_STAT, MAX_FINDINGS = 300_000, 20_000, 4000
 MAX_SAVED_FINDINGS = 60_000  # under GitHub's 65,536-character issue body
 
 # Provider facts for the advisory CI reviewer and bin/ai-second-opinion
-# (ai-glm, ai-muse, ai-deepseek), from config/opencode-*/opencode.json. GLM uses
-# OpenCode's built-in
-# zai-coding-plan provider (no custom block), keyed by ZHIPU_API_KEY.
+# (ai-glm, ai-muse, ai-deepseek). Owner ruling 2026-12-08: GLM-5.4 runs in the
+# ZCode CLI on Albert's subscription login (`zcode-cli login zai`; no key file),
+# and Muse runs in Meta's Muse Code (routes muse-meta, then muse-openrouter, in
+# config/reviewer-routes.json).
+GLM_MODEL = "GLM-5.4"
 PROVIDERS = {
-    "muse": {
-        "model": "meta-model-api/muse-spark-1.3-contributor",
-        "key_file": "muse-api-key", "key_env": "MODEL_API_KEY",
-        "override": "AI_MUSE_KEY", "timeout": 1200,
-        "provider": {"meta-model-api": {
-            "npm": "@ai-sdk/openai", "name": "Meta Model API",
-            "options": {"baseURL": "https://api.meta.ai/v1",
-                        "apiKey": "{env:MODEL_API_KEY}"},
-            "models": {"muse-spark-1.3-contributor": {
-                "name": "Muse Spark 1.3 Contributor",
-                "limit": {"context": 1048576, "output": 65536}}}}},
-    },
     "glm": {
-        "model": "zai-coding-plan/glm-5.4", "variant": "high",
-        "key_file": "zai-coding-plan-key.json", "key_env": "ZHIPU_API_KEY",
-        "override": "ZAI_API_KEY", "timeout": 1200, "provider": {},
+        "engine": "zcode", "model": GLM_MODEL,
+        "key_file": None, "key_env": None, "override": None,
+        "timeout": 1200, "provider": None,
     },
     "antigravity": {
         "engine": "antigravity",
@@ -111,13 +101,19 @@ PROVIDERS = {
         "timeout": 1200, "provider": None,
     },
 }
-
-# Candidate reviewer entries built from the shared route registry
-# (config/reviewer-routes.json; #2549/#2550). Explicitly selectable, never in
-# ROTATION: existing defaults are unchanged. The deepseek-openrouter route
-# swaps the engine per call; see spec_for().
+# Rollback only: AI_GLM_ENGINE=opencode restores the earlier OpenCode GLM
+# connection (zai-coding-plan key file, OpenCode's built-in provider).
+if os.environ.get("AI_GLM_ENGINE") == "opencode":
+    PROVIDERS["glm"] = {
+        "model": "zai-coding-plan/glm-5.4", "variant": "high",
+        "key_file": "zai-coding-plan-key.json", "key_env": "ZHIPU_API_KEY",
+        "override": "ZAI_API_KEY", "timeout": 1200, "provider": {},
+    }
+# Plain "muse" is the direct Meta connection with no failover; the candidate
+# route entries come from the shared route registry (#2549/#2550).
+PROVIDERS["muse"] = dict(RR.route_spec("muse-meta"), route=None)
 for _rid in ("muse-openrouter",):
-    _spec = RR.opencode_spec(_rid)
+    _spec = RR.route_spec(_rid)
     PROVIDERS[_spec["route"]] = _spec
 del _rid, _spec
 # The direct DeepSeek API account is retired (owner ruling 2026-12-08): the
@@ -138,6 +134,10 @@ DEEPSEEK_IMPLEMENT = dict(PROVIDERS["deepseek"], engine="opencode", route=None,
                           model=_ds_impl["model"],
                           provider=RR.opencode_provider_block(_ds_impl))
 del _ds, _ds_impl
+# Engines that sign in on their own (no key file, no OpenCode profile).
+SIGNED_IN_ENGINES = ("antigravity", "codex", "zcode")
+# Engines that run without an OpenCode profile in the review workspace.
+NO_PROFILE_ENGINES = SIGNED_IN_ENGINES + ("muse-code",)
 
 
 def spec_for(provider, route=None):
@@ -477,6 +477,137 @@ def resolve_antigravity():
     return None
 
 
+def resolve_zcode():
+    """The standalone ZCode CLI as (argv prefix, extra env), or None.
+
+    Override AI_REVIEW_SIMPLE_ZCODE (tests). Otherwise the pinned build that
+    bin/setup-zcode-cli.sh installs, run the way bin/zcode-cli runs it: its own
+    node, its private state directory and credential secret, so the login from
+    `zcode-cli login zai` is the one used."""
+    override = os.environ.get("AI_REVIEW_SIMPLE_ZCODE")
+    if override:
+        return ([override], {}) if os.path.isfile(override) else None
+    try:
+        with open(os.path.join(ROOT, "config", "zcode-cli.tsv"), encoding="utf-8") as fh:
+            revision = fh.read().splitlines()[1].split("\t")[0].strip()
+    except (OSError, IndexError):
+        return None
+    home = os.environ.get("USERPROFILE") if os.name == "nt" else None
+    root = os.path.join(home or os.path.expanduser("~"), ".local", "share", "ai-devops", "zcode-cli")
+    node = os.path.join(root, revision, "node.exe" if os.name == "nt" else "node")
+    bundle = os.path.join(root, revision, "dist", "zcode.cjs")
+    if not (os.path.isfile(node) and os.access(node, os.X_OK) and os.path.isfile(bundle)):
+        return None
+    state = os.environ.get("ZCODE_DATA_BASE_DIR") or os.path.join(root, "state")
+    extra = {"ZCODE_DATA_BASE_DIR": state}
+    for n in ("ZCODE_CREDENTIAL_SECRET", "ZCODE_CREDENTIAL_SECRET_FILE"):
+        if os.environ.get(n):
+            extra[n] = os.environ[n]
+    if len(extra) == 1:
+        extra["ZCODE_CREDENTIAL_SECRET_FILE"] = os.path.join(state, "credential-secret")
+    return [node, bundle], extra
+
+
+def zcode_configured_model(extra):
+    """ZCode's selected default model id (its CLI has no per-run model flag)."""
+    state = (extra or {}).get("ZCODE_DATA_BASE_DIR")
+    if not state:
+        return None
+    try:
+        with open(os.path.join(state, ".zcode", "v2", "provider_config.json"), encoding="utf-8") as fh:
+            sel = json.load(fh)["config"]["defaultModelSelection"]
+        return sel.get("modelId")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def zcode_env(extra):
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1"}
+    for n in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "LANG", "TMPDIR", "TEMP", "TMP",
+              "SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "WINDIR", "SSL_CERT_FILE",
+              "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "AI_REVIEW_SIMPLE_FAKE_STATE"):
+        if os.environ.get(n):
+            env[n] = os.environ[n]
+    env.update(extra or {})
+    return env
+
+
+ZCODE_READONLY_TOOLS = "Bash,Edit,Write,ApplyPatch"
+ZCODE_WRITE_DENIED_TOOLS = "Bash"
+ZCODE_ATTACHED_PROMPT = ("The attached file is the whole request. Read it and follow it "
+                         "exactly; answer here.")
+
+
+def zcode_command(prefix, work, prompt_file, writable=False, resume=None):
+    """One headless ZCode turn. The request travels as an attached file, never
+    on the command line; plan mode plus a tool denylist keeps reads read-only
+    (the CLI has no allowlist), and implementation gets file edits but no shell."""
+    cmd = list(prefix) + ["-p", ZCODE_ATTACHED_PROMPT, "--attach", prompt_file, "--json",
+                          "--cwd", work, "--mode", "edit" if writable else "plan",
+                          "--disallowed-tools",
+                          ZCODE_WRITE_DENIED_TOOLS if writable else ZCODE_READONLY_TOOLS]
+    if resume:
+        cmd += ["--resume", resume]
+    return cmd
+
+
+def read_zcode_result(stdout):
+    """Parse `zcode --json` stdout into (response, session id, error).
+
+    Completion is the JSON document parsing, a non-empty response and
+    projection.status == "idle" (bin/ai-zcode output contract)."""
+    text = stdout or ""
+    data = None
+    start = text.find("{")
+    while start != -1 and data is None:
+        try:
+            data = json.loads(text[start:])
+        except ValueError:
+            start = text.find("\n{", start + 1)
+            start = start + 1 if start != -1 else -1
+    if not isinstance(data, dict):
+        return "", None, text.strip()[:500] or "empty output"
+    sid = data.get("sessionId") or None
+    response = data.get("response") if isinstance(data.get("response"), str) else ""
+    status = (data.get("projection") or {}).get("status")
+    if status != "idle" or not response.strip():
+        err = data.get("error")
+        return "", sid, str(err or f"status={status or 'unknown'}")[:500]
+    return response, sid, ""
+
+
+def muse_code_env(xdg):
+    """A minimal Muse Code environment with private config, data and session stores."""
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1"}
+    for n in ("HOME", "USERPROFILE", "LANG", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "SYSTEMDRIVE",
+              "COMSPEC", "PATHEXT", "WINDIR", "SSL_CERT_FILE", "SSL_CERT_DIR",
+              "NODE_EXTRA_CA_CERTS", "AI_REVIEW_SIMPLE_FAKE_STATE"):
+        if os.environ.get(n):
+            env[n] = os.environ[n]
+    for n in ("CONFIG", "DATA", "STATE", "CACHE"):
+        env[f"XDG_{n}_HOME"] = os.path.join(xdg, n.lower())
+        os.makedirs(env[f"XDG_{n}_HOME"], exist_ok=True)
+    return env
+
+
+def write_private(path, text):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+def kill_tree(proc):
+    try:
+        if hasattr(os, "killpg"):
+            os.killpg(proc.pid, signal.SIGKILL)
+        elif os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+        else:
+            proc.kill()
+    except OSError:
+        pass
+
+
 def read_antigravity_result(stdout):
     """Parse `agy --output-format json` stdout into (response, conversation_id, error).
 
@@ -684,7 +815,7 @@ def make_workspace(repo, head, provider, tmp, spec=None, cache=None, affinity_id
                 os.chmod(p, stat.S_IRUSR | stat.S_IRGRP)
     home = os.path.join(tmp, "home")
     os.makedirs(home)
-    if spec.get("engine") in ("antigravity", "codex"):
+    if spec.get("engine") in NO_PROFILE_ENGINES:
         return work, home
     if spec.get("engine") == "deepseek-harness":
         # A fresh private harness profile: only this route's adapter and model.
@@ -718,6 +849,10 @@ def run_once(provider, prompt, work, home, tmp, key, timeout, spec=None, observe
         return run_codex_once(spec, prompt, work, tmp, timeout, observe=observe)
     if spec.get("engine") == "deepseek-harness":
         return run_harness_once(spec, prompt, work, tmp, key, timeout, observe=observe)
+    if spec.get("engine") == "zcode":
+        return run_zcode_once(spec, prompt, work, tmp, timeout, observe=observe)
+    if spec.get("engine") == "muse-code":
+        return run_muse_code_once(spec, prompt, work, tmp, key, timeout, observe=observe)
     oc = resolve_opencode()
     if not oc:
         return None, "", "local: opencode binary not found", None
@@ -890,6 +1025,78 @@ def run_harness_once(spec, prompt, work, tmp, key, timeout, observe=None):
                                               + problem[:500]).strip(), harness_cache_receipts(out)
 
 
+def run_zcode_once(spec, prompt, work, tmp, timeout, observe=None):
+    """One read-only GLM attempt in the ZCode CLI on the host's ZCode login."""
+    found = resolve_zcode()
+    if not found:
+        return None, "", "local: ZCode CLI not found (run bin/setup-zcode-cli.sh)", None
+    prefix, extra = found
+    if not os.environ.get("AI_REVIEW_SIMPLE_ZCODE"):
+        model = zcode_configured_model(extra)
+        if model != spec["model"]:
+            return None, "", (f"local: ZCode default model is {model or 'not selected'}, not "
+                              f"{spec['model']}; select it in zcode-cli"), None
+    prompt_file = os.path.join(tmp, "zcode-request.md")
+    write_private(prompt_file, prompt)
+    proc = subprocess.Popen(zcode_command(prefix, work, prompt_file), cwd=work, env=zcode_env(extra),
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                            start_new_session=hasattr(os, "killpg"))
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_tree(proc)
+        if observe:
+            observe("", "timeout")
+        return None, "", f"timeout after {timeout}s", None
+    response, _sid, ev_err = read_zcode_result(out)
+    verdict = parse_verdict(response)
+    if observe:
+        observe(out, "verdict" if verdict else "failed")
+    if verdict:
+        return verdict, final_report(response, response), None, {"read": None, "write": None}
+    problem = redact("\n".join(x for x in (ev_err, (err or "")[-2000:]) if x.strip()))
+    if is_credit_error(problem):
+        return None, final_report(response, response), "out-of-credit: " + problem[:500], None
+    return None, final_report(response, response), (f"no verdict (exit {proc.returncode}): "
+                                                    + problem[:500]).strip(), None
+
+
+def run_muse_code_once(spec, prompt, work, tmp, key, timeout, observe=None):
+    """One read-only Muse attempt in Meta's pinned Muse Code (no writes, no shell)."""
+    muse = RR.resolve_muse_code()
+    if not muse:
+        return None, "", "local: pinned Muse Code not installed or hash mismatch", None
+    import uuid
+    prompt_file = os.path.join(tmp, "muse-request.md")
+    write_private(prompt_file, prompt)
+    cmd = RR.muse_code_command(muse, spec, work, prompt_file, str(uuid.uuid4()))
+    env = muse_code_env(os.path.join(tmp, "muse-xdg"))
+    RR.seed_muse_code_catalog(spec, env["XDG_DATA_HOME"])
+    proc = subprocess.Popen(cmd, cwd=work, env=env,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding="utf-8", errors="replace",
+                            start_new_session=hasattr(os, "killpg"))
+    try:
+        out, err = proc.communicate(key + "\n", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_tree(proc)
+        if observe:
+            observe("", "timeout")
+        return None, "", f"timeout after {timeout}s", None
+    final, _sid, ev_err = RR.read_muse_code_events(out, spec["model"].split("/", 1)[1])
+    verdict = parse_verdict(final)
+    if observe:
+        observe(out, "verdict" if verdict else "failed")
+    if verdict:
+        return verdict, final_report(final, final), None, {"read": None, "write": None}
+    problem = redact("\n".join(x for x in (ev_err, (err or "")[-2000:]) if x.strip()), key)
+    if is_credit_error(problem):
+        return None, final_report(final, final), "out-of-credit: " + problem[:500], None
+    return None, final_report(final, final), (f"no verdict (exit {proc.returncode}): "
+                                              + problem[:500]).strip(), None
+
+
 CODEX_READONLY_RULE = (
     "Read-only review: read and search files only. Do not edit, create or "
     "delete files and do not run commands that change anything.\n\n"
@@ -1060,8 +1267,8 @@ def review(args):
         return finish(2)
     result["head"] = head
     key = None
-    # Antigravity and Codex use the host's own sign-in, not an API key file.
-    if spec.get("engine") not in ("antigravity", "codex"):
+    # Antigravity, Codex and ZCode use the host's own sign-in, not an API key file.
+    if spec.get("engine") not in SIGNED_IN_ENGINES:
         key = read_key(spec)
         if not key:
             result["error"] = "local: credential missing"
