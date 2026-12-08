@@ -790,6 +790,9 @@ FAKE_MUSE_CODE = textwrap.dedent("""\
     if mode == "fail-meta" and not any(a.startswith("endpoint_transport=") for a in args):
         ev("run.terminal.failed", {"terminal": "failed", "text": "", "reason": "API error 401: invalid api key"})
         sys.exit(1)
+    if mode == "hang-meta" and not any(a.startswith("endpoint_transport=") for a in args):
+        import time
+        time.sleep(60)
     text = "READY" if "READY" in request else "MUSE ANSWER\\nVERDICT: APPROVE"
     ev("run.terminal.completed", {"terminal": "completed", "text": text, "reason": None})
 """)
@@ -945,6 +948,77 @@ class ProductionEngines(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("muse-code:", r.stdout)
             self.assertIn("live: READY", r.stdout)
+
+    def edit_meta(self, provider, name, **changes):
+        path = os.path.join(self.tmp, "so", provider, name, "meta.json")
+        meta = json.load(open(path))
+        meta.update(changes)
+        meta.pop("engine", None)
+        with open(path, "w") as fh:
+            json.dump(meta, fh)
+        return meta
+
+    def test_legacy_opencode_glm_session_is_seeded_once_in_zcode(self):
+        self.assertEqual(self.run_tool("glm", "new", "lg", "first question").returncode, 0)
+        # A session saved before #3269: OpenCode id, no engine recorded.
+        self.edit_meta("glm", "lg", session="ses_oldopencode")
+        r = self.run_tool("glm", "ask", "lg", "second question")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.run_tool("glm", "ask", "lg", "third question")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        _first, seeded, resumed = self.calls("zcode-calls.jsonl")
+        self.assertNotIn("--resume", seeded["args"])
+        self.assertIn("first question", seeded["request"])  # saved visible turn replayed
+        self.assertIn("New request: second question", seeded["request"])
+        self.assertEqual(resumed["args"][resumed["args"].index("--resume") + 1], "sess_fake1")
+        self.assertNotIn("first question", resumed["request"])
+        meta = json.load(open(os.path.join(self.tmp, "so", "glm", "lg", "meta.json")))
+        self.assertEqual((meta["engine"], meta["session"]), ("zcode", "sess_fake1"))
+
+    def test_legacy_opencode_muse_session_replays_visible_turns_once(self):
+        self.assertEqual(self.run_tool("muse", "new", "lm", "first question").returncode, 0)
+        self.edit_meta("muse", "lm", session="ses_oldopencode")
+        self.assertEqual(self.run_tool("muse", "ask", "lm", "second question").returncode, 0)
+        self.assertEqual(self.run_tool("muse", "ask", "lm", "third question").returncode, 0)
+        _first, seeded, resumed = self.calls("muse-calls.jsonl")
+        sid = lambda c: c["args"][c["args"].index("--session-id") + 1]
+        self.assertNotEqual(sid(seeded), "ses_oldopencode")
+        self.assertIn("Request: first question", seeded["request"])
+        self.assertIn("New request: second question", seeded["request"])
+        self.assertEqual(sid(resumed), sid(seeded))
+        self.assertNotIn("first question", resumed["request"])
+        meta = json.load(open(os.path.join(self.tmp, "so", "muse", "lm", "meta.json")))
+        self.assertEqual((meta["engine"], meta["session"]), ("muse-code", sid(seeded)))
+
+    def test_muse_without_meta_key_fails_over_and_doctor_accepts_the_fallback(self):
+        os.remove(os.path.join(self.tmp, "secrets", "muse-api-key"))
+        r = self.run_tool("muse", "new", "nk", "question")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        (routed,) = self.calls("muse-calls.jsonl")
+        self.assertEqual(routed["key"], "or-key-2")
+        r = self.run_tool("muse", "doctor", "--live")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("muse-meta key: MISSING", r.stdout)
+        self.assertIn("muse-openrouter key: present", r.stdout)
+        self.assertIn("live: READY", r.stdout)
+        os.remove(os.path.join(self.tmp, "secrets", "openrouter-reviewer-key"))
+        self.assertEqual(self.run_tool("muse", "doctor").returncode, 3)
+
+    def test_muse_meta_timeout_fails_over_to_openrouter(self):
+        with open(os.path.join(self.state, "muse-mode"), "w") as fh:
+            fh.write("hang-meta")
+        self.env["AI_SECOND_OPINION_TIMEOUT"] = "5"
+        r = self.run_tool("muse", "new", "to", "question")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("MUSE ANSWER", r.stdout)
+        direct, routed = self.calls("muse-calls.jsonl")
+        self.assertEqual((direct["key"], routed["key"]), ("meta-key-1", "or-key-2"))
+
+    def test_glm_store_key_reports_subscription_login(self):
+        r = subprocess.run([sys.executable, TOOL, "glm", "store-key"], cwd=self.repo, env=self.env,
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("subscription login", r.stdout)
 
     def test_deepseek_doctor_checks_harness_and_live_turn_key(self):
         dsh = write_fake(os.path.join(self.tmp, "dsh"), "#!/usr/bin/env python3\n")

@@ -23,10 +23,20 @@ the `popcre` organization.
 Metadata per repository (`meta/<owner>/<repo>/`): issues, issue comments,
 pull requests, PR review comments, releases, labels, milestones, repo settings.
 Mirrors fetch without pruning, so a branch deleted on GitHub stays in the backup.
-A new mirror (for example on a rebuilt host) starts from the archived bundle
-(local, then Dropbox, then NAS) and fetches every Git LFS object; if the NAS
-cannot be read, that repository fails rather than overwrite its archive.
-Dropbox is never pruned unless a complete run sets `GITHUB_BACKUP_DROPBOX_PRUNE=1`.
+A new code or wiki mirror (for example on a rebuilt host) is built from every
+archived bundle (local, Dropbox and NAS together): a ref kept by any copy is
+kept, and the newer of two fast-forward copies wins. When two copies hold
+diverged histories of one ref (for example a force-pushed PR branch), the other
+copy's version is kept as `refs/backup-conflicts/<source>/<ref>`, logged once,
+and the run goes on. If an archive cannot be read, that repository fails and
+its archives are left untouched. A new mirror also fetches every Git LFS object.
+The NAS unpacks each copy into `.incoming/` and moves files into place only
+after the whole transfer arrived, so an interrupted copy keeps the last good
+bundle.
+Dropbox is never pruned unless a complete run sets `GITHUB_BACKUP_DROPBOX_PRUNE=1`,
+and even then not on a host with no `.repo-count` baseline from an earlier run,
+nor when fewer repositories are listed than Dropbox archives (add
+`GITHUB_BACKUP_ACCEPT_SHRINK=1` to accept that drop).
 Metadata files are replaced only after a complete download, so a failed API
 call never wipes the last good copy. A repository with no commits gets a
 `<repo>.bundle.empty` marker instead of a bundle.

@@ -1444,5 +1444,72 @@ class CacheQualificationTests(SecondOpinionRouteTests):
         self.assertTrue(impl["model"].startswith("openrouter-deepseek/deepseek/"))
 
 
+class OpenRouterCreditTests(unittest.TestCase):
+    """DeepSeek credit is the OpenRouter reviewer key's credit (direct account
+    retired 2026-12-08); no figure leaves the reader."""
+
+    @staticmethod
+    def opener(responses):
+        import io
+        import urllib.error
+
+        seen = []
+
+        def open_request(request, timeout=None):
+            seen.append((request.full_url, request.get_header("Authorization")))
+            status, body = responses[request.full_url]
+            if status != 200:
+                raise urllib.error.HTTPError(request.full_url, status, "x", {}, io.BytesIO(b"{}"))
+            return io.BytesIO(json.dumps(body).encode())
+        return open_request, seen
+
+    def read(self, responses):
+        import deepseek_balance
+        import reviewer_credit_watch
+        import datetime
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+        open_request, seen = self.opener(responses)
+        value = deepseek_balance.observation("sk-or-test", opener=open_request, now=now)
+        self.assertNotIn("sk-or-test", json.dumps(value))
+        self.assertTrue(all(auth == "Bearer sk-or-test" for _url, auth in seen))
+        return value, reviewer_credit_watch.normalize("deepseek", value, now), seen
+
+    KEY = "https://openrouter.ai/api/v1/key"
+    CREDITS = "https://openrouter.ai/api/v1/credits"
+
+    def test_available_when_key_limit_and_account_credits_remain(self):
+        raw, watched, seen = self.read({self.KEY: (200, {"data": {"limit_remaining": 12.5}}),
+                                        self.CREDITS: (200, {"data": {"total_credits": 50, "total_usage": 1.2}})})
+        self.assertEqual((watched["state"], watched["reason"]), ("available", "reported-capacity"))
+        self.assertEqual([u for u, _a in seen], [self.KEY, self.CREDITS])
+        self.assertNotIn("12.5", json.dumps(raw))
+
+    def test_exhausted_by_key_limit_account_credits_or_402(self):
+        cases = ({self.KEY: (200, {"data": {"limit_remaining": 0, "effective_budget": {"resets_at": "2099-01-01T00:00:00Z"}}})},
+                 {self.KEY: (200, {"data": {"limit_remaining": None}}),
+                  self.CREDITS: (200, {"data": {"total_credits": 5, "total_usage": 5}})},
+                 {self.KEY: (402, None)})
+        for responses in cases:
+            _raw, watched, _seen = self.read(responses)
+            self.assertEqual((watched["state"], watched["reason"]), ("exhausted", "reported-exhaustion"))
+
+    def test_key_without_account_credit_access_uses_its_own_limit(self):
+        _raw, watched, _seen = self.read({self.KEY: (200, {"data": {"limit_remaining": 3}}),
+                                          self.CREDITS: (403, None)})
+        self.assertEqual(watched["state"], "available")
+
+    def test_auth_failure_and_malformed_reply_stay_unknown(self):
+        for responses in ({self.KEY: (401, None)}, {self.KEY: (200, {"nodata": 1})}):
+            _raw, watched, _seen = self.read(responses)
+            self.assertEqual(watched["state"], "unknown")
+
+    def test_credit_watch_reads_balance_not_the_retired_account(self):
+        with open(os.path.join(ROOT, "bin", "ai-deepseek-agent"), encoding="utf-8") as fh:
+            agent = fh.read()
+        self.assertNotIn("No direct balance to read", agent)
+        self.assertIn('key_store_ok "$OR_KEY_STORE"', agent.split("  balance)\n", 2)[-1][:600])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

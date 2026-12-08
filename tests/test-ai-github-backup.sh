@@ -35,7 +35,7 @@ fi
 # Transient error: the first pulls call fails once, then GitHub answers.
 if [ -n "${FLAKY_PULLS:-}" ] && [ ! -f "$FLAKY_PULLS" ]; then case "$1" in repos/acme/app/pulls\?*) : > "$FLAKY_PULLS"; exit 1 ;; esac; fi
 case "$1" in
-  user/repos*) printf 'acme/app\tfalse\n' ;;
+  user/repos*) printf 'acme/app\t%s\n' "${WIKI:-false}" ;;
   repos/acme/app) echo '{"full_name":"acme/app"}' ;;
   repos/acme/app/issues\?*) echo '[{"number":1,"title":"bug"}]'; echo '[{"number":2,"title":"page2"}]' ;;
   repos/acme/app/*) echo '[]' ;;
@@ -138,8 +138,15 @@ GITHUB_BACKUP_FAIL_META=1 GITHUB_BACKUP_DROPBOX_PRUNE=1 bash "$tool" run >/dev/n
 check "incomplete run keeps existing Dropbox bundles" '[ -f "$work/dropbox/bundles/old/gone.bundle" ]'
 bash "$tool" run >/dev/null 2>&1
 check "complete run keeps Dropbox bundles by default" '[ -f "$work/dropbox/bundles/old/gone.bundle" ]'
-GITHUB_BACKUP_DROPBOX_PRUNE=1 bash "$tool" run >/dev/null 2>&1
-check "complete run prunes Dropbox when asked" '[ ! -e "$work/dropbox/bundles/old/gone.bundle" ]'
+# Pruning needs a local repository-count baseline (a rebuilt host has none)
+# and a list at least as large as the archived set, unless the drop is accepted.
+rm -f "$work/root/.repo-count"
+GITHUB_BACKUP_DROPBOX_PRUNE=1 GITHUB_BACKUP_ACCEPT_SHRINK=1 bash "$tool" run >"$work/out-nobase" 2>&1
+check "no repository-count baseline keeps Dropbox unpruned" '[ -f "$work/dropbox/bundles/old/gone.bundle" ] && grep -q "no repository-count baseline" "$work/out-nobase"'
+GITHUB_BACKUP_DROPBOX_PRUNE=1 bash "$tool" run >"$work/out-fewer" 2>&1
+check "list smaller than the archived set keeps Dropbox unpruned" '[ -f "$work/dropbox/bundles/old/gone.bundle" ] && grep -q "1 repositories listed but 2 archived" "$work/out-fewer"'
+GITHUB_BACKUP_DROPBOX_PRUNE=1 GITHUB_BACKUP_ACCEPT_SHRINK=1 bash "$tool" run >/dev/null 2>&1
+check "complete run prunes Dropbox when asked and the drop is accepted" '[ ! -e "$work/dropbox/bundles/old/gone.bundle" ]'
 
 # A rebuilt host (no mirror, no local bundle) starts from the archived bundle,
 # so a branch deleted on GitHub before the rebuild is not lost.
@@ -197,6 +204,48 @@ check "unsynced default Dropbox folder fails the run" '[ $rc -ne 0 ] && grep -q 
 : > "$HOME/Dropbox/.dropbox"
 env -u GITHUB_BACKUP_DROPBOX bash "$tool" run >/dev/null 2>&1
 check "synced default Dropbox folder receives the copy" '[ $? -eq 0 ] && [ -f "$HOME/Dropbox/backups/github/bundles/acme/app.bundle" ]'
+
+# A rebuilt host reconciles refs across ALL archives, not the first one found.
+mkbundle() { # out-bundle ref message
+  rm -rf "$work/t"; git clone -q --mirror "$m" "$work/t"
+  git -C "$work/t" update-ref "$2" "$(git -C "$work/t" commit-tree -p HEAD -m "$3" 'HEAD^{tree}')"
+  mkdir -p "$(dirname "$1")"; git -C "$work/t" bundle create -q "$1" --all 2>/dev/null
+}
+mkbundle "$work/dropbox/bundles/acme/app.bundle" refs/heads/only-dropbox d1
+mkbundle "$work/nas/bundles/acme/app.bundle" refs/heads/only-nas n1
+rm -rf "$m" "$work/root/bundles"
+bash "$tool" run >/dev/null 2>&1; rc=$?
+check "rebuilt mirror keeps unique refs from every archive" '[ $rc -eq 0 ] && git -C "$m" rev-parse -q --verify refs/heads/only-dropbox >/dev/null && git -C "$m" rev-parse -q --verify refs/heads/only-nas >/dev/null && heads "$work/nas/bundles/acme/app.bundle" | grep -q only-dropbox'
+mkbundle "$work/dropbox/bundles/acme/app.bundle" refs/heads/clash c1
+mkbundle "$work/nas/bundles/acme/app.bundle" refs/heads/clash c2
+cp "$work/dropbox/bundles/acme/app.bundle" "$work/dbx.keep"; cp "$work/nas/bundles/acme/app.bundle" "$work/nas.keep"
+rm -rf "$m" "$work/root/bundles"
+bash "$tool" run >"$work/out-clash" 2>&1; rc=$?
+check "diverged archived histories keep both versions and the run succeeds" '[ $rc -eq 0 ] && grep -q "diverged histories of refs/heads/clash" "$work/out-clash" && [ "$(git -C "$m" rev-parse refs/heads/clash)" = "$(heads "$work/dbx.keep" | grep refs/heads/clash | cut -d" " -f1)" ] && [ "$(git -C "$m" rev-parse refs/backup-conflicts/nas/heads/clash)" = "$(heads "$work/nas.keep" | grep refs/heads/clash | cut -d" " -f1)" ] && heads "$work/nas/bundles/acme/app.bundle" | grep -q refs/backup-conflicts/nas/heads/clash'
+
+# A rebuilt host's wiki mirror is seeded from the archived wiki bundles too.
+git init -q --bare "$work/gh/acme/app.wiki.git"
+git clone -q "$work/gh/acme/app.wiki.git" "$work/wsrc" 2>/dev/null
+( cd "$work/wsrc" && echo home > Home.md && git add Home.md && git commit -qm wiki && git push -q origin HEAD ) 2>/dev/null
+wm="$work/root/mirrors/acme/app.wiki.git"
+WIKI=true bash "$tool" run >/dev/null 2>&1
+git -C "$wm" update-ref refs/heads/archived-wiki HEAD
+WIKI=true bash "$tool" run >/dev/null 2>&1
+rm -rf "$wm" "$work/root/bundles"
+WIKI=true bash "$tool" run >/dev/null 2>&1; rc=$?
+check "rebuilt wiki mirror keeps an archived wiki branch" '[ $rc -eq 0 ] && git -C "$wm" rev-parse -q --verify refs/heads/archived-wiki >/dev/null && heads "$work/dropbox/bundles/acme/app.wiki.bundle" | grep -q archived-wiki'
+
+# An interrupted NAS transfer never leaves a truncated bundle over the last good one.
+( cd "$work/src" && head -c 300000 /dev/urandom > big && git add big && git commit -qm big && git push -q origin HEAD ) 2>/dev/null
+cp "$work/nas/bundles/acme/app.bundle" "$work/nas-good.bundle"
+mkdir -p "$work/cuttar"; real_tar="$(command -v tar)"
+printf '#!/usr/bin/env bash\ncase " $* " in *" -cf "*) "%s" "$@" > "%s"; head -c $(( $(stat -c %%s "%s") / 2 )) "%s"; exit 0 ;; esac\nexec "%s" "$@"\n' \
+  "$real_tar" "$work/full.tar" "$work/full.tar" "$work/full.tar" "$real_tar" > "$work/cuttar/tar"
+chmod +x "$work/cuttar/tar"
+PATH="$work/cuttar:$PATH" bash "$tool" run >/dev/null 2>&1; rc=$?
+check "interrupted NAS copy fails and keeps the last good bundle" '[ $rc -ne 0 ] && cmp -s "$work/nas-good.bundle" "$work/nas/bundles/acme/app.bundle"'
+bash "$tool" run >/dev/null 2>&1; rc=$?
+check "next NAS copy replaces the bundle with the new one" '[ $rc -eq 0 ] && heads "$work/nas/bundles/acme/app.bundle" | grep -q "^$(git -C "$work/src" rev-parse HEAD) " && [ ! -e "$work/nas/.incoming" ]'
 
 check "install skips on another host" 'GITHUB_BACKUP_HOST=not-this-host bash "$tool" --install | grep -q "^SKIP"'
 

@@ -16,8 +16,8 @@ check() { if eval "$2"; then echo "PASS: $1"; else echo "FAIL: $1" >&2; fail=1; 
 
 out="$(bash "$BIN" store-key --if-missing 2>&1)"; rc=$?
 check "store-key succeeds without storing anything" '[ "$rc" = 0 ] && grep -q retired <<<"$out" && [ ! -e "$AI_DEVOPS_CONFIG_DIR/secrets/deepseek-api-key" ]'
-out="$(bash "$BIN" balance 2>&1)"; rc=$?
-check "balance is retired" '[ "$rc" = 2 ] && grep -q retired <<<"$out"'
+out="$(AI_DEEPSEEK_TEST_DIR="$T" bash "$BIN" balance 2>&1)"; rc=$?
+check "balance reads the OpenRouter reviewer key, not the retired account" '[ "$rc" = 1 ] && grep -q "openrouter reviewer key store" <<<"$out" && ! grep -qi "api.deepseek.com" <<<"$out"'
 for flag in --review --repo-tools "--system x"; do
   out="$(cd "$T" && bash "$BIN" send $flag "hello" 2>&1)"; rc=$?
   check "send $flag never reaches the direct API" '[ "$rc" != 0 ] && ! grep -qi "api.deepseek.com\|insufficient" <<<"$out"'

@@ -110,8 +110,11 @@ try {
     # The source gate below needs a reviewed authorization on a fresh machine,
     # and bin/ai-review-install requires jq and a working python3. Provision
     # the same fixed official packages and python3 fix-up as the legacy setup.
-    foreach ($package in @(@{ Id='jqlang.jq'; Command='jq' }, @{ Id='Python.Python.3.13'; Command='py' })) {
-      if (-not (Get-Command $package.Command -ErrorAction SilentlyContinue)) {
+    # Any py launcher is not enough: the next step needs Python 3.13 itself.
+    # cmd.exe keeps py's stderr away from PowerShell 5.1's NativeCommandError.
+    $hasPython313 = { if (-not (Get-Command py -ErrorAction SilentlyContinue)) { return $false }; & cmd.exe /d /c 'py -3.13 --version >nul 2>&1'; $LASTEXITCODE -eq 0 }
+    foreach ($package in @(@{ Id='jqlang.jq'; Ready={ Get-Command jq -ErrorAction SilentlyContinue } }, @{ Id='Python.Python.3.13'; Ready=$hasPython313 })) {
+      if (-not (& $package.Ready)) {
         winget install --id $package.Id -e --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
         if ($LASTEXITCODE -ne 0) { throw "$($package.Id) installation failed with exit code $LASTEXITCODE." }
       }

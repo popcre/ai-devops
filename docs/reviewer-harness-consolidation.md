@@ -138,7 +138,7 @@ Capability fields: `attachment_only_code_review` (deepseek),
 `pool_session_release` (muse), `receipt_source_root` and `revise_verdict` (glm),
 `credit_watch_refresh` (gemini, deepseek, glm, stepfun), `offline_doctor_probe`
 (claude, codex, deepseek, stepfun, muse), `live_qualification_required`
-(gemini, qwen), `no_live_doctor` (glm), `borrowed_user_binary_rebind` (kimi).
+(gemini, qwen), `no_live_doctor` (none since GLM moved to ZCode), `borrowed_user_binary_rebind` (kimi).
 
 Full inventory (line numbers are `origin/main` at e534a530, before this change).
 "Gate → field" rows now read the named capability; behaviour for current

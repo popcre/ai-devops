@@ -1492,10 +1492,10 @@ if (Test-Path -LiteralPath $museWrapper) {
     }
 }
 
-# Optional stage: Muse Code. When the pinned muse-bin-<version>.exe is absent,
+# Stage: Muse Code. When the pinned muse-bin-<version>.exe is absent,
 # run Meta's official Windows installer, then verify version and SHA-256.
-# A failure is reported and the install continues; ai-muse refuses to run an
-# unpinned or mismatched binary either way.
+# A failure leaves the install incomplete (reported before the launcher
+# receipt); ai-muse refuses to run an unpinned or mismatched binary either way.
 if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
     Write-Note 'Test mode: not installing Muse Code.'
 } else {
@@ -1503,7 +1503,7 @@ if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
         . (Join-Path $PSScriptRoot 'windows-muse-code-install.ps1')
         Write-Note (Install-AiDevOpsMuseCode -RepoPath $RepoPath)
     } catch {
-        Write-Note "Muse Code stage failed (optional): $($_.Exception.Message)"
+        $script:InstallIncomplete += "Muse Code: $($_.Exception.Message)"
     }
 }
 
@@ -1680,6 +1680,13 @@ if ($zcodeAppPresent) {
     Write-Note "ZCode desktop app not found. Install when needed: winget install ZhipuAI.ZCode"
 }
 
+# Report incomplete stages before the launcher receipt can record success.
+if ($script:InstallIncomplete.Count -gt 0) {
+    Write-Host ""
+    Write-Host "Install incomplete; fix these and rerun this script:" -ForegroundColor Yellow
+    foreach ($item in $script:InstallIncomplete) { Write-Host "  - $item" -ForegroundColor Yellow }
+    exit 1
+}
 if (-not $SkillsDryRun -and -not ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1' -and
     $env:AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE -eq '1' -and $env:AI_DEVOPS_TEST_EXPECTED_REMOTE -and
     (Get-CanonicalRemote $env:AI_DEVOPS_TEST_EXPECTED_REMOTE) -notmatch '^github[.]com/')) {
@@ -1697,12 +1704,6 @@ Write-Host "Codex skills:  $(Join-Path $CodexHome 'skills')"
 Write-Host "Claude skills: $(Join-Path $ClaudeHome 'skills')"
 Write-Host ""
 Write-Host "Future updates on this computer: rerun this same script."
-if ($script:InstallIncomplete.Count -gt 0) {
-    Write-Host ""
-    Write-Host "Install incomplete; fix these and rerun this script:" -ForegroundColor Yellow
-    foreach ($item in $script:InstallIncomplete) { Write-Host "  - $item" -ForegroundColor Yellow }
-    exit 1
-}
 } finally {
     if ($installMutexHeld) { $installMutex.ReleaseMutex() }
     $installMutex.Dispose()
