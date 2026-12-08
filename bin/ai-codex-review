@@ -26,6 +26,7 @@ doctor(){
   if [ "$live" = 1 ]; then
     local out err rc
     err="$(mktemp)"
+    trap 'rm -f "$err"' EXIT
     # Same model and effort as bin/ai-review-simple uses for real reviews.
     set +e
     out="$(printf 'Reply with exactly: PONG\n' | "$codex" exec --skip-git-repo-check --ephemeral --sandbox read-only \

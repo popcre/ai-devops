@@ -351,7 +351,8 @@ git -C "$TMP/installed" config --unset 'url.https://github.com/popcre/ai-devops.
 # A genuinely absent managed installation has its own reviewed first-install
 # operation. A foreign launcher cannot be swapped into that pending grant.
 rm -f "$TMP/bin/ai-task-gates" "$TMP/etc/install-manifest.tsv" "$TMP/state/install-completions/last.json"
-printf '# Review\n\n| reviewed commit | `%s` |\n| source digest | `%s` |\n| operation | `first-managed-install` |\n\n## Result\n\nApproved first-managed-install.\n\n## Verdict\nAPPROVE\n' "$protected" "$digest" > "$report"
+fixture_base="$(git -C "$TMP/installed" rev-list --max-parents=0 HEAD | tail -1)"
+printf '# Review\n\n| reviewed commit | `%s` |\n| base commit | `%s` |\n| source digest | `%s` |\n| operation | `first-managed-install` |\n\n## Result\n\nApproved first-managed-install.\n\n## Verdict\nAPPROVE\n' "$protected" "$fixture_base" "$digest" > "$report"
 report_hash="$(sha256sum "$report" | cut -d' ' -f1)"
 jq -nc --arg h "$protected" --arg d "$digest" --arg p "$report" --arg s "$report_hash" \
   '{status:"completed",verdict:"APPROVE",stale:false,head:$h,source_digest:$d,report_path:$p,report_sha256:$s}' > "$AI_REVIEW_LIFECYCLE_DIR/runs/$key/codex/codex/approved.json"
@@ -375,7 +376,7 @@ expect_ok 'first managed install finalizes after receipt publication' gate final
 
 # A pre-receipt symlink needs a separate same-commit migration review.
 rm -f "$TMP/etc/install-manifest.tsv" "$TMP/state/install-completions/last.json"
-printf '# Review\n\n| reviewed commit | `%s` |\n| source digest | `%s` |\n| operation | `legacy-managed-launcher-refresh` |\n\n## Result\n\nApproved legacy-managed-launcher-refresh.\n\n## Verdict\nAPPROVE\n' "$protected" "$digest" > "$report"
+printf '# Review\n\n| reviewed commit | `%s` |\n| base commit | `%s` |\n| source digest | `%s` |\n| operation | `legacy-managed-launcher-refresh` |\n\n## Result\n\nApproved legacy-managed-launcher-refresh.\n\n## Verdict\nAPPROVE\n' "$protected" "$fixture_base" "$digest" > "$report"
 report_hash="$(sha256sum "$report" | cut -d' ' -f1)"
 jq -nc --arg h "$protected" --arg d "$digest" --arg p "$report" --arg s "$report_hash" \
   '{status:"completed",verdict:"APPROVE",stale:false,head:$h,source_digest:$d,report_path:$p,report_sha256:$s}' > "$AI_REVIEW_LIFECYCLE_DIR/runs/$key/codex/codex/approved.json"
@@ -421,8 +422,8 @@ grep -Fqx 'Approved stale-linux-manifest-recovery.' <<<"$drift_request" && grep 
 drift_key="$("$TMP/drift-reviewed/bin/ai-review-lifecycle" identity "$TMP/drift-reviewed" | jq -r .repository_key)"
 mkdir -p "$AI_REVIEW_LIFECYCLE_DIR/runs/$drift_key/codex/codex"
 write_drift_report(){ # $1 = header rows, $2 = body rows
-  printf '# Review\n\n| reviewed commit | `%s` |\n| source digest | `%s` |\n| operation | `stale-linux-manifest-recovery` |\n%s\n\n## Result\n\n%s\nApproved stale-linux-manifest-recovery.\n\n## Verdict\nAPPROVE\n' \
-    "$drifted" "$drift_digest" "$1" "$2" > "$drift_report"
+  printf '# Review\n\n| reviewed commit | `%s` |\n| base commit | `%s` |\n| source digest | `%s` |\n| operation | `stale-linux-manifest-recovery` |\n%s\n\n## Result\n\n%s\nApproved stale-linux-manifest-recovery.\n\n## Verdict\nAPPROVE\n' \
+    "$drifted" "$(git -C "$TMP/installed" rev-list --max-parents=0 HEAD | tail -1)" "$drift_digest" "$1" "$2" > "$drift_report"
   drift_report_hash="$(sha256sum "$drift_report" | cut -d' ' -f1)"
   jq -nc --arg h "$drifted" --arg d "$drift_digest" --arg p "$drift_report" --arg s "$drift_report_hash" \
     '{status:"completed",verdict:"APPROVE",stale:false,head:$h,source_digest:$d,report_path:$p,report_sha256:$s}' > "$AI_REVIEW_LIFECYCLE_DIR/runs/$drift_key/codex/codex/approved.json"

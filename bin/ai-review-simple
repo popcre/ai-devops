@@ -619,8 +619,11 @@ def create_review_dir(path):
     if not shell:
         raise OSError("PowerShell is required to create the Windows review copy")
     env = dict(os.environ, AI_REVIEW_WORK_DIR=path)
-    proc = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", _CREATE_REVIEW_DIR_PS],
-                          env=env, capture_output=True, text=True, timeout=120)
+    try:
+        proc = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", _CREATE_REVIEW_DIR_PS],
+                              env=env, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired as exc:
+        raise OSError("timed out creating the protected review copy") from exc
     if proc.returncode != 0 or not os.path.isdir(path):
         raise OSError("could not create the protected review copy: "
                       + (proc.stderr or proc.stdout or "").strip()[-300:])
@@ -1079,6 +1082,10 @@ def review(args):
             with open(appendix, encoding="utf-8") as fh:
                 prompt += "\n" + fh.read()
         prompt += prior_findings_section(getattr(args, "prior_findings", None))
+        # Private already: mkdtemp is owner-only (POSIX 0700; on Windows, Python
+        # 3.13+ applies an owner-only ACL, which is why the Codex sandbox could not
+        # read a checkout here; older Python inherits the per-user %TEMP% ACL).
+        # The answer file and Codex home stay in it.
         tmp = tempfile.mkdtemp(prefix=f"ai-review-simple-{result['provider']}-")
         work_root = sandbox_work_dir(spec)
         cache_fields = RR.cache_fields(route, args.repo, head) if route else None

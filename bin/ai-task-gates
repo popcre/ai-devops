@@ -2799,6 +2799,13 @@ cmd_authorize_install(){
     report_header="$(tr -d '\r' < "$report_real" | sed '/^## Result$/,$d')"
     grep -q '^## Result$' <(tr -d '\r' < "$report_real") &&
       [ "$(grep -c '^| operation | ' <<<"$report_header")" = 1 ] && grep -Fqx "| operation | \`$requested_operation\` |" <<<"$report_header" || blocked 'ai-task-gates: STOP. Review report does not record the requested installation operation.'
+    # The review must cover everything this install changes: its recorded base
+    # (the installed commit given to ai-review-install) must be at or behind
+    # the installed HEAD, never a later commit that hides part of the update.
+    local reviewed_base
+    reviewed_base="$(awk -F'|' '$2 ~ /^ base commit $/ {gsub(/[^0-9a-f]/,"",$3); print $3}' <<<"$report_header")"
+    [ "$(grep -c '^| base commit | ' <<<"$report_header")" = 1 ] && [ -n "$reviewed_base" ] &&
+      git -C "$installed_root" merge-base --is-ancestor "$reviewed_base" "$installed_head" 2>/dev/null || blocked 'ai-task-gates: STOP. Review base is not the installed commit or earlier.'
   fi
   if [ "$legacy_migration" -eq 1 ]; then
     grep -Fqx 'Approved legacy-managed-launcher-refresh.' "$report_real" || blocked 'ai-task-gates: STOP. Review did not approve the legacy managed launcher migration operation.'
