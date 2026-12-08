@@ -51,7 +51,7 @@ if [ ! -s "$URL_FILE" ]; then
   ( umask 077
     OP_SERVICE_ACCOUNT_TOKEN="$token" op item get tfjjww3u5vmaawzl5uf4d7vsfm --vault vibe_coding \
       --fields username,password --reveal </dev/null \
-      | "$PY" -c 'import sys; u, p = sys.stdin.read().strip().split(",", 1); u = u if "." in u else u + "." + sys.argv[1]; sys.stdout.write(f"postgresql://{u}:{p}@aws-1-us-east-1.pooler.supabase.com:6543/postgres\n")' "$ref" \
+      | "$PY" -c 'import sys, urllib.parse as q; u, p = sys.stdin.read().strip().split(",", 1); p = q.quote(p, safe=""); u = u if "." in u else u + "." + sys.argv[1]; sys.stdout.write(f"postgresql://{u}:{p}@aws-1-us-east-1.pooler.supabase.com:6543/postgres\n")' "$ref" \
       > "$tmp" )
   [ -s "$tmp" ] || { rm -f -- "$tmp"; echo "could not read the registry login from 1Password" >&2; exit 1; }
   mv -f -- "$tmp" "$URL_FILE"
