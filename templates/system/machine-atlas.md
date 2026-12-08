@@ -27,7 +27,7 @@ toolkit on them. Always check the hostname before installing. Binding detail:
 
 ## Commands that are missing (checked so sessions stop rediscovering them)
 
-Verified on edge-dev3 on 2026-10-21 (EDT) unless marked otherwise.
+Verified on edge-dev3 (now retired; Linux proof is hetz only) on 2026-10-21 (EDT) unless marked otherwise.
 
 - **No `psql` and no `cygpath`** (cygpath is Windows Git Bash only). For
   database reads use the Supabase MCP tool, never psql.

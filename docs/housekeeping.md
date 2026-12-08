@@ -54,7 +54,7 @@ git-shared item is a commit in a repository several sessions write to.
 | Branches | machine-local (unless separately pushed) | Local branches other than `main`. Also flags branches that share an identical commit and branches with no worktree. |
 | Handoff files | git-shared | Files under `HANDOFF.d/`. Each should open with the contract block (`issue:`, `status:`, `owner:`). |
 | Plan files | git-shared | Root `plan_*.md` implementation plans. Classified only — never proposed for deletion. |
-| Agent job records | machine-local | Provider job state under `~/.local/state/ai-devops/{glm,kimi,qwen}`. |
+| Agent job records | machine-local | Provider job state under `~/.local/state/ai-devops/glm`. |
 | Odd refs | clone-local | `refs/codex/turn-diffs/checkpoints/*` leftovers. Nobody currently owns them and no remedy is known. |
 
 Merged-ness and issue states come from one GitHub lookup pass (PR list plus a
@@ -115,7 +115,7 @@ They are not litter.
 | MERGED CANDIDATE worktrees / branches | a human or an informed session | `cleanup-worktree` skill (one at a time; prove no unique uncommitted work first) |
 | SUCCESSOR REVIEW handoffs | the successor session | `handoff-writer` successor rule's three proof conditions |
 | UNATTRIBUTED handoffs | the author only | add the contract block, then follow the successor rule |
-| Agent job records | the owning wrapper | `ai-glm doctor` / `ai-kimi doctor` / `ai-qwen doctor` and their own `delete` subcommands. No age-based expiry. |
+| Agent job records | the owning wrapper | `ai-glm doctor` and its own `delete` subcommand. No age-based expiry. |
 | Odd refs | nobody yet | no remedy is known; report and leave alone |
 | Plan files | nobody | retained records stay |
 

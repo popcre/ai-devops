@@ -1432,6 +1432,7 @@ if ($SkillsDryRun) {
 $deepseekBash = Get-GitBash
 if ($deepseekBash) {
     $deepseekWrapper = (Join-Path $RepoPath 'bin\ai-deepseek-agent') -replace '\\', '/'
+    # The direct DeepSeek account is retired (2026-12-08); store-key only reports that.
     $deepseekKeyProbe = Invoke-NativeProbe -Command $deepseekBash.Source -Arguments @('--noprofile', '--norc', $deepseekWrapper, 'store-key', '--if-missing')
     if ($deepseekKeyProbe.ExitCode -eq 0) {
         Write-Note 'DeepSeek protected per-user key store is ready.'
@@ -1642,44 +1643,6 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
     Write-Note "Claude CLI found. If not logged in, run: claude login"
 } else {
     Write-Note "Claude CLI not found. Install/login separately on this computer when needed."
-}
-
-if (Get-Command kimi -ErrorAction SilentlyContinue) {
-    $kimiProbe = Invoke-NativeProbe -Command 'kimi' -Arguments @('--version')
-    $kimiVersion = $kimiProbe.Output -join " "
-    if ([string]::IsNullOrWhiteSpace($kimiVersion)) {
-        Write-Note "Kimi Code CLI found."
-    } else {
-        Write-Note "Kimi Code CLI found: $kimiVersion"
-    }
-    Write-Note "For delegation auth, test: kimi -p `"reply with OK`". If it fails, run kimi login once."
-} else {
-    Write-Note "Kimi Code CLI not found. Install/login separately if you want the kimi-code-delegation skill to run local Kimi jobs."
-}
-
-if (Get-Command qwen -ErrorAction SilentlyContinue) {
-    $qwenProbe = Invoke-NativeProbe -Command 'qwen' -Arguments @('--version')
-    $qwenVersion = $qwenProbe.Output -join " "
-    if ([string]::IsNullOrWhiteSpace($qwenVersion)) {
-        Write-Note "Qwen Code CLI found."
-    } else {
-        Write-Note "Qwen Code CLI found: $qwenVersion"
-    }
-    $qwenBash = Get-GitBash
-    if ($qwenBash) {
-        $qwenWrapper = (Join-Path $RepoPath 'bin\ai-qwen') -replace '\\', '/'
-        $keyProbe = Invoke-NativeProbe -Command $qwenBash.Source -Arguments @('--noprofile', '--norc', $qwenWrapper, 'store-key', '--if-missing')
-        if ($keyProbe.ExitCode -eq 0) {
-            Write-Note 'Qwen protected per-user key store is ready.'
-        } else {
-            Write-Note 'Qwen key store setup failed; review qualification remains unavailable until ai-qwen store-key succeeds.'
-        }
-    } else {
-        Write-Note 'Git Bash is needed to prepare the Qwen key store.'
-    }
-    Write-Note "Verify model access and completion with: ai-qwen doctor --live"
-} else {
-    Write-Note "Qwen Code CLI not found. Install/login separately if you want the qwen-code skill to run local Qwen jobs."
 }
 
 # ZCode is a Windows-only client; $env:ProgramFiles is empty on non-Windows

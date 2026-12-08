@@ -56,19 +56,19 @@ check "identity_never_retains_remote_credential" "! grep -q secret <<<'$IDENTITY
 check "identity_has_exact_head_and_source_digest" \
   "[ \"\$(jq -r .head <<<'$IDENTITY')\" = \"\$(git -C '$R' rev-parse HEAD)\" ] && jq -e '.source_digest|test(\"^[0-9a-f]{64}$\")' <<<'$IDENTITY'"
 
-DIAG="$($SCRIPT observe --provider grok --repo "$R" --run-id diagnostic-one --session-id session-one --caller codex --phase launch --observation provider-started --elapsed 0)"
-check "diagnostic envelope records exact join identity without begin" "jq -e '.provider==\"grok\" and .run_id==\"diagnostic-one\" and .session_id==\"session-one\" and .caller==\"codex\" and (.events|length)==1' '$DIAG'"
+DIAG="$($SCRIPT observe --provider antigravity --repo "$R" --run-id diagnostic-one --session-id session-one --caller codex --phase launch --observation provider-started --elapsed 0)"
+check "diagnostic envelope records exact join identity without begin" "jq -e '.provider==\"antigravity\" and .run_id==\"diagnostic-one\" and .session_id==\"session-one\" and .caller==\"codex\" and (.events|length)==1' '$DIAG'"
 check "diagnostic observation acquires no assignment lock" "test -z \"\$(find '$AI_REVIEW_LIFECYCLE_DIR/locks' -type d -name '*diagnostic-one*' -print -quit 2>/dev/null)\""
-$SCRIPT observe --provider grok --repo "$R" --run-id diagnostic-one --session-id session-one --caller codex --phase terminal --observation provider-completed --elapsed 4 --terminal-reason end-turn --cancellation-initiator provider --cancellation-confirmation not-requested >/dev/null
+$SCRIPT observe --provider antigravity --repo "$R" --run-id diagnostic-one --session-id session-one --caller codex --phase terminal --observation provider-completed --elapsed 4 --terminal-reason end-turn --cancellation-initiator provider --cancellation-confirmation not-requested >/dev/null
 check "terminal diagnostic preserves launch and terminal summaries" "jq -e '.launch_summary.phase==\"launch\" and .terminal_summary.phase==\"terminal\" and .current.provider_terminal_reason==\"end-turn\"' '$DIAG'"
-check "foreign diagnostic join is rejected" "! $SCRIPT observe --provider grok --repo '$R' --run-id diagnostic-one --session-id other --caller codex --phase terminal --observation provider-completed --elapsed 5"
-check "invalid diagnostic enum is rejected" "! $SCRIPT observe --provider grok --repo '$R' --run-id invalid-enum --caller codex --phase invented --observation provider-started --elapsed 0"
-check "diagnostic path traversal is rejected" "! $SCRIPT observe --provider grok --repo '$R' --run-id ../escape --caller codex --phase launch --observation provider-started --elapsed 0"
-$SCRIPT observe --provider kimi --repo "$R" --run-id capped --caller codex --phase awaiting-provider --observation provider-waiting --elapsed 1 >/dev/null
-CAPPED="$(find "$AI_REVIEW_LIFECYCLE_DIR/diagnostics" -type f -path '*/kimi/codex/capped.json' -print -quit)"
+check "foreign diagnostic join is rejected" "! $SCRIPT observe --provider antigravity --repo '$R' --run-id diagnostic-one --session-id other --caller codex --phase terminal --observation provider-completed --elapsed 5"
+check "invalid diagnostic enum is rejected" "! $SCRIPT observe --provider antigravity --repo '$R' --run-id invalid-enum --caller codex --phase invented --observation provider-started --elapsed 0"
+check "diagnostic path traversal is rejected" "! $SCRIPT observe --provider antigravity --repo '$R' --run-id ../escape --caller codex --phase launch --observation provider-started --elapsed 0"
+$SCRIPT observe --provider antigravity --repo "$R" --run-id capped --caller codex --phase awaiting-provider --observation provider-waiting --elapsed 1 >/dev/null
+CAPPED="$(find "$AI_REVIEW_LIFECYCLE_DIR/diagnostics" -type f -path '*/antigravity/codex/capped.json' -print -quit)"
 SEED="$TMP/capped-seed.json"
 jq '.events=[range(0;64) as $i | (.current + {elapsed_seconds:$i})] | .truncated=false' "$CAPPED" > "$SEED" && mv "$SEED" "$CAPPED"
-$SCRIPT observe --provider kimi --repo "$R" --run-id capped --caller codex --phase awaiting-provider --observation provider-waiting --elapsed 65 >/dev/null
+$SCRIPT observe --provider antigravity --repo "$R" --run-id capped --caller codex --phase awaiting-provider --observation provider-waiting --elapsed 65 >/dev/null
 check "diagnostic history is capped and marked truncated" "jq -e '.truncated==true and (.events|length)<=64 and (.events|length)>1' '$CAPPED'"
 check "diagnostic envelope remains below 32 KiB" "test \"\$(wc -c < '$CAPPED')\" -le 32768"
 CONCURRENT="$($SCRIPT observe --provider glm --repo "$R" --run-id concurrent --caller codex --phase launch --observation provider-started --elapsed 0)"
@@ -108,21 +108,21 @@ $SCRIPT observe --provider glm --repo "$R" --run-id concurrent --caller codex --
 check "dead diagnostic lock owner is reclaimed without losing the run" "test ! -e '$CONCURRENT.update-lock' && jq -e '[.events[].last_observation_type]|index(\"stale-lock-recovered\")!=null' '$CONCURRENT'"
 DIAG_LINK="$(dirname "$DIAG")/symlinked.json"
 if ln -s "$DIAG" "$DIAG_LINK" 2>/dev/null && [ -L "$DIAG_LINK" ]; then
-  check "linked diagnostic record is rejected" "! $SCRIPT observe --provider grok --repo '$R' --run-id symlinked --session-id session-one --caller codex --phase terminal --observation provider-completed --elapsed 1"
+  check "linked diagnostic record is rejected" "! $SCRIPT observe --provider antigravity --repo '$R' --run-id symlinked --session-id session-one --caller codex --phase terminal --observation provider-completed --elapsed 1"
   rm -f "$DIAG_LINK"
 else
   ok "linked diagnostic record rejection is platform-gated"
 fi
 
-STATE="$($SCRIPT begin --provider grok --repo "$R" --run-id run-one --session-id session-one --caller codex)"
-check "begin_runs_mandatory_preflight" "grep -q '^check grok ' '$AI_TEST_PREFLIGHT_LOG'"
+STATE="$($SCRIPT begin --provider antigravity --repo "$R" --run-id run-one --session-id session-one --caller codex)"
+check "begin_runs_mandatory_preflight" "grep -q '^check antigravity ' '$AI_TEST_PREFLIGHT_LOG'"
 check "begin_records_running_state" "[ \"\$(jq -r .status '$STATE')\" = running ]"
 check "begin_records_exact_join_fields" \
   "jq -e '.run_id==\"run-one\" and .session_id==\"session-one\" and .caller==\"codex\"' '$STATE'"
 LOCK="$(jq -r .lock_path "$STATE")"
 check "begin_holds_assignment_lock" "[ -d '$LOCK' ]"
 check "duplicate_run_is_rejected" \
-  "! '$SCRIPT' begin --provider grok --repo '$R' --run-id run-one --caller codex >/dev/null 2>&1"
+  "! '$SCRIPT' begin --provider antigravity --repo '$R' --run-id run-one --caller codex >/dev/null 2>&1"
 
 REPORT="$TMP/report.md"
 cat > "$REPORT" <<'REPEOF'
@@ -137,14 +137,14 @@ REPEOF
 $SCRIPT finish --state "$STATE" --verdict APPROVE --report "$REPORT" --elapsed 12 >/dev/null
 check "finish_records_terminal_state" "[ \"\$(jq -r .status '$STATE')\" = completed ]"
 check "finish_releases_owned_lock" "[ ! -d '$LOCK' ]"
-check "finish_appends_scoreboard" "grep -q '^append grok ' '$AI_TEST_SCOREBOARD_LOG'"
+check "finish_appends_scoreboard" "grep -q '^append antigravity ' '$AI_TEST_SCOREBOARD_LOG'"
 check "scoreboard_metadata_carries_source_digest" "jq -e '.source_digest|test(\"^[0-9a-f]{64}$\")' '$AI_TEST_SCOREBOARD_META'"
 check "incident_join_is_exact" \
   "'$SCRIPT' join '$STATE' | jq -e '.run_id==\"run-one\" and .session_id==\"session-one\" and .caller==\"codex\" and .status==\"completed\"'"
 
 # record-tests writes machine-readable test evidence into a running review record
 # (the local-tests gate reads it) and refuses a failing run or a bad digest.
-STATE_TESTS="$($SCRIPT begin --provider grok --repo "$R" --run-id tests-one --caller codex)"
+STATE_TESTS="$($SCRIPT begin --provider antigravity --repo "$R" --run-id tests-one --caller codex)"
 H64="$(printf 'a%.0s' {1..64})"
 check "record_tests_writes_passing_evidence" "'$SCRIPT' record-tests --state '$STATE_TESTS' --command 'bash tests/x.sh' --exit 0 --output-sha256 '$H64' && jq -e '.tests.exit==0 and .tests.output_sha256==\"$H64\" and .tests.command==\"bash tests/x.sh\"' '$STATE_TESTS' >/dev/null"
 check "record_tests_refuses_a_failing_run" "! '$SCRIPT' record-tests --state '$STATE_TESTS' --command 'bash tests/x.sh' --exit 1 --output-sha256 '$H64' >/dev/null 2>&1"
@@ -156,7 +156,7 @@ check "a_refused_record-tests_leaves_the_recorded_evidence_untouched" \
   "! '$SCRIPT' record-tests --state '$STATE_TESTS' --command 'bash tests/bad.sh' --exit 1 --output-sha256 '$H64' >/dev/null 2>&1 && jq -e '.tests.command==\"bash tests/x.sh\" and .tests.exit==0 and .tests.output_sha256==\"$H64\"' '$STATE_TESTS' >/dev/null"
 # Failure cleanup: when the tests command fails, the runner removes its output,
 # fails the lifecycle, and cleans up the snapshot BEFORE refusing to dispatch.
-STATE_STALE="$($SCRIPT begin --provider qwen --repo "$R" --run-id stale-one --caller codex)"
+STATE_STALE="$($SCRIPT begin --provider antigravity --repo "$R" --run-id stale-one --caller codex)"
 printf 'changed\n' >> "$R/a.txt"
 $SCRIPT finish --state "$STATE_STALE" --verdict APPROVE --report "$REPORT" --elapsed 3 >/dev/null
 check "source_change_forces_blocked_verdict" "[ \"\$(jq -r .verdict '$STATE_STALE')\" = BLOCKED ]"
@@ -164,16 +164,16 @@ check "source_change_records_stale_failure" \
   "jq -e '.stale==true and .failure_class==\"stale-source\"' '$STATE_STALE'"
 git -C "$R" checkout -q -- a.txt
 
-AI_TEST_PREFLIGHT_FAIL=1 "$SCRIPT" begin --provider kimi --repo "$R" --run-id unhealthy --caller codex >/dev/null 2>&1 || true
-FAILED_STATE="$(find "$AI_REVIEW_LIFECYCLE_DIR/runs" -type f -path '*/kimi/codex/unhealthy.json' -print -quit)"
+AI_TEST_PREFLIGHT_FAIL=1 "$SCRIPT" begin --provider antigravity --repo "$R" --run-id unhealthy --caller codex >/dev/null 2>&1 || true
+FAILED_STATE="$(find "$AI_REVIEW_LIFECYCLE_DIR/runs" -type f -path '*/antigravity/codex/unhealthy.json' -print -quit)"
 check "preflight_failure_is_terminally_recorded" "[ \"\$(jq -r .status '$FAILED_STATE')\" = preflight_failed ]"
 check "preflight_failure_releases_lock" "[ ! -d \"\$(jq -r .lock_path '$FAILED_STATE')\" ]"
 
 # #1562: a held provider's refusal carries its truthful class into the record.
-AI_TEST_PREFLIGHT_FAIL=1 AI_TEST_PREFLIGHT_RC=3 AI_TEST_PREFLIGHT_TEXT='qwen is quarantined until epoch 9 (out-of-credit).' \
-  AI_TEST_PREFLIGHT_STATUS='{"provider":"qwen","status":"quarantined","failure_class":"out-of-credit"}' \
-  "$SCRIPT" begin --provider qwen --repo "$R" --run-id held --caller codex >/dev/null 2>"$TMP/held.err" || true
-HELD_STATE="$(find "$AI_REVIEW_LIFECYCLE_DIR/runs" -type f -path '*/qwen/codex/held.json' -print -quit)"
+AI_TEST_PREFLIGHT_FAIL=1 AI_TEST_PREFLIGHT_RC=3 AI_TEST_PREFLIGHT_TEXT='antigravity is quarantined until epoch 9 (out-of-credit).' \
+  AI_TEST_PREFLIGHT_STATUS='{"provider":"antigravity","status":"quarantined","failure_class":"out-of-credit"}' \
+  "$SCRIPT" begin --provider antigravity --repo "$R" --run-id held --caller codex >/dev/null 2>"$TMP/held.err" || true
+HELD_STATE="$(find "$AI_REVIEW_LIFECYCLE_DIR/runs" -type f -path '*/antigravity/codex/held.json' -print -quit)"
 check "held_provider_refusal_records_out_of_credit_class" "jq -e '.status==\"preflight_failed\" and .failure_class==\"out-of-credit\" and .preflight.failure_class==\"out-of-credit\"' '$HELD_STATE'"
 check "held_provider_refusal_names_class_on_stderr" "grep -q 'out-of-credit' '$TMP/held.err'"
 check "unclassified_preflight_failure_keeps_null_class" "jq -e '.failure_class==null' '$FAILED_STATE'"
@@ -227,7 +227,7 @@ check "scoreboard_failure_is_visible" "[ \"\$(jq -r .status '$STATE_ACCOUNT')\" 
 check "scoreboard_failure_retains_lock_for_recovery" "[ -d \"\$(jq -r .lock_path '$STATE_ACCOUNT')\" ]"
 
 check "unsafe_run_id_is_rejected" \
-  "! '$SCRIPT' begin --provider grok --repo '$R' --run-id '../escape' --caller codex >/dev/null 2>&1"
+  "! '$SCRIPT' begin --provider antigravity --repo '$R' --run-id '../escape' --caller codex >/dev/null 2>&1"
 check "unknown_provider_is_rejected" \
   "! '$SCRIPT' begin --provider fake --repo '$R' --run-id fake --caller codex >/dev/null 2>&1"
 check "claude_is_a_supported_governed_provider" \
@@ -252,7 +252,7 @@ STATE_THIN_REJECT="$($SCRIPT begin --provider glm --repo "$R" --run-id thin-reje
 $SCRIPT finish --state "$STATE_THIN_REJECT" --verdict REJECT --report "$EMPTY_REPORT" --elapsed 5 >/dev/null
 check "rejection with an empty report is also rejected as malformed"   "jq -e '.verdict==\"BLOCKED\" and .failure_class==\"empty-report\"' '$STATE_THIN_REJECT'"
 
-STATE_SUBSTANTIVE="$($SCRIPT begin --provider kimi --repo "$R" --run-id substantive --caller codex)"
+STATE_SUBSTANTIVE="$($SCRIPT begin --provider antigravity --repo "$R" --run-id substantive --caller codex)"
 $SCRIPT finish --state "$STATE_SUBSTANTIVE" --verdict APPROVE --report "$REPORT" --elapsed 5 >/dev/null
 check "an approval backed by a substantive report still completes"   "jq -e '.verdict==\"APPROVE\" and .status==\"completed\"' '$STATE_SUBSTANTIVE'"
 
@@ -275,7 +275,7 @@ GATE_LOG="$TMP/gate-preflight.log"
 gated_begin(){
   local run="$1"; shift
   ( cd "$GR" && AI_TASK_GATES_MODE=standard AI_TEST_PREFLIGHT_LOG="$GATE_LOG" \
-      "$SCRIPT" begin --provider grok --repo "$GR" --run-id "$run" --caller codex "$@" )
+      "$SCRIPT" begin --provider antigravity --repo "$GR" --run-id "$run" --caller codex "$@" )
 }
 
 GATE_OUT="$(gated_begin gate-blocked 2>&1)"; GATE_RC=$?
@@ -290,12 +290,12 @@ LIB_REVIEWER_APPROVAL_BIN="$REPO_ROOT/bin"
 appr_file(){ mint_reviewer_approval "$TMP" "$1" plan-review; }
 GATE_STATE="$(gated_begin gate-owner --reviewer-approval "$(appr_file "$GR" review "$REPO_ROOT/bin/ai-task-gates")")"
 check "a reviewer-approved review still runs the full gates" "[ -f \"\$GATE_STATE\" ]"
-check "the reviewer-approved review ran its provider preflight" "grep -q '^check grok ' '$GATE_LOG'"
-REC_STATE="$( cd "$GR" && AI_REVIEW_GATE_MODE=plan-review AI_REVIEW_IMPLEMENTER=claude AI_TASK_GATES_MODE=standard AI_TEST_PREFLIGHT_LOG="$GATE_LOG" "$SCRIPT" begin --provider grok --repo "$GR" --run-id gate-recorded --caller codex )"
+check "the reviewer-approved review ran its provider preflight" "grep -q '^check antigravity ' '$GATE_LOG'"
+REC_STATE="$( cd "$GR" && AI_REVIEW_GATE_MODE=plan-review AI_REVIEW_IMPLEMENTER=claude AI_TASK_GATES_MODE=standard AI_TEST_PREFLIGHT_LOG="$GATE_LOG" "$SCRIPT" begin --provider antigravity --repo "$GR" --run-id gate-recorded --caller codex )"
 check "begin records the review mode and implementing engine for gate independence" \
   "jq -e '.review_mode==\"plan-review\" and .implementer_engine==\"claude\" and .caller==\"codex\"' \"\$REC_STATE\""
-REC_REPORT="$TMP/grok-plan-review-gate-recorded.md"
-{ printf '# grok plan review\n\n'; for n in 1 2 3 4 5 6; do printf 'The documentation change is accurate, scoped, and consistent with the surrounding contract; finding %s is none.\n' "$n"; done; printf '\n## Verdict\nAPPROVE\n'; } > "$REC_REPORT"
+REC_REPORT="$TMP/antigravity-plan-review-gate-recorded.md"
+{ printf '# antigravity plan review\n\n'; for n in 1 2 3 4 5 6; do printf 'The documentation change is accurate, scoped, and consistent with the surrounding contract; finding %s is none.\n' "$n"; done; printf '\n## Verdict\nAPPROVE\n'; } > "$REC_REPORT"
 "$SCRIPT" finish --state "$REC_STATE" --verdict APPROVE --report "$REC_REPORT" --elapsed 5 >/dev/null 2>&1
 check "a finished lifecycle APPROVE lifts the forbidden review for its exact head end to end" \
   "( cd '$GR' && AI_REVIEW_LIFECYCLE_DIR='$AI_REVIEW_LIFECYCLE_DIR' '$REPO_ROOT/bin/ai-task-gates' check --before review --reviewer-approval '$REC_REPORT' )"
@@ -317,7 +317,7 @@ rm -f "$GR/migration.sql"
 # finish accepts --packet-dir and --packet-sha256, writes them into state, and
 # join() surfaces them. Without the new args, finish still works unchanged.
 PKT_SHA="$(printf 'a%.0s' $(seq 1 64))"
-STATE_PKT="$($SCRIPT begin --provider grok --repo "$R" --run-id packet-run --caller codex)"
+STATE_PKT="$($SCRIPT begin --provider antigravity --repo "$R" --run-id packet-run --caller codex)"
 $SCRIPT finish --state "$STATE_PKT" --verdict APPROVE --report "$REPORT" --elapsed 5 \
   --packet-dir '/tmp/fake-packet' --packet-sha256 "$PKT_SHA" >/dev/null
 check "finish_records_packet_dir_and_sha256" \
@@ -327,24 +327,24 @@ check "join_includes_packet_identity" \
 check "scoreboard_receives_packet_sha256" \
   "jq -e --arg s '$PKT_SHA' '.packet_sha256==\$s' '$AI_TEST_SCOREBOARD_META'"
 
-STATE_NOPKT="$($SCRIPT begin --provider grok --repo "$R" --run-id no-packet-run --caller codex)"
+STATE_NOPKT="$($SCRIPT begin --provider antigravity --repo "$R" --run-id no-packet-run --caller codex)"
 $SCRIPT finish --state "$STATE_NOPKT" --verdict APPROVE --report "$REPORT" --elapsed 5 >/dev/null
 check "finish_without_packet_args_still_works" \
   "[ \"\$(jq -r .status '$STATE_NOPKT')\" = completed ] && jq -e '.packet_dir==null and .packet_sha256==null' '$STATE_NOPKT'"
 check "join_without_packet_args_still_works" \
   "'$SCRIPT' join '$STATE_NOPKT' | jq -e '.status==\"completed\" and .packet_dir==null'"
 
-STATE_BADSHA="$($SCRIPT begin --provider grok --repo "$R" --run-id bad-sha-run --caller codex)"
+STATE_BADSHA="$($SCRIPT begin --provider antigravity --repo "$R" --run-id bad-sha-run --caller codex)"
 check "invalid_packet_sha256_is_rejected" \
   "! $SCRIPT finish --state '$STATE_BADSHA' --verdict APPROVE --report '$REPORT' --elapsed 5 --packet-sha256 'not-hex' >/dev/null 2>&1"
 
 echo '== per-session skip recorded by the lifecycle'
 export AI_REVIEW_SESSION_SKIP_DIR="$TMP/session-skip"
-STATE_SKIP="$(AI_CALLER_SESSION_ID=skip-session-a $SCRIPT begin --provider grok --repo "$R" --run-id skip-run-a --caller codex)"
+STATE_SKIP="$(AI_CALLER_SESSION_ID=skip-session-a $SCRIPT begin --provider antigravity --repo "$R" --run-id skip-run-a --caller codex)"
 AI_CALLER_SESSION_ID=skip-session-a $SCRIPT fail --state "$STATE_SKIP" --elapsed 3 --failure fast-fail-silent-start >/dev/null 2>&1
 check "lifecycle_records_caller_session_id" "jq -e '.caller_session_id==\"skip-session-a\"' '$STATE_SKIP' >/dev/null"
-check "lifecycle_failure_adds_provider_to_session_skip" "grep -q '\"provider\":\"grok\",\"reason\":\"fast-fail-silent-start\"' '$AI_REVIEW_SESSION_SKIP_DIR/skip-session-a.jsonl'"
-STATE_SKIP_B="$(AI_CALLER_SESSION_ID=skip-session-b $SCRIPT begin --provider grok --repo "$R" --run-id skip-run-b --caller codex)"
+check "lifecycle_failure_adds_provider_to_session_skip" "grep -q '\"provider\":\"antigravity\",\"reason\":\"fast-fail-silent-start\"' '$AI_REVIEW_SESSION_SKIP_DIR/skip-session-a.jsonl'"
+STATE_SKIP_B="$(AI_CALLER_SESSION_ID=skip-session-b $SCRIPT begin --provider antigravity --repo "$R" --run-id skip-run-b --caller codex)"
 AI_CALLER_SESSION_ID=skip-session-b $SCRIPT fail --state "$STATE_SKIP_B" --elapsed 3 --failure tests-command-failed >/dev/null 2>&1
 check "caller_side_failure_does_not_skip_reviewer" "test ! -e '$AI_REVIEW_SESSION_SKIP_DIR/skip-session-b.jsonl'"
 unset AI_REVIEW_SESSION_SKIP_DIR

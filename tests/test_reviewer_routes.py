@@ -38,7 +38,7 @@ FAKE_OC = textwrap.dedent("""\
             rest = lines[1:]
             open(mpath, "w").write("\\n".join(rest + (["ok"] if not rest else [])))
     watched = ("OPENROUTER_API_KEY", "MODEL_API_KEY", "DEEPSEEK_API_KEY", "ZHIPU_API_KEY",
-               "STEPFUN_API_KEY", "AI_MUSE_KEY", "AI_OPENROUTER_KEY", "HOME", "USERPROFILE",
+               "AI_MUSE_KEY", "AI_OPENROUTER_KEY", "HOME", "USERPROFILE",
                "SYSTEMROOT", "TEMP", "WINDIR")
     env_seen = {k: os.environ.get(k) for k in watched if os.environ.get(k)}
     cfg = {}
@@ -271,7 +271,7 @@ class Base(unittest.TestCase):
 
 
 class RegistryTests(Base):
-    def test_registry_enumerates_four_routes_and_rejects_unknown(self):
+    def test_registry_enumerates_three_routes_and_rejects_unknown(self):
         self.assertEqual(sorted(RR.routes()), sorted(RR.EXPECTED_ROUTES))
         with self.assertRaises(RR.RouteError):
             RR.route("bogus-route")
@@ -279,16 +279,16 @@ class RegistryTests(Base):
         self.assertEqual(proc.returncode, 2)
 
     def test_candidate_plan_expands_rotation_and_keeps_default(self):
-        self.assertEqual(RR.candidate_plan(["muse", "glm", "deepseek", "stepfun"]),
+        self.assertEqual(RR.candidate_plan(["muse", "glm", "deepseek", "antigravity"]),
                          ["muse-meta", "muse-openrouter", "glm", "deepseek-openrouter",
-                          "stepfun"])
+                          "antigravity"])
         proc = subprocess.run([sys.executable, SCRIPT, "--rotation", "3"], env=self.env,
                               capture_output=True, text=True)
-        self.assertEqual(proc.stdout.split(), ["codex", "glm", "muse", "deepseek"])
+        self.assertEqual(proc.stdout.split(), ["codex", "glm", "muse", "antigravity", "deepseek"])
         proc = subprocess.run([sys.executable, SCRIPT, "--candidate-plan", "3"], env=self.env,
                               capture_output=True, text=True)
         self.assertEqual(proc.stdout.split(), ["codex", "glm", "muse-meta", "muse-openrouter",
-                                               "deepseek-openrouter"])
+                                               "antigravity", "deepseek-openrouter"])
         # DeepSeek goes to whichever OpenRouter provider is cheapest at call time.
         self.assertTrue(RR.route("deepseek-openrouter")["model"].endswith(":floor"))
 
@@ -316,7 +316,7 @@ class SecretScopeTests(Base):
         env = call["env"]
         self.assertRegex(env.get("OPENROUTER_API_KEY", ""), r"^[A-Za-z0-9_-]{43}$")
         for banned in ("MODEL_API_KEY", "DEEPSEEK_API_KEY", "ZHIPU_API_KEY",
-                       "STEPFUN_API_KEY", "AI_MUSE_KEY"):
+                       "AI_MUSE_KEY"):
             self.assertNotIn(banned, env, f"{banned} leaked into the candidate run")
         cfg = call["config"]
         self.assertEqual(sorted(cfg.get("provider", {})), ["openrouter-muse"])
@@ -436,28 +436,27 @@ class FailureTests(Base):
 class RunPlanTests(Base):
     def test_meta_failure_falls_through_to_openrouter_and_stops(self):
         self.mode("credit", "ok")
-        proc = self.run_plan(["muse-meta", "muse-openrouter", "hy4-openrouter"])
+        proc = self.run_plan(["muse-meta", "muse-openrouter", "deepseek-openrouter"])
         self.assertEqual(proc.returncode, 0, proc.stderr)
         results = self.plan_results()
         self.assertEqual(results["muse-meta"]["error"], "out-of-credit")
         self.assertEqual(results["muse-openrouter"]["verdict"], "APPROVE")
-        self.assertNotIn("hy4-openrouter", results)
+        self.assertNotIn("deepseek-openrouter", results)
         with open(os.path.join(self.results, "order")) as fh:
             self.assertEqual(fh.read().split(), ["muse-meta", "muse-openrouter"])
 
-    def test_forced_exhaustion_reaches_hy4(self):
-        self.mode("credit", "credit", "ok")
-        self.run_plan(["muse-meta", "muse-openrouter", "hy4-openrouter"])
+    def test_forced_exhaustion_reaches_deepseek(self):
+        self.mode("credit", "credit", "approve")
+        self.run_plan(["muse-meta", "muse-openrouter", "deepseek-openrouter"])
         results = self.plan_results()
-        self.assertEqual(results["hy4-openrouter"]["verdict"], "APPROVE")
+        self.assertEqual(results["deepseek-openrouter"]["verdict"], "APPROVE")
 
     def test_shared_outage_skips_remaining_openrouter_routes(self):
         self.mode("outage-shared", "outage-shared")
-        self.run_plan(["muse-openrouter", "deepseek-openrouter", "hy4-openrouter"])
+        self.run_plan(["muse-openrouter", "deepseek-openrouter"])
         results = self.plan_results()
         self.assertIn("skipped: shared OpenRouter outage",
                       results["deepseek-openrouter"]["error"])
-        self.assertIn("skipped: shared OpenRouter outage", results["hy4-openrouter"]["error"])
         self.assertEqual(len(self.oc_calls()), 2)  # the failed route retried once, then the plan skipped
 
     def test_terminal_refusal_stops_the_plan(self):
@@ -638,31 +637,19 @@ class SecondOpinionRouteTests(Base):
         self.assertEqual(r.returncode, 3)
         self.assertEqual(self.meta("deepseek", "ds2")["session"], "session-unknown-9")
 
-    def test_deepseek_default_and_rollback_preserve_conversation_routes(self):
+    def test_deepseek_ignores_legacy_rollback(self):
+        # The direct DeepSeek account is retired (2026-12-08): every conversation,
+        # including one started with the old "legacy" setting, uses OpenRouter.
         self.mode("approve")
-        result = self.run_so("deepseek", "new", "ds-default", "hello")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.meta("deepseek", "ds-default")["route"], "deepseek-openrouter")
         setting = self.muse_default.with_name("deepseek-second-opinion-default")
         setting.write_text("legacy\n")
-        legacy = self.run_so("deepseek", "new", "ds-legacy", "hello")
-        self.assertEqual(legacy.returncode, 0, legacy.stderr)
-        self.assertNotIn("route", self.meta("deepseek", "ds-legacy"))
-        resumed = self.run_so("deepseek", "ask", "ds-default", "again")
-        self.assertEqual(resumed.returncode, 0, resumed.stderr)
-        self.assertIn("--session-id", self.dsh_calls()[-1]["args"])
-        setting.unlink()
-        resumed_legacy = self.run_so("deepseek", "ask", "ds-legacy", "again")
-        self.assertEqual(resumed_legacy.returncode, 0, resumed_legacy.stderr)
-        self.assertNotIn("route", self.meta("deepseek", "ds-legacy"))
-
-    def test_invalid_deepseek_default_refuses_before_contact(self):
-        setting = self.muse_default.with_name("deepseek-second-opinion-default")
+        result = self.run_so("deepseek", "new", "ds-legacy", "hello")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.meta("deepseek", "ds-legacy")["route"], "deepseek-openrouter")
         setting.write_text("bad value")
         result = self.run_so("deepseek", "new", "ds-invalid", "hello")
-        self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertIn("invalid DeepSeek default", result.stderr)
-        self.assertEqual(self.dsh_calls(), [])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.meta("deepseek", "ds-invalid")["route"], "deepseek-openrouter")
 
     def test_implement_rejects_route(self):
         self.mode("ok")
@@ -683,12 +670,12 @@ class SecondOpinionRouteTests(Base):
 
     def test_route_shaped_provider_entry_selects_itself(self):
         self.mode("ok")
-        r = self.run_so("hy4-openrouter", "new", "hp", "hello there")
+        r = self.run_so("muse-openrouter", "new", "hp", "hello there")
         self.assertEqual(r.returncode, 0, r.stderr)
-        m = self.meta("hy4-openrouter", "hp")
-        self.assertEqual(m["route"], "hy4-openrouter")
+        m = self.meta("muse-openrouter", "hp")
+        self.assertEqual(m["route"], "muse-openrouter")
         self.assertEqual(self.oc_calls()[0]["args"][self.oc_calls()[0]["args"].index("--model") + 1],
-                         "openrouter-hy4/tencent/hy4")
+                         "openrouter-muse/meta/muse-spark-1.3-contributor")
 
     def test_new_muse_session_defaults_to_candidate_route(self):
         # Activation (#2531, 2026-11-17): a new Muse conversation without
@@ -907,9 +894,10 @@ class DeepseekAgentHarnessTests(Base):
                               PYTHONDONTWRITEBYTECODE="1")
         for k in ("DEEPSEEK_API_KEY", "AI_MUSE_KEY", "AI_OPENROUTER_KEY"):
             self.agent_env.pop(k, None)
-        # The direct store is populated through the script's own protected flow.
+        # The direct DeepSeek account is retired (2026-12-08): store-key only reports it.
         stored = self.agent("store-key")
         self.assertEqual(stored.returncode, 0, stored.stdout + stored.stderr)
+        self.assertIn("retired", stored.stderr)
         self.or_store = os.path.join(self.fx, "home", ".config", "ai-devops", "secrets",
                                      "openrouter-reviewer-key")
 
@@ -919,10 +907,11 @@ class DeepseekAgentHarnessTests(Base):
             fh.write("or-agent-key-123456789012345\n")
         if os.name == "nt":
             helper = os.path.join(ROOT, "bin", "windows-private-file.ps1")
-            protected = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                                        "-Command", ". '%s'; Protect-AiDevOpsPrivatePath -Path '%s'"
-                                        % (helper, self.or_store)], capture_output=True, text=True)
-            self.assertEqual(protected.returncode, 0, protected.stdout + protected.stderr)
+            for path in (os.path.dirname(self.or_store), self.or_store):
+                protected = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                                            "-Command", ". '%s'; Protect-AiDevOpsPrivatePath -Path '%s'"
+                                            % (helper, path)], capture_output=True, text=True)
+                self.assertEqual(protected.returncode, 0, protected.stdout + protected.stderr)
         else:
             os.chmod(os.path.dirname(self.or_store), 0o700)
             os.chmod(self.or_store, 0o600)
@@ -980,7 +969,6 @@ class DeepseekAgentHarnessTests(Base):
 
     def test_harness_is_default_and_resumes_without_route_flag(self):
         self.protect_or_store()
-        pathlib.Path(self.or_store).with_name("deepseek-api-key").unlink()
         result = self.agent("send", "hello there")
         self.assertEqual(result.returncode, 0, result.stderr)
         session_id = next(line.split(":", 1)[1].strip() for line in result.stdout.splitlines()
@@ -1249,13 +1237,6 @@ class CacheQualificationTests(SecondOpinionRouteTests):
         self.assertNotIn("prompt_cache_key", patch)
         self.assertNotIn("cache", result)
 
-        self.mode("ok")
-        proc, result = self.run_review(route="hy4-openrouter")
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        model = self.oc_calls()[0]["config"]["provider"]["openrouter-hy4"]["models"]["tencent/hy4"]
-        self.assertNotIn("options", model)
-        self.assertNotIn("cache", result)
-
     def test_non_muse_routes_use_affinity_without_muse_cache_keys(self):
         self.env["AI_REVIEW_CACHE"] = "1"
         self.mode("approve")
@@ -1265,52 +1246,39 @@ class CacheQualificationTests(SecondOpinionRouteTests):
         self.assertIn("openrouter", patch)  # prove we inspected the actual profile
         self.assertNotIn("prompt_cache_key", patch)
         self.assertIn('x-session-id: "aidv1-s-', patch)
-        self.mode("ok")
-        proc, _ = self.run_review(route="hy4-openrouter")
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        model = self.oc_calls()[0]["config"]["provider"]["openrouter-hy4"]["models"]["tencent/hy4"]
-        self.assertNotIn("prompt_cache_key", model["options"])
-        self.assertTrue(model["options"]["session_id"].startswith("aidv1-s-"))
 
     def test_affinity_scope_separates_repositories_routes_and_sessions(self):
         from unittest.mock import patch
         with patch.dict(os.environ, {"AI_REVIEW_CACHE": "1", "GITHUB_REPOSITORY": "public/repo"}):
-            first = RR.cache_affinity_id("hy4-openrouter", self.repo, self.head)
-            self.assertEqual(first, RR.cache_affinity_id("hy4-openrouter", self.tmp.name, self.head))
-            self.assertNotEqual(first, RR.cache_affinity_id("deepseek-openrouter", self.repo, self.head))
-            self.assertNotEqual(first, RR.cache_affinity_id("hy4-openrouter", self.repo, self.base))
+            first = RR.cache_affinity_id("deepseek-openrouter", self.repo, self.head)
+            self.assertEqual(first, RR.cache_affinity_id("deepseek-openrouter", self.tmp.name, self.head))
+            self.assertNotEqual(first, RR.cache_affinity_id("muse-openrouter", self.repo, self.head))
+            self.assertNotEqual(first, RR.cache_affinity_id("deepseek-openrouter", self.repo, self.base))
             with patch.dict(os.environ, {"GITHUB_REPOSITORY": "public/other"}):
-                self.assertNotEqual(first, RR.cache_affinity_id("hy4-openrouter", self.repo, self.head))
+                self.assertNotEqual(first, RR.cache_affinity_id("deepseek-openrouter", self.repo, self.head))
 
-    def test_openrouter_billing_session_supports_hy4_and_deepseek(self):
+    def test_openrouter_billing_session_supports_deepseek(self):
         identifier = "bill-" + "c" * 32
         self.env.update(AI_REVIEW_USAGE="1", AI_REVIEW_BILLING_ID=identifier)
-        self.mode("cachefinish")
-        proc, result = self.run_review(route="hy4-openrouter")
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        model = self.oc_calls()[0]["config"]["provider"]["openrouter-hy4"]["models"]["tencent/hy4"]
-        self.assertEqual(model["options"], {"session_id": identifier})
-        self.assertNotIn(identifier, json.dumps(result))
-
         self.mode("approve")
         proc, result = self.run_review(route="deepseek-openrouter")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn(f'x-session-id: "{identifier}"', self.dsh_calls()[0]["patch"])
         self.assertNotIn(identifier, json.dumps(result))
 
-    def test_hy4_billing_session_survives_restart(self):
+    def test_openrouter_billing_session_survives_restart(self):
         identifier = "bill-" + "d" * 32
-        self.env.update(AI_REVIEW_USAGE="1", AI_REVIEW_BILLING_ID=identifier)
-        first = self.run_so("hy4-openrouter", "new", "usage-hy4", "remember this")
+        self.env.update(AI_REVIEW_USAGE="1", AI_REVIEW_BILLING_ID=identifier, AI_REVIEW_CACHE="0")
+        first = self.run_so("muse-openrouter", "new", "usage-muse", "remember this")
         self.assertEqual(first.returncode, 0, first.stderr)
         del self.env["AI_REVIEW_BILLING_ID"]
-        second = self.run_so("hy4-openrouter", "ask", "usage-hy4", "recall it")
+        second = self.run_so("muse-openrouter", "ask", "usage-muse", "recall it")
         self.assertEqual(second.returncode, 0, second.stderr)
         for call in self.oc_calls():
-            model = call["config"]["provider"]["openrouter-hy4"]["models"]["tencent/hy4"]
+            model = call["config"]["provider"]["openrouter-muse"]["models"]["meta/muse-spark-1.3-contributor"]
             self.assertEqual(model["options"], {"session_id": identifier})
         self.env["AI_REVIEW_BILLING_ID"] = "bill-" + "e" * 32
-        changed = self.run_so("hy4-openrouter", "ask", "usage-hy4", "recall it")
+        changed = self.run_so("muse-openrouter", "ask", "usage-muse", "recall it")
         self.assertEqual(changed.returncode, 2)
         self.assertEqual(len(self.oc_calls()), 2)
 
@@ -1339,7 +1307,11 @@ class CacheQualificationTests(SecondOpinionRouteTests):
     def test_concise_report_preserves_findings_and_verdict(self):
         original = self.ars.build_prompt(self.repo, self.base, self.head)
         concise = self.ars.build_prompt(self.repo, self.base, self.head, "concise")
-        self.assertTrue(concise.endswith(original))
+        # Both start with the shared reviewer rules; concise then adds its
+        # paragraph in front of the unchanged standard prompt.
+        rules = self.ars.review_rules()
+        self.assertTrue(original.startswith(rules) and concise.startswith(rules))
+        self.assertTrue(concise.endswith(original[len(rules):]))
         self.assertIn("Include every material finding", concise)
         self.assertIn("file and line, defect, and impact", concise)
 
@@ -1457,14 +1429,16 @@ class CacheQualificationTests(SecondOpinionRouteTests):
         self.assertEqual(attempt["adapter_counters"]["cache_read"], {"subtotal": 480, "reported_steps": 1})
         self.assertEqual(attempt["adapter_counters"]["reasoning"], {"subtotal": 10, "reported_steps": 1})
 
-    def test_opencode_deepseek_context_limits_match_model_capacity(self):
-        cfg_path = os.path.join(ROOT, "config", "opencode-deepseek", "opencode.json")
-        with open(cfg_path, encoding="utf-8") as fh:
-            models = json.load(fh)["provider"]["deepseek-api"]["models"]
-        for model_id in ("deepseek-flash", "deepseek-v4-pro"):
-            self.assertEqual(models[model_id]["limit"], {"context": 1048576, "output": 65536})
-        legacy = self.ars.PROVIDERS["deepseek"]["provider"]["deepseek-api"]["models"]["deepseek-flash"]
-        self.assertEqual(legacy["limit"], {"context": 1048576, "output": 65536})
+    def test_deepseek_provider_is_openrouter_only(self):
+        # The direct DeepSeek account is retired (2026-12-08).
+        spec = self.ars.PROVIDERS["deepseek"]
+        self.assertEqual(spec["route"], "deepseek-openrouter")
+        self.assertEqual(spec["base_url"], "https://openrouter.ai/api/v1")
+        self.assertEqual(spec["key_file"], "openrouter-reviewer-key")
+        impl = self.ars.DEEPSEEK_IMPLEMENT
+        self.assertEqual(impl["engine"], "opencode")
+        self.assertEqual(impl["base_url"], "https://openrouter.ai/api/v1")
+        self.assertTrue(impl["model"].startswith("openrouter-deepseek/deepseek/"))
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ classify() { # PROVIDER FILE... -> stdout lines, status
 }
 
 echo '== reviewer credit classifier'
-for pair in grok:grok-xai-403.stderr muse:muse-insufficient-quota.jsonl qwen:qwen-arrearage.jsonl gemini:gemini-prepay.json deepseek:deepseek-402.json stepfun:stepfun-402.txt; do
+for pair in deepseek:xai-403.stderr muse:muse-insufficient-quota.jsonl glm:prepay-depleted.json deepseek:deepseek-402.json; do
   provider="${pair%%:*}"; file="$FIX/${pair#*:}"
   out="$(classify "$provider" "$file")"; rc=$?
   check "$provider fixture is classified as out of credit" "[ '$rc' = 0 ]"
@@ -32,40 +32,25 @@ for pair in grok:grok-xai-403.stderr muse:muse-insufficient-quota.jsonl qwen:qwe
 done
 
 rm -rf "$Q"
-out="$(classify grok "$FIX/negative-rate-limit.txt")"; rc=$?
+out="$(classify deepseek "$FIX/negative-rate-limit.txt")"; rc=$?
 check "rate limits and bare RESOURCE_EXHAUSTED are not credit failures" "[ '$rc' = 3 ] && [ -z '$out' ]"
-out="$(classify gemini "$ROOT/tests/fixtures/ai-gemini/quota-error.json")"; rc=$?
-check "the existing Gemini quota fixture is not a credit failure" "[ '$rc' = 3 ]"
-check "no quarantine is recorded without a match" "[ \"\$(\"$PY\" \"$TOOL\" global grok --directory '$Q')\" = null ]"
-out="$(classify grok "$TMP/missing-file")"; rc=$?
+check "no quarantine is recorded without a match" "[ \"\$(\"$PY\" \"$TOOL\" global deepseek --directory '$Q')\" = null ]"
+out="$(classify deepseek "$TMP/missing-file")"; rc=$?
 check "missing evidence is no match, not an error" "[ '$rc' = 3 ]"
 check "an unsupported provider is refused" "! \"$PY\" \"$TOOL\" credit claude --directory '$Q' --scan '$FIX/deepseek-402.json' >/dev/null 2>&1"
 check "the classifier source has no control characters" "! LC_ALL=C grep -q '[[:cntrl:]]' <(tr -d '\r\t\n' < '$TOOL')"
 for phrase in 'Payment Required' 'out of credits.' 'monthly spending limit'; do
   printf '%s\n' "$phrase" > "$TMP/phrase.txt"
-  classify grok "$TMP/phrase.txt" >/dev/null; rc=$?
+  classify deepseek "$TMP/phrase.txt" >/dev/null; rc=$?
   check "each signature matches on its own: $phrase" "[ '$rc' = 0 ]"
 done
-for phrase in 'Arrearage' 'FreeTierOnly' 'OUT_OF_SERVICE'; do
-  printf '%s\n' "$phrase" > "$TMP/phrase.txt"
-  classify qwen "$TMP/phrase.txt" >/dev/null; rc=$?
-  check "a Qwen status code matches for Qwen: $phrase" "[ '$rc' = 0 ]"
-  rm -rf "$Q"; classify grok "$TMP/phrase.txt" >/dev/null; rc=$?
-  check "a Qwen status code is not a credit failure for another provider: $phrase" "[ '$rc' = 3 ]"
-done
-printf 'insufficient_quota\n' > "$TMP/phrase.txt"
-rm -rf "$Q"; classify qwen "$TMP/phrase.txt" >/dev/null; rc=$?
-check "insufficient_quota is not a credit failure for Qwen" "[ '$rc' = 3 ]"
 MUSE_FILTER="$(grep -o "jq -c '[^']*'" "$ROOT/bin/ai-muse" | grep 'terminal\[' | head -1 | sed "s/^jq -c '//; s/'\$//")"
 LONG="$(head -c 600 /dev/zero | tr '\0' 'r') out of credits"
 { jq -cn '{payload_type:"run.terminal.failed",payload:{terminal:"failed",text:"Error: insufficient_quota"}}'
   jq -cn --arg t "$LONG" '{payload_type:"run.terminal.failed",payload:{terminal:"failed",text:$t}}'; } | jq -c "$MUSE_FILTER" > "$TMP/muse-ev.txt"
-GEM_FILTER="$(grep -o "jq -r '[^']*'" "$ROOT/bin/ai-gemini" | grep SUCCESS | head -1 | sed "s/^jq -r '//; s/'\$//")"
-jq -cn '{status:"ERROR",response:"The diff mentions insufficient_quota and out of credits.",error:{code:"INTERNAL"}}' | jq -r "$GEM_FILTER" > "$TMP/gem-ev.txt"
-check "gemini never scans failed response text" "[ -s '$TMP/gem-ev.txt' ] && ! grep -q 'out of credits' '$TMP/gem-ev.txt'"
 for phrase in 'Your account is in good standing.' 'Prepayment credits are available for this project.'; do
   printf '%s\n' "$phrase" > "$TMP/phrase.txt"
-  classify grok "$TMP/phrase.txt" >/dev/null; rc=$?
+  classify deepseek "$TMP/phrase.txt" >/dev/null; rc=$?
   check "a positive billing statement is not a credit failure: $phrase" "[ '$rc' = 3 ]"
 done
 
@@ -75,11 +60,11 @@ out="$("$PY" "$TOOL" credit deepseek --directory "$TMP/blocked/q" --scan "$FIX/d
 check "an unwritable quarantine still reports the credit failure" "[ '$rc' = 0 ] && printf '%s' '$out' | grep -q '^AI_REVIEWER_OUT_OF_CREDIT provider=deepseek'"
 
 # Only the tail is read, so a huge log cannot stall the stop.
-{ head -c 3000000 /dev/zero | tr '\0' 'x'; printf '\n'; cat "$FIX/grok-xai-403.stderr"; } > "$TMP/big.err"
-out="$(classify grok "$TMP/big.err")"; rc=$?
+{ head -c 3000000 /dev/zero | tr '\0' 'x'; printf '\n'; cat "$FIX/xai-403.stderr"; } > "$TMP/big.err"
+out="$(classify deepseek "$TMP/big.err")"; rc=$?
 check "a match at the end of a large log is found" "[ '$rc' = 0 ]"
-{ cat "$FIX/grok-xai-403.stderr"; head -c 3000000 /dev/zero | tr '\0' 'x'; } > "$TMP/old.err"
-rm -rf "$Q"; out="$(classify grok "$TMP/old.err")"; rc=$?
+{ cat "$FIX/xai-403.stderr"; head -c 3000000 /dev/zero | tr '\0' 'x'; } > "$TMP/old.err"
+rm -rf "$Q"; out="$(classify deepseek "$TMP/old.err")"; rc=$?
 check "an old match beyond the scanned tail is ignored" "[ '$rc' = 3 ]"
 
 echo '== shared shell stop'
@@ -94,10 +79,6 @@ check "the wrapper stop exits 92 on a credit failure" "[ '$rc' = 92 ]"
 check "the wrapper stop prints both contract lines on stderr" "grep -qx 'AI_REVIEWER_OUT_OF_CREDIT provider=muse code=insufficient_quota' '$TMP/stop.err' && grep -q '^OUT OF CREDIT: .*dev.meta.ai' '$TMP/stop.err' && ! grep -q not-stopped '$TMP/stop.out'"
 AI_REVIEW_QUARANTINE_DIR="$Q" bash "$TMP/stop.sh" muse "$FIX/negative-rate-limit.txt" > "$TMP/stop.out" 2> "$TMP/stop.err"; rc=$?
 check "the wrapper stop is a no-op without a credit failure" "[ '$rc' = 1 ] && grep -q not-stopped '$TMP/stop.out' && [ ! -s '$TMP/stop.err' ]"
-
-echo '== live health probes report credit failures too'
-check "grok doctor live probe stops on a credit failure" "grep -A2 'FAILED — no terminal JSON' '$ROOT/bin/ai-grok-review' | grep -q 'grok_credit_scan \"\$RUN_TURN_RC\" \"\$tmp\"'"
-check "qwen doctor live probe stops on a credit failure" "grep -q 'reviewer_credit_scan qwen \"\$tmp.err\" \"\$tmp.credit\"' '$ROOT/bin/ai-qwen'"
 
 echo '== preflight reports the provider unusable'
 PREFLIGHT="$ROOT/bin/ai-review-preflight"

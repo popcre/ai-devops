@@ -350,8 +350,7 @@ command into a capable mode, or ship with a CLI upgrade.
 
 Actually:
 Parent #253 Option B adds a separate `investigate` command. Formal review stays
-structurally read-only. GLM, Kimi, Qwen, and Grok reuse existing implement
-isolation; Muse needs a new capable agent. Investigation reports must say
+structurally read-only. GLM reuses existing implement isolation; Muse needs a new capable agent. Investigation reports must say
 `INVESTIGATION — ADVISORY, NOT FORMAL APPROVAL`. CLI upgrades are out of this
 plan. Children are independent after Step 0. Muse Spark agreed with this
 correction on 2026-09-16 (`VERDICT: AGREE`, no material objections).
@@ -363,93 +362,27 @@ new command made every original child too big. Owner 2026-09-03 and 2026-09-16.
 
 Do not change because:
 A future session that widens formal review, aliases GLM `implement` (which
-forbids the network), waits for Muse on a GLM OpenCode upgrade, or pulls Grok
-#249's broker into #513 would undo the locked split. Plan:
+forbids the network), or waits for Muse on a GLM OpenCode upgrade would undo the locked split. Plan:
 [`plan_reviewer-investigation-mode-option-b.md`](../plan_reviewer-investigation-mode-option-b.md).
 
-## Grok #253 investigate and Grok #249 integration-review are different tracks
-
-Looks like:
-Grok deeper testing is one job, and #249's brokered Linux boundary is how to
-do it.
-
-Actually:
-#513 / `ai-grok-implement investigate` is Option B on pin `1.0.13`: isolated
-copy, shell allowed, advisory banner, `ai-grok-review` unchanged (deny Bash,
-no web search). #249 remains the stronger deny-by-default brokered
-integration-review and is not implemented by #253.
-
-Why:
-Albert asked for a #253 child for Grok. Option B forbids an egress broker.
-#249 stays its own workstream.
-
-Do not change because:
-Implementing #249 inside #513, or enabling Bash on `ai-grok-review`, would mix
-the judge with look-into-this and pull in machinery this parent rejected.
-
-## `ai-muse` caller is the actual current client, including Grok
+## `ai-muse` caller is the actual current client
 
 Looks like:
 The ask-muse skill examples only list `AI_MUSE_CALLER=claude` or `codex`, so
-Grok cannot start Muse.
+another client (ZCode, MiMo, Antigravity) cannot start Muse.
 
 Actually:
-`bin/ai-muse` accepts any `name_ok` caller. On 2026-09-16 a Grok session used
-`AI_MUSE_CALLER=grok` and completed Muse Spark session `253-plan-opinion`.
-Never impersonate Claude or Codex to satisfy the examples.
+`bin/ai-muse` accepts any `name_ok` caller. On 2026-09-16 a non-Claude,
+non-Codex session completed Muse Spark session `253-plan-opinion` under its
+own caller name. Never impersonate Claude or Codex to satisfy the examples.
 
 Why:
 Caller identity keys the session record. Reusing another client's value
 collides conversations.
 
 Do not change because:
-A Grok session that sets `claude` or `codex` can attach to or collide with
-that client's Muse sessions.
-
-## Grok 1.0.13 headless Bash cancels on Windows
-
-Looks like:
-`ai-grok-implement investigate` is broken because a live look-into-this turn
-returns `stopReason: cancelled` before any shell write.
-
-Actually:
-The same cancel happens on `ai-grok-implement run --allow-shell` with no
-investigate isolation. Offline tests prove the wrapper passes `--allow Bash`.
-Measured 2026-09-16 on edge-dev against pin `1.0.13` (issue #513 / PR #517,
-merge `7f0f8f6c`). Formal `ai-grok-review` stays deny-Bash / no web search.
-
-Why:
-Headless Grok 1.0.13 on this Windows host cancels the shell tool. That is pin
-behavior, not a missing investigate flag.
-
-Do not change because:
-"Fixing" it by upgrading Grok, implementing the #249 broker, or widening
-`ai-grok-review` is out of the Option B plan. A later pin change must
-re-qualify. Verify: `tests/test-ai-grok-implement.sh`,
-`tests/verification/reviewer-investigation-option-b/2026-09-16-issue-513-windows.md`.
-
-## Grok investigate isolation must not copy credentials or inherit HOME
-
-Looks like:
-`env -i` with a short list, or `cp` of `auth.json` into a temp home, would be
-simpler, and putting auth under `$HOME/.grok` matches Grok's default layout.
-
-Actually:
-A short `env -i` cancelled live turns. Copying `auth.json` was REJECTED on
-exact-head review. Investigate uses `env -i` plus a process allowlist, a
-same-inode `ln` proven with `-ef`, an empty `HOME` separate from `GROK_HOME`,
-and deletes the temp root after the process. `GROK_HOME` must stay in the
-launcher environment or Grok cannot authenticate; a Bash child of that process
-can read that file.
-
-Why:
-Issue #513 / Claude Opus 5 final-check REJECT on `cdde073c` and `5d60ccb4`,
-then APPROVE on `6a63f84e` (run `20260916T214612-2826818-29891`).
-
-Do not change because:
-Copying credentials, pointing `HOME` at the auth directory, or dropping the
-allowlist reopens the rejected findings. Do not merge the review and implement
-wrappers to reuse `prepare_auth_link`.
+A session that sets `claude` or `codex` when it is neither can attach to or
+collide with that client's Muse sessions.
 
 
 ## Intentional quirks and non-obvious decisions

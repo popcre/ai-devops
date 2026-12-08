@@ -13,14 +13,14 @@ review_capability_providers() { # DOORS_JSON FIELD -> space-separated providers,
   jq -r --arg f "$2" '[.capabilities // {} | to_entries[] | select((.value|type)=="object" and .value[$f]==true) | .key] | join(" ")' "$1" 2>/dev/null
 }
 review_shared_code_paths_regex() { # the shared review code every provider runs, every maintained provider wrapper alike, plus the release live-review gate and its check (#1834, #1783)
-  printf '%s\n' '^(bin/ai-review(-pool|-engine|-preflight|-packet|-sandbox|-lifecycle)?|bin/ai-(task-gates|reviewer-issue|grok-review|muse|qwen|gemini|deepseek-agent|stepfun|glm)(\.cmd)?|tools/lib/review-(lifecycle-core|capabilities)\.sh|config/review-runner-doors\.json)$'
+  printf '%s\n' '^(bin/ai-review(-pool|-engine|-preflight|-packet|-sandbox|-lifecycle)?|bin/ai-(task-gates|reviewer-issue|codex-review|glm|muse|antigravity|deepseek-agent|second-opinion)(\.cmd)?|tools/lib/review-(lifecycle-core|capabilities)\.sh|config/review-runner-doors\.json)$'
 }
 review_shared_code_changed() { # CHANGED_FILES (one per line) -> 0 when any is shared review code
   printf '%s\n' "$1" | grep -Eq "$(review_shared_code_paths_regex)"
 }
 review_shared_code_rule() { # CHANGED_FILES (one per line) -> the #1834 brief rule when shared review code changed
   review_shared_code_changed "$1" || return 0
-  printf '%s\n' 'Shared review code rule (#1834): check every maintained provider (grok, muse, qwen, gemini, deepseek, stepfun, glm). A step that decides whether evidence, a receipt, a record, cleanup or qualification happens must apply to every provider unless a named capability in config/review-runner-doors.json declares the exception; a provider-name branch there is a finding. Provider policy data (timeouts, budgets, routes, platform guards) is allowed.'
+  printf '%s\n' 'Shared review code rule (#1834): check every maintained provider (codex, glm, muse, antigravity, deepseek). A step that decides whether evidence, a receipt, a record, cleanup or qualification happens must apply to every provider unless a named capability in config/review-runner-doors.json declares the exception; a provider-name branch there is a finding. Provider policy data (timeouts, budgets, routes, platform guards) is allowed.'
 }
 review_closing_contract() { # REQUEST_FILE (may be empty) -> the closing report rules every brief ends with (#1783)
   # Governed consumers read ANY line opening with a decision word as a second

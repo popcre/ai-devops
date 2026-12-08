@@ -182,8 +182,6 @@ reviewer_event_guard(){
   done
   name="AI_${provider^^}_CALLER"; [ -z "${!name:-}" ] || event_env+=("$name=${!name}")
   name="AI_${provider^^}_REVIEW_CALLER"; [ -z "${!name:-}" ] || event_env+=("$name=${!name}")
-  [ "$provider" != kimi ] || [ "${1:-}" != start ] || operation=async-submission
-  [ "$provider" != qwen ] || [ "${1:-}" != finalize ] || operation=local-finalization
   [ "$provider" != deepseek ] || [ "${1:-}" != finalize ] || operation=local-finalization
   [ "$provider" != glm ] || [ "${1:-}" != recover ] || operation=local-finalization
   [ "$provider" != muse ] || [ "${1:-}" != reconcile ] || operation=local-finalization
@@ -240,7 +238,7 @@ reviewer_event_guard(){
   if [ -n "$observed_signal" ]; then
     facts="{\"source\":\"os-signal\",\"phase\":\"wrapper-running\",\"signal\":\"$observed_signal\"}"
   fi
-  # Async-submission (kimi start): once a detached worker has reserved the
+  # Async-submission: once a detached worker has reserved the
   # invocation, the launcher's exit is only the startup acknowledgement.
   # Finishing here would record a false failure while the paid review is still
   # running and would block the worker's later publish-report (active=True

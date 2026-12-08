@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # ai-lock-doctor suite (issue #1002 step 2). Offline. The /proc cases need a
-# Linux host with flock; everywhere else they skip and only the portable
-# Windows lock_acquire contract runs, exactly like tests/test-ai-qwen.sh.
+# Linux host with flock; everywhere else they skip and only the
+# portable checks run.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DOCTOR="$ROOT/bin/ai-lock-doctor"
-QWEN="$ROOT/bin/ai-qwen"
 TMP="$(mktemp -d)"
 PASS=0; FAIL=0
 result(){
@@ -56,7 +55,7 @@ if "$DOCTOR" --older-than ten "$TMP/x" >/dev/null 2>&1; then result fail 'non-nu
 # The wired wrappers must prove contention (flock's conflict exit code) before
 # any sweep, and must call the doctor only through the bounded --recover route
 # (#1002 reviews, findings 4 and 5 of rounds 3 and 4).
-for wrapper in ai-qwen ai-deepseek-agent; do
+for wrapper in ai-deepseek-agent; do
   body="$ROOT/bin/$wrapper"
   if grep -q -- '-E 87' "$body" && grep -q 'ai-lock-doctor' "$body" \
      && grep -q -- '--recover --older-than' "$body" && bash -n "$body"; then
@@ -65,56 +64,6 @@ for wrapper in ai-qwen ai-deepseek-agent; do
     result fail "$wrapper proves contention and sweeps only through ai-lock-doctor"
   fi
 done
-
-# --- portable: Qwen lock_acquire pid+age rule for Muse's legacy lock --------
-
-FUNCS="$(sed -n '/^lock_publish() {/,/^}/p; /^lock_acquire() {/,/^}/p' "$QWEN")"
-legacy_young="$TMP/muse-legacy-young.lock.d"; mkdir "$legacy_young"
-printf '424242\n' > "$legacy_young/pid"
-legacy_old="$TMP/muse-legacy-old.lock.d"; mkdir "$legacy_old"
-printf '424242\n' > "$legacy_old/pid"
-touch -d '20 minutes ago' "$legacy_old"
-if ( source /dev/stdin
-     lock_owner_record(){ cat "$1/owner" 2>/dev/null || true; }
-     lock_owner_alive(){ return 1; } # MSYS pid invisible across Git Bash runtimes
-     warn(){ :; }
-     declare -A LOCK_TOKENS=()
-     [ -n "${SYSTEMROOT:-}" ] || SYSTEMROOT=Windows   # force the Windows branch on Linux too
-     export SYSTEMROOT
-     ! lock_acquire "$legacy_young" test && [ -f "$legacy_young/pid" ] && [ ! -f "$legacy_young/owner" ]
-   ) <<< "$FUNCS" >/dev/null 2>&1; then
-  result pass 'a young legacy Muse lock is still never reclaimed on Windows'
-else
-  result fail 'a young legacy Muse lock is still never reclaimed on Windows'
-fi
-if ( source /dev/stdin
-     lock_owner_record(){ cat "$1/owner" 2>/dev/null || true; }
-     lock_owner_alive(){ return 1; }
-     warn(){ :; }
-     declare -A LOCK_TOKENS=()
-     export SYSTEMROOT=Windows
-     lock_acquire "$legacy_old" test && [ -f "$legacy_old/owner" ] && [ -f "$legacy_old/pid" ] \
-       && [ "$(cat "$legacy_old/pid" 2>/dev/null || echo x)" != 424242 ]
-   ) <<< "$FUNCS" >/dev/null 2>&1; then
-  result pass 'an aged legacy Muse lock (pid invisible, older than 15 min) is reclaimed on Windows'
-else
-  result fail 'an aged legacy Muse lock (pid invisible, older than 15 min) is reclaimed on Windows'
-fi
-legacy_live="$TMP/muse-legacy-live.lock.d"; mkdir "$legacy_live"
-printf '424242\n' > "$legacy_live/pid"
-touch -d '20 minutes ago' "$legacy_live"
-if ( source /dev/stdin
-     lock_owner_record(){ cat "$1/owner" 2>/dev/null || true; }
-     lock_owner_alive(){ return 0; } # a live, observable owner
-     warn(){ :; }
-     declare -A LOCK_TOKENS=()
-     export SYSTEMROOT=Windows
-     ! lock_acquire "$legacy_live" test && [ "$(cat "$legacy_live/pid")" = 424242 ] && [ ! -f "$legacy_live/owner" ]
-   ) <<< "$FUNCS" >/dev/null 2>&1; then
-  result pass 'a live visible legacy owner never loses the lock, whatever the age'
-else
-  result fail 'a live visible legacy owner never loses the lock, whatever the age'
-fi
 
 # --- Linux /proc cases --------------------------------------------------------
 

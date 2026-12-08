@@ -26,7 +26,7 @@ from openrouter_provider_registry import transport as openrouter_transport
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 # Logical reviewer ids stay separate from route ids (plan section 9 step 1).
-EXPECTED_ROUTES = ("deepseek-openrouter", "muse-meta", "muse-openrouter", "hy4-openrouter")
+EXPECTED_ROUTES = ("deepseek-openrouter", "muse-meta", "muse-openrouter")
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 
 _cache = {}
@@ -41,6 +41,8 @@ def second_opinion_default(reviewer, config_dir=None):
     defaults = {"muse": "auto", "deepseek": "deepseek-openrouter"}
     if reviewer not in defaults:
         return None
+    if reviewer == "deepseek":  # direct account retired 2026-12-08; no legacy rollback
+        return defaults[reviewer]
     config_dir = config_dir or os.path.expanduser("~/.config/ai-devops")
     name = "DeepSeek" if reviewer == "deepseek" else "Muse"
     path = os.path.join(config_dir, f"{reviewer}-second-opinion-default")
@@ -167,7 +169,7 @@ MUSE_ROUTES = ("muse-meta", "muse-openrouter")
 
 def cache_enabled(route_id=None):
     """Muse routes enable explicit caching by default unless AI_REVIEW_CACHE=0
-    (owner ruling 2026-11-23). Non-Muse routes (DeepSeek, Hy4) stay opt-in via
+    (owner ruling 2026-11-23). Non-Muse routes (DeepSeek) stay opt-in via
     AI_REVIEW_CACHE=1 (#2551)."""
     value = os.environ.get("AI_REVIEW_CACHE")
     if route_id in MUSE_ROUTES:

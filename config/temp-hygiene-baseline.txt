@@ -4,5 +4,4 @@ bin/ai-reap-shared-db-worktrees
 bin/ai-devops
 bin/ai-deepseek
 bin/ai-task-gates
-bin/ai-grok-implement
 tools/github-requests/telemetry.sh

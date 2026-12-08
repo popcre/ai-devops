@@ -4,7 +4,7 @@
 #
 # WHY THIS EXISTS
 #   Both provider installers used to treat "a runnable binary" as "installed",
-#   so a machine could sit on Grok 1.0.5 forever while the wrappers claimed a
+#   so a machine could sit on an old provider build forever while the wrappers claimed a
 #   qualification against a different build (issue #251). Version support is now
 #   a repository fact in config/provider-cli-versions.json, read here, and read
 #   nowhere else as a literal.
@@ -99,7 +99,7 @@ satisfies() { # satisfies PROVIDER BARE-VERSION
 
 parse_version() { # parse_version TEXT - the FIRST x.y.z in the text
   # The Windows installer has its own reader and takes the first match. Two
-  # parsers that disagree about which number in `grok 1.0.13 (abc) [stable]`
+  # parsers that disagree about which number in `tool 1.0.13 (abc) [stable]`
   # is the version would qualify a build on one platform and refuse it on the
   # other, so this one must not be greedy.
   # A banner with no version prints nothing and still succeeds: callers decide

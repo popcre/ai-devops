@@ -17,7 +17,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from reviewer_credit_stream import LIMIT, Monitor, Reader, error_payload, refusal, qwen_monthly_reset
+from reviewer_credit_stream import LIMIT, Monitor, Reader, error_payload, refusal
 import reviewer_admission
 
 
@@ -32,33 +32,30 @@ class CreditStreamTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_provider_fixtures(self):
-        fixtures = {"grok": "grok-xai-403.stderr", "muse": "muse-insufficient-quota.jsonl",
-                    "qwen": "qwen-arrearage.jsonl", "gemini": "gemini-prepay.json",
-                    "deepseek": "deepseek-402.json", "stepfun": "stepfun-402.txt"}
+        fixtures = {"muse": "muse-insufficient-quota.jsonl", "deepseek": "deepseek-402.json"}
         for provider, filename in fixtures.items():
             with self.subTest(provider=provider):
                 path = ROOT / "tests/fixtures/reviewer-credit" / filename
-                self.assertIsNotNone(Reader(str(path), provider == "grok").read(provider))
+                self.assertIsNotNone(Reader(str(path), False).read(provider))
 
     def test_glm_subscription_error(self):
         self.assertEqual(refusal("glm", {"code": "1310", "message": "Limit Exhausted"})["failure_class"], "allowance-exhausted")
 
     def test_adversarial_assistant_and_tools(self):
-        for provider in ("grok", "muse", "qwen", "gemini", "deepseek", "stepfun", "glm"):
+        for provider in ("muse", "deepseek", "glm"):
             for kind in ("assistant", "text", "tool_use", "tool_result", "user"):
                 row = {"type": kind, "error": {"message": "out of credits"},
                        "result": "[API Error: out of credits]", "message": {"content": "Insufficient Balance"}}
                 self.assertIsNone(error_payload(provider, row), (provider, kind))
             self.assertIsNone(error_payload(provider, {"type": "result", "result": "The code says out of credits"}))
 
-    def test_muse_terminal_text_and_gemini_response_ignored(self):
+    def test_muse_terminal_text_ignored(self):
         self.assertIsNone(refusal("muse", error_payload("muse", {"payload_type": "run.terminal.failed", "payload": {"terminal": "failed", "text": "insufficient_quota"}})))
-        self.assertIsNone(refusal("gemini", error_payload("gemini", {"status": "ERROR", "response": "out of credits", "error": {"code": "INTERNAL"}})))
         for kind in ("run.tool.failed", "run.tool.error", "unknown.failed"):
             self.assertIsNone(error_payload("muse", {"payload_type": kind, "payload": {"error": {"message": "out of credits"}}}))
 
     def test_ordinary_rate_limit_not_credit(self):
-        for provider in ("grok", "muse", "qwen", "gemini", "deepseek", "stepfun", "glm"):
+        for provider in ("muse", "deepseek", "glm"):
             self.assertIsNone(refusal(provider, "429 Too Many Requests: rate limit exceeded; retry after20s"))
             self.assertIsNone(refusal(provider, "RESOURCE_EXHAUSTED"))
 
@@ -110,60 +107,14 @@ class CreditStreamTests(unittest.TestCase):
         self.assertNotIn("reset_at", refusal("glm", {"code": "1310", "message": "Limit Exhausted", "retry_after": 20}))
 
     def test_provider_subscription_reset_message_is_preserved(self):
-        value = refusal("qwen", "Quota exhausted: Your token-plan 1-month quota has been exhausted. The quota will reset at 11-01 16:00:00 UTC.")
+        value = refusal("glm", "Limit Exhausted (1310). The quota will reset at 11-01 16:00:00 UTC.")
         self.assertEqual(value["failure_class"], "allowance-exhausted")
         self.assertEqual(value["provider_quota_reset_at"], "11-01 16:00:00 UTC")
         # Actual month/day dates are bounded against the current monthly window.
 
-    def test_qwen_typed_monthly_reset_bounds(self):
-        def message(date): return f"Quota exhausted: Your token-plan 1-month quota has been exhausted. The quota will reset at {date} UTC."
-        utc = datetime.timezone.utc
-        self.assertEqual(qwen_monthly_reset(message("01-01 16:00:00"), datetime.datetime(2026,12,31,tzinfo=utc)), "2027-01-01T16:00:00Z")
-        self.assertEqual(qwen_monthly_reset("[API Error: " + message("01-01 16:00:00") + "]", datetime.datetime(2026,12,31,tzinfo=utc)), "2027-01-01T16:00:00Z")
-        self.assertEqual(qwen_monthly_reset(message("02-29 16:00:00"), datetime.datetime(2028,2,1,tzinfo=utc)), "2028-02-29T16:00:00Z")
-        self.assertIsNone(qwen_monthly_reset(message("02-29 16:00:00"), datetime.datetime(2027,2,1,tzinfo=utc)))
-        self.assertIsNone(qwen_monthly_reset(message("03-20 16:00:00"), datetime.datetime(2026,2,1,tzinfo=utc)))
-        self.assertIsNone(qwen_monthly_reset(message("2026-01-01 16:00:00"), datetime.datetime(2026,2,1,tzinfo=utc)))
-        self.assertIsNone(qwen_monthly_reset(message("16:00:00"), datetime.datetime(2026,2,1,tzinfo=utc)))
-        self.assertIsNone(qwen_monthly_reset("The code quotes " + message("03-01 16:00:00"), datetime.datetime(2026,2,1,tzinfo=utc)))
-
-    def test_qwen_native_quota_trailer_receipt_to_hold(self):
-        # Qwen 0.24.5 formatQuotaExhaustedMessage adds this exact trailer.
-        at = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=25)).replace(microsecond=0)
-        message = ("Quota exhausted: Your token-plan 1-month quota has been exhausted. "
-                   f"The quota will reset at {at.strftime('%m-%d %H:%M:%S')} UTC.")
-        trailer = "\n\nPlease retry after the reset time, or switch to another API key / auth method."
-        terminal = {"type": "result", "subtype": "error_during_execution",
-                    "is_error": True, "error": {"message": message + trailer}}
-        self.out.write_text(json.dumps(terminal) + "\n")
-        self.assertTrue(Monitor("qwen", str(self.out), str(self.err), str(self.marker)).check())
-        receipt = json.loads(self.marker.read_text())
-        expected = at.isoformat().replace("+00:00", "Z")
-        self.assertEqual(receipt.get("reset_at"), expected)
-        holds = self.base / "holds"
-        with mock.patch("sys.stdout"):
-            self.assertEqual(reviewer_admission.credit(holds, "qwen", [], True, 0, [self.marker]), 0)
-        hold = reviewer_admission.load(holds, "qwen")["capacity_hold"]
-        self.assertEqual(hold["reset_at"], expected)
-        self.assertTrue(hold["record_id"])
-        # Subscription evidence must preserve a stronger paid-balance hold.
-        state = reviewer_admission.load(holds, "qwen")
-        state["capacity_hold"]["failure_class"] = "out-of-credit"
-        state["capacity_hold"]["reset_at"] = None
-        reviewer_admission.publish(holds, "qwen", state)
-        with mock.patch("sys.stdout"):
-            reviewer_admission.credit(holds, "qwen", [], True, 0, [self.marker])
-        paid = reviewer_admission.load(holds, "qwen")["capacity_hold"]
-        self.assertEqual(paid["failure_class"], "out-of-credit")
-        self.assertIsNone(paid["reset_at"])
-        for extra in (trailer + " quoted", "\nPlease retry later", trailer.replace("API key", "key")):
-            self.assertIsNone(qwen_monthly_reset(message + extra))
-        terminal["type"] = "assistant"
-        self.assertIsNone(error_payload("qwen", terminal))
-
     def test_stderr_quoted_json_without_provider_error_ignored(self):
         self.err.write_text('"message": "out of credits"\n')
-        self.assertIsNone(Reader(str(self.err), True).read("grok"))
+        self.assertIsNone(Reader(str(self.err), True).read("deepseek"))
 
     @unittest.skipIf(os.name == "nt", "shell launcher fixture runs in Git Bash suite on Windows")
     def test_shell_helper_preserves_stdin_and_success(self):
@@ -293,17 +244,15 @@ class CreditStreamTests(unittest.TestCase):
             self.assertEqual(subprocess.run(["bash", "-c", bad], capture_output=True, timeout=5).returncode, 2)
 
     def test_final_check_bypasses_interval_and_finds_bounded_terminal_tail(self):
-        monitor = Monitor("qwen", str(self.out), str(self.err), str(self.marker))
+        monitor = Monitor("glm", str(self.out), str(self.err), str(self.marker))
         self.assertFalse(monitor.check())
         monitor.next_check = time.monotonic() + 60
-        date = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=24)).replace(microsecond=0)
-        message = "Quota exhausted: Your token-plan 1-month quota has been exhausted. The quota will reset at " + date.strftime("%m-%d %H:%M:%S") + " UTC."
-        terminal = json.dumps({"type": "result", "is_error": True, "error": {"message": message}})
+        terminal = json.dumps({"type": "error", "error": {"code": "1310", "message": "Limit Exhausted"}})
         self.out.write_text(json.dumps({"type": "assistant", "text": "x" * (LIMIT * 3)}) + "\n" + terminal + "\n")
         self.assertFalse(monitor.check())
         self.assertTrue(monitor.safe_check(final=True))
         receipt = json.loads(self.marker.read_text())
-        self.assertEqual(receipt["reset_at"], date.isoformat().replace("+00:00", "Z"))
+        self.assertEqual(receipt["failure_class"], "allowance-exhausted")
         self.assertLessEqual(sum(reader.bytes_read for reader in monitor.readers), LIMIT)
 
     def test_fast_terminal_refusal_is_preserved_before_child_exit(self):

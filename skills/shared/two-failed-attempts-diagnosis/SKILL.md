@@ -56,8 +56,8 @@ Choose a different model or provider from the struggling primary session when
 possible. Consult current health and quarantine evidence and run the provider's
 existing preflight through its wrapper or skill. Do not invent a ranking and do
 not fan out. Load and obey exactly one existing provider-specific skill, such as
-`ask-glm`, `deepseek-second-opinion`, `grok-cli`, `kimi-code-delegation`,
-`ask-muse`, or `qwen-code`.
+`ask-codex`, `ask-glm`, `ask-muse`, `ask-antigravity`, or `ask-deepseek` —
+the only five reviewers (owner ruling 2026-12-08).
 
 The reviewer stays read-only. Use its analysis, architecture, or second-opinion
 mode and a named session where supported. Do not ask for a generic verdict.

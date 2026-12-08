@@ -6,12 +6,12 @@ Read this first. A new or moved document needs the four-key header; then run `ai
 
 - GitHub outage recovery, shared PR status and check delays: read the [pilot STATUS](plan_github-continuity-pilot.md) first.
 - Retire superseded skills or remove duplicate dotfiles sync work: read the [cleanup plan STATUS](plan_skill-dotfiles-cleanup.md) first.
-- edge-dev3 heartbeat rebuild (one shared note, timer currently off): [plan and STATUS](plan_heartbeat-shared-note.md).
+- Runner heartbeat rebuild (former edge-dev3 runners, now edge-dev4 WSL) (one shared note, timer currently off): [plan and STATUS](plan_heartbeat-shared-note.md).
 - Ghost-run escape (LANE_EPOCH): [plan and STATUS](plan_ghost-run-epoch.md).
 - DeepSeek reviewer consolidation: [plan and STATUS](plan_deepseek-harness-openrouter.md).
 - Reviewer savings without quality loss: [plan and STATUS](plan_reviewer-quality-cost.md).
 - Harness sensors (hard-block fix, proof-of-done, destructive-command guard; #2835): [what they do, off switches and full undo](docs/harness-sensors.md); [plan and STATUS](plan_harness-sensors.md).
-- Reviewer system: advisory, one rotating CI reviewer (owner ruling 2026-10-29). Plan + STATUS: [plan_skinny-review.md](plan_skinny-review.md); checklist: [docs/reviewer-enforcement-inventory-2026-10-29.md](docs/reviewer-enforcement-inventory-2026-10-29.md).
+- Reviewer system: advisory; five reviewers in fixed fallback order Codex, GLM, Muse, Antigravity, DeepSeek (owner rulings 2026-10-29, 2026-12-08). Plan + STATUS: [plan_skinny-review.md](plan_skinny-review.md); checklist: [docs/reviewer-enforcement-inventory-2026-10-29.md](docs/reviewer-enforcement-inventory-2026-10-29.md).
 - Merge-blocking checks: only data-safety gates block a merge; everything else is advisory (owner ruling 2026-10-30). Plan + STATUS: [plan_lean-required-checks.md](plan_lean-required-checks.md).
 
 ## Project summary
@@ -20,9 +20,9 @@ Read this first. A new or moved document needs the four-key header; then run `ai
 coding workflow (plan → review → implement → test → review). It is **not** an
 app, service, database, container stack, or product deployment pipeline.
 
-- **Who uses it:** Albert and AI coding sessions (Claude, Codex, Grok, GLM,
-  Kimi, Qwen, ZCode, MiMo/MiMoCode) on Windows development machines and Ubuntu
-  servers.
+- **Who uses it:** Albert and AI coding sessions (Claude, Codex, GLM/ZCode,
+  Muse, Antigravity, DeepSeek, MiMo/MiMoCode) on Windows development machines
+  and Ubuntu servers.
 - **Key moving parts:** `bin/` CLI tools, lifecycle scripts (`install.sh`,
   `update.sh`, `uninstall.sh`), `config/` examples and registries, `skills/`,
   `templates/`, `docs/`, and tests.
@@ -141,12 +141,14 @@ with [`docs/ghost-run-escape.md`](docs/ghost-run-escape.md) (drain, bump `LANE_E
 - **AI review is advice only** (owner ruling 2026-10-29, #2041; see
   `docs/owner-rulings.md`). CI's `ai-review` check runs Codex (`gpt-6.2-astra`, medium reasoning effort;
   owner ruling 2026-12-07) once per code or plan PR; when Codex is unavailable it falls
-  back, in order, to GLM 5.4 high (z.ai plan), Muse Spark 1.3 (direct, then
-  OpenRouter) and DeepSeek 4.1 Flash on the cheapest OpenRouter provider
-  chosen live per request (`:floor`), never fails, and
+  back, in order, to GLM 5.4 (ZCode/z.ai subscription), Muse Spark 1.3
+  Contributor (direct Meta API, then OpenRouter), Antigravity (Gemini,
+  subscription) and DeepSeek V4.1 Flash 1017 on the cheapest OpenRouter
+  provider chosen live per request (`:floor`), never fails, and
   skips docs-only PRs; REJECT/REVISE findings open a `review-finding` issue
-  for the automatic fixer. No work waits for a review. Wrappers stay callable
-  by name for second opinions. Plan: [`plan_skinny-review.md`](plan_skinny-review.md).
+  for the automatic fixer. No work waits for a review. These five are the only
+  reviewers (owner ruling 2026-12-08); Qwen, Grok, StepFun, Kimi, Hy4 and the
+  separate `ai-gemini` wrapper are retired. Plan: [`plan_skinny-review.md`](plan_skinny-review.md).
 - Declare what the task is before starting it: `ai-task-gates start --class
   <class>`. `bin/ai-pr-wait` and the second-opinion wrappers recheck the
   real change set first and refuse an action the work does not call for. A

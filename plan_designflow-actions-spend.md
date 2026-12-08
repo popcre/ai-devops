@@ -1,7 +1,7 @@
 ---
 summary: Reduce GitHub Actions charges from shared database copies reaching DesignFlow while retaining release readiness and database protection.
 kind: plan
-status: open
+status: done
 read-when: Investigating paid Actions usage, mirror-triggered checks, or DesignFlow workflow spending.
 ---
 
@@ -11,18 +11,18 @@ Owner tracker [ai-devops #2510](https://github.com/popcre/ai-devops/issues/2510)
 
 ## STATUS
 
-| Step | State on November 14, 2026 | Proof needed |
+Complete on December 8, 2026. Proof: [#2510 closing comment](https://github.com/popcre/ai-devops/issues/2510#issuecomment-7505209230).
+
+| Step | State on December 8, 2026 | Proof |
 | --- | --- | --- |
-| 1. Measure and map checks | Baseline reproduced | [Run counts, billing, sampled jobs and required checks](https://github.com/popcre/ai-devops/issues/2510#issuecomment-6885738211). Complete the matched comparison after rollout. |
-| 2a. Stop starting the weekly check on pushes | On all six sandbox branches | Finish DesignFlow promotion. Backend manual dispatch passed and the same commit's push had no doc-health run. Prove on develop mirror and app-doc PR events after promotion. |
-| 2b. Prove weekly operation | Open, after develop promotion | First actual scheduled run in each app. The Actions token cannot create index PRs in any of the six repositories. The existing rolling issue reports the index fault in that case. |
-| 3. Remove paid duplicate notifications | No safe savings candidate found | Keep the canonical notifier. The hosted chooser alone uses the same number of hosted starts as the sampled no-op notifier. Shared-db release owners still need to prove live observer recovery and partial-batch coverage. |
-| 4. Measure other duplicate paid jobs | Samples confirm two independent runner-routing jobs | Evaluate shared routing only if existing check identities, fork isolation, fallback and measured savings can be proven. No changes shipped for these jobs. |
-| 5. Verify savings and hand back | Open | Live run receipts, normalized paid-minute comparison, documentation |
+| 1. Measure and map checks | Done | [Baseline](https://github.com/popcre/ai-devops/issues/2510#issuecomment-6885738211) |
+| 2a. Stop starting the weekly check on pushes | Done in all six apps on develop | Promotions merged Nov 17–18. No push-triggered Documentation health run in any app after 2026-11-18 06:51 UTC; app-doc PRs still get feedback. |
+| 2b. Prove weekly operation | Done | Four scheduled develop runs per app (Nov 16 – Dec 7). The Dec 7 runs in four apps failed because the edge-dev4-linux runner lacked `gh`; after it was installed, reruns passed and the backend run updated its rolling issue. |
+| 3. Remove paid duplicate notifications | Deferred, no change | No authenticated signal can skip only mirror-only pushes. The notifier now runs on the self-hosted runner, so its paid cost is about zero. |
+| 4. Measure other duplicate paid jobs | Deferred, no change | Residual paid cost is about zero per day; no measured saving justifies new routing. |
+| 5. Verify savings and hand back | Done | Nov 10–16 vs Nov 30–Dec 6 (UTC): 8,094 vs 30 paid Linux minutes, $48.56 vs $0.00 net, 493 vs 3.6 paid minutes per 100 mirror copies, 552 vs 0 push-triggered doc runs. Most of the minute drop came from separate work moving app checks and the notifier to the self-hosted runner. |
 
-Resume step 2a with the existing DesignFlow owners. Uma retains merge ownership for [frontend #590](https://github.com/popcre/designflow-frontend/pull/590), [BFF #94](https://github.com/popcre/designflow-bff/pull/94), and [tracking #204](https://github.com/popcre/designflow-tracking/pull/204). Backend `80e5b8f5`, Item Master `16daa594`, and Data Syncing `5345326d` are on sandbox-albert. Their sandbox branches also carry unrelated changes. Coordinate those changes with their owners and open scoped promotion PRs when the branch difference is clear.
-
-The [backend manual receipt](https://github.com/popcre/designflow-backend/actions/runs/43652028166) succeeded on the sandbox commit. Local cases passed for dirty and clean runs against the same issue, index-only PR base selection for develop and sandbox, and issue fallback when PR creation is denied. App unit suites and the frontend sandbox build passed. The [already-failing scheduled observer](https://github.com/popcre/shared-db/actions/runs/43637817763) hits its workflow-run discovery bound, leaving release proof open. Keep the live-proof item in #2510, then complete the actual scheduled receipts and matched billing check. See the [original handoff](HANDOFF.d/2026-11-13T2126Z-edge-dev3-codex-actions-spend.md) for baseline context.
+Residual risk: when the self-hosted runner is offline, checks fall back to GitHub-hosted runners and paid minutes return. That is the intended fallback.
 
 ## 1. Ultimate goal
 

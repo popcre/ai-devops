@@ -1,5 +1,6 @@
 """Synthetic Ubuntu transport checks; no private data or network."""
 import os
+import sys
 import shutil
 from pathlib import Path
 import subprocess
@@ -11,6 +12,7 @@ from test_transcript_zcode_export import make_db
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@unittest.skipIf(sys.platform == "win32", "hetz-only transport: needs Linux flock and systemd")
 class Transport(unittest.TestCase):
     def test_missing_flock_fails_and_logs_the_error(self):
         with tempfile.TemporaryDirectory() as tmp:

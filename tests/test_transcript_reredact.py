@@ -35,6 +35,7 @@ def old_built(hours: int = 3) -> str:
         return (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)).isoformat()
 
 
+@unittest.skipIf(sys.platform == "win32", "Linux-only tool: the store writer lock uses fcntl flock")
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

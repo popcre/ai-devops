@@ -138,7 +138,7 @@ Albert approved concurrent migration authoring on 2026-08-14.
 - Outside-sourced writes into curated `core.*` Master Data remain governed through `route: curated-master-data-governance`, and are admitted like any other non-overlapping work.
 - Follow the current repository-enforced exact-head approval policy. When an
   external reviewer is required, use its durable allocator, excluding the
-  implementing engine. The current pool is Muse, DeepSeek, GLM and StepFun;
+  implementing engine. The current pool is Codex, GLM, Muse, Antigravity and DeepSeek (owner ruling 2026-12-08);
   membership and usable preflight must both pass. Never edit the registry to
   unblock allocation. The committed `popcre/shared-db` policy
   (`config/owner-no-reviewer-policy.json`) and its `owner_no_reviewer` path is scoped to the

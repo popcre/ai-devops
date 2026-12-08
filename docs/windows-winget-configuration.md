@@ -89,21 +89,8 @@ desktop Store app, and Win32 long-path support. The same bootstrap also calls
 `bin/reconcile-windows-package-exceptions.ps1` to install Vercel, Trigger.dev,
 and Railway through npm and Supabase CLI through the official Scoop bucket.
 
-The bootstrap also runs the official Windows installers for Grok Build and Kimi
-Code. Their first login remains an intentional one-time browser step owned by
-each provider; no provider password or API key is stored by this repository.
-Machine setup also runs the standalone ZCode CLI installer used by full
+No provider password or API key is stored by this repository. Machine setup also runs the standalone ZCode CLI installer used by full
 dotfiles sync.
-
-Grok Build has a version floor. `config/provider-cli-versions.json` names the
-minimum build this repository has qualified (`version_match: minimum`); a newer
-build of the same major version is kept as-is (issue #686). The installer brings
-an older build or a different major to that version with
-`grok update --version <VERSION>`, keeping a restorable backup of the previous
-executable and rolling back on failure. The verification pass reports an
-out-of-policy build as `STALE` and exits 2, so a machine that merely has a
-runnable `grok` no longer counts as ready. Credentials, sessions and logs under
-`%USERPROFILE%\.grok` are never read or copied.
 
 `config/tool-versions.json` records the npm CLI, MCP package, and model pins.
 `tests/test-tool-version-pins.sh` checks the pins against their consumers.

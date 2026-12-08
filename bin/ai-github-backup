@@ -10,7 +10,7 @@
 #     wiki bundle and all Git LFS objects (lfs/<owner>/<repo>/objects)
 #   - open-PR commits (refs/pull/*) are kept in the mirror and bundle
 # Where it goes (three copies):
-#   1. local drive   $GITHUB_BACKUP_ROOT   (default /mnt/secondary-hdd/github-backup)
+#   1. local drive   $GITHUB_BACKUP_ROOT   (default /mnt/d/github-backup, edge-dev4 D: drive)
 #   2. Synology NAS  $GITHUB_BACKUP_NAS    (default edgesynology1:/volume1/homes/ai/github-backup)
 #      bundles + metadata only (tar over ssh; the NAS refuses rsync).
 #   3. Dropbox       $GITHUB_BACKUP_DROPBOX (default ~/Dropbox/backups/github)
@@ -30,12 +30,14 @@
 #   <root>/meta/<owner>/<repo>/.
 set -uo pipefail
 
-ROOT="${GITHUB_BACKUP_ROOT:-/mnt/secondary-hdd/github-backup}"
+ROOT="${GITHUB_BACKUP_ROOT:-/mnt/d/github-backup}"
 NAS="${GITHUB_BACKUP_NAS:-edgesynology1:/volume1/homes/ai/github-backup}"
 DROPBOX="${GITHUB_BACKUP_DROPBOX:-$HOME/Dropbox/backups/github}"
 BACKUP_HOST="${GITHUB_BACKUP_HOST:-edge-dev4}"
 GIT_BASE="${GITHUB_BACKUP_GIT_BASE:-https://github.com}"
 STALE_HOURS="${GITHUB_BACKUP_STALE_HOURS:-36}"
+# A GitHub API call is tried 3 times; one transient error must not fail the night.
+API_RETRY_DELAY="${GITHUB_BACKUP_API_RETRY_DELAY:-30}"
 unit=ai-github-backup
 unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 self="$(readlink -f "$0")"
@@ -49,14 +51,22 @@ log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 # target only after the whole download and conversion succeed.
 save_list() { # endpoint outfile
   local raw="$ROOT/.work/raw.$$" out="$ROOT/.work/out.$$"
-  if "$GH" api --paginate "$1" > "$raw" 2>/dev/null && jq -s 'add // []' "$raw" > "$out"; then
-    mv -f "$out" "$2"; rm -f "$raw"; return 0
-  fi
+  local try
+  for try in 1 2 3; do
+    if "$GH" api --paginate "$1" > "$raw" 2>/dev/null && jq -s 'add // []' "$raw" > "$out"; then
+      mv -f "$out" "$2"; rm -f "$raw"; return 0
+    fi
+    [ "$try" -lt 3 ] && sleep "$API_RETRY_DELAY"
+  done
   rm -f "$raw" "$out"; return 1
 }
 save_one() { # endpoint outfile
   local out="$ROOT/.work/one.$$"
-  if "$GH" api "$1" > "$out" 2>/dev/null && jq -e . "$out" >/dev/null 2>&1; then mv -f "$out" "$2"; return 0; fi
+  local try
+  for try in 1 2 3; do
+    if "$GH" api "$1" > "$out" 2>/dev/null && jq -e . "$out" >/dev/null 2>&1; then mv -f "$out" "$2"; return 0; fi
+    [ "$try" -lt 3 ] && sleep "$API_RETRY_DELAY"
+  done
   rm -f "$out"; return 1
 }
 
@@ -177,10 +187,16 @@ do_run() {
   else
     rm -f "$started"; log "ERROR NAS copy failed: $(grep -v -i -E 'post-quantum|store now|pq.html|server may' "$nas_err" | tail -2)"; copies_ok=0
   fi
-  if mkdir -p "$DROPBOX" && rsync -a --delete-after "$ROOT/bundles/" "$DROPBOX/bundles/" &&
-     rsync -a --delete-after "$ROOT/meta/" "$DROPBOX/meta/" &&
-     { [ ! -d "$ROOT/lfs" ] || rsync -a "$ROOT/lfs/" "$DROPBOX/lfs/"; }; then log "Dropbox copy: ok"
-  else log "ERROR Dropbox copy failed"; copies_ok=0; fi
+  # The Dropbox client can briefly lock a file it is uploading (rename gets
+  # "Permission denied" on a Windows-mounted folder), so retry the copy.
+  local dtry dbx_ok=0
+  for dtry in 1 2 3; do
+    if mkdir -p "$DROPBOX" && rsync -a --delete-after "$ROOT/bundles/" "$DROPBOX/bundles/" &&
+       rsync -a --delete-after "$ROOT/meta/" "$DROPBOX/meta/" &&
+       { [ ! -d "$ROOT/lfs" ] || rsync -a "$ROOT/lfs/" "$DROPBOX/lfs/"; }; then dbx_ok=1; break; fi
+    [ "$dtry" -lt 3 ] && sleep "$API_RETRY_DELAY"
+  done
+  if [ "$dbx_ok" = 1 ]; then log "Dropbox copy: ok"; else log "ERROR Dropbox copy failed"; copies_ok=0; fi
 
   local status=ok
   [ "$failed" -eq 0 ] && [ "$copies_ok" -eq 1 ] || status=failed

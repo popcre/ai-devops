@@ -34,7 +34,7 @@ Do not invent another name (not “runner pool”, not “failover cluster”).
 | Nickname | OS | Timer | Notes |
 |---|---|---|---|
 | `edge-dev` | Windows | Task Scheduler `\ai-devops\…` | This desktop; installer `install.ps1` |
-| `edge-dev3` | Ubuntu | user crontab / systemd user timer | `ssh -i ~/.ssh/916-alien ahazan@edge-dev3` |
+| `edge-dev4` | Windows (Linux duties in WSL) | systemd user timer in WSL | Former edge-dev3 hardware, reinstalled 2026-12-06 |
 | `hetz` | Ubuntu VPS | user crontab | `ssh vps2-direct`, user `ai`, checkout `/worksp/ai-devops` |
 
 Add or remove machines **only** by changing `watch_hosts` in that config (a
@@ -46,7 +46,7 @@ normal branch + PR). Nicknames must match what BlockerWatch already uses
 1. Each pool member runs the same timed ticks (see intervals in the plan).
 2. Before **posting** a public alarm, the tick must hold the **claim**:
    a marker on one standing GitHub issue (number in `config/local-watch.json`
-   `claim_issue`), body like `leader=edge-dev3` + UTC timestamp.
+   `claim_issue`), body like `leader=edge-dev4` + UTC timestamp.
 3. Lease TTL is in config (`lease_ttl_minutes`, default `max(15, 3× tick)`).
    The leader **renews** on a successful duty tick.
 4. If the lease is stale or missing, any pool member may **claim** (prefer
@@ -127,7 +127,7 @@ to click through them.
 | Free Actions backup | Watchdog/drift workflows are `ubuntu-24.04` weekly smoke + dispatch; no paid runners |
 | Live failover drill | **Proven on edge-dev ↔ edge-dev3** (2026-10-05): expired lease → edge-dev3 claim → edge-dev `skip: leader=edge-dev3` → release → edge-dev reclaim. Claim issue #1288. |
 | Live proof (D4) | **Proven 2026-10-05:** one tick per duty tool; runner-pool `pool: online=1 label=ai-devops-windows-qualified` (exit 0, WARN one host) on edge-dev and on duty host edge-dev3. Claim issue #1288, owner issue #1287. |
-| Timer install | edge-dev Task Scheduler `\ai-devops\ai-local-watch`; edge-dev3 and hetz crontab `*/2` `bin/ai-local-watch tick-all`. |
+| Timer install | edge-dev Task Scheduler `\ai-devops\ai-local-watch`; edge-dev4 (WSL) and hetz crontab `*/2` `bin/ai-local-watch tick-all`. |
 | Runner-pool token | **Provisioned** on every duty host via a user-only env file (below). Owner issue #1287. |
 
 ### Runner-pool token (`RUNNER_POOL_READ_TOKEN`)
@@ -153,7 +153,10 @@ Mechanism (no secret values in this file):
 Keep this runbook as the **contract** the tools and docs must match. When a row
 of the plan’s STATUS turns done, update §7 here in the same PR.
 
-## edge-dev3 runner housekeeping
+## edge-dev4 (WSL) runner housekeeping
+
+edge-dev3 is retired; its Linux runners now run in WSL on edge-dev4. Script
+names keep `edge-dev3` for callers.
 
 Keep new runner installations under `~/actions-runners/` using
 `tools/ci/install-edge-dev3-runner.sh`. Update the per-repository heartbeat
@@ -161,7 +164,7 @@ roster when relocating a service. For a move, wait for the runner's current
 job to finish, preserve its registration and service settings, and verify
 that it reconnects and accepts work under the new path.
 
-On edge-dev3, install `tools/ci/edge-dev3-runner-housekeeping.py` in
+In edge-dev4's WSL, install `tools/ci/edge-dev3-runner-housekeeping.py` in
 `~/.local/libexec/` and its matching service and timer in
 `~/.config/systemd/user/`. Reload the user systemd manager and enable the
 timer. Its daily check reports old paths, unowned folders, missing or unhealthy

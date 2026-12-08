@@ -170,6 +170,10 @@ from Claude Code, and these are *verified* limitations:
   launcher (`~/.config/ai-devops/mcp-launch.cmd`), and no secret is ever written
   into the config.
 - **npx needs a `cmd /c` wrapper** to spawn on Windows.
+- **DeepSeek/OpenRouter review route needs the registry CA:** place the shared
+  pooler CA (Supabase Root 2021) at
+  `~/.config/ai-devops/secrets/ai-openrouter-registry-ca.crt`; without it the
+  `deepseek-openrouter` route fails (see `docs/development.md`).
 - **Remote/HTTP MCP servers** (`devops-mcp`, `synology-monitor`) run through the
   pinned `mcp-remote@0.1.38` stdio shim. Its `--header` parser expands
   `${VAR}` from the child environment; isolated Linux and Windows requests

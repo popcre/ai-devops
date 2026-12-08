@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "bin", "ai-review-simple")
@@ -46,17 +47,22 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(ars.combine([r("muse", "REJECT", head="b" * 40)], HEAD)["state"], "neutral")
 
     def test_first_finished_verdict_decides(self):
-        s = ars.combine([r("deepseek", None), r("stepfun", "APPROVE"), r("muse", "REJECT")], HEAD)
-        self.assertEqual((s["state"], s["reviewer"]), ("pass", "stepfun"))
+        s = ars.combine([r("deepseek", None), r("antigravity", "APPROVE"), r("muse", "REJECT")], HEAD)
+        self.assertEqual((s["state"], s["reviewer"]), ("pass", "antigravity"))
 
     def test_rotation_is_codex_for_every_review(self):
-        # Owner decision 2026-12-07: Codex (gpt-6.2-astra, low effort) first for every
-        # PR, then GLM, Muse and DeepSeek in a fixed order.
+        # Owner ruling 2026-12-08: the only five reviewers, Codex first for every
+        # PR, then GLM, Muse, Antigravity and DeepSeek in a fixed order.
+        five = ["codex", "glm", "muse", "antigravity", "deepseek"]
         for pr in (0, 3, 7, 2046):
-            self.assertEqual(ars.rotation(pr), ["codex", "glm", "muse", "deepseek"])
+            self.assertEqual(ars.rotation(pr), five)
         out = subprocess.run([sys.executable, SCRIPT, "--rotation", "7"], capture_output=True,
                              text=True, check=True).stdout.split()
-        self.assertEqual(out, ["codex", "glm", "muse", "deepseek"])
+        self.assertEqual(out, five)
+        plan = subprocess.run([sys.executable, SCRIPT, "--candidate-plan", "7"],
+                              capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(plan, ["codex", "glm", "muse-meta", "muse-openrouter",
+                                "antigravity", "deepseek-openrouter"])
         self.assertEqual(ars.PROVIDERS["codex"]["engine"], "codex")
         if not os.environ.get("AI_CODEX_MODEL"):
             self.assertEqual(ars.PROVIDERS["codex"]["model"], "gpt-6.2-astra")
@@ -87,11 +93,17 @@ class RuleTests(unittest.TestCase):
                              if not os.environ.get("AI_REVIEW_PRIOR_FINDINGS") else "", "")
 
     def test_bash_wrappers_read_the_same_rules(self):
-        out = subprocess.run(["bash", "-c", ". tools/lib/review-rules.sh; review_rules_text"],
-                             cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from bash_resolution import resolve_bash
+        bash, msys = resolve_bash()  # never the WSL bash.exe a hosted runner finds first
+        env = dict(os.environ)
+        if msys:
+            env["PATH"] = msys + os.pathsep + env.get("PATH", "")
+        out = subprocess.run([bash, "-c", ". tools/lib/review-rules.sh; review_rules_text"],
+                             cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout
         with open(os.path.join(ROOT, "templates", "review-rules.md"), encoding="utf-8") as fh:
             self.assertEqual(out.strip(), fh.read().strip())
-        for name in ("ai-gemini", "ai-qwen", "ai-kimi", "ai-deepseek-agent"):
+        for name in ("ai-deepseek-agent",):
             with open(os.path.join(ROOT, "bin", name), encoding="utf-8") as fh:
                 self.assertIn("review_rules_text", fh.read(), name)
 
@@ -135,11 +147,42 @@ class RuleTests(unittest.TestCase):
         self.assertIn('spec.get("engine") not in ("antigravity", "codex")', src)
         self.assertIsNone(ars.PROVIDERS["codex"]["key_file"])
 
+    def test_missing_sandbox_accounts_provision_then_retry(self):
+        # Both outcomes, on any OS, with no live Codex run: provisioning that
+        # works gives a review folder; provisioning that fails refuses.
+        missing = OSError("could not create the protected review copy: no Codex sandbox accounts on this machine")
+        for provisioned in (True, False):
+            made = []
+
+            def create(path, _first=[True]):
+                if _first[0]:
+                    _first[0] = False
+                    raise missing
+                made.append(path)
+
+            with mock.patch.object(ars.os, "name", "nt"), \
+                    mock.patch.object(ars, "create_review_dir", side_effect=create), \
+                    mock.patch.object(ars, "provision_codex_sandbox", return_value=provisioned) as prov:
+                if provisioned:
+                    self.assertEqual(ars.sandbox_work_dir({"engine": "codex"}), made[0])
+                else:
+                    with self.assertRaises(OSError):
+                        ars.sandbox_work_dir({"engine": "codex"})
+                    self.assertEqual(made, [])
+            self.assertEqual(prov.call_count, 1)
+
     def test_windows_codex_checkout_outside_private_tmp(self):
         if os.name == "nt" and not CODEX_SANDBOX:
-            # No Codex sandbox accounts: refuse plainly instead of a copy nobody can read.
-            with self.assertRaises(OSError):
-                ars.sandbox_work_dir({"engine": "codex"})
+            # No Codex sandbox accounts: provisioning runs once; if it fails, or
+            # the accounts still do not appear, refuse plainly instead of
+            # making a copy nobody can read. No live Codex run in this test.
+            for provisioned in (False, True):
+                calls = []
+                with mock.patch.object(ars, "provision_codex_sandbox",
+                                       side_effect=lambda: calls.append(1) or provisioned):
+                    with self.assertRaises(OSError):
+                        ars.sandbox_work_dir({"engine": "codex"})
+                self.assertEqual(len(calls), 1)
             return
         outside = ars.sandbox_work_dir({"engine": "codex"})
         if os.name != "nt":
@@ -255,7 +298,7 @@ class RuleTests(unittest.TestCase):
                 with open(p, "w") as fh:
                     json.dump(row, fh)
                 paths.append(p)
-            paths.append(os.path.join(t, "stepfun.json"))  # missing result
+            paths.append(os.path.join(t, "deepseek.json"))  # missing result
             comment = os.path.join(t, "comment.md")
             out = subprocess.run([sys.executable, SCRIPT, "--combine", *paths, "--head", HEAD,
                                   "--comment-out", comment], capture_output=True, text=True,
@@ -264,7 +307,7 @@ class RuleTests(unittest.TestCase):
             self.assertEqual((summary["state"], summary["reviewer"]), ("findings", "glm"))
             with open(comment) as fh:
                 body = fh.read()
-            self.assertIn("| stepfun | unavailable |", body)
+            self.assertIn("| deepseek | unavailable |", body)
             self.assertIn("Unavailable: result missing", body)
             self.assertIn("**Outcome: findings.** Review is advisory", body)
             self.assertIn("review-finding", body)

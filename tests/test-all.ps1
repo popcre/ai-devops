@@ -108,7 +108,7 @@ $tests = @()
 if ($runPowerShell) {
   $tests = @(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter 'test-*.ps1' |
     Where-Object Name -ne 'test-all.ps1' | Sort-Object Name)
-  # Suspended suites drop out before running (Kimi CI suspension, 2026-09-17).
+  # Suspended suites drop out before running (first used 2026-09-17).
   # Declared in the manifest next to the Bash suspension list; the file stays
   # for direct runs and returns when its entry is removed.
   $manifestPath = if ($env:AI_CI_SUITE_MANIFEST) { $env:AI_CI_SUITE_MANIFEST }

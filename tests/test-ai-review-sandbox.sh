@@ -279,17 +279,17 @@ check "path_creates_nothing_new" \
 PYTHON="$(command -v python3 || command -v python)"
 EVENTS="$REPO_ROOT/tools/reviewer_events.py"
 OWNED="$("$SCRIPT" ensure-copy "$WT" durable-proof)"
-EVENT_ID="$(cd "$WT" && "$PYTHON" "$EVENTS" begin grok)"
-"$PYTHON" "$EVENTS" require-report grok "$EVENT_ID" "$OWNED"
+EVENT_ID="$(cd "$WT" && "$PYTHON" "$EVENTS" begin antigravity)"
+"$PYTHON" "$EVENTS" require-report antigravity "$EVENT_ID" "$OWNED"
 check "unpublished_paid_evidence_refuses_later_snapshot_removal" \
   "! '$SCRIPT' remove-copy '$WT' durable-proof >/dev/null 2>&1 && [ -d '$OWNED' ]"
 check "unpublished_paid_evidence_refuses_snapshot_refresh" \
   "! '$SCRIPT' ensure-copy '$WT' durable-proof >/dev/null 2>&1 && [ -d '$OWNED' ]"
 printf '# Synthetic completed review\n' > "$TMP/durable-report.md"
-"$PYTHON" "$EVENTS" publish-report grok "$EVENT_ID" "$TMP/durable-report.md" >/dev/null
+"$PYTHON" "$EVENTS" publish-report antigravity "$EVENT_ID" "$TMP/durable-report.md" >/dev/null
 rm -f "$TMP/durable-report.md"
 check "durable_receipt_allows_exact_cleanup_after_original_report_is_gone" \
-  "'$SCRIPT' remove-copy '$WT' durable-proof && [ ! -d '$OWNED' ] && '$PYTHON' '$EVENTS' verify-reports grok '$EVENT_ID' >/dev/null"
+  "'$SCRIPT' remove-copy '$WT' durable-proof && [ ! -d '$OWNED' ] && '$PYTHON' '$EVENTS' verify-reports antigravity '$EVENT_ID' >/dev/null"
 
 STAGE="$("$SCRIPT" ensure "$WT" reviewtag)"
 echo second-round > "$WT/d.txt"
@@ -421,16 +421,6 @@ check "snapshot freezes ref identities before copying objects" "test -n '$REF_SN
 # The snapshot only helps if the reviewer wrappers actually route their review
 # directory through it. These guards fail loudly if a future edit hands a raw
 # worktree path back to a delegated reviewer.
-for w in ai-kimi ai-qwen ai-grok-review; do
-  check "${w}_defines_review_boundary"        "grep -q '^review_boundary()' '$REPO_ROOT/bin/$w'"
-  if grep -q '^prepare_review()' "$REPO_ROOT/bin/$w"; then
-    check "${w}_prepares_through_boundary"     "grep -q 'REVIEW_DIR=\"\$(review_boundary' '$REPO_ROOT/bin/$w'"
-    check "${w}_uses_prepared_review_twice"    "[ \"\$(grep -c '^ *prepare_review \"' '$REPO_ROOT/bin/$w')\" -ge 2 ]"
-  else
-    check "${w}_uses_review_boundary"          "[ \"\$(grep -c 'review_boundary \"' '$REPO_ROOT/bin/$w')\" -ge 2 ]"
-  fi
-  check "${w}_releases_its_snapshot"          "grep -q 'release_boundary' '$REPO_ROOT/bin/$w'"
-done
 # ai-codex-review now uses the same complete, digest-bound disposable snapshot
 # as the other directory-aware reviewers. DeepSeek still receives evidence as
 # text and deliberately does not receive a repository directory.
@@ -441,7 +431,7 @@ check "unknown_subcommand_rejected"           "! '$SCRIPT' nonsense"
 
 # Path-length class: a tag of any length maps to a bounded directory name, two
 # long tags sharing a prefix never collide, and a short tag keeps its name.
-LONG_TAG_A="gemini-$(printf 'x%.0s' $(seq 1 200))-a"; LONG_TAG_B="gemini-$(printf 'x%.0s' $(seq 1 200))-b"
+LONG_TAG_A="antigravity-$(printf 'x%.0s' $(seq 1 200))-a"; LONG_TAG_B="antigravity-$(printf 'x%.0s' $(seq 1 200))-b"
 LONG_PATH_A="$("$SCRIPT" path "$WT" "$LONG_TAG_A")"; LONG_PATH_B="$("$SCRIPT" path "$WT" "$LONG_TAG_B")"
 check "long_tag_directory_name_is_bounded"    "test \"\$(basename '$LONG_PATH_A' | wc -c)\" -le 78"
 check "long_tags_with_shared_prefix_differ"   "test '$LONG_PATH_A' != '$LONG_PATH_B'"

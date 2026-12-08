@@ -43,7 +43,7 @@ Example: `HANDOFF.d/2026-07-29T2140Z-t16-claude-supabase-mcp-scoping.md`
 |---|---|---|
 | UTC timestamp | `date -u +%Y-%m-%dT%H%MZ` (Bash) / `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHHmm')+'Z'` (PowerShell). **Must include the time** — several sessions per day is normal. | `2026-07-29T2140Z` |
 | machine | Short hostname lowercased (`hostname` / `$env:COMPUTERNAME`); prefer the known nickname (`t16`, `916`, `4837`, `al8960ofc`, `hetz`). | `t16` |
-| agent | `claude`, `codex`, `grok`, `glm`, `kimi`, `qwen` — whichever you are. Never omit. | `claude` |
+| agent | `claude`, `codex`, `zcode`, `glm`, `mimo`, `antigravity` — whichever you are. Never omit. | `claude` |
 | slug | 2–5 word kebab-case topic, `a-z0-9-` only. | `supabase-mcp-scoping` |
 
 Never write a literal placeholder (`unknown`, `machine`, `agent`) and never drop a

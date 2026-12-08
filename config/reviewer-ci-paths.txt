@@ -7,7 +7,6 @@ bin/ai-muse*
 bin/ai-process-supervisor*
 bin/ai-provider-version*
 bin/ai-review*
-bin/ai-stepfun*
 bin/ai-deepseek*
 bin/windows-private-file.ps1
 bin/windows-job-run.ps1
@@ -62,7 +61,6 @@ config/muse-code/**
 config/opencode/**
 config/opencode-muse/**
 config/opencode-deepseek/**
-config/opencode-stepfun/**
 config/systemd/opencode-*
 tests/fixtures/**
 tests/test-reviewer-ci-paths.sh
@@ -76,6 +74,7 @@ tools/lib/deepseek-opencode.sh
 tools/lib/review-capabilities.sh
 tools/lib/review-session-skip.sh
 tools/lib/task-gates.sh
+tools/lib/review-operation.sh
 tools/model_only_release.py
 tools/application_workflow_target.py
 tools/reviewer_admission.py
@@ -90,7 +89,6 @@ tools/reviewer_maintenance.py
 tools/reviewer_usage.py
 tools/deepseek_balance.py
 tools/glm_credit.py
-tools/stepfun_credit.py
 tools/reviewer_credit_watch.py
 .github/workflows/fast-classifier.yml
 .github/workflows/verify.yml
@@ -139,7 +137,6 @@ templates/review-rules.md
 bin/ai-second-opinion
 bin/ai-second-opinion.cmd
 tests/test_ai_second_opinion.py
-bin/ai-hy4*
 bin/ai-antigravity*
 bin/ai-codex*
 tools/reviewer_routes.py

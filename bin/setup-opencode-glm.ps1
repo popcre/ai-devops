@@ -408,7 +408,7 @@ kill_attempt_tree() { local c="`$1" w
   # /proc/<pid>/winpid only resolves while <pid> is OUR OWN live MSYS child, so a
   # successful read is an identity proof. When it is unreadable the child may be
   # gone and the number would be a guess: never taskkill a guessed native PID
-  # (ai-grok-review's rule); kill only the bash child we own, by identity.
+  # kill only the bash child we own, by identity.
   w="`$(cat /proc/`$c/winpid 2>/dev/null || true)"
   case "`$w" in ''|*[!0-9]*) ;; *) taskkill.exe //PID "`$w" //T //F >/dev/null 2>&1 || true ;; esac
   kill -9 "`$c" 2>/dev/null || true

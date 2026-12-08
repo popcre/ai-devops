@@ -77,7 +77,7 @@ Assert ($machineSetupText -match "https://mcp\.railway\.com") 'machine setup mus
 Assert ($machineSetupText -match "args = @\('mcp', 'proxy'\)") 'Codex must use Railway CLI authenticated proxy'
 Assert ($machineSetupText -match '(?s)reconciling Railway CLI via npm.*npm\.cmd install --global ''@railway/cli@5\.43\.1''') 'direct machine setup must reconcile the pinned Railway CLI on every run'
 Assert ($machineSetupText -match '\$McpServerCatalog\["railway"\]') 'Railway MCP must be present in the shared server catalog'
-Assert ($bootstrapText -match 'install-windows-ai-provider-clis\.ps1') 'bootstrap must install Grok, Kimi, and Qwen CLIs'
+Assert ($bootstrapText -match 'install-windows-ai-provider-clis\.ps1') 'bootstrap must install the Antigravity CLI'
 Assert ($bootstrapText -match 'configure-windows-bootstrap-access\.ps1') 'bootstrap must own first-connection Tailscale/OpenSSH setup'
 Assert ($bootstrapText -match 'configure-wsl-ansible-controller\.ps1') 'bootstrap must own WSL Ansible controller setup'
 Assert ($machineSetupText -match 'ai-private-config') 'machine setup must synchronize protected configuration'
@@ -107,6 +107,7 @@ try {
   Remove-Item -LiteralPath $syncTestRoot -Recurse -Force
 }
 $remoteText = Get-Content -Raw $remoteAccess
+Assert ($remoteText -match '\$PublicKeyPath = ConvertFrom-GitBashPath -Path \$resolvedKeyPath\.Trim\(\)') 'bootstrap must translate the protected SSH key path before testing it on Windows'
 Assert ($remoteText -match 'OpenSSH\.Server~~~~0\.0\.1\.0') 'remote bootstrap must install Windows OpenSSH Server'
 Assert ($remoteText -match '100\.64\.0\.0/10') 'remote bootstrap must restrict SSH sources to Tailscale IPv4'
 Assert ($remoteText -match 'PasswordAuthentication no') 'remote bootstrap must enforce key-only SSH'
@@ -115,7 +116,6 @@ $controllerText = Get-Content -Raw $ansibleController
 Assert ($controllerText -match 'apt-get install -y ansible ansible-lint') 'WSL controller setup must install Ansible and its linter'
 Assert ($controllerText -match 'ansible-galaxy collection install') 'WSL controller setup must install required collections'
 $providerText = Get-Content -Raw $providerClis
-Assert ($providerText -match 'https://x\.ai/cli/install\.ps1') 'provider setup must use the official Grok installer'
-Assert ($providerText -match 'https://code\.kimi\.com/kimi-code/install\.ps1') 'provider setup must use the official Kimi installer'
+Assert ($providerText -match 'https://antigravity\.google/cli/install\.ps1') 'provider setup must use the official Antigravity installer'
 Assert ($providerText -match 'TestOnly') 'provider setup must support a non-installing verification path'
 Write-Host 'PASS: WinGet/DSC configuration and scripts passed non-installing structural tests.'

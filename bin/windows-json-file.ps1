@@ -13,6 +13,9 @@ function Update-AiDevOpsJsonFileAtomic {
     $originalBytes = [IO.File]::ReadAllBytes($Path)
     try { $document = ([Text.Encoding]::UTF8.GetString($originalBytes) | ConvertFrom-Json -AsHashtable) }
     catch { throw "Refusing to replace malformed JSON at $Path. Repair it first; the live file is unchanged." }
+    # An empty or whitespace-only file (an app can leave one behind) parses to
+    # nothing; treat it like a missing file. It is still backed up below.
+    if ($null -eq $document) { $document = @{} }
   } else { $document = @{} }
 
   $updated = & $Update $document

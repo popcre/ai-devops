@@ -165,6 +165,15 @@ case "$SUBCMD" in
   ""|-h|--help|help) usage; exit 0 ;;
   *) echo "Unknown subcommand: $SUBCMD" >&2; echo >&2; usage >&2; exit 2 ;;
 esac
+# The direct DeepSeek API account is retired (owner ruling 2026-12-08, "deprecate
+# deepseek's account"): every DeepSeek turn goes through OpenRouter's cheapest
+# reliable provider (route deepseek-openrouter). store-key and balance only
+# report that; old installers that still call store-key keep succeeding.
+DIRECT_RETIRED='the direct DeepSeek API account is retired (2026-12-08); DeepSeek runs only through OpenRouter (route deepseek-openrouter).'
+case "$SUBCMD" in
+  store-key) echo "ai-deepseek-agent: $DIRECT_RETIRED Nothing to store." >&2; exit 0 ;;
+  balance) echo "ai-deepseek-agent: $DIRECT_RETIRED No direct balance to read." >&2; exit 2 ;;
+esac
 if [ "$SUBCMD" = store-key ]; then
   case "${1:-}" in ''|--if-missing) ;; *) echo 'Usage: ai-deepseek-agent store-key [--if-missing]' >&2; exit 2;; esac
   [ "$#" -le 1 ] || { echo 'Usage: ai-deepseek-agent store-key [--if-missing]' >&2; exit 2; }
@@ -1576,11 +1585,9 @@ case "$SUBCMD" in
       esac
       shift
     done
-    [ -n "$ROUTE" ] && [ "$ROUTE" = deepseek-openrouter ] \
-      || { [ -z "$ROUTE" ] || { echo 'Error: --route accepts only deepseek-openrouter.' >&2; exit 2; }; }
-    CREDENTIAL_READY=0
-    if [ -n "$DEEPSEEK_PROVIDER_KEY" ] || key_store_ok; then CREDENTIAL_READY=1; fi
-    [ -n "$ROUTE" ] || [ "$CREDENTIAL_READY" -eq 1 ] || { echo 'Error: DeepSeek protected key store is unavailable. Run ai-deepseek-agent store-key outside a review.' >&2; exit 1; }
+    [ -n "$ROUTE" ] || ROUTE=deepseek-openrouter
+    [ "$ROUTE" = deepseek-openrouter ] || { echo 'Error: --route accepts only deepseek-openrouter.' >&2; exit 2; }
+    key_store_ok "$OR_KEY_STORE" || { echo 'Error: openrouter reviewer key store is missing or insecure. Store it with: ai-second-opinion deepseek-openrouter store-key outside a review.' >&2; exit 1; }
     printf 'PASS  curl available\nPASS  Python available (%s)\nPASS  bounded provider timeout (%ss)\n' "$PYTHON" "$CALL_TIMEOUT"
     if [ "$LIVE" -eq 1 ] && [ -n "$ROUTE" ]; then
       harness_ready
@@ -1675,12 +1682,12 @@ ${REVIEW_RULES:+$REVIEW_RULES
 
 }$REVIEW_INSTRUCTION"
 
-    if [ -z "$ROUTE" ] && [ "$REVIEW" = 0 ] && [ -z "$GOVERNED_HEAD$SYSTEM" ] && [ "$REPO_TOOLS" = 0 ]; then
-      ROUTE="$(harness_default_route)" || exit 2
-    fi
+    # Direct-account modes (--review, --governed-verdict, --system, --repo-tools)
+    # are retired with the account; the harness refuses them below.
+    [ -n "$ROUTE" ] || ROUTE=deepseek-openrouter
     if [ -n "$ROUTE" ]; then
       harness_ready
-      harness_refuse_combinations $([ "$REVIEW" = 1 ] && printf %s --review) $([ -n "$GOVERNED_HEAD" ] && printf %s --governed-verdict) $([ -n "$OPT_BASE" ] && printf %s --base) $([ -n "$OPT_ASSERT_HEAD" ] && printf %s --assert-head) $([ "$REPO_TOOLS" = 1 ] && printf %s --repo-tools)
+      harness_refuse_combinations $([ "$REVIEW" = 1 ] && printf %s --review) $([ -n "$GOVERNED_HEAD" ] && printf %s --governed-verdict) $([ -n "$SYSTEM" ] && printf %s --system) $([ -n "$OPT_BASE" ] && printf %s --base) $([ -n "$OPT_ASSERT_HEAD" ] && printf %s --assert-head) $([ "$REPO_TOOLS" = 1 ] && printf %s --repo-tools)
       ID="$(new_id)"; F="$(session_path "$ID")" || exit 1
       while [ -e "$F" ]; do ID="$(new_id)-$RANDOM"; F="$(session_path "$ID")" || exit 1; done
       acquire_lock "$F" || exit 1
@@ -1803,6 +1810,7 @@ print(value.get("route", "") if isinstance(value, dict) and value.get("engine") 
 PY
 )" || exit 2
     fi
+    [ -n "$ROUTE" ] || { echo "Error: session $ID used the direct DeepSeek API account; $DIRECT_RETIRED Start a new conversation." >&2; exit 1; }
     session_verdict_mode_matches || exit 1
     if recovery_required "$ID"; then echo "Error: this conversation is marked recovery-required because its attachment record fell behind its transcript; its evidence list would understate what DeepSeek saw. Reconcile or delete it before continuing." >&2; exit 1; fi
     if [ "$REVIEW" = 1 ] && ! review_system_present "$F"; then echo "Error: this conversation was not started as a formal review with this exact verdict mode and head, so its system prompt is not the review evidence boundary. Continue with its original mode/head, or start a new formal review." >&2; exit 1; fi

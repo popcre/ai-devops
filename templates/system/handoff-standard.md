@@ -14,7 +14,7 @@ this standard exists to prevent. Applies to Claude AND Codex, every time.
 This is the most important mechanical rule in this standard, and it overrides
 every older instruction that said "rewrite `HANDOFF.md`".
 
-Several AI agents (Claude, Codex, Grok, GLM, Kimi, Qwen) work on the same repos
+Several AI agents (Claude, Codex, ZCode/GLM, MiMo, Antigravity) work on the same repos
 at the same time — sometimes in the SAME working copy on the same machine,
 sometimes in different clones of the same GitHub repo. A single shared
 `HANDOFF.md` that each session rewrites makes **data loss the default**: in one
@@ -56,7 +56,7 @@ contradictory "current state" sections instead of a loud conflict.
 |---|---|---|
 | `<UTC-timestamp>` | `date -u +%Y-%m-%dT%H%MZ` (Bash) / `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHHmm')+'Z'` (PowerShell). **Must include the time**, not just the date — two sessions on one day are normal. | `2026-07-29T2140Z` |
 | `<machine>` | Short hostname, lowercased, non-alphanumerics → `-`: `hostname` (Bash) / `$env:COMPUTERNAME` (PowerShell). Use the short machine nickname when it is well known (`t16`, `916`, `4837`, `al8960ofc`, `hetz`). | `t16` |
-| `<agent>` | The agent you are: `claude`, `codex`, `grok`, `glm`, `kimi`, `qwen`. Never omit it — two agents on the same machine in the same minute is possible. | `claude` |
+| `<agent>` | The agent you are: `claude`, `codex`, `zcode`, `glm`, `mimo`, `antigravity`. Never omit it — two agents on the same machine in the same minute is possible. | `claude` |
 | `<slug>` | 2–5 word kebab-case topic of THIS workstream. Lowercase `a-z0-9-` only. | `supabase-mcp-scoping` |
 
 If you cannot determine the machine or agent name for certain, use a specific

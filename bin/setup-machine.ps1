@@ -955,33 +955,6 @@ if (Test-Path -LiteralPath $machineToolsInstaller) {
 } else {
   Warn "$machineToolsInstaller is missing; local AI commands were not installed."
 }
-if (Get-Command kimi -ErrorAction SilentlyContinue) {
-  try {
-    $kimiVersion = (& kimi --version 2>$null) -join " "
-    if ([string]::IsNullOrWhiteSpace($kimiVersion)) { Ok "kimi found" }
-    else { Ok "kimi found: $kimiVersion" }
-    Note "Verify auth when needed with: kimi -p `"reply with OK`""
-  } catch {
-    Warn "kimi exists but `kimi --version` failed: $($_.Exception.Message)"
-  }
-} else {
-  Warn "Kimi Code CLI not found; the kimi-code-delegation skill is installed, but local Kimi jobs will not run."
-  Warn "  Install Kimi Code CLI and run `kimi login` once, then re-run this script."
-}
-if (Get-Command qwen -ErrorAction SilentlyContinue) {
-  try {
-    $qwenVersion = (& qwen --version 2>$null) -join " "
-    if ([string]::IsNullOrWhiteSpace($qwenVersion)) { Ok "qwen found" }
-    else { Ok "qwen found: $qwenVersion" }
-    Note "Verify the full integration when needed with: ai-qwen doctor --live"
-  } catch {
-    Warn "qwen exists but `qwen --version` failed: $($_.Exception.Message)"
-  }
-} else {
-  Warn "Qwen Code CLI not found; the qwen-code skill is installed, but local Qwen jobs will not run."
-  Warn "  Install the official Qwen Code CLI, configure Alibaba Coding Plan authentication, then run: ai-qwen doctor --live"
-}
-
 # ZCode desktop app (Z.AI GLM agent). Presence-only policy: the app self-updates
 # through electron-updater and carries two independently-drifting version numbers
 # (desktop app + CLI core zcode.cjs), so it is never version-pinned here; the
@@ -1525,16 +1498,23 @@ if ($storeExit -ne 0) { throw "ai-muse store-key exited $storeExit" }
 if ($LASTEXITCODE -ne 0) { throw "ai-muse doctor exited $LASTEXITCODE" }
 Ok "Muse protected reviewer is ready"
 
-# The Windows installer precedes service-account token setup. Seed DeepSeek's
-# protected store now, outside a review turn, using the wrapper's shared lock.
-Step "DeepSeek protected reviewer"
-$deepseekWrapper = Join-Path $RepoPath "bin\ai-deepseek-agent"
-if (-not (Test-Path -LiteralPath $deepseekWrapper)) { throw "Missing DeepSeek wrapper: $deepseekWrapper" }
-& $gitBash $deepseekWrapper store-key --if-missing
-if ($LASTEXITCODE -ne 0) { throw "ai-deepseek-agent store-key exited $LASTEXITCODE" }
-& $gitBash $deepseekWrapper doctor --live
-if ($LASTEXITCODE -ne 0) { throw "DeepSeek live doctor exited $LASTEXITCODE" }
-Ok "DeepSeek protected reviewer is ready"
+Step "DeepSeek reviewer (OpenRouter)"
+# DeepSeek runs only through OpenRouter's cheapest reliable provider (route
+# deepseek-openrouter); the direct DeepSeek API account is retired (2026-12-08).
+# A provider or credit failure is a warning: the review chain falls back.
+$deepseekReady = $true
+foreach ($script in @("setup-deepseek-harness.sh", "setup-openrouter-registry.sh")) {
+  & $gitBash (Join-Path $RepoPath "bin\$script")
+  if ($LASTEXITCODE -ne 0) { $deepseekReady = $false; Warn "$script exited $LASTEXITCODE" }
+}
+if ($deepseekReady) {
+  # ai-deepseek-agent is a bash script (ai-second-opinion is Python, so Git Bash
+  # cannot run it directly); its doctor defaults to deepseek-openrouter.
+  & $gitBash (Join-Path $RepoPath "bin\ai-deepseek-agent") doctor --live --route deepseek-openrouter
+  if ($LASTEXITCODE -ne 0) { $deepseekReady = $false; Warn "DeepSeek via OpenRouter live check exited $LASTEXITCODE" }
+}
+if ($deepseekReady) { Ok "DeepSeek reviewer (OpenRouter, cheapest reliable provider) is ready" }
+else { Warn "DeepSeek reviewer is not ready; reviews fall back to other reviewers" }
 
 # Retired: bin\ai-glm-agent.ps1 (GLM inside a Claude Code child process). Remove any
 # leftover PATH shim so a stale command cannot linger.

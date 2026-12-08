@@ -44,18 +44,18 @@ if argv[argv.index("--sandbox") + 1] != "read-only":
 # Detection: Codex reports the command it ran inside a JSON string, so a real
 # Windows path arrives with doubled backslashes. Matching the raw line scored
 # 0/1 on a query where Codex had visibly opened the skill.
-installed = Path(r"C:\Users\ahazan2\.codex\skills\qwen-code\SKILL.md")
+installed = Path(r"C:\Users\ahazan2\.codex\skills\ask-deepseek\SKILL.md")
 line = json.dumps({"type": "item.completed", "item": {
     "type": "command_execution",
     "command": r'pwsh -Command "Get-Content -Raw '
-               r"'C:\\Users\\ahazan2\\.codex\\skills\\qwen-code\\SKILL.md'\"",
+               r"'C:\\Users\\ahazan2\\.codex\\skills\\ask-deepseek\\SKILL.md'\"",
 }})
-if not m._mentions_skill(line, "qwen-code", installed):
+if not m._mentions_skill(line, "ask-deepseek", installed):
     fail("a JSON-escaped Windows path to the installed SKILL.md is not detected")
 
 if m._mentions_skill(json.dumps({"item": {"type": "command_execution",
                                           "command": "git status"}}),
-                     "qwen-code", installed):
+                     "ask-deepseek", installed):
     fail("an unrelated command counted as a trigger")
 
 # Contamination: several files in THIS repo contain the installed skill path,
@@ -64,9 +64,9 @@ noise = json.dumps({"type": "item.completed", "item": {
     "type": "command_execution",
     "command": "pwsh -Command \"Get-Content -Raw 'tests/test-codex-trigger-eval.sh'\"",
     "aggregated_output": r"installed = Path(r'C:\Users\ahazan2\.codex\skills"
-                         r"\qwen-code\SKILL.md')",
+                         r"\ask-deepseek\SKILL.md')",
 }})
-if m._mentions_skill(noise, "qwen-code", installed):
+if m._mentions_skill(noise, "ask-deepseek", installed):
     fail("the skill path appearing in command OUTPUT counted as a trigger")
 
 # A protected/missing executable is an excluded run, never a crash or a clean miss.
@@ -75,7 +75,7 @@ def denied(*args, **kwargs):
     raise PermissionError("blocked")
 m.subprocess.run = denied
 try:
-    if m.run_query("q", "qwen-code", installed, Path.cwd(), "low", 1) is not None:
+    if m.run_query("q", "ask-deepseek", installed, Path.cwd(), "low", 1) is not None:
         fail("an access-denied Codex launch counted as a completed run")
 finally:
     m.subprocess.run = original_run

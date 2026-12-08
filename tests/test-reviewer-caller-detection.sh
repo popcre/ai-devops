@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Caller identity resolution for reviewer wrappers (ai-gemini, ai-glm).
+# Caller identity resolution for reviewer wrappers (ai-glm).
 # Explicit AI_*_CALLER wins; otherwise the harness is detected (mimo/claude/
 # codex/zcode). Unknown or ambiguous identity fails closed — never a wrong
 # engine name.
@@ -35,12 +35,6 @@ check 'falls back to detection when explicit is empty' 'test "$(MIMO_NODE=/x MIM
 check 'fails closed when nothing names the caller' '! MIMO_NODE= MIMO_SESSION_ID= MIMO_PYTHON= MIMO_NPM= MIMO_ELECTRON_NODE_HOST= CLAUDECODE= CLAUDE_CODE_SESSION_ID= CODEX_THREAD_ID= CODEX_SANDBOX= ZCODE_SESSION_ID= provider_wrapper_resolve_caller ""'
 
 echo '== wrapper fail-closed and explicit-env parity'
-check 'ai-gemini refuses without a caller' '! run_bare "$ROOT/bin/ai-gemini" new x --prompt y >/dev/null 2>&1'
-check 'ai-gemini error names caller_identity_missing' 'out="$(run_bare "$ROOT/bin/ai-gemini" new x --prompt y 2>&1 || true)"; grep -q caller_identity_missing <<<"$out"'
-check 'ai-gemini accepts AI_GEMINI_CALLER=mimo' 'run_bare AI_GEMINI_CALLER=mimo "$ROOT/bin/ai-gemini" --version | grep -q ai-gemini'
-check 'ai-gemini auto-detects mimo' 'MIMO_NODE=/x CLAUDECODE= CODEX_THREAD_ID= CODEX_SANDBOX= ZCODE_SESSION_ID= MIMO_SESSION_ID= MIMO_PYTHON= MIMO_NPM= MIMO_ELECTRON_NODE_HOST= CLAUDE_CODE_SESSION_ID= "$ROOT/bin/ai-gemini" --version | grep -q ai-gemini'
-check 'ai-gemini rejects an unsafe explicit caller' '! run_bare AI_GEMINI_CALLER=../escape "$ROOT/bin/ai-gemini" new x --prompt y >/dev/null 2>&1'
-check 'ai-gemini version works without a caller' 'run_bare "$ROOT/bin/ai-gemini" --version | grep -q ai-gemini'
 check 'ai-glm accepts AI_GLM_CALLER=mimo' 'run_bare AI_GLM_CALLER=mimo "$ROOT/bin/ai-glm" --help >/dev/null'
 check 'ai-glm accepts --caller mimo' 'run_bare "$ROOT/bin/ai-glm" list --caller mimo >/dev/null'
 check 'ai-glm auto-detects mimo' 'MIMO_NODE=/x CLAUDECODE= CODEX_THREAD_ID= CODEX_SANDBOX= ZCODE_SESSION_ID= MIMO_SESSION_ID= MIMO_PYTHON= MIMO_NPM= MIMO_ELECTRON_NODE_HOST= CLAUDE_CODE_SESSION_ID= "$ROOT/bin/ai-glm" --help >/dev/null'

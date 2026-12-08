@@ -23,7 +23,8 @@
 // Exit:  child's exit code, or 143/130 when shut down by signal/EOF/parent.
 
 import { spawn, spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import process from 'node:process'
 
 const args = process.argv.slice(2)
@@ -43,7 +44,11 @@ let orphanTimer = null
 
 // Windows .cmd/.bat shims cannot be spawn()ed directly (ENOENT). The repo's own
 // catalog documents this: batch files need a shell. Wrap them in cmd /c.
-if (isWin && /\.(cmd|bat)$/i.test(command)) {
+// A bare name such as `npx` is a .cmd shim too; cmd resolves it through PATHEXT.
+// A bare name that is a real .exe on PATH (node) is spawned directly, so the
+// guard keeps owning its process tree.
+const bareExe = (name) => !/[\\/]/.test(name) && (process.env.PATH || '').split(delimiter).some((d) => d && existsSync(join(d, `${name}.exe`)))
+if (isWin && (/\.(cmd|bat)$/i.test(command) || (!/\.[a-z0-9]+$/i.test(command) && !bareExe(command)))) {
   commandArgs = ['/c', command, ...commandArgs]
   command = process.env.ComSpec || 'cmd.exe'
 }
