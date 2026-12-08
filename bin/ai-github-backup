@@ -71,6 +71,42 @@ save_one() { # endpoint outfile
   rm -f "$out"; return 1
 }
 
+# Keep a ref's old version under refs/backup-conflicts/<namespace>/<ref>. A
+# name already holding another version gets a .<sha> suffix, so an earlier
+# kept version is never overwritten either.
+keep_ref() { # mirror ref old-object namespace log-message
+  local t="refs/backup-conflicts/$4/${2#refs/}" cur
+  cur="$(git -C "$1" rev-parse -q --verify "$t")"
+  [ "$cur" = "$3" ] && return 0
+  [ -z "$cur" ] || t="$t.${3:0:12}"
+  log "WARN $5; the old version is kept as $t"
+  git -C "$1" update-ref "$t" "$3"
+}
+
+# Every forced update goes through here: the remote refs are fetched aside,
+# each local ref the remote would rewrite (its new value is not a descendant)
+# is kept by keep_ref, and only then are the refs moved. No --prune: a ref
+# deleted on the remote stays in the backup.
+safe_fetch() { # mirror remote label ref-pattern... (refs/heads/* ...)
+  local m="$1" r="$2" l="$3" p new ref old specs=(); shift 3
+  for p; do specs+=("+$p:refs/incoming/${p#refs/}"); done
+  # --refmap= stops a mirror remote's own +refs/*:refs/* from moving refs early.
+  git -C "$m" fetch --quiet --no-tags --refmap= "$r" "${specs[@]}" || return 1
+  while read -r new ref; do
+    ref="refs/${ref#refs/incoming/}"; old="$(git -C "$m" rev-parse -q --verify "$ref")"
+    if [ -n "$old" ] && [ "$old" != "$new" ] && ! git -C "$m" merge-base --is-ancestor "$old" "$new" 2>/dev/null; then
+      keep_ref "$m" "$ref" "$old" archive "$l: GitHub rewrote $ref" || return 1
+    fi
+    git -C "$m" update-ref "$ref" "$new" || return 1
+  done < <(git -C "$m" for-each-ref --format='%(objectname) %(refname)' refs/incoming)
+  git -C "$m" for-each-ref --format='delete %(refname)' refs/incoming | git -C "$m" update-ref --stdin
+}
+
+# A repository whose archive recovery failed must not send its local bundle
+# to the NAS or Dropbox: an older local copy could replace richer off-site
+# history. Paths are relative to bundles/.
+hold_copy() { printf '%s\n' "$1" >> "$ROOT/.work/hold"; }
+
 # Build a new mirror from EVERY archived copy of one bundle (local, Dropbox,
 # NAS) so no ref kept by any of them is lost: a ref missing from one copy is
 # added, and one copy that fast-forwards another wins. When two copies hold
@@ -103,8 +139,7 @@ seed_mirror() { # mirror bundles/<owner>/<repo>[.wiki].bundle origin-url label
     if [ -z "$old" ] || git -C "$m" merge-base --is-ancestor "$old" "$new" 2>/dev/null; then
       git -C "$m" update-ref "$ref" "$new" || { rm -rf "$m"; return 1; }
     elif ! git -C "$m" merge-base --is-ancestor "$new" "$old" 2>/dev/null; then
-      log "WARN $4: archived bundles hold diverged histories of $ref; the $src copy is kept as refs/backup-conflicts/$src/${ref#refs/}"
-      git -C "$m" update-ref "refs/backup-conflicts/$src/${ref#refs/}" "$new" || { rm -rf "$m"; return 1; }
+      keep_ref "$m" "$ref" "$new" "$src" "$4: archived bundles hold diverged histories of $ref (the $src copy)" || { rm -rf "$m"; return 1; }
     fi
   done < <(git -C "$m" for-each-ref --format='%(objectname) %(refname)' refs/seed)
   git -C "$m" for-each-ref --format='delete %(refname)' refs/seed | git -C "$m" update-ref --stdin
@@ -112,35 +147,21 @@ seed_mirror() { # mirror bundles/<owner>/<repo>[.wiki].bundle origin-url label
 
 backup_repo() { # owner/name has_wiki
   local full="$1" wiki="$2" mirror="$ROOT/mirrors/$1.git" meta="$ROOT/meta/$1" bundle="$ROOT/bundles/$1.bundle"
-  local url="$GIT_BASE/$full.git" rc=0 seeded=0 refs_now
+  local url="$GIT_BASE/$full.git" rc=0 refs_now
   mkdir -p "$(dirname "$mirror")" "$meta" "$(dirname "$bundle")"
   if [ ! -d "$mirror" ]; then
     # A new mirror (for example on a rebuilt host) starts from the archived
     # bundles - local, Dropbox and NAS together - so branches deleted on
     # GitHub before the rebuild are never dropped from the copies it replaces.
     seed_mirror "$mirror" "bundles/$full.bundle" "$url" "$full"; case $? in
-      0) seeded=1 ;; 2) git clone --quiet --mirror "$url" "$mirror" || rc=1 ;; *) return 1 ;; esac
+      0) ;; 2) git clone --quiet --mirror "$url" "$mirror" || rc=1 ;; *) hold_copy "$full.bundle"; hold_copy "$full.wiki.bundle"; return 1 ;; esac
     # Kept until the all-refs Git LFS fetch below succeeds, so a failed first
     # download of historical LFS files is retried (and fails the repository).
     [ -d "$mirror" ] && : > "$mirror/lfs-pending"
   fi
-  # A seeded mirror keeps each archived ref that GitHub has since force-pushed
-  # (GitHub's ref is not a descendant) as refs/backup-conflicts/archive/<ref>
-  # before the forced fetch below replaces it.
-  if [ "$rc" -eq 0 ] && [ "$seeded" = 1 ]; then
-    local new ref old
-    git -C "$mirror" fetch --quiet "$url" '+refs/heads/*:refs/incoming/heads/*' '+refs/tags/*:refs/incoming/tags/*' '+refs/pull/*:refs/incoming/pull/*' || rc=1
-    while read -r new ref; do
-      ref="refs/${ref#refs/incoming/}"; old="$(git -C "$mirror" rev-parse -q --verify "$ref")"
-      if [ -n "$old" ] && ! git -C "$mirror" merge-base --is-ancestor "$old" "$new" 2>/dev/null; then
-        log "WARN $full: GitHub rewrote $ref; the archived version is kept as refs/backup-conflicts/archive/${ref#refs/}"
-        git -C "$mirror" update-ref "refs/backup-conflicts/archive/${ref#refs/}" "$old" || rc=1
-      fi
-    done < <(git -C "$mirror" for-each-ref --format='%(objectname) %(refname)' refs/incoming)
-    git -C "$mirror" for-each-ref --format='delete %(refname)' refs/incoming | git -C "$mirror" update-ref --stdin
-  fi
-  # No --prune: a branch deleted on GitHub stays in the backup.
-  [ "$rc" -eq 0 ] && { git -C "$mirror" fetch --quiet --force "$url" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*' '+refs/pull/*:refs/pull/*' || rc=1; }
+  # Every run (a rebuild, a retried rebuild, a normal night) keeps archived
+  # history that GitHub has since rewritten; see safe_fetch.
+  [ "$rc" -eq 0 ] && { safe_fetch "$mirror" "$url" "$full" 'refs/heads/*' 'refs/tags/*' 'refs/pull/*' || rc=1; }
   if [ "$rc" -eq 0 ]; then
     # The digest of the refs in the bundle is recorded only after the bundle
     # is written, so a failed bundle is retried the next night.
@@ -174,13 +195,13 @@ backup_repo() { # owner/name has_wiki
     # first clone that finds nothing is normal; a known wiki that stops
     # updating is a failure.
     if [ -d "$wm" ]; then
-      git -C "$wm" fetch --quiet --force origin '+refs/*:refs/*' 2>/dev/null || { log "WARN $full: wiki update failed"; rc=1; }
+      safe_fetch "$wm" origin "$full wiki" 'refs/*' 2>/dev/null || { log "WARN $full: wiki update failed"; rc=1; }
     else
       # A new wiki mirror starts from its archived bundles, like the code mirror.
       seed_mirror "$wm" "bundles/$full.wiki.bundle" "$GIT_BASE/$full.wiki.git" "$full wiki"; local wseed=$?
-      if [ "$wseed" = 1 ]; then rc=1
+      if [ "$wseed" = 1 ]; then rc=1; hold_copy "$full.wiki.bundle"
       elif [ "$wseed" = 0 ]; then
-        git -C "$wm" fetch --quiet --force origin '+refs/*:refs/*' 2>/dev/null || { log "WARN $full: wiki update failed"; rc=1; }
+        safe_fetch "$wm" origin "$full wiki" 'refs/*' 2>/dev/null || { log "WARN $full: wiki update failed"; rc=1; }
       else
       local werr
       if ! werr="$(git clone --quiet --mirror "$GIT_BASE/$full.wiki.git" "$wm" 2>&1)"; then
@@ -257,9 +278,12 @@ do_run() {
   # never leaves a truncated bundle where the last good one was.
   local scan_ok=1 nas_put="d='$dest'; s=\"\$d/.incoming\"; rm -rf \"\$s\" && mkdir -p \"\$s\" && tar -xf - -C \"\$s\" && cd \"\$s\" &&
     find . -type f | while IFS= read -r f; do mkdir -p \"\$d/\${f%/*}\" && mv -f \"\$f\" \"\$d/\$f\" || exit 1; done && cd / && rm -rf \"\$s\""
-  ( cd "$ROOT" && if [ -f "$stamp" ]; then find bundles meta lfs repos.tsv -type f -cnewer "$stamp"; else find bundles meta lfs repos.tsv -type f; fi ) > "$files" 2>>"$nas_err" || scan_ok=0
+  ( cd "$ROOT" && if [ -f "$stamp" ]; then find bundles meta lfs repos.tsv -type f -cnewer "$stamp"; else find bundles meta lfs repos.tsv -type f; fi ) > "$files.all" 2>>"$nas_err" || scan_ok=0
+  { grep -vxF -f <(sed 's|^|bundles/|' "$ROOT/.work/hold" 2>/dev/null) "$files.all" || :; } > "$files"
   if [ "$scan_ok" = 1 ] && { [ ! -s "$files" ] || tar -C "$ROOT" -cf - -T "$files" | "${sink[@]}" "$nas_put"; } 2>>"$nas_err"; then
-    mv -f "$started" "$stamp"; log "NAS copy: ok ($(wc -l < "$files") changed files)"
+    # A held bundle keeps the stamp in place, so it is sent once recovered.
+    if [ -s "$ROOT/.work/hold" ]; then rm -f "$started"; else mv -f "$started" "$stamp"; fi
+    log "NAS copy: ok ($(wc -l < "$files") changed files)"
   else
     rm -f "$started"; log "ERROR NAS copy failed: $(grep -v -i -E 'post-quantum|store now|pq.html|server may' "$nas_err" | tail -2)"; copies_ok=0
   fi
@@ -284,7 +308,7 @@ do_run() {
     log "ERROR $DROPBOX_ROOT is not a synced Dropbox folder (no .dropbox marker); link it to the Windows Dropbox folder"
   else
   for dtry in 1 2 3; do
-    if mkdir -p "$DROPBOX" && rsync -a "${del[@]}" "$ROOT/bundles/" "$DROPBOX/bundles/" &&
+    if mkdir -p "$DROPBOX" && rsync -a "${del[@]}" --exclude-from=<(sed 's|^|/|' "$ROOT/.work/hold" 2>/dev/null) "$ROOT/bundles/" "$DROPBOX/bundles/" &&
        rsync -a "${del[@]}" "$ROOT/meta/" "$DROPBOX/meta/" &&
        { [ ! -d "$ROOT/lfs" ] || rsync -a "$ROOT/lfs/" "$DROPBOX/lfs/"; }; then dbx_ok=1; break; fi
     [ "$dtry" -lt 3 ] && sleep "$API_RETRY_DELAY"

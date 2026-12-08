@@ -270,6 +270,31 @@ check "failed first LFS download keeps failing the repository until fetched" '[ 
 bash "$tool" run >/dev/null 2>&1; rc=$?
 check "successful LFS retry clears the marker and the run succeeds" '[ $rc -eq 0 ] && [ ! -e "$m/lfs-pending" ]'
 
+# A repository whose archive recovery failed never sends its (older) local
+# bundle over the richer NAS and Dropbox copies.
+if [ "$(id -u)" != 0 ]; then
+  mkbundle "$work/rich.bundle" refs/heads/only-offsite r1
+  cp "$work/rich.bundle" "$work/dropbox/bundles/acme/app.bundle"; cp "$work/rich.bundle" "$work/nas/bundles/acme/app.bundle"
+  rm -rf "$m"; touch "$work/root/bundles/acme/app.bundle"; chmod 000 "$work/nas/bundles/acme/app.bundle"
+  bash "$tool" run >/dev/null 2>&1; rc=$?; chmod 644 "$work/nas/bundles/acme/app.bundle"
+  check "failed recovery copies no bundle to NAS or Dropbox" '[ $rc -ne 0 ] && cmp -s "$work/rich.bundle" "$work/dropbox/bundles/acme/app.bundle" && cmp -s "$work/rich.bundle" "$work/nas/bundles/acme/app.bundle"'
+  bash "$tool" run >/dev/null 2>&1; rc=$?
+  check "recovered repository then sends a bundle keeping the off-site ref" '[ $rc -eq 0 ] && heads "$work/nas/bundles/acme/app.bundle" | grep -q only-offsite && heads "$work/dropbox/bundles/acme/app.bundle" | grep -q only-offsite'
+fi
+
+# Every forced update keeps rewritten history, not only the first rebuild run.
+( cd "$work/src" && git push -q origin HEAD:refs/heads/fp2 ) 2>/dev/null
+bash "$tool" run >/dev/null 2>&1; fp2_a="$(git -C "$m" rev-parse refs/heads/fp2)"
+( cd "$work/src" && git push -q -f origin "$(git commit-tree -p HEAD~1 -m rw1 'HEAD^{tree}')":refs/heads/fp2 ) 2>/dev/null
+bash "$tool" run >/dev/null 2>&1; rc=$?; fp2_b="$(git -C "$m" rev-parse refs/heads/fp2)"
+( cd "$work/src" && git push -q -f origin "$(git commit-tree -p HEAD~1 -m rw2 'HEAD^{tree}')":refs/heads/fp2 ) 2>/dev/null
+bash "$tool" run >/dev/null 2>&1
+check "existing mirror keeps each rewritten version, never overwriting a kept one" '[ $rc -eq 0 ] && [ "$(git -C "$m" rev-parse refs/backup-conflicts/archive/heads/fp2)" = "$fp2_a" ] && [ "$(git -C "$m" rev-parse refs/backup-conflicts/archive/heads/fp2.${fp2_b:0:12})" = "$fp2_b" ] && heads "$work/dropbox/bundles/acme/app.bundle" | grep -q "^$fp2_b "'
+w_old="$(git -C "$wm" rev-parse refs/heads/master)"
+( cd "$work/wsrc" && git commit -q --amend -m rewritten-wiki && git push -q -f origin HEAD ) 2>/dev/null
+WIKI=true bash "$tool" run >/dev/null 2>&1; rc=$?
+check "wiki force-push keeps the old wiki history" '[ $rc -eq 0 ] && [ "$(git -C "$wm" rev-parse refs/backup-conflicts/archive/heads/master)" = "$w_old" ] && [ "$(git -C "$wm" rev-parse refs/heads/master)" != "$w_old" ] && heads "$work/nas/bundles/acme/app.wiki.bundle" | grep -q "^$w_old refs/backup-conflicts/archive/heads/master"'
+
 check "install skips on another host" 'GITHUB_BACKUP_HOST=not-this-host bash "$tool" --install | grep -q "^SKIP"'
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]
