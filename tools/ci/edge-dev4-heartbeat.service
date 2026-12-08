@@ -1,0 +1,7 @@
+[Unit]
+Description=Publish edge-dev4 (WSL) runner heartbeat to EDGE_DEV4_RUNNER_HEARTBEAT
+
+[Service]
+Type=oneshot
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/repos/ai-devops/tools/ci/edge-dev4-heartbeat.sh
