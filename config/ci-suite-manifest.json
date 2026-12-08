@@ -128,6 +128,15 @@
       "bin/ai-second-opinion*": [
         "test-ai-review-simple.sh"
       ],
+      "bin/ai-codex-exec*": [
+        "test-ai-codex-exec.sh"
+      ],
+      "tools/codex_exec_runner.py": [
+        "test-ai-codex-exec.sh"
+      ],
+      "tests/test_ai_codex_exec.py": [
+        "test-ai-codex-exec.sh"
+      ],
       "bin/ai-glm*": [
         "test-ai-review-simple.sh"
       ],

@@ -19,37 +19,18 @@ loop so the handoff is self-contained and the result is never trusted blind.
 - "delegate this to gpt-5 / the other model"
 - any long implementation or prod-ops task the user wants run in the background
 
-## Transport: `codex exec`, or the native MCP where it's wired
+## Transport: `ai-codex-exec` (default for autonomous handoffs), or native MCP
 
-**Superseded 2026-07-16 — read this before trusting an older transcript.** The
-"Codex CLI Not Found — install with `npm install -g @openai/codex`" failure came
-from the **third-party npx wrapper**, which has been retired. `codex-cli` is now
-wired to Codex's **own** `codex mcp-server` (tools: `codex`, `codex-reply`) by
-`bin/setup-machine.ps1` (Windows → Claude **Desktop**) and `bin/setup-secrets.sh`
-(Ubuntu → Claude Code). See the quirk in `AGENTS.md`.
+**Use `ai-codex-exec` for autonomous implementation, ops, and test handoffs.** It
+wraps `codex exec` so every run automatically:
 
-Practically, for long autonomous handoffs `codex exec` is still the right
-transport — it backgrounds cleanly, captures a report with `-o`, and survives a
-dead session, none of which an MCP call does. Use the MCP for short interactive
-exchanges (and see `ask-codex` for the debate loop, which uses
-`codex-reply` for its rebuttal round). Note that Claude Code on Windows has no
-`codex-cli` MCP at all — the Windows script targets Claude Desktop — so a Windows
-Claude Code session correctly lands on `codex exec` every time.
+1. Creates an isolated linked Git worktree when `--worktree` is passed (keeping canonical checkouts landing-only).
+2. Spins up a clean disposable local PostgreSQL cluster when `--pg` is passed (exporting `DATABASE_URL`, `BRAIN_TEST_DATABASE_URL`, `TEST_DATABASE_URL`, and `PG*`, and destroying it on exit).
+3. Enforces `gpt-6.2-sol` (or `--model`) and `low` / `medium` reasoning effort (refusing `high` / `none`).
+4. Resolves the real non-junction `codex.exe` on Windows and checks for `401 token_expired` warnings.
+5. Streams concise live progress lines to stderr and saves the full event log + `-o` report under `~/.local/state/ai-devops/codex-exec/<run-id>/`.
 
-1. **Find the binary** (don't hardcode — Albert has several machines):
-   `where codex` / `command -v codex`.
-2. **Windows: never use `…\AppData\Local\Programs\OpenAI\Codex\bin`.** That
-   visible path is a **junction**, and Codex resolves its sandbox helper relative
-   to the exe at `<exe_dir>\..\codex-resources\` — which does not exist through
-   the junction. The result is the 2026-07-16 incident: `--version` and
-   `codex login status` both pass while **every sandboxed write silently fails**
-   and `codex exec` changes nothing. This bites hard here, because handoffs run
-   with write access. Resolve the real package `bin` the way
-   `bin/setup-machine.ps1`'s `Get-CodexBin` does.
-3. Confirm it runs: `codex --version` (expect `codex-cli <ver>`).
-4. **Prove it can write** before trusting a handoff — presence is not capability.
-   `ai-devops doctor` does exactly this (real `codex exec --sandbox
-   workspace-write` into a temp dir), and it exists because of that incident.
+Preflight check: `ai-codex-exec doctor --live`. For short interactive debates, continue using `ai-codex` (`ask-codex`) or the native `codex-cli` MCP where available. Note on Windows: never point directly at `…\AppData\Local\Programs\OpenAI\Codex\bin` (a junction where sandbox writes silently fail); `ai-codex-exec` refuses that path automatically.
 
 ## Write a self-contained brief (this is the whole game)
 
@@ -80,40 +61,39 @@ line). Include, in this order:
 
 Long tasks (prod runs, multi-file builds, test loops) should run in the
 background so partial work survives and the chat stays light — this mirrors
-Albert's standing "long operations as background tasks" rule. Capture Codex's
-final report to a file with `-o`.
+Albert's standing "long operations as background tasks" rule. Use
+`ai-codex-exec` so worktree isolation, optional disposable PostgreSQL, model and
+effort pinning (`gpt-6.2-sol`, `medium` or `low`), live progress streaming, and
+`-o` report capture are all handled consistently:
 
 ```bash
-export PATH="$PATH:/c/Users/<user>/AppData/Local/Programs/OpenAI/Codex/bin"
 SP="<scratchpad-dir>"
-codex exec \
-  --dangerously-bypass-approvals-and-sandbox \  # non-interactive: no one can answer prompts
-  -c model_reasoning_effort='medium' \            # REQUIRED — low|medium only, never high/none
-  -C "C:\\path\\to\\repo" \                       # working root
-  -o "$SP/codex-report.md" \                      # final message → file
-  --color never \
-  - < "$SP/codex-brief.md" \                      # brief via stdin
-  > "$SP/codex-stdout.log" 2>&1
+ai-codex-exec run \
+  --repo /path/to/repo \
+  --worktree \
+  --effort medium \
+  --name my-task \
+  --prompt-file "$SP/codex-brief.md" \
+  --report "$SP/codex-report.md" \
+  > "$SP/codex-summary.txt" 2> "$SP/codex-progress.log"
 ```
 
 Notes on the flags:
-- `-c model_reasoning_effort='medium'` is **not optional**. Albert's standing rule
+- `--effort medium|low` (default `medium`) is **enforced**. Albert's standing rule
   (updated 2026-11-17): the latest Sol model defaults to `low`; `medium` is allowed — never `high`, never
-  `none`/`minimal`. Pass it explicitly every time; omitting it is not safe,
-  because an unset effort has been observed to start a run at `none` (the header
-  prints `reasoning effort: none`). Use `low` for mechanical grinding, `medium`
-  for anything needing judgement. After launching, read the header line
-  `reasoning effort:` in the stdout log and kill the run if it says anything
-  other than low/medium. If the task looks like it needs `high`, split it or
-  tighten the brief — do not raise the dial.
-- `--dangerously-bypass-approvals-and-sandbox` runs fully autonomous with machine
-  access. It IS powerful — that is exactly why the brief must scope the task,
-  forbid commit/push unless asked, and hand Codex a **restore checklist** for any
-  prod state it touches. Prefer `-s workspace-write` when the task is purely local
-  and needs no network/prod/1Password access.
-- `- < brief.md` feeds the brief on stdin; `-C` sets the repo root.
-- After launching in the background, peek at `codex-stdout.log` once to confirm it
-  started clean (model line, no auth/config error) — then let it run.
+  `none`/`minimal`. `ai-codex-exec` refuses any other effort value and prints
+  model + effort in its startup banner. Use `low` for mechanical grinding,
+  `medium` for anything needing judgement.
+- By default `ai-codex-exec run` uses `-s workspace-write -c approval_policy="never"`.
+  Pass `--full-access` (which passes `--dangerously-bypass-approvals-and-sandbox`)
+  only when network, 1Password, or local service access is needed — pair it with
+  strict scope limits and a **restore checklist** in the brief.
+- Pass `--pg` (plus optional `--pg-db test_db --pg-extensions vector`) when the
+  task needs a clean, isolated local PostgreSQL instance; `ai-codex-exec` starts
+  and tears down the temporary cluster automatically on exit.
+- Pass `--cleanup-if-clean` for read-only/probe runs, or run
+  `ai-codex-exec cleanup <run-id>` after inspecting and landing edits from a
+  worktree run.
 
 ## Verify Codex's work — non-negotiable
 

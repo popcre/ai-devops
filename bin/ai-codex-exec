@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# ai-codex-exec: reusable Codex CLI autonomous executor wrapper (worktree,
+# disposable local Postgres, model/effort enforcement, live progress, cleanup).
+d="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+py=python3; command -v python3 >/dev/null 2>&1 || py=python
+exec "$py" "$d/../tools/codex_exec_runner.py" "$@"
