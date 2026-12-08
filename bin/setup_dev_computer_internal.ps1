@@ -207,6 +207,43 @@ Ensure-Winget "Microsoft.PowerShell" "PowerShell 7"    "pwsh"
 Ensure-Winget "GitHub.cli"         "GitHub CLI (gh)"  "gh"
 Ensure-Winget "Google.CloudSDK"    "Google Cloud SDK" "gcloud"
 Ensure-Winget "Microsoft.AzureCLI" "Azure CLI (az)"   "az"
+# Added 2026-12-07 (edge-dev4 rebuild): ai-devops tools and tests need jq,
+# and its secret plumbing needs the 1Password CLI (op).
+Ensure-Winget "jqlang.jq"                "jq"                  "jq"
+Ensure-Winget "AgileBits.1Password.CLI"  "1Password CLI (op)"  "op"
+
+Update-SessionPath
+
+# Python fix-ups (found on edge-dev4): the Microsoft Store "App execution
+# alias" stubs (WindowsApps\python.exe / python3.exe) sit ahead of the real
+# install and just open the Store, and python.org never ships a python3.exe,
+# which ai-devops' bash scripts call. Remove the stubs and add python3.exe.
+$storeStubDir = Join-Path $env:LOCALAPPDATA "Microsoft\WindowsApps"
+foreach ($stub in "python.exe", "python3.exe") {
+    $p = Join-Path $storeStubDir $stub
+    if (Test-Path -LiteralPath $p) {
+        Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
+        Step "Removed Microsoft Store alias stub $stub"
+    }
+}
+$realPy = $null
+try { $realPy = (& py -3.13 -c "import sys; print(sys.executable)" 2>$null | Select-Object -First 1) } catch {}
+if ($realPy -and (Test-Path -LiteralPath $realPy)) {
+    $py3 = Join-Path (Split-Path -Parent $realPy) "python3.exe"
+    if (-not (Test-Path -LiteralPath $py3)) { Copy-Item -LiteralPath $realPy -Destination $py3 }
+    Add-Result "python3 command" "OK" $py3
+} else {
+    Add-Result "python3 command" "Python not found by 'py' launcher - rerun after restart" "-"
+}
+
+# Git commit identity (found missing on edge-dev4). Same values as
+# ai-devops bin/ai-git-identity; useConfigOnly makes Git refuse to guess.
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    if (-not (git config --global user.name))  { git config --global user.name  "Albert Hazan" }
+    if (-not (git config --global user.email)) { git config --global user.email "u2giants@users.noreply.github.com" }
+    git config --global user.useConfigOnly true
+    Add-Result "Git identity" "OK" "$(git config --global user.name) <$(git config --global user.email)>"
+}
 
 Update-SessionPath
 
