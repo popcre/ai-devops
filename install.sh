@@ -83,6 +83,14 @@ run_user_stage() {
   shift 2
   run_stage "$classification" "$name" "${AS_USER[@]}" "$@"
 }
+# Per-user reviewer stages need a development user: the caller, or SUDO_USER
+# under sudo. Only a bare root install (no known user) skips them.
+dev_user_known() { [ "$(id -u)" -ne 0 ] || [ "${#AS_USER[@]}" -gt 0 ]; }
+# Run a stage FUNCTION as that user (sudo cannot run a shell function itself).
+as_dev_user() {
+  [ "${#AS_USER[@]}" -gt 0 ] || { "$@"; return; }
+  "${AS_USER[@]}" REPO_ROOT="$REPO_ROOT" bash -c "$(declare -f "$1"); \"\$@\"" as_dev_user "$@"
+}
 
 print_summary() {
   echo
@@ -807,10 +815,13 @@ run_user_stage optional "Memory health scheduling" "$REPO_ROOT/bin/ai-memory-hea
 # host with no Dropbox; the Windows installer has the same stage.
 run_user_stage optional "Transcript upload" "$REPO_ROOT/bin/ai-transcript-upload" --sync
 
-# Optional: nightly off-GitHub backup of every repository (code, issues, PRs)
-# to the local drive, the Synology NAS and Dropbox. Installs only on the
-# backup host (edge-dev4); SKIP elsewhere.
-run_user_stage optional "GitHub backup" "$REPO_ROOT/bin/ai-github-backup" --install
+# Nightly off-GitHub backup of every repository (code, issues, PRs) to the
+# local drive, the Synology NAS and Dropbox. Installs only on the backup host
+# (edge-dev4); SKIP elsewhere. Required on that host: a failed timer install
+# leaves the install incomplete there.
+backup_stage_class=optional
+[ "$(hostname)" != "${GITHUB_BACKUP_HOST:-edge-dev4}" ] || backup_stage_class=required
+run_user_stage "$backup_stage_class" "GitHub backup" "$REPO_ROOT/bin/ai-github-backup" --install
 
 publish_install_manifest() {
   local source_sha staged owner group
@@ -839,15 +850,15 @@ run_stage required "Managed artifact manifest" publish_install_manifest
 # (unlike models.env/server.env, which are copied only if absent). The agent
 # files carry the only working read-only enforcement in OpenCode, so the repo
 # copy must always win. Do not "fix" this to match the no-overwrite pattern.
-if [ "$(id -u)" -eq 0 ]; then
+if ! dev_user_known; then
   stage_results+=("SKIP\toptional\tOpenCode GLM server (root install)")
   warn "Running as root — skipping OpenCode GLM server setup. Re-run as your normal user, or run: bin/setup-opencode-glm.sh"
 elif [ -s "$INVOKING_HOME/.config/ai-devops/op-service-account" ]; then
-  run_stage required "OpenCode GLM server (pinned $(tr -d ' \t\r\n' < "$REPO_ROOT/config/opencode/version"))" \
+  run_user_stage required "OpenCode GLM server (pinned $(tr -d ' \t\r\n' < "$REPO_ROOT/config/opencode/version"))" \
     "$REPO_ROOT/bin/setup-opencode-glm.sh"
-  run_stage required "Protected Muse review profile" \
+  run_user_stage required "Protected Muse review profile" \
     "$REPO_ROOT/bin/setup-opencode-muse.sh"
-  run_stage optional "DeepSeek Harness (candidate reviewer engine, pinned $(tr -d ' \t\r\n' < "$REPO_ROOT/config/deepseek-harness/version"))" \
+  run_user_stage required "DeepSeek Harness (reviewer engine, pinned $(tr -d ' \t\r\n' < "$REPO_ROOT/config/deepseek-harness/version"))" \
     "$REPO_ROOT/bin/setup-deepseek-harness.sh"
 else
   stage_results+=("SKIP\toptional\tOpenCode GLM server (no protected token)")
@@ -870,50 +881,56 @@ fi
 # key automatically, so review turns do not depend on 1Password. Idempotent:
 # a valid store is left alone. The key moves op -> ai-muse -> file inside one
 # process; it never appears in argv or in this installer's output.
-if [ "$(id -u)" -eq 0 ]; then
+if ! dev_user_known; then
   stage_results+=("SKIP\toptional\tMuse key store (root install)")
 elif ! command -v op >/dev/null 2>&1; then
   stage_results+=("SKIP\toptional\tMuse key store (1Password CLI not on PATH)")
-elif [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] && [ ! -s "$HOME/.config/ai-devops/op-service-account" ]; then
+elif [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] && [ ! -s "$INVOKING_HOME/.config/ai-devops/op-service-account" ]; then
   stage_results+=("SKIP\toptional\tMuse key store (no 1Password service-account token yet)")
 else
   # Hand op the protected service-account token and no terminal: without a
   # token, an interactive op offers to add a personal 1Password account, which
-  # this setup never uses.
+  # this setup never uses. Both run as the development user (as_dev_user).
   muse_key_store() {
     local token="${OP_SERVICE_ACCOUNT_TOKEN:-}"
     [ -n "$token" ] || token="$(cat "$HOME/.config/ai-devops/op-service-account")"
     OP_SERVICE_ACCOUNT_TOKEN="$token" AI_MUSE_CALLER=installer \
       "$REPO_ROOT/bin/ai-muse" store-key --if-missing </dev/null
   }
-  run_stage optional "Muse key store" muse_key_store
-  # Candidate OpenRouter reviewer key (#2549/#2550): scoped to the three pinned
-  # models. Same protected flow as the Muse store.
+  run_stage optional "Muse key store" as_dev_user muse_key_store
+  # The shared OpenRouter reviewer key (#2549/#2550) that DeepSeek reads.
+  # Same protected flow as the Muse store.
   openrouter_reviewer_key_store() {
     local token="${OP_SERVICE_ACCOUNT_TOKEN:-}"
     [ -n "$token" ] || token="$(cat "$HOME/.config/ai-devops/op-service-account")"
     OP_SERVICE_ACCOUNT_TOKEN="$token" \
       "$REPO_ROOT/bin/ai-second-opinion" muse-openrouter store-key --if-missing </dev/null
   }
-  run_stage optional "OpenRouter reviewer key store" openrouter_reviewer_key_store
+  run_stage required "OpenRouter reviewer key store" as_dev_user openrouter_reviewer_key_store
 fi
 
 # DeepSeek runs only through OpenRouter's cheapest reliable provider (route
 # deepseek-openrouter); the direct DeepSeek API account is retired (2026-12-08).
-# Optional: a provider or credit failure only warns; the review chain falls back.
-if [ "$(id -u)" -eq 0 ]; then
+# Required, as on Windows: the provider registry and the offline doctor of the
+# key store DeepSeek reads. Only the live call stays optional, so a provider
+# or credit outage warns and the review chain falls back.
+if ! dev_user_known; then
   stage_results+=("SKIP\toptional\tDeepSeek via OpenRouter (root install)")
 elif ! command -v op >/dev/null 2>&1; then
   stage_results+=("SKIP\toptional\tDeepSeek via OpenRouter (1Password CLI not on PATH)")
-elif [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] && [ ! -s "$HOME/.config/ai-devops/op-service-account" ]; then
+elif [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] && [ ! -s "$INVOKING_HOME/.config/ai-devops/op-service-account" ]; then
   stage_results+=("SKIP\toptional\tDeepSeek via OpenRouter (no 1Password service-account token yet)")
 else
-  run_stage optional "OpenRouter provider picker (cheapest reliable)" \
+  run_user_stage required "OpenRouter provider picker (cheapest reliable)" \
     "$REPO_ROOT/bin/setup-openrouter-registry.sh"
+  deepseek_openrouter_ready() {
+    "$REPO_ROOT/bin/ai-deepseek-agent" doctor --route deepseek-openrouter </dev/null
+  }
+  run_stage required "DeepSeek reviewer via OpenRouter (key store)" as_dev_user deepseek_openrouter_ready
   deepseek_openrouter_live() {
     "$REPO_ROOT/bin/ai-second-opinion" deepseek doctor --route deepseek-openrouter --live </dev/null
   }
-  run_stage optional "DeepSeek reviewer via OpenRouter (live)" deepseek_openrouter_live
+  run_stage optional "DeepSeek reviewer via OpenRouter (live)" as_dev_user deepseek_openrouter_live
 fi
 
 # Muse Code on Linux: when the pinned binary is absent, run Meta's official
@@ -922,7 +939,7 @@ fi
 # script itself must match config/muse-code/linux-installer-sha256 before it
 # runs (same rule as windows-installer-sha256): a changed script is refused
 # until someone reviews it and re-pins.
-if [ "$(uname -s)" = Linux ] && [ "$(id -u)" -ne 0 ]; then
+if [ "$(uname -s)" = Linux ] && dev_user_known; then
   install_muse_code_linux() {
     local pin="$REPO_ROOT/config/muse-code/linux-$(uname -m)" ver want bin
     [ -f "$pin/version" ] || { echo "no Muse Code pin for $(uname -m)"; return 1; }
@@ -941,17 +958,53 @@ if [ "$(uname -s)" = Linux ] && [ "$(id -u)" -ne 0 ]; then
     [ -f "$bin" ] || { echo "Meta installed a different Muse Code than the pinned $ver; re-pin $pin"; return 1; }
     [ "$(sha256sum "$bin" | cut -d' ' -f1)" = "$want" ] || { echo "Muse Code $ver does not match the pinned SHA-256"; return 1; }
   }
-  run_stage optional "Muse Code (Linux)" install_muse_code_linux
+  run_stage required "Muse Code (Linux)" as_dev_user install_muse_code_linux
 fi
 
-# Reviewer provider CLIs (Antigravity `agy`; the other reviewers have their own
-# setup stages). Per-user and
-# idempotent: current installs are skipped. Sign-in stays manual.
-if [ "$(id -u)" -eq 0 ]; then
+# Reviewer provider CLIs, all per-user and required (the five reviewers, owner
+# ruling 2026-12-08): Antigravity `agy`, the standalone ZCode CLI that GLM runs
+# in, and the Codex CLI. Idempotent: current installs are skipped. Sign-in
+# stays the user's: a missing login only warns.
+if ! dev_user_known; then
   stage_results+=("SKIP\toptional\tReviewer provider CLIs (root install)")
 else
   install_provider_clis() { "$REPO_ROOT/bin/install-ai-provider-clis.sh" </dev/null; }
-  run_stage optional "Reviewer provider CLIs" install_provider_clis
+  run_stage required "Reviewer provider CLIs" as_dev_user install_provider_clis
+
+  # GLM: the shared ZCode installer (also run by setup-machine.ps1), then the
+  # GLM doctor checks the selected model is the GLM route's model.
+  install_zcode_glm() {
+    "$REPO_ROOT/bin/setup-zcode-cli.sh" </dev/null || return 1
+    "$REPO_ROOT/bin/ai-second-opinion" glm doctor </dev/null && return 0
+    local state="${ZCODE_DATA_BASE_DIR:-$HOME/.local/share/ai-devops/zcode-cli/state}"
+    if [ ! -f "$state/.zcode/v2/credentials.json" ]; then
+      echo "[WARN] ZCode CLI is not signed in, so GLM cannot review yet. Sign in once: zcode-cli login zai --no-browser"
+      return 0
+    fi
+    echo "ZCode CLI is signed in but its selected model is not GLM's; select it in zcode-cli"
+    return 1
+  }
+  case "$(hostname -s 2>/dev/null)" in
+    # Networking-only hosts that setup-zcode-cli.sh refuses.
+    edge-alien|edge-runn-envy|edge-runn-xps)
+      stage_results+=("SKIP\toptional\tZCode CLI for GLM (networking-only host)") ;;
+    *) run_stage required "ZCode CLI for GLM" as_dev_user install_zcode_glm ;;
+  esac
+
+  # Codex: npm, as on Windows, into the user's ~/.local when absent.
+  install_codex_cli() {
+    local codex; codex="$(command -v codex 2>/dev/null || true)"
+    [ -n "$codex" ] || [ ! -x "$HOME/.local/bin/codex" ] || codex="$HOME/.local/bin/codex"
+    if [ -z "$codex" ]; then
+      npm install --global --prefix "$HOME/.local" --no-audit --no-fund @openai/codex@latest </dev/null || return 1
+      codex="$HOME/.local/bin/codex"
+    fi
+    "$codex" --version </dev/null >/dev/null || { echo "Codex CLI at $codex does not run"; return 1; }
+    "$codex" login status </dev/null >/dev/null 2>&1 ||
+      echo "[WARN] Codex CLI is not signed in for $(id -un), so Codex cannot review yet. Sign in once: codex login"
+    return 0
+  }
+  run_stage required "Codex CLI" as_dev_user install_codex_cli
 fi
 
 # --------------------------------------------------------------------------
