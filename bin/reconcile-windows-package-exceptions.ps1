@@ -29,18 +29,7 @@ if ($npmBin) {
       Result 'npm global bin on PATH' 'MISSING' $npmBin
     }
   } elseif (-not (($userPath -split ';') -contains $npmBin)) {
-    [Environment]::SetEnvironmentVariable('Path', (($userPath.TrimEnd(';'), $npmBin) -join ';').TrimStart(';'), 'User')
-    Refresh-Path
-  }
-}
-
-# Codex CLI comes from npm, not WinGet: @latest so every bootstrap run updates
-# it. Remove a WinGet copy so only one codex is on PATH.
-if (-not $TestOnly) {
-  $wingetCodex = @(winget list --id OpenAI.Codex -e --disable-interactivity 2>$null) -match 'OpenAI\.Codex'
-  if ($wingetCodex) {
-    winget uninstall --id OpenAI.Codex -e --disable-interactivity
-    if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not remove the WinGet Codex CLI package (close running codex sessions and rerun).' }
+    [Environment]::SetEnvironmentVariable('Path', ((([string]$userPath).TrimEnd(';'), $npmBin) -join ';').TrimStart(';'), 'User')
     Refresh-Path
   }
 }
@@ -60,6 +49,18 @@ foreach ($package in @(
   if ($LASTEXITCODE -ne 0) { throw "$($package.Name) npm reconciliation failed." }
   Refresh-Path
   Result $package.Name 'APPLIED' $package.Npm
+}
+
+# Codex CLI comes from npm, not WinGet: @latest so every bootstrap run updates
+# it. Only after the npm copy is installed, remove a WinGet copy so a failed
+# npm install never leaves the PC without Codex.
+if (-not $TestOnly -and (Get-Command codex.cmd -ErrorAction SilentlyContinue)) {
+  $wingetCodex = @(winget list --id OpenAI.Codex -e --disable-interactivity 2>$null) -match 'OpenAI\.Codex'
+  if ($wingetCodex) {
+    winget uninstall --id OpenAI.Codex -e --disable-interactivity
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not remove the WinGet Codex CLI package (close running codex sessions and rerun).' }
+    Refresh-Path
+  }
 }
 
 if ($TestOnly) {
