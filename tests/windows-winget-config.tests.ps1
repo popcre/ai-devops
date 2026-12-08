@@ -81,8 +81,9 @@ Assert ($machineSetupText -match '\$McpServerCatalog\["railway"\]') 'Railway MCP
 Assert ($bootstrapText -match 'install-windows-ai-provider-clis\.ps1') 'bootstrap must install the Antigravity CLI'
 Assert ($bootstrapText -match '(?s)configure-windows-lan-ping\.ps1.*?\$lanPingArgs \+= ''-TestOnly''.*?& powershell\.exe @lanPingArgs.*?if \(-not \$SkipRemoteAccess\)') 'bootstrap must reconcile wired ping independently of Tailscale, with a read-only test path'
 $lanPingText = Get-Content -Raw $lanPing
-Assert ($lanPingText -match "Protocol\s*= 'ICMPv4'" -and $lanPingText -match "IcmpType\s*= '8'" -and
-  $lanPingText -match "InterfaceType\s*= 'Wired'" -and $lanPingText -match "RemoteAddress\s*= 'LocalSubnet4'") 'the ping rule must allow only IPv4 echo requests from the local wired subnet'
+Assert ($lanPingText -match 'Protocol\s*= "ICMPv\$Version"' -and $lanPingText -match 'RemoteAddress\s*= "LocalSubnet\$Version"' -and
+  $lanPingText -match "InterfaceType\s*= 'Wired'" -and $lanPingText -match "-Version 4 -EchoType '8'" -and
+  $lanPingText -match "-Version 6 -EchoType '128'") 'the ping rules must allow only IPv4 and IPv6 echo requests from the local wired subnet'
 Assert ($bootstrapText -match 'configure-windows-bootstrap-access\.ps1') 'bootstrap must own first-connection Tailscale/OpenSSH setup'
 Assert ($bootstrapText -match 'configure-wsl-ansible-controller\.ps1') 'bootstrap must own WSL Ansible controller setup'
 Assert ($machineSetupText -match 'ai-private-config') 'machine setup must synchronize protected configuration'

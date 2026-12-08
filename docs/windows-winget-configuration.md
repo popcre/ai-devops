@@ -66,8 +66,8 @@ The bootstrap is authoritative for:
 - declared WinGet packages, Win32 long-path support, Vercel, Trigger.dev, and
   Railway through npm, and Supabase CLI through Scoop;
 - Tailscale installation and connection detection;
-- one Windows Firewall rule for IPv4 ping requests on wired connections from
-  the directly attached subnet, including when Windows labels it Public;
+- Windows Firewall rules for IPv4 and IPv6 ping requests on wired connections
+  from the directly attached subnet, including when Windows labels it Public;
 - Windows OpenSSH Server, key-only authentication, the committed `916-alien`
   public key, and the Tailscale-only TCP 22 firewall rule;
 - WinRM service/listener/firewall removal;
@@ -84,13 +84,14 @@ overwritten. The workflow does not own unrelated application repositories,
 user documents, undeclared Windows personalization, Tailscale ACL policy, or
 cloud credentials outside the documented 1Password flow.
 
-Keep LAN hostnames in site DNS. Configure the site's DHCP service to maintain
-forward and reverse DNS records for these computers, including workgroup PCs.
-For a machine with a DHCP reservation, the DNS administrator can instead manage
-its forward and reverse records explicitly. Use the LAN-qualified name when
-verifying LAN access from a Tailscale client, since the short name can resolve
-through MagicDNS. The Dropbox `setup-dev-computer.bat` launcher already invokes
-the toolkit bootstrap and needs no separate LAN configuration logic.
+Use `computer-name.local` to verify LAN access when the Windows computers
+already support local name discovery. Windows can choose IPv6 for this name.
+The short name can resolve through Tailscale MagicDNS. If the site also needs
+its own DNS names or reverse lookups, its DHCP/DNS administrator can maintain
+forward and reverse records for workgroup PCs as part of lease assignment or
+manage records explicitly for reserved addresses. The Dropbox
+`setup-dev-computer.bat` launcher already invokes the toolkit bootstrap and
+needs no separate LAN configuration logic.
 
 The declarative file covers Git, PowerShell, Node.js, Python, GitHub CLI,
 VS Code, 1Password CLI, Google Cloud SDK, Azure CLI, cloudflared, Tailscale,

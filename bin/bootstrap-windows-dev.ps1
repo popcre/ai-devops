@@ -248,9 +248,9 @@ try {
   if ($TestOnly) { $lanPingArgs += '-TestOnly' }
   & powershell.exe @lanPingArgs
   if ($LASTEXITCODE -eq 0) {
-    Add-Result 'Wired LAN ping' $(if ($TestOnly) { 'COMPLIANT' } else { 'OK' }) 'IPv4 echo requests from the local wired subnet.'
+    Add-Result 'Wired LAN ping' $(if ($TestOnly) { 'COMPLIANT' } else { 'OK' }) 'IPv4 and IPv6 echo requests from the local wired subnet.'
   } elseif ($LASTEXITCODE -eq 2 -and $TestOnly) {
-    Add-Result 'Wired LAN ping' 'DRIFT' 'The local wired subnet firewall rule is missing or off-policy.'
+    Add-Result 'Wired LAN ping' 'DRIFT' 'One or more local wired subnet firewall rules are missing or off-policy.'
   } else { throw "Wired LAN ping setup failed with exit code $LASTEXITCODE." }
 
   if (-not $SkipRemoteAccess) {
