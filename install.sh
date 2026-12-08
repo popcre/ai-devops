@@ -513,9 +513,9 @@ restore_failed_install() {
 SOURCE_ROLLBACK_SAFE=1
 
 install_dependencies() {
-  local apt_packages=(git curl jq ripgrep unzip python3 python3-pip gh tar)
+  local apt_packages=(git git-lfs curl jq ripgrep unzip python3 python3-pip gh tar)
   local missing=() command_name
-  for command_name in git curl jq rg unzip python3 pip3 gh tar; do
+  for command_name in git git-lfs curl jq rg unzip python3 pip3 gh tar; do
     command -v "$command_name" >/dev/null 2>&1 || missing+=("$command_name")
   done
   if [ "${#missing[@]}" -gt 0 ]; then
@@ -526,7 +526,7 @@ install_dependencies() {
     $SUDO apt-get update -y || return 1
     $SUDO apt-get install -y "${apt_packages[@]}" || return 1
   fi
-  require_commands git curl jq rg unzip python3 pip3 gh tar
+  require_commands git git-lfs curl jq rg unzip python3 pip3 gh tar
 }
 
 install_node_toolchain() {
