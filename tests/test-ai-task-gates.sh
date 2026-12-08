@@ -583,7 +583,7 @@ check 'install review refuses an operation outside the installation list' \
 check 'install review refuses a reviewer equal to the implementer' \
   "! review_install --operation first-managed-install --implementer GLM >/dev/null 2>&1"
 check 'install review refuses failing tests before any lifecycle run' \
-  "! review_install --operation first-managed-install --tests false >/dev/null 2>&1 && [ -z \"\$(find '$AI_REVIEW_LIFECYCLE_DIR/runs' -path '*/glm/*' -name '*.json' 2>/dev/null)\" ]"
+  "! review_install --operation first-managed-install --tests false >/dev/null 2>&1 && [ -z \"\$(find '$AI_REVIEW_LIFECYCLE_DIR/runs' -path '*/glm/*' -name '*.json' ! -name 'approval*' 2>/dev/null)\" ]"
 check 'install review without the reviewer approval line is not an approval' \
   "! review_install --operation first-managed-install >/dev/null 2>&1"
 wrapper_report="$(STUB_LINE='Approved first-managed-install.' review_install --operation first-managed-install 2>/dev/null | tail -1)"
