@@ -90,7 +90,10 @@ H="$TMP/h3"; mkdir -p "$H/.ssh"; cp "$TMP/other" "$H/.ssh/916-alien"
 # A PATH holding every system command except op.
 mkdir -p "$TMP/noop-bin"
 for d in /usr/local/bin /usr/bin /bin; do
-  for f in "$d"/*; do n="${f##*/}"; [ "$n" = op ] || [ -e "$TMP/noop-bin/$n" ] || [ -L "$TMP/noop-bin/$n" ] || ln -s "$f" "$TMP/noop-bin/$n"; done
+  # A missing directory leaves the glob literal; skip it. On Windows, Git Bash
+  # ln -s copies by default, and a second copy of msys-2.0.dll stops every
+  # copied program from starting, so ask for native links when available.
+  for f in "$d"/*; do [ -e "$f" ] || continue; n="${f##*/}"; [ "$n" = op ] || [ -e "$TMP/noop-bin/$n" ] || [ -L "$TMP/noop-bin/$n" ] || MSYS=winsymlinks:native ln -s "$f" "$TMP/noop-bin/$n"; done
 done
 out="$(env HOME="$H" PATH="$TMP/noop-bin" AI_SSH_SETUP_TEMPLATE="$TMP/template" "$TOOL" 2>&1)"; rc=$?
 check 'no op exits 0' test "$rc" -eq 0
