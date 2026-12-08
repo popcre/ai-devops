@@ -39,7 +39,12 @@ if (-not (Test-Path (Join-Path $AnsibleRepoPath '.git'))) {
   } else { Write-Host 'Ansible repo has local changes; preserving them and skipping pull.' -ForegroundColor Yellow }
 }
 
-$linuxRepo = (& wsl.exe -d $distro -u root -- wslpath -a $AnsibleRepoPath | Out-String).Trim()
+# Pass paths literally so the default Linux shell cannot consume backslashes
+# or split a checkout path that contains spaces.
+$linuxRepo = (& wsl.exe -d $distro -u root --exec wslpath -a $AnsibleRepoPath | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $linuxRepo) {
+  throw "Could not translate the Ansible checkout path for $distro."
+}
 if ($TestOnly) {
   & wsl.exe -d $distro -u root -- bash -lc 'command -v ansible >/dev/null && command -v ansible-lint >/dev/null'
   if ($LASTEXITCODE -ne 0) { Write-Host "Ansible controller ($distro): DRIFT"; exit 2 }
@@ -49,7 +54,7 @@ if ($TestOnly) {
 
 & wsl.exe -d $distro -u root -- bash -lc 'export DEBIAN_FRONTEND=noninteractive; apt-get update -y && apt-get install -y ansible ansible-lint'
 if ($LASTEXITCODE -ne 0) { throw "Ansible installation failed inside $distro." }
-& wsl.exe -d $distro -u root -- ansible-galaxy collection install -r "$linuxRepo/requirements.yml"
+& wsl.exe -d $distro -u root --exec ansible-galaxy collection install -r "$linuxRepo/requirements.yml"
 if ($LASTEXITCODE -ne 0) { throw 'Ansible collection installation failed.' }
 Write-Host "Ansible controller ($distro): READY; repo=$linuxRepo"
 exit 0
