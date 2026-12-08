@@ -27,6 +27,14 @@ and `ai-muse` are shortcuts. Review is advice only; CI's reviewer is
 `bin/ai-review-simple`. The review that authorizes an
 installation operation is `ai-review-install` below.
 
+## Autonomous Codex execution (`bin/ai-codex-exec`)
+
+```text
+ai-codex-exec doctor [--live] [--model MODEL] [--effort low|medium]
+ai-codex-exec run [--repo DIR] [--worktree] [--base REF] [--pg] [--pg-db NAMES] [--pg-extensions LIST] [--effort low|medium] [--full-access] (--prompt-file FILE | --prompt TEXT)
+ai-codex-exec list | status RUN_ID | cleanup (RUN_ID | --all-clean) [--force]
+```
+
 ## ai-review-install (`bin/ai-review-install`)
 
 ```text
