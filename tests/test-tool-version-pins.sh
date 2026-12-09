@@ -16,6 +16,7 @@ declare -A npm_files=(
   [vercel]="bin/reconcile-windows-package-exceptions.ps1 bin/setup_dev_computer_internal.ps1"
   [trigger.dev]="bin/reconcile-windows-package-exceptions.ps1 bin/setup_dev_computer_internal.ps1 bin/setup-secrets.sh"
   [@railway/cli]="bin/reconcile-windows-package-exceptions.ps1 bin/setup-machine.ps1"
+  [yarn]="bin/setup-machine.ps1"
   [@supabase/mcp-server-supabase]="bin/setup-secrets.sh"
   [@playwright/mcp]="bin/setup-secrets.sh"
   [chrome-devtools-mcp]="bin/configure-claude-desktop-chrome-devtools.ps1 bin/configure-codex-chrome-devtools.ps1"

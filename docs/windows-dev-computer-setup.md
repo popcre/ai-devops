@@ -61,3 +61,19 @@ checked-out copy if that is more convenient.
 This setup installs tools and configures the coding workstation. It does not
 store secrets in Git, create new cloud credentials, or replace the separate
 Ansible setup used for managed Linux hosts.
+
+## Project test toolchain (DesignFlow)
+
+`bin/setup-machine.ps1` also prepares a Windows machine to run DesignFlow unit
+tests the way GitHub CI does (#3313):
+
+- `yarn@1.22.22` is installed globally (the version DesignFlow CI uses).
+- Git's global `core.autocrlf` is `input`, so files check out with LF line
+  endings. Git for Windows defaults to CRLF, which breaks byte-pinned tests.
+- Node 26 (Node.js LTS) stays the default. DesignFlow pins Node 24, so run its
+  installs and tests with Node 24 on demand, in a worktree:
+  `npx -y -p node@24 -- node <path-to-yarn.js> install --frozen-lockfile`, then
+  `npx -y -p node@24 -- node node_modules/jest/bin/jest.js --ci --runInBand`.
+
+A few DesignFlow backend suites check Unix file permissions or run bash deploy
+scripts; they pass only on Linux (GitHub CI or WSL), never on native Windows.

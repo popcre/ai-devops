@@ -338,6 +338,20 @@ if (-not $SkipRailwayCliReconcile -and (Get-Command npm -ErrorAction SilentlyCon
 }
 if (Get-Command railway -ErrorAction SilentlyContinue) { Ok "railway $(railway --version 2>$null)" } else { Warn "Railway CLI not found; rerun after Node/npm is available." }
 
+# Project test toolchain (#3313). DesignFlow repos and their CI install with
+# yarn 1.22.22 and pin Node 24 (engines ">=24 <25"), while Node.js LTS is now
+# 26. Keep 26 as the default; install yarn and pre-fetch a Node 24 that a
+# session runs as `npx -y -p node@24 -- node ...` (docs/windows-dev-computer-setup.md).
+Step "Project test toolchain (yarn 1.22.22, Node 24 on demand)"
+if (Get-Command npm -ErrorAction SilentlyContinue) {
+  & npm.cmd install --global 'yarn@1.22.22' --no-audit --no-fund --silent
+  if ($LASTEXITCODE -ne 0) { throw "yarn npm installation failed." }
+  $node24 = (& npm.cmd exec --yes --package=node@24 -- node --version 2>$null | Select-Object -Last 1)
+  if ($LASTEXITCODE -ne 0 -or "$node24" -notmatch '^v24\.') { throw "Node 24 (npx -p node@24) is not runnable: $node24" }
+  $env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")
+  Ok "yarn $(yarn --version 2>$null); Node 24 on demand $node24"
+} else { Warn "npm not found; yarn and Node 24 skipped. Rerun after Node/npm is available." }
+
 # GitHub CLI creates its config folder with inheritance disabled on some Windows
 # installations. Codex's restricted task account can then see the workspace but
 # `gh` fails before it can run because config.yml is unreadable. Repair only that
@@ -428,6 +442,10 @@ Step "Pinning Git commit identity"
 git config --global user.name  "Albert Hazan"
 git config --global user.email "u2giants@users.noreply.github.com"
 git config --global user.useConfigOnly true
+# Git for Windows sets core.autocrlf=true system-wide, which checks text files
+# out as CRLF and breaks byte-pinned tests that pass on Linux CI (#3313).
+# `input` keeps LF on checkout and is safe for existing checkouts.
+git config --global core.autocrlf input
 Note ("Git identity: " + (git config --global --get user.email) + "  (auto-guess disabled)")
 
 # Dev-class Windows computers get the same mailbox-scoped Azure CLI entrypoint
