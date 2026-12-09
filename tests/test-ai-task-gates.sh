@@ -2149,8 +2149,20 @@ PY
   esac
   git -C "$QA_DIR" remote set-url origin "https://github.com/$WRONG_ORIGIN.git"
   (cd "$QA_DIR" && "$GATES" start --class reviewer-safety >/dev/null)
-  check "bounded QA admission refuses the wrong app origin for $QA_PROFILE" "DESIGNFLOW_QA_PRIVATE_EVIDENCE='$QA_EVIDENCE' rc 3 '$QA_DIR' check --before application-workflow --application-workflow-target .ai-devops/application-workflow-target.json"
+  check "bounded QA admission refuses a different app identity for $QA_PROFILE" "DESIGNFLOW_QA_PRIVATE_EVIDENCE='$QA_EVIDENCE' rc 3 '$QA_DIR' check $WF_ARGS && DESIGNFLOW_QA_PRIVATE_EVIDENCE='$QA_EVIDENCE' out '$QA_DIR' check $WF_ARGS | grep -Fq 'manifest belongs to a different DesignFlow application'"
+  git -C "$QA_DIR" remote set-url origin "https://example.invalid/$QA_REPO.git"
+  check "bounded QA admission requires a canonical origin for $QA_PROFILE" "DESIGNFLOW_QA_PRIVATE_EVIDENCE='$QA_EVIDENCE' rc 3 '$QA_DIR' check $WF_ARGS && DESIGNFLOW_QA_PRIVATE_EVIDENCE='$QA_EVIDENCE' out '$QA_DIR' check $WF_ARGS | grep -Fq 'origin is not canonical'"
   git -C "$QA_DIR" remote set-url origin "https://github.com/$QA_REPO.git"
+done
+for QA_APP in tracking item-master; do
+  QA_DIR="$TMP/qa-backend-target-in-$QA_APP"
+  newrepo "$QA_DIR" "popcre/designflow-$QA_APP"
+  (cd "$QA_DIR" && "$GATES" start --class reviewer-safety >/dev/null)
+  mkdir -p "$QA_DIR/.ai-devops"
+  cp "$WF/.ai-devops/application-workflow-target.json" "$QA_DIR/.ai-devops/"
+  git -C "$QA_DIR" add .ai-devops/application-workflow-target.json
+  git -C "$QA_DIR" commit -qm 'declare backend workflow in another application'
+  check "backend workflow target is refused in $QA_APP" "rc 3 '$QA_DIR' check $WF_ARGS && out '$QA_DIR' check $WF_ARGS | grep -Fq 'manifest belongs to a different DesignFlow application'"
 done
 check 'unrelated repository cannot use DesignFlow QA admission' "rc 3 '$TMP/class' check --before application-workflow --application-workflow-target .ai-devops/application-workflow-target.json"
 cp "$WF/.ai-devops/application-workflow-target.json" "$TMP/wf-original"
