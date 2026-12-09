@@ -262,6 +262,15 @@ merge_memory_index() {
         }
         close(memdir "/" target)
       }
+      # Normalize new entries without rewriting the existing hub index.
+      if (match(value, /^- \[[^]]+\]\([A-Za-z0-9_.-]+\.md\)/)) {
+        link = substr(value, 1, RLENGTH)
+        description = substr(value, RLENGTH + 1)
+        if (description ~ /^ (-|—|–) [^[:space:]]/) {
+          sub(/^ (-|—|–) /, ": ", description)
+          value = link description
+        }
+      }
       print value
       seen[target] = 1
     }
@@ -389,7 +398,7 @@ ensure_index_coverage() {
         if [[ "$added" -eq 0 ]] && ! section_header_present "$index" "## Recovered union entries"; then
           printf '\n## Recovered union entries\n\n' >> "$index"
         fi
-        printf -- '- [%s](%s) - Portable fact preserved by lossless sync.\n' "${base%.md}" "$base" >> "$index"
+        printf -- '- [%s](%s): Portable fact preserved by lossless sync.\n' "${base%.md}" "$base" >> "$index"
       fi
       added=$((added+1))
     fi
