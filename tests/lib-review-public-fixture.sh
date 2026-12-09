@@ -12,11 +12,18 @@ ai_test_public_sources() {
 #!/usr/bin/env bash
 set -euo pipefail
 [ "${1:-}" = explain ] || exit 2
-mock_dir="$(cd "$(dirname "$0")" && pwd -P)" || exit 2
+# Git Bash spells one directory two ways: pwd -P after cd to C:/Users/.../Temp
+# gives /tmp/..., after cd to /c/Users/.../Temp it gives /c/Users/.... Compare
+# Windows spellings there so containment is decided on the real directory.
+canon() { local p; p="$(cd "$1" && pwd -P)" || return 1
+  if command -v cygpath >/dev/null 2>&1; then p="$(cygpath -m "$p")" || return 1; fi
+  printf '%s
+' "$p"; }
+mock_dir="$(canon "$(dirname "$0")")" || exit 2
 [ "${mock_dir##*/}" = public-identity-bin ] || exit 2
-fixture_root="$(cd "$mock_dir/.." && pwd -P)" || exit 2
+fixture_root="$(canon "$mock_dir/..")" || exit 2
 repo="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 2
-repo="$(cd "$repo" && pwd -P)" || exit 2
+repo="$(canon "$repo")" || exit 2
 case "$repo/" in
   "$fixture_root/"*)
     # Name this mock's inputs (itself and the declaration; it reads no

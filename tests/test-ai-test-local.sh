@@ -135,7 +135,11 @@ stub_gh() {
   chmod +x "$GHBIN/gh"
 }
 fixture_runner() { printf '{ "agentId": 1, "agentName": "%s" }\n' "$1" > "$RDIR/.runner"; }
+# The stub answers at once, but on a loaded Windows host starting ai-gh and the
+# stub alone can pass the 3s production deadline and turn "busy" into
+# "unknown". Only the slow-GitHub cases below test the deadline; they pass 2s.
 guard_run() {
+  AI_GH_TOOL_DEADLINE_SECONDS="${AI_GH_TOOL_DEADLINE_SECONDS:-30}" \
   PATH="$GHBIN:$PATH" AI_TEST_RUNNER_DIRS="$WORK/runners/actions-runner*" \
     AI_TEST_RUNNER_REPO=popcre/ai-devops \
     AI_TEST_SUITE_DIR="$SUITES" AI_TEST_LOG_ROOT="$LOGS" \

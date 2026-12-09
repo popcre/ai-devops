@@ -57,10 +57,13 @@ check "a never-moving signal is blamed on the test, not on the code under test" 
 # The genuine hang: the signal proved it can move, then stopped. That message
 # must be different from the one above, because the remedy is different.
 : > "$TMP/half"
-( sleep 1; echo x >> "$TMP/half" ) &
+# The writer waits until the first fingerprint has been taken, so a slow
+# process start (Windows under load) can neither land the write before the
+# baseline nor push it past the stall window.
+( until [ -f "$TMP/half.go" ]; do sleep 0.1; done; echo x >> "$TMP/half" ) &
 HALF_PID=$!
-poll_until_progress 3 'a fixture that advanced then stopped' \
-  "ai_test_fingerprint '$TMP/half'" "false" 2>"$TMP/half.err"
+poll_until_progress 5 'a fixture that advanced then stopped' \
+  "ai_test_fingerprint '$TMP/half'; touch '$TMP/half.go'" "false" 2>"$TMP/half.err"
 wait "$HALF_PID" 2>/dev/null
 check "a fixture that advanced then stopped is reported as a stall, not a test defect" \
   "grep -q 'it advanced, then nothing changed' '$TMP/half.err' && ! grep -q 'defect in the TEST' '$TMP/half.err'"
