@@ -52,7 +52,9 @@ check "begin refuses base /" '! AI_SESSION_TMP_BASE=/ bash -c ". \"$lib\"; ai_se
 check "begin slugs a hostile id" 'bash -c ". \"$lib\"; ai_session_tmp_begin x \"../../etc\"; [[ \$AI_SESSION_TMP_ROOT == \$AI_SESSION_TMP_BASE/x-etc ]]"'
 
 echo "== wrap (wrapper entry point, nesting)"
-no_roots() { local i; for i in $(seq 1 50); do [ -z "$(ls -A "$AI_SESSION_TMP_BASE" | grep -v -e keep-k -e link-root -e x-etc)" ] && return 0; sleep 0.1; done; return 1; }
+# The detached watcher is several process starts away from noticing its
+# wrapper died; on a loaded Windows host that alone can take many seconds.
+no_roots() { local end=$((SECONDS + 30)); while :; do [ -z "$(ls -A "$AI_SESSION_TMP_BASE" | grep -v -e keep-k -e link-root -e x-etc)" ] && return 0; [ "$SECONDS" -lt "$end" ] || return 1; sleep 0.2; done; }
 cat > "$work/inner.sh" <<'IN'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -77,10 +79,13 @@ mkdir -p "$work/mine"; TMPDIR="$work/mine" bash "$work/inner.sh"
 check "a caller-chosen TMPDIR is kept, not replaced" 'grep -q "inner=$work/mine$" "$LOG" && [ -f "$work/mine/scratch" ]'
 check "stdin reaches the wrapped child" 'grep -q "stdin=hello" "$LOG"'
 check "no roots left after wrappers exit" 'no_roots'
+# Signal only once the wrapper has armed its watcher (it logs right after):
+# a signal between mkdir and arming is a different case, left to the sweep.
+armed() { local end=$((SECONDS + 30)); until grep -q '^outer=' "$LOG" 2>/dev/null; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 0.1; done; }
 : > "$LOG"
-bash "$work/outer.sh" </dev/null & wpid=$!; sleep 1; kill -TERM "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+bash "$work/outer.sh" </dev/null & wpid=$!; armed; kill -TERM "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
 check "TERM to wrapper removes its root" 'no_roots'
-bash "$work/outer.sh" </dev/null & wpid=$!; sleep 1; kill -KILL "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
+: > "$LOG"; bash "$work/outer.sh" </dev/null & wpid=$!; armed; kill -KILL "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
 check "kill -9 of wrapper still removes its root" 'no_roots'
 out="$(bash -c ". \"$lib\"; ai_session_tmp_wrap cap; echo done")"
 check "command substitution does not wait on the watcher" '[ "$out" = done ]'
