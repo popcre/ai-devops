@@ -89,7 +89,7 @@ PROVIDERS = {
     },
     "antigravity": {
         "engine": "antigravity",
-        "model": os.environ.get("AI_ANTIGRAVITY_MODEL") or "gemini-4-neon-medium",
+        "model": "gemini-4-neon-medium",
         "key_file": None, "key_env": None, "override": None,
         "timeout": 1200, "provider": None,
     },
@@ -164,6 +164,8 @@ def spec_for(provider, route=None):
         return spec
     spec = dict(PROVIDERS[provider])
     spec.setdefault("engine", "opencode")
+    if spec["engine"] == "antigravity":
+        spec["model"] = os.environ.get("AI_ANTIGRAVITY_MODEL") or spec["model"]
     return spec
 
 
@@ -466,8 +468,13 @@ def resolve_codex():
 def resolve_antigravity():
     """The Google Antigravity CLI (`agy`): explicit override, PATH, then standard install paths."""
     override = os.environ.get("AI_REVIEW_SIMPLE_AGY") or os.environ.get("AI_AGY_CLI")
-    if override:
-        return override if os.path.isfile(override) and os.access(override, os.X_OK) else None
+    if override and os.path.isfile(override) and (
+            os.name == "nt" or os.access(override, os.X_OK)):
+        return os.path.abspath(override)
+    if override and not os.path.dirname(override):
+        found = shutil.which(override)
+        if found:
+            return found
     found = shutil.which("agy")
     if found:
         return found
@@ -648,14 +655,15 @@ def read_antigravity_result(stdout):
     try:
         data = json.loads(text)
     except ValueError:
-        for line in reversed(text.splitlines()):
-            line = line.strip()
-            if line.startswith("{"):
-                try:
-                    data = json.loads(line)
-                    break
-                except ValueError:
-                    continue
+        decoder = json.JSONDecoder()
+        for match in re.finditer(r"^[ \t]*(\{)", text, re.MULTILINE):
+            try:
+                candidate, end = decoder.raw_decode(text, match.start(1))
+            except ValueError:
+                continue
+            if not text[end:].strip():
+                data = candidate
+                break
     if not isinstance(data, dict):
         return "", None, text[:500]
     cid = data.get("conversation_id") or None
@@ -873,7 +881,7 @@ def make_workspace(repo, head, provider, tmp, spec=None, cache=None, affinity_id
 
 def run_once(provider, prompt, work, home, tmp, key, timeout, spec=None, observe=None):
     """One attempt. Returns (verdict, text, error)."""
-    spec = spec or PROVIDERS[provider]
+    spec = spec or spec_for(provider)
     if spec.get("engine") == "antigravity":
         return run_antigravity_once(spec, prompt, work, timeout, observe=observe)
     if spec.get("engine") == "codex":

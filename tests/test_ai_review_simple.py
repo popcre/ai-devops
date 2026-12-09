@@ -336,7 +336,7 @@ FAKE_AGY = textwrap.dedent("""\
     elif mode == "revise":
         print("warning: noisy line before json")
         print(json.dumps({"conversation_id": "cid-2", "status": "SUCCESS",
-                          "response": "- a.txt:1 missing check\\nVERDICT: REVISE\\n"}))
+                          "response": "- a.txt:1 missing check\\nVERDICT: REVISE\\n"}, indent=2))
     elif mode == "auth":
         print(json.dumps({"conversation_id": "", "status": "ERROR", "response": "",
                           "error": "authentication failed or timed out"}))
@@ -424,11 +424,26 @@ class AntigravityReviewTests(unittest.TestCase):
         rc, res = self.run_review("credit")
         self.assertEqual((rc, res["verdict"], res["error"]), (3, None, "out-of-credit"))
 
-    def test_missing_agy_binary_exits_unavailable(self):
-        self.env["AI_REVIEW_SIMPLE_AGY"] = os.path.join(self.tmp, "no-such-agy")
-        rc, res = self.run_review("approve")
-        self.assertEqual((rc, res["verdict"]), (3, None))
-        self.assertIn("not found", res["error"])
+    def test_bad_agy_override_falls_back_to_path(self):
+        missing = os.path.join(self.tmp, "no-such-agy")
+        found = self.env["AI_REVIEW_SIMPLE_AGY"]
+        with mock.patch.dict(os.environ, AI_REVIEW_SIMPLE_AGY=missing):
+            with mock.patch.object(ars.shutil, "which", return_value=found) as which:
+                self.assertEqual(ars.resolve_antigravity(), found)
+        which.assert_called_once_with("agy")
+
+    def test_windows_agy_override_does_not_require_execute_bits(self):
+        override = self.env["AI_REVIEW_SIMPLE_AGY"]
+        with mock.patch.dict(os.environ, AI_REVIEW_SIMPLE_AGY=override):
+            with mock.patch.object(ars.os, "name", "nt"), mock.patch.object(
+                    ars.os, "access", return_value=False):
+                self.assertEqual(ars.resolve_antigravity(), override)
+
+    def test_model_override_is_resolved_per_call(self):
+        with mock.patch.dict(os.environ, AI_ANTIGRAVITY_MODEL=""):
+            self.assertEqual(ars.spec_for("antigravity")["model"], "gemini-4-neon-medium")
+        with mock.patch.dict(os.environ, AI_ANTIGRAVITY_MODEL="test-model"):
+            self.assertEqual(ars.spec_for("antigravity")["model"], "test-model")
 
 
 class AgySandboxProbeTests(unittest.TestCase):

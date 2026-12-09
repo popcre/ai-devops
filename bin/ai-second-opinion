@@ -173,7 +173,7 @@ def doctor_diagnostics(provider, state):
 
 
 def save_doctor_diagnostics(path, provider, attempts, status):
-    value = {"schema_version": 1, "provider": provider, "model": ars.PROVIDERS[provider]["model"],
+    value = {"schema_version": 1, "provider": provider, "model": ars.spec_for(provider)["model"],
              "status": status, "attempts": attempts, "prompt_kind": "synthetic-ready-only"}
     temporary = path + ".tmp"
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -859,7 +859,7 @@ def run_opencode(provider, sdir, meta, prompt, route=None):
         die(f"unknown reviewer route: {route}", 2)
     if auto and provider != "muse":
         die('route "auto" is only valid for muse (same-model failover).', 2)
-    spec = dict(ars.PROVIDERS[provider])
+    spec = ars.spec_for(provider)
     effective = None
     if route and route != "auto":
         effective = route
@@ -1077,8 +1077,7 @@ def start(provider, name, repo, writable, base=None, route=None, billing_id=None
     known_routes = RR.routes()
     initial_route = ("muse-meta" if route == "auto" and provider == "muse"
                      else route if route in known_routes else None)
-    spec = (ars.spec_for(provider, initial_route) if initial_route
-            else ars.PROVIDERS[provider])
+    spec = ars.spec_for(provider, initial_route)
     if provider == "deepseek" and writable:
         spec = ars.DEEPSEEK_IMPLEMENT
     cache = RR.cache_fields(initial_route, top, name) if initial_route else None
