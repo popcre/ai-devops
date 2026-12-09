@@ -41,8 +41,8 @@
 # ownership, but a differing skill under one is treated as locally edited (and
 # therefore backed up) because there is no record to prove otherwise.
 #
-# - Claude skills:  skills/claude/<name>/ + skills/shared/<name>/ -> ~/.claude/skills/<name>/
-# - Codex skills:   skills/codex/<name>/ + skills/shared/<name>/ -> ~/.codex/skills/<name>/
+# - Repo skills: skills/shared/<name>/ -> ~/.claude/skills/<name>/ and ~/.codex/skills/<name>/
+# - Optional client source trees are supported when present.
 # - Repo-scoped:    config/skill-scope.json names install only into each cloned
 #                   owning repository's .claude/skills/ and .agents/skills/
 #                   (Claude Code / Codex project skill folders). Global copies
