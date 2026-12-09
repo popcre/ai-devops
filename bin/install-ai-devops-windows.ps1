@@ -1713,6 +1713,10 @@ Write-Host "Codex skills:  $(Join-Path $CodexHome 'skills')"
 Write-Host "Claude skills: $(Join-Path $ClaudeHome 'skills')"
 Write-Host ""
 Write-Host "Future updates on this computer: rerun this same script."
+# A completed install reports success itself. Without this, an earlier
+# informational native probe (e.g. schtasks /Query for an absent retired job)
+# leaks its exit code to an in-process caller's $LASTEXITCODE (#988).
+exit 0
 } finally {
     if ($installMutexHeld) { $installMutex.ReleaseMutex() }
     $installMutex.Dispose()
