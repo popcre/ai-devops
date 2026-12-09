@@ -178,16 +178,17 @@ completeness gate above does not pass without it.
    Fix every fault your session introduced before you finish. A new document gets
    its four-line header (`summary`, `kind`, `status`, `read-when`) and the index is
    regenerated with `ai-doc-health --repo . --fix-index` in the same commit — never
-   edit the generated index by hand. Then fix the leftovers too, in every repo you touched:
-   a stale index, a missing or invalid header, an unlinked document (link it from the
-   document that names it), a document over budget (move its oldest sections to
-   `docs/archive/` and repoint links), and an old handoff (retire it under the
-   `handoff-writer` successor rule after carrying its open items and decisions into
-   durable docs; keep it and say why if any check fails). Leave alone only a file
-   another session changed in the last 24 hours; report that one by path. Nobody
-   else owns leftovers, which is how 20 old handoffs piled up by 2026-11-20. Rules: `docs/doc-health.md` in ai-devops.
+   edit the generated index by hand. Fix pre-existing faults only in task-owned
+   files that the session's changes led it to update. Report other faults by
+   path. Leave files with known or suspected concurrent work to their owners
+   and report the conflict. Apply this check separately at each repository's
+   root and leave nested repositories to their owning sessions. Edit only
+   your own handoff and retire a predecessor's handoff only under the
+   `handoff-writer` successor rule. Age alone does not justify retirement.
+   See `docs/doc-health.md` in ai-devops.
    In a repo with no `.doc-health.json`, fall back to `wc -c AGENTS.md HANDOFF.md`.
 
+   Apply the same scope and ownership rules to the following size checks.
    `AGENTS.md` over the repo's `router_max_bytes` (or 60 KB where no config exists) →
    split its largest growing section into `docs/` before you finish (see the size cap above). `HANDOFF.md` over ~1 KB, or line 1 lacking
    `handoff-pointer: v1`, → it is a legacy full document: `git mv` it verbatim into

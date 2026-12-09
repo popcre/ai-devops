@@ -16,8 +16,12 @@ records what one session learned.
 Use this instead of the full procedure when the repo already has a thin
 `AGENTS.md` router, `.doc-health.json` and a generated index. Do only this:
 
-1. Run `ai-doc-health --repo .` and fix every fault (leftover rules in
-   `session-docs-update` closer 0).
+1. Run `ai-doc-health --repo .` and record the starting faults. Fix faults
+   within the requested maintenance scope, following the repo's ownership
+   rules and `session-docs-update` closer 0. Doc health covers only the paths
+   allowed by the target repo's configuration. Maintain excluded files under
+   their own repo rules. In ai-devops, this means `skills/**` keeps its skill
+   front matter while `docs/decisions/` participates in the generated index.
 2. Build the decisions catalog: collect settled design decisions and owner rulings
    from plans, handoffs, `docs/idiosyncrasies.md` and issues into one
    `docs/decisions/<YYYY-MM-DD>-<slug>.md` each (`kind: decision`; format in
@@ -25,7 +29,11 @@ Use this instead of the full procedure when the repo already has a thin
    where it is; link it from the decision file.
 3. Add one standing line to the router: before changing anything, search the
    `decision` section of `docs/INDEX.md` for the topic and open only matching files.
-4. `ai-doc-health --repo . --fix-index`, then confirm it exits 0.
+4. Run `ai-doc-health --repo . --fix-index` to regenerate the index after any
+   in-scope header changes. Verify that the final check reports no new faults
+   and that faults within the agreed scope are resolved. Report any remaining
+   fault by path and explain why it was deferred. Treat exit 2 as a
+   configuration error that prevents verification.
 
 ## When THIS skill vs session-docs-update
 
