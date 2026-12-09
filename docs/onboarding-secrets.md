@@ -27,7 +27,7 @@ For the do-this-now steps, see the **"Set up a new machine"** section of
 
 - The owner works across many machines: 3 Windows computers, the Hetzner VPS
   (`hetz`), and other Ubuntu servers.
-- Many apps (`popdam`, `popcrm-web`, `poppim-web`, `monitor`, `hiclaw`,
+- Many apps (`popdam`, `popcrm-web`, `poppim-web`, `monitor`,
   designflow repos) each have a `.mcp.json` that needs the *same kinds* of
   tokens (Supabase access token, DevOps MCP token, NAS MCP token, …).
 - Before this, secrets were scattered: hand-edited into `~/.bashrc` (twice, as

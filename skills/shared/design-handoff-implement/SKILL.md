@@ -29,7 +29,7 @@ grid — all of which triggered "this looks 99% like the old site" rework loops.
    material design/architecture choice cannot be resolved from the handoff.
 4. **Implement within the existing stack.** Never scaffold a new app; don't
    touch the data layer, routing, or auth unless the spec says so.
-   - React apps (poppim-web, popcrm-web, popdam, hiclaw): React + Vite +
+   - React apps (poppim-web, popcrm-web, popdam): React + Vite +
      Tailwind + shadcn/ui, OKLCH design tokens only — no ad-hoc colors.
    - dflow (Angular + AG-Grid Enterprise): hard constraints — Theming API
      `themeQuartz.withParams` only, NO `--ag-*` CSS variables, no

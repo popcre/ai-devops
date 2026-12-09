@@ -21,7 +21,7 @@ proceed here for a pure ship request ("push and commit", "is everything pushed?"
 
 **Only when the working copy is a dflow repo** (`popcre/designflow-*`, branch
 `sandbox-albert` / `albert-2sandbox`). If it's a hetz/Coolify app repo
-(poppim-web, popcrm-web, popdam3, monitor, hiclaw), use `deploy-and-verify`
+(poppim-web, popcrm-web, popdam3, monitor), use `deploy-and-verify`
 instead — same phrases, different pipeline. When in doubt, check `git remote -v`.
 
 - "push and commit" / "commit and push to github.com"

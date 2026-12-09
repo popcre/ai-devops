@@ -1,6 +1,6 @@
 ---
 name: deploy-and-verify
-description: "Ship and verify a deploy for the hetz/Coolify/GHCR apps (poppim-web, popcrm-web, popdam3, monitor, hiclaw) and the Vercel web of theoracle. Use for \"push and commit\", \"is everything pushed and committed?\", \"the live site is still running the old commit\", \"site looks exactly like it did before\", or \"there are no new actions on github.com\" IN THOSE REPOS. DesignFlow repos use `dflow-ship`. Shared by Claude, Codex, ZCode and MiMo."
+description: "Ship and verify a deploy for the hetz/Coolify/GHCR apps (poppim-web, popcrm-web, popdam3, monitor) and the Vercel web of theoracle. Use for \"push and commit\", \"is everything pushed and committed?\", \"the live site is still running the old commit\", \"site looks exactly like it did before\", or \"there are no new actions on github.com\" IN THOSE REPOS. DesignFlow repos use `dflow-ship`. Shared by Claude, Codex, ZCode and MiMo."
 ---
 
 # deploy-and-verify
@@ -14,7 +14,7 @@ known deploy quirks.
 ## Trigger phrases
 
 **Only when the working copy is a hetz/Coolify app repo** (poppim-web,
-popcrm-web, popdam3, monitor, hiclaw — deploy via GHCR + Coolify on branch
+popcrm-web, popdam3, monitor — deploy via GHCR + Coolify on branch
 `main`) **or theoracle's web** (GitHub → Vercel). If it's a dflow repo
 (`popcre/designflow-*`, branch `sandbox-albert`), use `dflow-ship` instead —
 same phrases, different pipeline. When in doubt, check `git remote -v`.
@@ -54,7 +54,7 @@ same phrases, different pipeline. When in doubt, check `git remote -v`.
    - **QUIRK-2 (updated):** `/version.json` IS the known path for the apps
      below — it is served `no-store` ahead of any SPA fallback. The old
      HTML-grep for `<meta name="build-sha">` remains only for apps with no
-     version endpoint yet (hiclaw). Never say "live" without the check passing.
+     version endpoint yet. Never say "live" without the check passing.
    - Each app also carries `scripts/test-verify-live-version.sh` (fixture-only,
      no network): a matching version passes and a deliberately stale check
      fails. Run it before shipping any change to the check itself.
@@ -72,7 +72,6 @@ same phrases, different pipeline. When in doubt, check `git remote -v`.
 | popdam3 | `https://dam.designflow.app/version.json` | baked at build |
 | synology-monitor (web) | `https://mon.designflow.app/version.json` | baked by the image; served past the auth middleware |
 | theoracle (web) | `https://oracle.designflow.app/version.json` | Vercel builds from GitHub (`VERCEL_GIT_COMMIT_SHA`); the check is the `verify-live-version` workflow. `theoracle-i0o6ilexa-popcre.vercel.app` is behind Vercel SSO — do not use it for checks |
-| hiclaw | none yet | fall back to the HTML grep (QUIRK-2) until it gains an endpoint |
 | theoracle (brain) | none | deploys MANUALLY via Coolify `BRAIN_IMAGE_TAG` ("a separate, reviewed action") — there is no deploy workflow to fail; its image already publishes immutable `sha-<sha>` tags. Verify by hand before reporting a brain deploy live |
 
 ## Domains
