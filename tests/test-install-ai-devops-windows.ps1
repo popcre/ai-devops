@@ -443,7 +443,9 @@ open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "key-s
     Assert-True ((Test-Path (Join-Path $markers "ran-setup-deepseek-harness.sh")) -and (Test-Path (Join-Path $markers "ran-setup-openrouter-registry.sh"))) "DeepSeek install stage did not run the harness and registry setup"
     Assert-True (Test-Path (Join-Path $markers "key-stored")) "DeepSeek install stage did not store the OpenRouter reviewer key in the default secrets directory"
     Assert-True ($output -match "DeepSeek \(OpenRouter\) harness, registry and protected key store are ready") "DeepSeek install stage did not report readiness"
-    Assert-True ($deepseekExit -eq 0 -and -not ($output -match "Install incomplete")) "a complete DeepSeek install was reported incomplete"
+    # The installer runs in-process, so $LASTEXITCODE is only its last native
+    # command's code on success; judge by its own completion output instead.
+    Assert-True (($output -match "AI DevOps repo:") -and -not ($output -match "Install incomplete")) "a complete DeepSeek install was reported incomplete (exit $deepseekExit): $(($output -split "`n" | Select-String 'incomplete|  - |Exception|error' | Select-Object -First 8) -join ' | ')"
     Assert-True (Test-Path -LiteralPath (Join-Path $markers 'ran-zcode-setup')) 'the full Windows installer skipped standalone ZCode'
     Set-Content -LiteralPath (Join-Path $markers 'fail-zcode-setup') -Value x
     $output = Invoke-Installer $fixture (Join-Path $TempRoot "deepseek-key-store\claude") (Join-Path $TempRoot "deepseek-key-store\codex")
