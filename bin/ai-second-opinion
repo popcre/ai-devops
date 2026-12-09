@@ -673,6 +673,8 @@ def run_zcode_turn(provider, sdir, meta, prompt, spec, new_session=False, resume
         if model != spec["model"]:
             die(f"{provider}: ZCode default model is {model or 'not selected'}, not "
                 f"{spec['model']}; select it in zcode-cli.", 3)
+        if spec.get("effort") and ars.zcode_ensure_effort(extra, spec["effort"]) != spec["effort"]:
+            die(f"{provider}: could not set ZCode effort to {spec['effort']}.", 3)
     resume = None if new_session else meta.get("session")
     prefix_text = AGY_WRITE_PREFIX if meta.get("mode") == "implement" else AGY_READ_PREFIX
     request = os.path.join(sdir, "zcode-request.md")
@@ -1382,6 +1384,8 @@ def main(argv):
             if found and not os.environ.get("AI_REVIEW_SIMPLE_ZCODE"):
                 model = ars.zcode_configured_model(found[1])
                 print(f"zcode default model: {model or 'NOT SELECTED'}")
+                if shown.get("effort"):
+                    print(f"zcode effort: {ars.zcode_ensure_effort(found[1], shown['effort']) or 'NOT SET'}")
                 ok &= model == shown["model"]
         else:
             if engine == "deepseek-harness":
