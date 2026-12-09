@@ -83,10 +83,14 @@ check "no roots left after wrappers exit" 'no_roots'
 # a signal between mkdir and arming is a different case, left to the sweep.
 armed() { local end=$((SECONDS + 30)); until grep -q '^outer=' "$LOG" 2>/dev/null; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 0.1; done; }
 : > "$LOG"
-bash "$work/outer.sh" </dev/null & wpid=$!; armed; kill -TERM "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
-check "TERM to wrapper removes its root" 'no_roots'
-: > "$LOG"; bash "$work/outer.sh" </dev/null & wpid=$!; armed; kill -KILL "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
-check "kill -9 of wrapper still removes its root" 'no_roots'
+# Hold stdin open so the wrapper is still running when the signal arrives;
+# the case only counts if it armed in time and the signal was delivered.
+signal_wrapper() { : > "$LOG"; bash "$work/outer.sh" < <(sleep 60) & wpid=$!
+  sig_rc=1; armed && kill -"$1" "$wpid" 2>/dev/null && sig_rc=0; wait "$wpid" 2>/dev/null; }
+signal_wrapper TERM
+check "TERM to wrapper removes its root" '[ "$sig_rc" = 0 ] && no_roots'
+signal_wrapper KILL
+check "kill -9 of wrapper still removes its root" '[ "$sig_rc" = 0 ] && no_roots'
 out="$(bash -c ". \"$lib\"; ai_session_tmp_wrap cap; echo done")"
 check "command substitution does not wait on the watcher" '[ "$out" = done ]'
 check "AI_SESSION_TMP=0 disables" 'AI_SESSION_TMP=0 bash -c ". \"$lib\"; ai_session_tmp_begin a b; [ -z \"\${AI_SESSION_TMP_ROOT:-}\" ]"'
