@@ -129,7 +129,7 @@ Random or auto-generated names are not acceptable for project-owned services.
 
 This section replaces the older documentation checklist with the updated repository-documentation maintenance rules. Documentation must be created and maintained as part of the work, not as a final cleanup step.
 
-This is the same "AI TASK SPEC: Repository Documentation Maintenance" that the `repo-docs-overhaul` skill implements in full — see `skills/claude/repo-docs-overhaul/TASK-SPEC.md` for the complete verbatim spec (required AGENTS.md sections, file roles, ignore-file rules, `HANDOFF.d/` handoff rule, required AI workflow, verification gates, and final completion report format). For a brand-new project, run that skill (or follow its spec directly) rather than re-deriving it here.
+This is the same "AI TASK SPEC: Repository Documentation Maintenance" that the `repo-docs-overhaul` skill implements in full — see `skills/shared/repo-docs-overhaul/TASK-SPEC.md` for the complete verbatim spec (required AGENTS.md sections, file roles, ignore-file rules, `HANDOFF.d/` handoff rule, required AI workflow, verification gates, and final completion report format). For a brand-new project, run that skill (or follow its spec directly) rather than re-deriving it here.
 
 Summary of what it requires:
 
@@ -144,7 +144,7 @@ Summary of what it requires:
 
 This section replaces the older deployment, GitHub Actions, quality-gate, and CI/CD operating-rule material with the updated Coolify/GitHub/GHCR deployment procedure.
 
-This is the same rule set the `cicd-rules-audit` skill audits repos against — see `skills/claude/cicd-rules-audit/CICD-RULES.md` for the complete verbatim rules (system of truth, branch policy, deployment-platform pattern, image tagging, rollback, deploy triggers, enforcement, secrets, compose/infrastructure ownership, forbidden AI actions, and repo-specific override process). For a brand-new project, run that skill (or follow its rules directly) rather than re-deriving them here.
+This is the same rule set the `cicd-rules-audit` skill audits repos against — see `skills/shared/cicd-rules-audit/CICD-RULES.md` for the complete verbatim rules (system of truth, branch policy, deployment-platform pattern, image tagging, rollback, deploy triggers, enforcement, secrets, compose/infrastructure ownership, forbidden AI actions, and repo-specific override process). For a brand-new project, run that skill (or follow its rules directly) rather than re-deriving them here.
 
 Summary of what it requires:
 

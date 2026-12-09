@@ -70,7 +70,7 @@ mode; it needs GLM-5.4 selected as the CLI's default model.
 ZCode is the third INTERACTIVE client (a Z.AI GLM-5.3 desktop agent, winget
 `ZhipuAI.ZCode`), not a reviewer and not a pipeline stage. It receives the
 Claude/Codex per-client treatment on Windows only: managed skills
-(`~/.zcode/skills` from `skills/zcode` + `skills/shared`), a seeded
+(`~/.zcode/skills` from `skills/shared`), a seeded
 `~/.zcode/AGENTS.md` (`ai-adopt-globals` replaces it with machine-section
 preservation), MCP servers in `~/.zcode/cli/config.json` via
 `bin/configure-zcode-mcps.ps1`, and the completion-check hook via
@@ -132,7 +132,7 @@ preservation), MCP servers in `~/.zcode/cli/config.json` via
 MiMo is the fourth INTERACTIVE client (Xiaomi MiMo Desktop / MiMoCode),
 not a reviewer and not a pipeline stage. It receives the Claude/Codex
 per-client treatment on Windows only: managed skills
-(`~/.config/mimocode/skills/` from `skills/mimo` + `skills/shared`), a seeded
+(`~/.config/mimocode/skills/` from `skills/shared`), a seeded
 `~/.config/mimocode/AGENTS.md` (`ai-adopt-globals` replaces it with machine-section
 preservation), MCP servers in `~/.config/mimocode/mimocode.jsonc` via
 `bin/configure-mimocode-mcps.ps1`, and no completion-check hook (MiMoCode has

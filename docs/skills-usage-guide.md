@@ -13,7 +13,7 @@ The shared `typesafe-ai` skill installs through the existing Windows skill insta
 
 ChatGPT desktop supports standalone local skills; select `@TypeSafe` in the prompt. The signed-out web browser has no bearing on desktop access. Verify this skill appears in the desktop picker after Windows installation. ChatGPT may still choose installed skills automatically.
 
-How the skills in `skills/claude/` and `skills/shared/` map to the things Albert
+How the skills in `skills/shared/` map to the things Albert
 used to type manually, and how to install them. Built from an analysis of ~1,790 prompts
 across 179 archived sessions (six machines) in `claude_chats/`.
 
@@ -30,9 +30,9 @@ On each machine, after cloning/pulling this repo:
 ./bin/ai-install-skills          # Linux/macOS/Git Bash
 ```
 
-This copies Claude-specific and shared skills to `~/.claude/skills/`, copies
-Codex-specific and shared skills to `~/.codex/skills/`, and seeds the global standing
-instructions (`templates/system/CLAUDE-global.md`) to `~/.claude/CLAUDE.md` if
+This copies global shared skills to `~/.claude/skills/` and `~/.codex/skills/`
+and seeds the global standing instructions (`templates/system/CLAUDE-global.md`)
+to `~/.claude/CLAUDE.md` if
 absent. Then append the machine's section from
 `templates/system/machine-atlas.md` to that CLAUDE.md.
 
@@ -100,8 +100,10 @@ there may be WSL, whose isolated env does not inherit the Windows process env).
 
 ## How skills reach each machine (there is no automatic push)
 
-Adding a skill needs **no wiring**: `bin/ai-install-skills` globs
-`skills/claude/*/` plus `skills/shared/*/` and installs any directory containing a `SKILL.md`. Commit it
+`bin/ai-install-skills` discovers skills by their `skills/shared/*/SKILL.md` files.
+The shared catalog lets a session work with another client's local data when
+requested. Transcript helpers use the source client and host described in their
+instructions, even when invoked from a different client. Commit a new skill
 and every machine picks it up **the next time that machine runs the installer**.
 
 That last clause is the whole story. Distribution is **pull-based and manually
@@ -179,7 +181,7 @@ Shared/client name collisions fail before anything is copied.
 - `handoff-writer`, `implementation-plan-writer`, `design-handoff-implement`,
   and `repo-bug-audit` are repo-owned under `skills/shared/`, so both Claude and
   Codex use the same handoff, planning, design-implementation, and audit rules.
-- The 7-stage pipeline (`skills/claude/ai-development-pipeline`,
+- The 7-stage pipeline (`skills/shared/ai-development-pipeline`,
   `templates/prompts/01–07`) is unchanged and complements these: these skills
   automate the *rituals around* coding sessions; the pipeline governs staged
   plan/implement/review flows.

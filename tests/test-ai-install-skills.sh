@@ -16,6 +16,7 @@ assert_absent() { [[ ! -e "$1" ]] || fail "unexpected path $1"; }
 [[ -f "$REPO_ROOT/skills/shared/ask-antigravity/SKILL.md" ]] || fail "current Gemini skill is not discoverable"
 [[ ! -e "$REPO_ROOT/skills/shared/gemini-code-delegation" ]] || fail "retired Gemini skill is still shipped"
 [[ ! -e "$REPO_ROOT/skills/shared/codex-transcript-miner" ]] || fail "retired Codex miner is still shipped"
+[[ ! -e "$REPO_ROOT/skills/shared/codex-sync-dotfiles" ]] || fail "duplicate Codex sync skill is still shipped"
 
 make_fixture() {
   local fixture="$1"
@@ -89,6 +90,21 @@ assert_file "$claude/skills/shared-one/SKILL.md"
 assert_file "$codex/skills/shared-one/SKILL.md"
 grep -Fq '1 Claude skills + 2 shared skills installed for Claude.' <<<"$output" || fail "wrong Claude count"
 grep -Fq '1 Codex skills + 2 shared skills installed for Codex.' <<<"$output" || fail "wrong Codex count"
+
+echo "Shared-only checkout installs sync and transcript skills for both clients"
+fixture="$TMP_ROOT/shared-only/repo"; claude="$TMP_ROOT/shared-only/claude"; codex="$TMP_ROOT/shared-only/codex"
+make_fixture "$fixture"
+rm -r "$fixture/skills/claude" "$fixture/skills/codex"
+for skill in sync-dotfiles claude-transcript-backup zcode-transcript-backup mimo-transcript-backup transcript-to-dropbox; do
+  cp -R "$REPO_ROOT/skills/shared/$skill" "$fixture/skills/shared/"
+done
+run_installer "$fixture" "$claude" "$codex" >/dev/null
+for client_home in "$claude" "$codex"; do
+  for skill in sync-dotfiles claude-transcript-backup zcode-transcript-backup mimo-transcript-backup transcript-to-dropbox; do
+    assert_file "$client_home/skills/$skill/SKILL.md"
+  done
+  assert_absent "$client_home/skills/codex-sync-dotfiles"
+done
 
 echo "3/13 dry-run makes no changes"
 fixture="$TMP_ROOT/dry/repo"; claude="$TMP_ROOT/dry/claude"; codex="$TMP_ROOT/dry/codex"

@@ -13,8 +13,8 @@ rule,” or “audit this feature against our business rules.” The shared
 `popcre/shared-db/docs/business-rules/application-map.md` and loads only the
 applicable topics.
 
-Codex now has repo-owned skills under `skills/codex/`, plus cross-client skills
-under `skills/shared/`. Install them on **Ubuntu or Git Bash** with:
+Codex uses the repo-owned skills under `skills/shared/`. Install them on
+**Ubuntu or Git Bash** with:
 
 ```bash
 ./bin/ai-install-skills
