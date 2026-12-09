@@ -592,6 +592,27 @@ else:
         with self.assertRaisesRegex(ValueError, "unclassifiable refresh path or file type"):
             release.refresh_context(self.root, repo, refs["sandbox-albert"], self.env)
 
+    def test_data_syncing_python_proof_refuses_protected_paths(self):
+        repo = release.DATA_SYNCING
+        refs = self.prepare_refresh(repo, fast_forward=True)
+        proof = release.refresh_context(self.root, repo, refs["sandbox-albert"], self.env)
+        self.assertEqual(proof["changed_paths"], 1)
+        for name in ("supabase/application-owned.txt", "db/migrations/seed.js", "db/schema.sql",
+                     "ops/docker-compose.test.yml", "ops/cloudbuild-test.yaml", "ops/main.tf",
+                     ".github/workflows/test.yml", ".ai-devops/task-gates.json",
+                     "package-lock.json"):
+            with self.subTest(path=name):
+                self.g("checkout", "-q", "--detach", refs["develop"])
+                path = self.root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("published change\n")
+                self.g("add", name)
+                self.g("commit", "-qm", "published protected input")
+                develop = self.g("rev-parse", "HEAD")
+                self.g("update-ref", "refs/remotes/origin/develop", develop)
+                with self.assertRaisesRegex(ValueError, "protected Data Syncing refresh path"):
+                    release.refresh_context(self.root, repo, refs["sandbox-albert"], self.env)
+
     def test_local_edits_in_merge_or_worktree_are_refused(self):
         repo = "popcre/designflow-frontend"
         refs = self.prepare_refresh(repo)
@@ -797,6 +818,12 @@ else:
             for ignored in ([], ["shared-db/**"]):
                 sandbox["ignoredFiles"] = ignored
                 self.assertEqual(release.cloud_refresh_proof(self.root, repo, develop, supplied), expected)
+            if use_develop:
+                (self.root / "shared-db/mirror.sql").write_text("-- newer published mirror\n")
+                self.g("add", "shared-db/mirror.sql")
+                self.g("commit", "-qm", "mirror-only update after tested build")
+                with self.assertRaisesRegex(ValueError, "including the shared-db mirror"):
+                    release.cloud_refresh_proof(self.root, repo, self.g("rev-parse", "HEAD"), supplied)
             sandbox["ignoredFiles"] = ["shared-db/**", "app/**"]
             with self.assertRaisesRegex(ValueError, "enabled Cloud Build target is unavailable"):
                 release.cloud_refresh_proof(self.root, repo, develop, self.env)
