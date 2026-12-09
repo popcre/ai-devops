@@ -5,6 +5,7 @@ This module cannot approve, deploy, or publish a receipt. Backend deliberately
 does not enter this supplemental path; its existing admission remains unchanged.
 """
 import argparse
+from fnmatch import fnmatchcase
 import hashlib
 import json
 import os
@@ -384,9 +385,29 @@ def verify_item_hts_delta(root, base, head, env):
                 "HTS model or companion test differs from the authorized source")
 
 
+def policy_path_regex(glob):
+    wildcards = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
+    return re.compile("".join(wildcards.get(token, re.escape(token))
+                              for token in re.findall(r"\*\*/|\*\*|\*|\?|.", glob)))
+
+
 def data_syncing_refresh_paths(root, sandbox, develop, env):
-    # The shell policy classifies the full exact delta. Require simple regular
-    # paths here so Git quoting or a file type cannot obscure that classification.
+    policy = parse((Path(__file__).resolve().parents[1] / "config/task-gates.json").read_bytes())
+    ranks = {name: entry["rank"] for name, entry in policy["change_classes"].items()}
+    rules = list(policy["default"]["paths"])
+    for rule in policy["rules"]:
+        if fnmatchcase(DATA_SYNCING, rule["match"]):
+            rules.extend(rule.get("paths", []))
+    # These release inputs remain protected even when the general classifier
+    # treats them as ordinary source.
+    rules.extend({"glob": glob, "class": "deployment"} for glob in (
+        ".github/workflows/**", ".github/actions/**", ".ai-devops/**",
+        "**/Dockerfile.*", "**/*.Dockerfile", "**/*.dockerignore",
+        "**/docker-compose*.yaml", "**/compose*.yml", "**/compose*.yaml",
+        "**/cloudbuild*.yml", "**/.dockerignore", "**/package.json", "**/package-lock.json",
+        "scripts/validate-db-deploy-contract.js",
+    ))
+    compiled = [(policy_path_regex(rule["glob"]), rule["class"]) for rule in rules]
     raw = run([GIT, "-C", str(root), "diff", "--raw", "-z", "--no-renames",
                "--ignore-submodules=none", sandbox, develop], root, env)
     fields = raw.rstrip(b"\0").split(b"\0") if raw else []
@@ -396,6 +417,14 @@ def data_syncing_refresh_paths(root, sandbox, develop, env):
         require(header.startswith(b":") and {old_mode, new_mode} <= {b"000000", b"100644", b"100755"}
                 and re.fullmatch(rb"[a-zA-Z0-9_./~+@=,\-]+", path),
                 "unclassifiable refresh path or file type")
+        name = path.decode("ascii")
+        cls = max((cls for pattern, cls in compiled if pattern.fullmatch(name)),
+                  key=ranks.__getitem__, default=policy["default"]["fallback_class"])
+        require(not name.startswith("supabase/") and (
+                cls in {"code", "prose"}
+                or (cls == "shared-db" and name.startswith("shared-db/"))
+                or (cls == "reviewer-safety" and re.fullmatch(r"HANDOFF\.d/[^/]+\.md", name))),
+                f"protected Data Syncing refresh path: {name}")
     # Even an exact develop tree must not overwrite sandbox-only work.
     merge_base = git(root, env, "merge-base", "--all", sandbox, develop)
     require(SHA.fullmatch(merge_base), "unique published merge base unavailable")
@@ -405,8 +434,6 @@ def data_syncing_refresh_paths(root, sandbox, develop, env):
         if changed:
             paths = [os.fsdecode(path) for path in changed.rstrip(b"\0").split(b"\0")]
             git(root, env, "--literal-pathspecs", "diff", "--quiet", sandbox, develop, "--", *paths)
-    git(root, env, "diff", "--quiet", sandbox, develop, "--", "cloudbuild.yaml", "Dockerfile",
-        ".dockerignore", "package.json", "package-lock.json", "scripts/validate-db-deploy-contract.js")
     return len(fields) // 2
 
 
@@ -497,6 +524,7 @@ def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
             require("RUN yarn build:${NODE_ENV}" in dockerfile, "frontend build lacks its pinned application build")
     builds = cloud("builds", "list", "--limit=10", f"--filter=buildTriggerId={tested_trigger} AND status=SUCCESS",
                    "--format=json(id,status,buildTriggerId,sourceProvenance.resolvedGitSource,substitutions.COMMIT_SHA)")
+    tested_paths = ["."] if use_develop else [".", ":(exclude)shared-db"]
     for entry in builds:
         source = entry.get("sourceProvenance", {}).get("resolvedGitSource", {})
         revision = source.get("revision", "")
@@ -509,7 +537,7 @@ def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
         try:
             git(root, env, "merge-base", "--is-ancestor", revision, source_head)
             git(root, env, "diff", "--ignore-submodules=none", "--quiet", revision, source_head,
-                "--", ".", ":(exclude)shared-db")
+                "--", *tested_paths)
         except ValueError:
             continue
         build = cloud("builds", "describe", build_id, "--format=json(id,status,buildTriggerId,steps)")
@@ -539,7 +567,8 @@ def cloud_refresh_proof(root, repo, source_head, env, item_hts=False):
         branch = "develop" if use_develop else "sandbox"
         return {"sandbox_trigger": sandbox_trigger, f"tested_{branch}_build": build_id,
                 f"tested_{branch}_source": revision}
-    raise ValueError("no successful Cloud Build with the exact application files outside the shared-db mirror")
+    scope = "including the shared-db mirror" if use_develop else "outside the shared-db mirror"
+    raise ValueError(f"no successful Cloud Build with the exact application files {scope}")
 
 
 def item_hts_ca(root, env):
