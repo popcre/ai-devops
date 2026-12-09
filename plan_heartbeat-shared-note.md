@@ -1,7 +1,7 @@
 ---
 summary: Plan to rebuild the edge-dev3 runner heartbeat as one shared note published by a git push (no GitHub API calls) and turn it back on; nothing built yet.
 kind: plan
-status: open
+status: done
 read-when: Rebuilding or re-enabling the edge-dev3 runner heartbeat, or fixing issue 2346
 ---
 
@@ -19,7 +19,7 @@ Host renamed edge-dev3 → edge-dev4 (#3203); every name below means the
 | 1. Router reads the note | done | `tests/test-ci-edge-dev4-route.sh` (old cases + 19 note cases) |
 | 2. Heartbeat pushes one note | done | `tests/test-ci-edge-dev4-host.sh` |
 | 3. Unit files | done | service no longer needs the ai-gh lock wait |
-| 4–6. Land, install, live proof | see the pull request and #2346 | |
+| 4–6. Land, install, live proof | done | PRs #3305, #3311 merged and installed; routed job ran on edge-dev4-linux: https://github.com/u2giants/ansible/actions/runs/48151013927 ; #2346 closed |
 
 Handoff: [HANDOFF.d/2026-11-18T1957Z-edge-dev-claude-heartbeat-shared-note-plan.md](HANDOFF.d/2026-11-18T1957Z-edge-dev-claude-heartbeat-shared-note-plan.md).
 This plan supersedes [plan_issue-2346.md](plan_issue-2346.md) (same issue,
