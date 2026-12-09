@@ -14,7 +14,10 @@
 #     [--results "job=result job=result ..."] [--title TEXT] [--tracker NUMBER]
 #   report-scheduled-failure.sh --run-url URL --repo OWNER/NAME \
 #     --per-test [--results "job=conclusion ..."] \
-#     [--pr-number N] [--head-sha SHA] [--event NAME]
+#     [--pr-number N --head-sha SHA | --no-pr] [--event NAME]
+#
+# --no-pr is for scheduled sweeps that have no pull request (ghost-run-sweep):
+# the issue is keyed on its title alone.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -31,6 +34,7 @@ TRACKER=""
 PER_TEST=0
 PR_NUMBER=""
 HEAD_SHA=""
+NO_PR=0
 EVENT_NAME="${GITHUB_EVENT_NAME:-}"
 CI_RED_CAP="${CI_RED_CAP:-20}"
 GREEN_MARK='<!-- ci-red-green -->'
@@ -45,6 +49,7 @@ while [ "$#" -gt 0 ]; do
     --per-test) PER_TEST=1; shift ;;
     --pr-number) [ "$#" -ge 2 ] || die '--pr-number requires a value'; PR_NUMBER="$2"; shift 2 ;;
     --head-sha) [ "$#" -ge 2 ] || die '--head-sha requires a value'; HEAD_SHA="$2"; shift 2 ;;
+    --no-pr) NO_PR=1; shift ;;
     --event) [ "$#" -ge 2 ] || die '--event requires a value'; EVENT_NAME="$2"; shift 2 ;;
     *) die "unknown option: $1" ;;
   esac
@@ -66,15 +71,23 @@ fi
 # One ci-red issue per failing test; capacity produces none; auto-close after
 # three later green runs. Advisory: blocks nothing.
 if [ "$PER_TEST" -eq 1 ]; then
-  [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] ||
-    die 'per-test reporting requires a valid PR number and full head SHA'
-  pr_line="PR: https://github.com/${REPO}/pull/${PR_NUMBER}"
+  if [ "$NO_PR" -eq 1 ]; then
+    [ -z "$PR_NUMBER$HEAD_SHA" ] || die '--no-pr cannot be combined with --pr-number or --head-sha'
+    pr_line=""
+    source_lines="Source: scheduled run (no pull request)"
+  else
+    [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+      die 'per-test reporting requires a valid PR number and full head SHA (or --no-pr)'
+    pr_line="PR: https://github.com/${REPO}/pull/${PR_NUMBER}"
+    source_lines="$pr_line
+Head SHA: \`$HEAD_SHA\`"
+  fi
 
   find_ci_red_issue() {
     gh api --paginate "repos/$REPO/issues?state=open&labels=ci-red&per_page=100" |
       jq -r --arg title "ci-red: $1" --arg pr "$pr_line" '
         .[] | select(.pull_request == null and .title == $title and
-          ((.body // "") | split("\n") | index($pr) != null)) | .number' | sed -n '1p'
+          ($pr == "" or ((.body // "") | split("\n") | index($pr) != null))) | .number' | sed -n '1p'
   }
 
   green_count() {
@@ -151,8 +164,7 @@ Run: ${RUN_URL}
 Action label: \`result\`
 Report-only category: ${job_detail}
 
-$pr_line
-Head SHA: \`$HEAD_SHA\`
+$source_lines
 
 Guidance: result is a real test outcome. Diagnose the failing suite.
 A test failing on two or more unrelated changes is treated as flaky and gets this same issue.

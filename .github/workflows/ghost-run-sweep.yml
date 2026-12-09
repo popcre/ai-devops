@@ -54,4 +54,4 @@ jobs:
         run: |
           bash tools/ci/report-scheduled-failure.sh \
             --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL" \
-            --per-test --results "ghost-run-sweep=$OUTCOME"
+            --per-test --no-pr --results "ghost-run-sweep=$OUTCOME"

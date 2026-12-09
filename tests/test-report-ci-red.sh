@@ -163,5 +163,26 @@ for source in "unknown $HEAD_SHA" "7 unknown"; do
   check "invalid source $pr $sha cannot open an orphan" "test '$rc' = 1 && ! grep -q 'issue create' '$LOG'"
 done
 
+# Scheduled sweeps (ghost-run-sweep) have no PR: --no-pr keys on title alone.
+: > "$LOG"
+rc=0
+GH_FIXTURE_ISSUE='' bash "$CMD" --run-url example/16 --repo o/r --per-test --no-pr \
+  --results 'ghost-run-sweep=failure' >"$TMP/nopr" 2>&1 || rc=$?
+check "--no-pr opens a ci-red issue for a scheduled sweep" \
+  "test '$rc' = 0 && grep -q 'issue create' '$LOG' && grep -q 'ci-red: ghost-run-sweep' '$LOG'"
+
+: > "$LOG"
+rc=0
+GH_FIXTURE_JOB='ghost-run-sweep' GH_FIXTURE_ISSUE=42 bash "$CMD" --run-url example/17 --repo o/r \
+  --per-test --no-pr --results 'ghost-run-sweep=success' >"$TMP/nopr-green" 2>&1 || rc=$?
+check "--no-pr clean sweep records a green run on the existing issue" \
+  "test '$rc' = 0 && grep -q 'issue comment 42' '$LOG'"
+
+: > "$LOG"
+rc=0
+bash "$CMD" --run-url example/18 --repo o/r --per-test --no-pr --pr-number 7 --head-sha "$HEAD_SHA" \
+  --results 'ghost-run-sweep=failure' >"$TMP/nopr-mixed" 2>&1 || rc=$?
+check "--no-pr refuses a PR source" "test '$rc' = 1 && ! grep -q 'issue create' '$LOG'"
+
 printf 'report-ci-red: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
