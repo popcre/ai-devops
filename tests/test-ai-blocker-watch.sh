@@ -5,6 +5,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; SCRIPT="$ROOT/bin/ai-bl
 PASS=0; FAIL=0; ok(){ printf '  ok   %s\n' "$1"; PASS=$((PASS+1)); }; bad(){ printf '  FAIL %s\n' "$1"; FAIL=$((FAIL+1)); }
 check(){ if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1"; fi; }
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+# Git Bash can spell one temp folder as /tmp/... or /c/...; use the form a cd reports.
+if command -v cygpath >/dev/null 2>&1; then TMP="$(cygpath -u "$(cygpath -w "$TMP")")"; fi
 mkdir -p "$TMP/work" "$TMP/fake"
 cat > "$TMP/brief.md" <<'BRIEF'
 Improve how the product description extractor pulls the specific description out of the full description.
