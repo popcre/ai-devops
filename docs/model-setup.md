@@ -182,8 +182,14 @@ and a Stop completion-check hook in `~/.gemini/config/hooks.json` via
   `bin/ai-second-opinion antigravity`, skill `ask-antigravity`) and the
   `antigravity` slot in `bin/ai-review-simple` (`ROTATION`) drive `agy` with
   Gemini (`gemini-4-neon-medium` by default; override `AI_ANTIGRAVITY_MODEL`)
-  in a read-only private repository copy. On hosts where `agy` is absent or not
-  signed in, calls exit 3 (unavailable) and CI review falls through cleanly.
+  in a read-only private repository copy. The CLI uses the host home and
+  application directories to access its OAuth sign-in and user configuration.
+  Read-only turns use plan mode. They allow a small set of read commands
+  inside Antigravity's terminal sandbox, which blocks those commands from
+  accessing host credential files. On hosts without a working terminal
+  sandbox, read-only turns omit the shell command allow-list. If `agy` is
+  absent or the host lacks a sign-in, calls exit 3 (unavailable) and CI
+  review falls through cleanly.
 
 ## Important: the exact flags may differ on your machine
 
