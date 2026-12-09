@@ -96,6 +96,14 @@ done
 # The installer runs before setup-machine stores the service-account token.
 # A first setup must retry Muse's protected store and prove live readiness only
 # after that token and the Muse runtime setup are available.
+# #3313: Windows dev machines check out LF and can run DesignFlow's Node 24 tests.
+if grep -q 'git config --global core.autocrlf input' bin/setup-machine.ps1 &&
+   grep -q -- "--package=node@24" bin/setup-machine.ps1 &&
+   grep -q "notmatch '^v24" bin/setup-machine.ps1; then
+  ok "setup-machine sets LF checkout and proves Node 24 on demand"
+else
+  bad "setup-machine must set core.autocrlf input and prove Node 24 on demand"
+fi
 setup_file=bin/setup-machine.ps1
 token_line=$(grep -nF '$env:OP_SERVICE_ACCOUNT_TOKEN = $Token.Trim()' "$setup_file" | tail -1 | cut -d: -f1)
 muse_setup_line=$(grep -nF '& $gitBash $museSetup' "$setup_file" | tail -1 | cut -d: -f1)
