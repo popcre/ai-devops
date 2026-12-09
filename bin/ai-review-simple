@@ -77,9 +77,13 @@ MAX_SAVED_FINDINGS = 60_000  # under GitHub's 65,536-character issue body
 # and Muse runs in Meta's Muse Code (routes muse-meta, then muse-openrouter, in
 # config/reviewer-routes.json).
 GLM_MODEL = "GLM-5.4"
+# Owner decision 2026-11-23 (#2760): GLM reviews at high effort, not max. The
+# ZCode CLI has no effort flag; it reads the level from its default model
+# selection, and with none set it sends "max".
+GLM_EFFORT = "high"
 PROVIDERS = {
     "glm": {
-        "engine": "zcode", "model": GLM_MODEL,
+        "engine": "zcode", "model": GLM_MODEL, "effort": GLM_EFFORT,
         "key_file": None, "key_env": None, "override": None,
         "timeout": 1200, "provider": None,
     },
@@ -506,6 +510,30 @@ def resolve_zcode():
     if len(extra) == 1:
         extra["ZCODE_CREDENTIAL_SECRET_FILE"] = os.path.join(state, "credential-secret")
     return [node, bundle], extra
+
+
+def zcode_ensure_effort(extra, effort):
+    """Set ZCode's default reasoning level (its CLI has no per-run effort flag).
+
+    Returns the level now stored, or None when the settings cannot be read."""
+    state = (extra or {}).get("ZCODE_DATA_BASE_DIR")
+    if not state or not effort:
+        return None
+    path = os.path.join(state, ".zcode", "v2", "provider_config.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        sel = data["config"]["defaultModelSelection"]
+        if (sel.get("options") or {}).get("reasoningLevel") == effort:
+            return effort
+        sel["options"] = {**(sel.get("options") or {}), "reasoningLevel": effort}
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+        os.replace(tmp, path)
+        return effort
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 def zcode_configured_model(extra):
@@ -1039,6 +1067,8 @@ def run_zcode_once(spec, prompt, work, tmp, timeout, observe=None):
         if model != spec["model"]:
             return None, "", (f"local: ZCode default model is {model or 'not selected'}, not "
                               f"{spec['model']}; select it in zcode-cli"), None
+        if spec.get("effort") and zcode_ensure_effort(extra, spec["effort"]) != spec["effort"]:
+            return None, "", f"local: could not set ZCode effort to {spec['effort']}", None
     prompt_file = os.path.join(tmp, "zcode-request.md")
     write_private(prompt_file, prompt)
     proc = subprocess.Popen(zcode_command(prefix, work, prompt_file), cwd=work, env=zcode_env(extra),

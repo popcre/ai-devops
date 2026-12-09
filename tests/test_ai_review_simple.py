@@ -454,5 +454,26 @@ class AgySandboxProbeTests(unittest.TestCase):
         self.assertTrue(self._probe({"/proc/sys/user/max_user_namespaces": "63000\n"}))
 
 
+class ZcodeEffortTests(unittest.TestCase):
+    def test_sets_high_effort_and_keeps_model(self):
+        with tempfile.TemporaryDirectory() as state:
+            cfg = os.path.join(state, ".zcode", "v2")
+            os.makedirs(cfg)
+            path = os.path.join(cfg, "provider_config.json")
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump({"config": {"defaultModelSelection": {"providerId": "p", "modelId": "GLM-5.4"}}}, fh)
+            extra = {"ZCODE_DATA_BASE_DIR": state}
+            self.assertEqual(ars.GLM_EFFORT, "high")
+            self.assertEqual(ars.zcode_ensure_effort(extra, "high"), "high")
+            with open(path, encoding="utf-8") as fh:
+                sel = json.load(fh)["config"]["defaultModelSelection"]
+            self.assertEqual(sel, {"providerId": "p", "modelId": "GLM-5.4", "options": {"reasoningLevel": "high"}})
+            self.assertEqual(ars.zcode_configured_model(extra), "GLM-5.4")
+
+    def test_missing_settings_reports_none(self):
+        with tempfile.TemporaryDirectory() as state:
+            self.assertIsNone(ars.zcode_ensure_effort({"ZCODE_DATA_BASE_DIR": state}, "high"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
