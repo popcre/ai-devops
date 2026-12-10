@@ -13,7 +13,7 @@ read-when: looking up the 2026-10 observation week history
 
 ## STATUS — read first; do not re-derive
 
-> **Superseded 2026-10-29** by [plan_simple-reviewer-rebuild.md](plan_simple-reviewer-rebuild.md) (#2041). Steps 8 (report: [docs/reviewer-observation-week-2026-10-22.md](docs/reviewer-observation-week-2026-10-22.md)) done; freeze lift moves to the new plan step 4.
+The [observation-week report](docs/reviewer-observation-week-2026-10-22.md) records the results. [Stage E of the advisory reviewer plan](plan_skinny-review.md#status-read-first-do-not-re-derive) records the freeze removal on all five hosts.
 
 | Step | Status | Evidence / where a fresh session starts |
 |---|---|---|
@@ -29,8 +29,7 @@ read-when: looking up the 2026-10 observation week history
 | 9. Closeout: decide what to keep, what to revert | ⬜ open | |
 
 **Owner issue:** [#1948](https://github.com/popcre/ai-devops/issues/1948).
-**Handoff:** [HANDOFF.d/2026-10-21T2020Z-edge-dev3-claude-reviewer-observation-week.md](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-10-21T2020Z-edge-dev3-claude-reviewer-observation-week.md).
-**Fresh session starts at** the first ⬜ row after reading §1, §4, §8 and §11.
+**Historical handoff:** [October 21 observation-week brief](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-10-21T2020Z-edge-dev3-claude-reviewer-observation-week.md).
 
 ---
 

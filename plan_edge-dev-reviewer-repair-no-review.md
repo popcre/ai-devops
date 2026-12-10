@@ -9,15 +9,14 @@ read-when: edge-dev reviewer repair history (issue 1678)
 
 ## STATUS — read first; do not re-derive completed programmes
 
-Owner: this plan. Coordinate on the open edge-dev incident card
-[#1678](https://github.com/popcre/ai-devops/issues/1678) (and the two local
-incidents named in §3). Sibling plan for edge-dev3 common-layer work:
-[`plan_reviewer-recurrence-repair.md`](plan_reviewer-recurrence-repair.md) —
-reuse its shared lifecycle/packet work; do **not** rewrite it here.
+This repair programme completed with the October 22 protected install. See the
+[closeout handoff](HANDOFF.d/2026-10-22T0530Z-edge-dev-mimo-1678-wrapup-complete.md)
+for proof and the remaining incident backlog tracked by
+[#1678](https://github.com/popcre/ai-devops/issues/1678). Fleet acceptance is
+tracked in the [recurrence repair plan](plan_reviewer-recurrence-repair.md).
 
-Planning snapshot: October 15, 2026, 9:48 PM EDT (2026-10-16T01:48Z).
-Implementation has **not started**.
-Handoff: [execution brief](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-10-16T0148Z-edge-dev-mimo-reviewer-no-review-plan.md).
+Historical [execution brief](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-10-16T0148Z-edge-dev-mimo-reviewer-no-review-plan.md)
+from October 15, 2026, 9:48 PM EDT (2026-10-16T01:48Z).
 
 | Step | Work | State / date | Evidence required to advance |
 |---|---|---|---|
@@ -30,9 +29,6 @@ Handoff: [execution brief](https://github.com/popcre/ai-devops/blob/0f4c4226/HAN
 | 6 | Live smoke + incident disposition (no paid blast) | ✅ done — 2026-10-21 11:21 PM EDT | Smoke table in [`tests/verification/edge-dev-reviewer-repair/README.md`](tests/verification/edge-dev-reviewer-repair/README.md) (commands + exit status + durable report path); `20261014T203826Z` partially-resolved and `20261014T201712Z` resolved |
 | 7 | Install code-only release and re-prove | ✅ done — 2026-10-22 1:20 AM EDT (reviewed install of `240b90d5`, owner authorized) | Installed launcher `source-sha=240b90d5`; `tests/test-bin-cmd-launchers.sh` PASS; GLM fixture 13/13 |
 
-Fresh session starts at **step 0**, then **step 1**. A row is done only with an
-openable artifact (file under `tests/verification/`, command output, or merged
-SHA). Do not invent a resolved status.
 
 ## 1. Ultimate goal
 

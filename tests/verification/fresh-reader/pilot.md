@@ -11,6 +11,14 @@ The two plans contain their final self-audits; the published handoff records
 its prior completeness audit and supplies the execution gates. The coordinator
 freezes exact file hashes with each packet; no newly edited version is substituted.
 
+The small-trials handoff is archived in Git history. From a checkout with the
+source commit available, verify it against the SHA-256 in
+[`native-packets.json`](native-packets.json) using:
+
+```bash
+git show 67a11ce397084edddb9daf3398bc81763195e54a:HANDOFF.d/2026-11-01T0208Z-edge-dev3-codex-small-trials-handoff.md | sha256sum
+```
+
 One read-only fresh pass per artifact, after synthetic acceptance; ten-minute
 limit each. Noise budget frozen before results: no extra reader round or rewrite
 caused only by style. Record style-only feedback and author effort. Adopt optional

@@ -121,7 +121,7 @@ The old path lives in:
 - `bin/ai-process-supervisor`
 - the shared-db scripts listed in §2
 
-The observation-week freeze is still ON. Its window file is on all 5 hosts (see the handoff at `HANDOFF.d/2026-10-29T1416Z-al8960ofc-claude-observation-week-diagnosis.md` §6 step 3 for paths).
+At the time of this snapshot, the observation-week freeze was active on all five hosts. The [October 29 diagnosis handoff](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-10-29T1416Z-al8960ofc-claude-observation-week-diagnosis.md) records the former paths in §6 step 3. [Stage E of the advisory reviewer plan](plan_skinny-review.md#status-read-first-do-not-re-derive) records the removal.
 
 ### 6. Key findings
 
