@@ -14,9 +14,10 @@ Every DeepSeek call goes through OpenRouter to the cheapest reliable provider
 
 ## Opinions and debates: `ai-deepseek-agent`
 
-A thread-preserving wrapper over the read-only DeepSeek Harness. It inspects a
-disposable, remote-less copy of the repo; your checkout is never touched.
-Attach anything the tools cannot reach with `--file`.
+A thread-preserving wrapper over the read-only DeepSeek Harness. Its repository
+tools inspect a disposable, remote-less copy of the repo. The harness process
+receives an OpenRouter credential for API calls. Attach anything the repository
+tools cannot reach with `--file`.
 
 ```bash
 ai-deepseek-agent send "<brief>" [--file plan.md]                 # prints SESSION_ID
@@ -25,15 +26,21 @@ ai-deepseek-agent show <session-id> | list
 ai-deepseek-agent doctor --live                                  # one real OpenRouter turn
 ```
 
-The direct-account modes (`--review`, `--governed-verdict`, `--system`,
-`--repo-tools`, `balance`, `store-key`) are retired; formal reviews run through
-the review rotation. A nonzero exit is incomplete evidence, never approval.
+The direct-account flags (`--review`, `--governed-verdict`, `--system`,
+`--repo-tools`) are retired. Use the review rotation for formal reviews.
+A nonzero exit is incomplete evidence, never approval.
 
 ## Implementation: `ai-second-opinion deepseek implement`
 
-DeepSeek edits files in a private copy with no remote, through OpenCode on the
-same OpenRouter model; you apply and ship it. `ai-deepseek` now only forwards
-`doctor`.
+Use this route only when the user has authorized delegating file edits and the
+session's rules permit it. A request for an opinion authorizes only the read-only
+route.
+
+The OpenCode implementation profile enables file edits and disables shell and
+web-fetch tools. OpenCode receives the OpenRouter credential in its environment
+and makes network requests to OpenRouter. The remote-less copy provides a
+separate working directory. Follow any filesystem and credential isolation
+requirements of the calling environment. `ai-deepseek` now only forwards `doctor`.
 
 ```bash
 ai-second-opinion deepseek implement <task> --repo <path> --prompt-file <brief>
@@ -80,7 +87,7 @@ Never read DeepSeek's answer before writing your position, fold because it
 sounds confident, soften its disagreement, run a debate with write access, or
 report "we agree" when you are still split.
 
-## Brief content — the other model gets nothing but this
+## Brief content
 
 DeepSeek starts with **zero knowledge of this session**. Standard: **a
 stranger who walked in this morning could make the right call from the brief
