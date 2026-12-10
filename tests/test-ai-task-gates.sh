@@ -804,6 +804,7 @@ sed -i 's/^rem source-hash=.*/rem source-hash=bad/' "$empty_launcher.cmd"
 check 'tampered receipt refuses maintenance' \
   "rc 3 '$TMP/empty-release' check --before deploy $empty_proof"
 sed -i "s/^rem source-hash=.*/rem source-hash=$empty_hash/" "$empty_launcher.cmd"
+cp "$empty_launcher" "$TMP/windows-receipt"
 rm "$empty_launcher.cmd"
 check 'missing receipt refuses maintenance' \
   "rc 3 '$TMP/empty-release' check --before deploy $empty_proof"
@@ -815,6 +816,7 @@ rem source-hash=$empty_hash
 set "HOME=$HOME"
 "$PROGRAMFILES\Git\bin\bash.exe" "$TMP/empty-release/bin/ai-task-gates" %*
 EOF
+cp "$empty_launcher.cmd" "$TMP/windows-receipt.cmd"
 rm "$empty_launcher" "$empty_launcher.cmd"
 ln -s "$TMP/empty-release/bin/ai-task-gates" "$empty_launcher"
 mkdir -p "$TMP/empty-etc"
@@ -839,6 +841,23 @@ git -C "$TMP/empty-release" commit -qm 'early pulled update'
 git -C "$TMP/empty-release" update-ref refs/remotes/origin/main HEAD
 ( cd "$TMP/empty-release" && "$GATES" start --class installation ) >/dev/null
 check 'late declaration after early pull cannot claim an older source receipt' \
+  "rc 3 '$TMP/empty-release' check --before deploy $empty_proof"
+rm "$empty_launcher"
+cp "$TMP/windows-receipt" "$empty_launcher"
+cp "$TMP/windows-receipt.cmd" "$empty_launcher.cmd"
+check 'authentic older Windows receipt permits ordinary source-only recovery' \
+  "rc 0 '$TMP/empty-release' check --before deploy $empty_proof"
+sed -i "s/source-hash=$empty_hash/source-hash=$(printf '%064d' 0)/" "$empty_launcher" "$empty_launcher.cmd"
+check 'wrong committed gate hash refuses Windows source-only recovery' \
+  "rc 3 '$TMP/empty-release' check --before deploy $empty_proof"
+cp "$TMP/windows-receipt" "$empty_launcher"
+cp "$TMP/windows-receipt.cmd" "$empty_launcher.cmd"
+jq '.paths += [{glob:"README.md",class:"reviewer-safety"}]' "$ROOT/.ai-devops/task-gates.json" > "$TMP/empty-release/.ai-devops/task-gates.json"
+git -C "$TMP/empty-release" add .ai-devops/task-gates.json
+git -C "$TMP/empty-release" commit -qm 'protect an early-pulled path'
+git -C "$TMP/empty-release" update-ref refs/remotes/origin/main HEAD
+( cd "$TMP/empty-release" && "$GATES" start --class installation ) >/dev/null
+check 'reviewer-safety delta refuses ordinary Windows source-only recovery' \
   "rc 3 '$TMP/empty-release' check --before deploy $empty_proof"
 unset AI_DEVOPS_ETC
 if [ -n "$saved_programfiles" ]; then export PROGRAMFILES="$saved_programfiles"; else unset PROGRAMFILES; fi
