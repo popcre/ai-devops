@@ -78,4 +78,4 @@ jobs:
           esac
           bash tools/ci/report-scheduled-failure.sh \
             --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL" \
-            --per-test --results "runner-label-scan=$result"
+            --per-test --no-pr --results "runner-label-scan=$result"

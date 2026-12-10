@@ -16,8 +16,8 @@
 #     --per-test [--results "job=conclusion ..."] \
 #     [--pr-number N --head-sha SHA | --no-pr] [--event NAME]
 #
-# --no-pr is for scheduled sweeps that have no pull request (ghost-run-sweep):
-# the issue is keyed on its title alone.
+# --no-pr is for scheduled sweeps that have no pull request (e.g. ghost-run-sweep,
+# runner-label-scan): the issue is keyed on title plus the scheduled-source line.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -73,21 +73,22 @@ fi
 if [ "$PER_TEST" -eq 1 ]; then
   if [ "$NO_PR" -eq 1 ]; then
     [ -z "$PR_NUMBER$HEAD_SHA" ] || die '--no-pr cannot be combined with --pr-number or --head-sha'
-    pr_line=""
     source_lines="Source: scheduled run (no pull request)"
+    match_line="$source_lines"
   else
     [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] ||
       die 'per-test reporting requires a valid PR number and full head SHA (or --no-pr)'
     pr_line="PR: https://github.com/${REPO}/pull/${PR_NUMBER}"
+    match_line="$pr_line"
     source_lines="$pr_line
 Head SHA: \`$HEAD_SHA\`"
   fi
 
   find_ci_red_issue() {
     gh api --paginate "repos/$REPO/issues?state=open&labels=ci-red&per_page=100" |
-      jq -r --arg title "ci-red: $1" --arg pr "$pr_line" '
+      jq -r --arg title "ci-red: $1" --arg match "$match_line" '
         .[] | select(.pull_request == null and .title == $title and
-          ($pr == "" or ((.body // "") | split("\n") | index($pr) != null))) | .number' | sed -n '1p'
+          (((.body // "") | gsub("\r"; "") | split("\n") | index($match)) != null)) | .number' | sed -n '1p'
   }
 
   green_count() {

@@ -163,7 +163,7 @@ for source in "unknown $HEAD_SHA" "7 unknown"; do
   check "invalid source $pr $sha cannot open an orphan" "test '$rc' = 1 && ! grep -q 'issue create' '$LOG'"
 done
 
-# Scheduled sweeps (ghost-run-sweep) have no PR: --no-pr keys on title alone.
+# Scheduled sweeps (ghost-run-sweep, runner-label-scan) have no PR: --no-pr keys on title plus scheduled-source line.
 : > "$LOG"
 rc=0
 GH_FIXTURE_ISSUE='' bash "$CMD" --run-url example/16 --repo o/r --per-test --no-pr \
@@ -173,9 +173,57 @@ check "--no-pr opens a ci-red issue for a scheduled sweep" \
 
 : > "$LOG"
 rc=0
-GH_FIXTURE_JOB='ghost-run-sweep' GH_FIXTURE_ISSUE=42 bash "$CMD" --run-url example/17 --repo o/r \
+GH_FIXTURE_JOB='ghost-run-sweep' GH_FIXTURE_ISSUE=42 \
+  GH_FIXTURE_BODY='Source: scheduled run (no pull request)' \
+  bash "$CMD" --run-url example/17 --repo o/r \
   --per-test --no-pr --results 'ghost-run-sweep=success' >"$TMP/nopr-green" 2>&1 || rc=$?
-check "--no-pr clean sweep records a green run on the existing issue" \
+check "--no-pr clean sweep records a green run on the existing scheduled issue" \
+  "test '$rc' = 0 && grep -q 'issue comment 42' '$LOG'"
+
+: > "$LOG"
+rc=0
+GH_FIXTURE_JOB='ghost-run-sweep' GH_FIXTURE_ISSUE=42 GH_FIXTURE_GREEN_COUNT=3 \
+  bash "$CMD" --run-url example/17b --repo o/r \
+  --per-test --no-pr --results 'ghost-run-sweep=success' >"$TMP/nopr-pr-safe" 2>&1 || rc=$?
+check "--no-pr green run ignores a same-title PR-sourced issue" \
+  "test '$rc' = 0 && ! grep -q 'issue comment 42' '$LOG' && ! grep -q 'issue close 42' '$LOG'"
+
+: > "$LOG"
+rc=0
+GH_FIXTURE_JOB='ghost-run-sweep' GH_FIXTURE_ISSUE=42 \
+  bash "$CMD" --run-url example/17c --repo o/r \
+  --per-test --no-pr --results 'ghost-run-sweep=failure' >"$TMP/nopr-pr-new" 2>&1 || rc=$?
+check "--no-pr failure opens a new issue instead of updating a same-title PR issue" \
+  "test '$rc' = 0 && grep -q 'issue create' '$LOG' && ! grep -q 'issue comment 42' '$LOG'"
+
+: > "$LOG"
+rc=0
+mixed_issues="$(jq -n '[
+  {number: 42, title: "ci-red: ghost-run-sweep", body: "PR: https://github.com/o/r/pull/7"},
+  {number: 43, title: "ci-red: ghost-run-sweep", body: "Source: scheduled run (no pull request)"}
+]')"
+GH_FIXTURE_ISSUES="$mixed_issues" GH_FIXTURE_GREEN_COUNT=3 \
+  bash "$CMD" --run-url example/17d --repo o/r \
+  --per-test --no-pr --results 'ghost-run-sweep=success' >"$TMP/nopr-mixed-issues" 2>&1 || rc=$?
+check "--no-pr closes only the scheduled issue when a same-title PR issue exists" \
+  "test '$rc' = 0 && grep -q 'issue comment 43' '$LOG' && grep -q 'issue close 43' '$LOG' && ! grep -q 'issue comment 42' '$LOG' && ! grep -q 'issue close 42' '$LOG'"
+
+: > "$LOG"
+rc=0
+GH_FIXTURE_JOB='ghost-run-sweep' GH_FIXTURE_ISSUE=43 \
+  GH_FIXTURE_BODY=$'Source: scheduled run (no pull request)\r\nDetails' \
+  bash "$CMD" --run-url example/17e --repo o/r \
+  --per-test --no-pr --results 'ghost-run-sweep=success' >"$TMP/nopr-crlf" 2>&1 || rc=$?
+check "--no-pr matches scheduled-source line with CRLF line endings" \
+  "test '$rc' = 0 && grep -q 'issue comment 43' '$LOG'"
+
+: > "$LOG"
+rc=0
+GH_FIXTURE_ISSUE=42 \
+  GH_FIXTURE_BODY=$'PR: https://github.com/o/r/pull/7\r\nDetails' \
+  bash "$CMD" --run-url example/17f --repo o/r \
+  --per-test --results 'linux-offline=success' --pr-number 7 --head-sha "$HEAD_SHA" >"$TMP/pr-crlf" 2>&1 || rc=$?
+check "PR mode matches PR line with CRLF line endings" \
   "test '$rc' = 0 && grep -q 'issue comment 42' '$LOG'"
 
 : > "$LOG"
@@ -183,6 +231,11 @@ rc=0
 bash "$CMD" --run-url example/18 --repo o/r --per-test --no-pr --pr-number 7 --head-sha "$HEAD_SHA" \
   --results 'ghost-run-sweep=failure' >"$TMP/nopr-mixed" 2>&1 || rc=$?
 check "--no-pr refuses a PR source" "test '$rc' = 1 && ! grep -q 'issue create' '$LOG'"
+
+for wf in "$ROOT/.github/workflows/ghost-run-sweep.yml" "$ROOT/.github/workflows/runner-label-scan.yml"; do
+  check "scheduled workflow $(basename "$wf") passes --per-test --no-pr" \
+    "grep -Fq 'report-scheduled-failure.sh' '$wf' && grep -Fq -- '--per-test' '$wf' && grep -Fq -- '--no-pr' '$wf'"
+done
 
 printf 'report-ci-red: %d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
