@@ -1,8 +1,8 @@
 ---
-summary: Plan to rebuild the edge-dev3 runner heartbeat as one shared note published by a git push (no GitHub API calls) and turn it back on; nothing built yet.
+summary: Completed plan for the edge-dev4 shared-note runner heartbeat published via git push (PRs #3305, #3311; #2346 closed).
 kind: plan
 status: done
-read-when: Rebuilding or re-enabling the edge-dev3 runner heartbeat, or fixing issue 2346
+read-when: Historical record or debugging the edge-dev4 shared-note runner heartbeat (#2346)
 ---
 
 # Implementation plan — edge-dev3 heartbeat as one quiet shared note (popcre/ai-devops#2346)

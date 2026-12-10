@@ -14,7 +14,16 @@ ok()  { pass=$((pass + 1)); printf '  ok   %s\n' "$1"; }
 bad() { fail=$((fail + 1)); printf '  FAIL %s\n' "$1"; }
 check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1"; fi; }
 
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+TMP="$(mktemp -d)"
+SLOW_PID=""
+cleanup() {
+  if [ -n "${SLOW_PID:-}" ]; then
+    kill "$SLOW_PID" 2>/dev/null || true
+    wait "$SLOW_PID" 2>/dev/null || true
+  fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
 
 # --- ai_test_fingerprint -----------------------------------------------------
 mkdir -p "$TMP/d"
@@ -57,14 +66,11 @@ check "a never-moving signal is blamed on the test, not on the code under test" 
 # The genuine hang: the signal proved it can move, then stopped. That message
 # must be different from the one above, because the remedy is different.
 : > "$TMP/half"
-# The writer waits until the first fingerprint has been taken, so a slow
-# process start (Windows under load) can neither land the write before the
-# baseline nor push it past the stall window.
-( until [ -f "$TMP/half.go" ]; do sleep 0.1; done; echo x >> "$TMP/half" ) &
-HALF_PID=$!
+# Advance once on the first condition check (after baseline capture),
+# then stop. Avoids any background waiter that can hang or race.
 poll_until_progress 5 'a fixture that advanced then stopped' \
-  "ai_test_fingerprint '$TMP/half'; touch '$TMP/half.go'" "false" 2>"$TMP/half.err"
-wait "$HALF_PID" 2>/dev/null
+  "ai_test_fingerprint '$TMP/half'" \
+  "if [ ! -s '$TMP/half' ]; then echo x >> '$TMP/half'; fi; false" 2>"$TMP/half.err"
 check "a fixture that advanced then stopped is reported as a stall, not a test defect" \
   "grep -q 'it advanced, then nothing changed' '$TMP/half.err' && ! grep -q 'defect in the TEST' '$TMP/half.err'"
 
@@ -92,6 +98,7 @@ poll_until_progress 3 'a slow but advancing fixture' \
   "ai_test_fingerprint '$TMP/slow'" "test -f '$TMP/slow-done'"
 RC=$?
 wait "$SLOW_PID" 2>/dev/null
+SLOW_PID=""
 check "a fixture that keeps advancing is not failed by the stall window" "test '$RC' -eq 0"
 
 # --- poll_until_progress: runaway backstop ----------------------------------

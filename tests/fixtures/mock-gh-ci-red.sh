@@ -17,9 +17,12 @@ case "$1 $2" in
         touch "$GH_LOOKUP_FAIL_ONCE"
         exit 1
       fi
-      if [ -n "${GH_FIXTURE_ISSUE:-}" ]; then
+      if [ -n "${GH_FIXTURE_ISSUES:-}" ]; then
+        printf '%s\n' "$GH_FIXTURE_ISSUES"
+      elif [ -n "${GH_FIXTURE_ISSUE:-}" ]; then
         jq -n --argjson number "$GH_FIXTURE_ISSUE" --arg job "${GH_FIXTURE_JOB:-linux-offline}" \
-          '[{number: $number, title: ("ci-red: " + $job), body: "PR: https://github.com/o/r/pull/7"}]'
+          --arg body "${GH_FIXTURE_BODY:-PR: https://github.com/o/r/pull/7}" \
+          '[{number: $number, title: ("ci-red: " + $job), body: $body}]'
       else
         echo '[]'
       fi

@@ -6,7 +6,7 @@ Read this first. A new or moved document needs the four-key header; then run `ai
 
 - GitHub outage recovery, shared PR status and check delays: read the [pilot STATUS](plan_github-continuity-pilot.md) first.
 - Retire superseded skills or remove duplicate dotfiles sync work: read the [cleanup plan STATUS](plan_skill-dotfiles-cleanup.md) first.
-- Runner heartbeat rebuild (former edge-dev3 runners, now edge-dev4 WSL) (one shared note, timer currently off): [plan and STATUS](plan_heartbeat-shared-note.md).
+- Runner heartbeat (edge-dev4 WSL, one shared note; done): [plan and STATUS](plan_heartbeat-shared-note.md).
 - Ghost-run escape (LANE_EPOCH): [plan and STATUS](plan_ghost-run-epoch.md).
 - DeepSeek reviewer consolidation: [plan and STATUS](plan_deepseek-harness-openrouter.md).
 - Reviewer savings without quality loss: [plan and STATUS](plan_reviewer-quality-cost.md).
