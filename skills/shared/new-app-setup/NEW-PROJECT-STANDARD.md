@@ -411,6 +411,13 @@ Preferred model configuration should be centralized.
 
 Do not scatter model IDs throughout the codebase.
 
+### Bake-off test data
+
+Give the repository a discoverable home for bake-off test data under
+`evals/bakeoffs/` or its existing evaluation directory. Record the test inputs,
+expected answers, settings, scores, and decision. Keep sensitive inputs and raw
+outputs in approved private storage, and put only safe evidence in the repository.
+
 ### Never modify a running container
 
 Code change path:
