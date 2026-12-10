@@ -1,5 +1,17 @@
 #!/usr/bin/env python3
-"""Offline unit tests for tools/supabase_capacity_restart_profile.py."""
+"""Offline unit tests for tools/supabase_capacity_restart_profile.py.
+
+Before updating a source pin, confirm that the reviewed shared-db change
+has landed and that the pinned files at the fetched origin/main match the
+reviewed source. In a shared-db checkout, hash the committed bytes with Bash:
+
+    set -o pipefail
+    git show "<reviewed-commit>:<source-path>" | sha256sum
+    git show "origin/main:<source-path>" | sha256sum
+
+Check every path in the installed profile and record the reviewed source
+commit and PR in the pin-update commit message.
+"""
 import hashlib
 from pathlib import Path
 import sys
@@ -47,6 +59,21 @@ def make_fixture():
 
 
 class TestSupabaseCapacityRestartProfile(unittest.TestCase):
+    def test_installed_pins_match_verified_shared_db_source(self):
+        # Issue #2747 verified these blobs at popcre/shared-db main
+        # commit 2e5c0fbc13a01103e470ca4184a7bc98db7f4b37.
+        profile = mod.parse(mod.PROFILE.read_text(encoding="utf-8"))
+        pins = profile["source_files"]
+        self.assertEqual(set(pins), mod.SOURCE_FILES)
+        self.assertEqual(
+            pins["scripts/apply_pgss_capacity_restart.py"],
+            "4628d80036606d8982d44010007b3f8e77f95ef3459dc7897a7b4a508a635b8c",
+        )
+        self.assertEqual(
+            pins["config/pgss-capacity-restart.json"],
+            "d3835b5b57c02f1217a41c5762e1d34a05f0a31102090106ef70dc3528fcf94c",
+        )
+
     def test_qualifies_both_modes_on_linux_and_windows(self):
         for platform in ("linux", "win32"):
             for mode in ("preview_only", "preview_and_production"):
