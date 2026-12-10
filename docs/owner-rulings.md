@@ -396,3 +396,12 @@ Code harness for Muse. No tested headless review path exists on either yet
 (`bin/ai-zcode` carries no reviewer mode), so both reviews still run on the
 pinned OpenCode engine with the same models and subscriptions until that
 path is built and proven.
+
+## 2026-12-10 — bake-off evidence in every repository
+
+Verbatim: "this repo (and every repo) should have a place where we store bake-off test data. this should all be recorded."
+
+Current rule: give comparisons a discoverable home in the repository's existing
+evaluation directory or `evals/bakeoffs/`. Record inputs, expected answers,
+settings, results, and decisions. Put sensitive source material and raw outputs
+in approved private storage and record only safe evidence in the repository.

@@ -208,6 +208,8 @@ rulings, verbatim: `docs/owner-rulings.md`.
 - Reuse the repository's shared plans, workflows, harnesses, and provider
   helpers before adding another copy. Any new shared artifact needs an explicit owner, necessity, and consolidation or retirement path.
 
+- **Bake-off evidence:** each repository keeps a discoverable home for model or tool comparisons. Reuse the existing evaluation directory or use `evals/bakeoffs/`. Record the inputs, expected answers, scores, settings, and decision. Keep sensitive inputs and raw outputs in approved private storage.
+
 ## Work discipline
 
 - Scratch files go under `$TMPDIR`. Long output goes to a file; return only
