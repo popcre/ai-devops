@@ -7,21 +7,23 @@ Window requested: 2026-12-03 to 2026-12-10. Method: same workflow-run listing as
 
 **Window caveat.** The API returned its 1,000-run cap for both repositories. For
 ai-devops the 1,000 runs cover 2026-12-05 02:11Z to 2026-12-10 11:45Z (about 5.4
-days), not the full seven. Counts below are for the runs returned.
+days). The shared-db sample's start time was not recorded. Neither listing
+establishes seven-day coverage.
 
 ## Verdict
 
-**1 of 10 targets measured as PASS, 5 FAIL, 4 NOT MEASURED.** The box in #2367 stays unticked.
+**0 confirmed passes, 2 confirmed misses, 4 sample observations, 4 not measured.**
+The box in #2367 stays unticked.
 
 | # | Measure | Target | Measured | Result |
 |---|---|---|---|---|
-| 1 | ai-devops merge-queue `verify` runs green | ≥90% | 8 of 111 completed merge_group runs green (7.2%) | FAIL |
-| 2 | Merged PRs with a failed check | <10%, each owned | 6 of 20 most recent merged PRs (30%) had a failed check on their head | FAIL |
-| 3 | `review-fixer` share of ai-devops runs | <15% | 221 of 1,000 (22.1%) | FAIL |
+| 1 | ai-devops merge-queue `verify` runs green | ≥90% | 8 of 111 completed merge_group runs green (7.2%) | SAMPLE ONLY |
+| 2 | Merged PRs with a failed check | <10%, each owned | 6 of 20 most recent merged PRs (30%) had a failed check on their head | SAMPLE ONLY |
+| 3 | `review-fixer` share of ai-devops runs | <15% | 221 of 1,000 (22.1%) | SAMPLE ONLY |
 | 4 | Open fixer PRs older than 48h, shared-db | 0 | 1 open "Fix review finding" PR, older than 48h | FAIL |
 | 5 | Advisory logs saying REFUSED on merged change | 0 | not sampled this run | NOT MEASURED |
-| 6 | Merged migration not live after 24h, no owner | 0 | Migration Ledger Drift 14 of 14 green; no drift report | PASS |
-| 7 | Good production apply marked red | 0 | 6 Shared Supabase Migrations failures in window; logs not read to classify | NOT MEASURED |
+| 6 | Merged migration not live after 24h, no owner | 0 | Migration Ledger Drift 14 of 14 green in the capped sample; no drift report in that sample | SAMPLE ONLY |
+| 7 | Good production apply marked red | 0 | 6 Shared Supabase Migrations failures in the capped sample; logs not read to classify | NOT MEASURED |
 | 8 | shared-db workflow count | <35 | 60 workflow files on main | FAIL |
 | 9 | "Blocked" with reason unnamed, ten waits | 0 | not sampled this run | NOT MEASURED |
 | 10 | Live version mismatch unnoticed | detected in deploy run | deploy-proof runs live in app repos, not read this run | NOT MEASURED |
@@ -37,4 +39,6 @@ days), not the full seven. Counts below are for the runs returned.
 
 ## Follow-ups
 
-One issue per missed target, in the owning repository: 1, 2, 3 in popcre/ai-devops; 4, 8 in popcre/shared-db. Targets 5, 7, 9, 10 need a sampled read in a session with deploy and log access.
+- Target 4 reopens step 0.1. The confirmed stale shared-db fixer PR is recorded under the [CI process tracker #2367](https://github.com/popcre/ai-devops/issues/2367) in the plan. A dedicated shared-db follow-up issue still needs to be recorded.
+- Target 8 reopens step 2.9. The confirmed workflow-count miss is recorded under the [CI process tracker #2367](https://github.com/popcre/ai-devops/issues/2367) in the plan. A dedicated shared-db follow-up issue still needs to be recorded.
+- Remeasure targets 1, 2, 3, and 6 for the full window. Targets 5, 7, 9, and 10 need evidence from a session with deploy and log access.
