@@ -41,14 +41,14 @@ Existing issues reused: [#961](https://github.com/popcre/ai-devops/issues/961)
 |---|---|---|
 | `2026-08-21T1122Z-edge-dev-codex-reviewer-repair-plans.md` | 1676 | 3 of 9 linked repair plans still have open STATUS rows (DeepSeek step 6, Grok step 7, GLM 4–5) |
 | `2026-08-25T1600Z-edge-dev-claude-reviewer-cache-efficiency.md` | 1677 | `plan_reviewer-cache-efficiency.md` steps 2.1–2.3, 4.1 still open |
-| `2026-09-07T1800Z-edge-dev-codex-reviewer-residual-failures.md` | 1678 | named local incident IDs still partially-resolved/OPEN |
+| [September 7 residual failures](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-09-07T1800Z-edge-dev-codex-reviewer-residual-failures.md) | 1678 | Named incident IDs were partially resolved or open at retargeting |
 | `2026-09-28T1125Z-edge-dev3-codex-warpbuild-azure-byoc.md` | 961 | #961 already owns WarpBuild Azure BYOC setup/canary/migration |
 | `2026-09-28T2218Z-edge-dev-mimo-pop-ai-watchers-write-permissions.md` | 1679 | installations still on old read-only grant; handoff itself asked for this issue |
-| `2026-10-05T2205Z-edge-dev-mimo-reviewer-issues-after-watchdog.md` | 1678 | same open `.ai/reviewer-issues/` repair need as the 2026-09-07 residuals (deliberate shared tracker; both flip to SUCCESSOR REVIEW when #1678 closes) |
+| [October 5 post-watchdog incidents](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-10-05T2205Z-edge-dev-mimo-reviewer-issues-after-watchdog.md) | 1678 | Same reviewer-log repair backlog as the September 7 residuals |
 | `2026-10-07T2335Z-edge-dev3-claude-actions-minutes-reduction.md` | 1680 | parent #1464 closed 2026-10-08 while plan STATUS is still all open |
 | `2026-10-13T1126Z-edge-dev-mimo-housekeeping-leftover-triage.md` | 1661 | #1661 is the housekeeping leftover-triage tracking issue for this work |
 
-None of these are deleted in this change.
+This batch retained these files at retargeting. The two #1678 briefs were later removed from the working tree in #2797. For their remaining incident reconciliation, use the [#1678 wrap-up](../HANDOFF.d/2026-10-22T0530Z-edge-dev-mimo-1678-wrapup-complete.md) and the pinned inventories above.
 
 ---
 

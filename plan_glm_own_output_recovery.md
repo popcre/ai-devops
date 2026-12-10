@@ -21,7 +21,7 @@ Second SECURITY REJECT at509b63a2ba781454d69ac06da004fe8d722c773d is also preser
 | D own-output recovery and pinned fixture | source prepared; final-head proof open | actual pinned isolated fixture reconstructs all nine pages byte-exact and denies another session; no provider or production origin |
 | E review, shipping, installation, original capability | open | #1791 live-proof checklist remains unchecked |
 
-Next: freeze candidate, run final exact-head relevant suites when the same-host CI collision gate clears, then obtain assigned non-GLM SECURITY review. Existing shared service and old sessions remain untouched. [Coordination baton](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-10-16T0234Z-edge-dev3-codex-glm-own-output.md) links back here. Root HANDOFF.md stays unchanged.
+Resume on [#1791](https://github.com/popcre/ai-devops/issues/1791). The [October 16 preparation record](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-10-16T0234Z-edge-dev3-codex-glm-own-output.md) identifies the candidate branch, immutable base and prior rejected heads. Reconcile the candidate with current upstream and repository policy, then freeze the head and run the relevant regression suites after checking for a same-host CI collision. Record the proof against the live checklist in row E.
 
 ### Provider-success readiness before protected activation
 
