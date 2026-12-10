@@ -45,6 +45,11 @@ Albert is a business owner, not a programmer. Write every reply for him.
 
 ## When something goes wrong
 
+- Load `two-failed-attempts-diagnosis` when two distinct evidence-based attempts
+  leave the same symptom unresolved or focused checks produce a material
+  contradiction you cannot resolve. Consider one independent read-only diagnosis
+  if authorized. Keep ownership of the repair and verification. First failures,
+  missing authority, owner decisions, and external waits use their normal routes.
 - **Preserve the capability.** Repair broken tools or services; never remove,
   disable, bypass, or replace them instead.
 - A repair is complete only when the reported problem is gone and the original capability still works.

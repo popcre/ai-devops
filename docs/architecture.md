@@ -106,14 +106,14 @@ ai-run-task run <run-directory>
 Run/review artifacts (`.ai/runs/`, `.ai/reviews/`) are created **inside the
 target application repo**, not in this toolkit repo, and are git-ignored.
 
-## Planned reviewer-assisted problem solving
+## Reviewer-assisted problem solving
 
-Issue #198 will add a provider-neutral route for a Claude or Codex session that
-has exhausted multiple evidence-based diagnostic attempts. The implementation
-contract, safety boundaries, tests, and live-installation gates are in the
+The Claude Code and Codex global templates route repeated evidence-based failures
+and unresolved evidence contradictions to
+[`two-failed-attempts-diagnosis`](../skills/shared/two-failed-attempts-diagnosis/SKILL.md).
+An authorized diagnostic second opinion is advisory. The remaining implementation
+and live-installation work for issue #198 is tracked in the
 [`reviewer-assisted problem-solving plan`](../plan_reviewer-assisted-problem-solving.md).
-Until its STATUS table proves completion, existing provider skills remain the
-only implemented route; do not infer proactive selection from this pointer.
 
 ## Reviewer investigation mode (advisory)
 

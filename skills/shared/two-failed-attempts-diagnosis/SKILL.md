@@ -1,11 +1,12 @@
 ---
 name: two-failed-attempts-diagnosis
-description: Use when the same technical symptom remains after two separately evidenced diagnostic or repair attempts and the request explicitly asks one outside reviewer for a read-only diagnosis while the primary session retains ownership.
+description: Routes a stuck technical diagnosis when the same symptom survives two distinct evidence-based diagnostic or repair attempts, or focused checks produce an unresolved material contradiction. Considers one authorized read-only diagnostic second opinion. Excludes routine review, named-provider requests, missing authority, external waits, owner decisions, and reviewer-tool failures.
 ---
 
 # Reviewer-assisted problem solving
 
-Use one healthy external reviewer as a bounded diagnostic partner. The primary
+When an independent diagnosis is authorized, use one healthy external reviewer
+as a bounded diagnostic partner. The primary
 session keeps ownership of diagnosis, implementation, verification, and delivery.
 This is advisory problem solving, never formal approval.
 
@@ -56,8 +57,10 @@ Choose a different model or provider from the struggling primary session when
 possible. Consult current health and quarantine evidence and run the provider's
 existing preflight through its wrapper or skill. Do not invent a ranking and do
 not fan out. Load and obey exactly one existing provider-specific skill, such as
-`ask-codex`, `ask-glm`, `ask-muse`, `ask-antigravity`, or `ask-deepseek` —
-the only five reviewers (owner ruling 2026-12-08).
+[`ask-codex`](../ask-codex/SKILL.md), [`ask-glm`](../ask-glm/SKILL.md),
+[`ask-muse`](../ask-muse/SKILL.md), [`ask-antigravity`](../ask-antigravity/SKILL.md),
+or [`ask-deepseek`](../ask-deepseek/SKILL.md). These are the five eligible
+reviewers (owner ruling 2026-12-08).
 
 The reviewer stays read-only. Use its analysis, architecture, or second-opinion
 mode and a named session where supported. Do not ask for a generic verdict.

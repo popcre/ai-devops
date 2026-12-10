@@ -15,6 +15,7 @@
     "secrets-to-1password",
     "shared-db-change",
     "shared-db-handover",
-    "synology-long-running-operations"
+    "synology-long-running-operations",
+    "two-failed-attempts-diagnosis"
   ]
 }
