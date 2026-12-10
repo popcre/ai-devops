@@ -1451,6 +1451,22 @@ toolkit_source_receipt(){
   fi
 }
 
+windows_source_only_receipt(){
+  local installed_root="$1" launcher="$2" target="$3" old_hash classes class protected
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) return 1 ;; esac
+  [ ! -L "$launcher" ] && [ ! -L "$launcher.cmd" ] || return 1
+  windows_launcher_route "$installed_root/bin/ai-task-gates" "$launcher" || return 1
+  [ -n "$WINDOWS_RECEIPT_SHA" ] && [ "$WINDOWS_RECEIPT_SHA" != "$target" ] || return 1
+  git -C "$installed_root" merge-base --is-ancestor "$WINDOWS_RECEIPT_SHA" "$target" 2>/dev/null || return 1
+  old_hash="$(git -C "$installed_root" show "$WINDOWS_RECEIPT_SHA:bin/ai-task-gates" 2>/dev/null | sha256sum | cut -d' ' -f1)" || return 1
+  [ "$WINDOWS_RECEIPT_HASH" = "$old_hash" ] || return 1
+  refuse_release_raw_archives 'deploy' "$WINDOWS_RECEIPT_SHA" "$target"
+  classes="$(install_release_classes "$WINDOWS_RECEIPT_SHA" "$target")" || return 1
+  while IFS=$'\t' read -r class protected; do
+    [ "$protected" != true ] && [ "$class" != reviewer-safety ] || return 1
+  done <<< "$classes"
+}
+
 cmd_check(){
   local scoped_skills_plan=""
   local action="" acknowledge="" reviewer_approval="" approval_summary="" base="" start_head="" source_changed_count=0
@@ -1647,7 +1663,9 @@ cmd_check(){
     if [ "$first_install" -eq 1 ]; then
       [ ! -e "$installed_launcher" ] && [ ! -L "$installed_launcher" ] && [ ! -e "$installed_launcher.cmd" ] || blocked 'ai-task-gates: STOP. A managed launcher already exists; this is not a first install.'
     else
-      toolkit_source_receipt "$same_root" "$installed_launcher" "$same_head" /etc/ai-devops/install-manifest.tsv || blocked 'ai-task-gates: STOP. Installed source receipt is missing or differs from the current checkout; start the gate before the next update.'
+      toolkit_source_receipt "$same_root" "$installed_launcher" "$same_head" /etc/ai-devops/install-manifest.tsv ||
+        windows_source_only_receipt "$same_root" "$installed_launcher" "$same_head" ||
+        blocked 'ai-task-gates: STOP. Installed source receipt is missing, invalid, or does not authorize this release.'
     fi
   fi
   if [ "$action" = deploy ] && [ "$first_install" -eq 1 ] && [ "$source_changed_count" -gt 0 ]; then
@@ -2122,7 +2140,7 @@ install_policy_digest(){
   printf '%s\n%s\n' "$central" "$local_rule" | sha256sum | cut -d' ' -f1
 }
 
-# A Linux install must classify the release against BOTH committed policy
+# An install must classify the release against BOTH committed policy
 # versions. A target may delete or weaken the rule that protected its source.
 install_release_classes(){
   local old="$1" target="$2" paths revision dir policy saved_policy="$POLICY_FILE" saved_consumer="$CONSUMER_FILE"
@@ -2132,7 +2150,7 @@ import sys
 items = [x.decode("utf-8", "surrogateescape") for x in sys.stdin.buffer.read().split(b"\0") if x]
 if any("\n" in x or "\r" in x for x in items): sys.exit(2)
 sys.stdout.buffer.write(("\n".join(items) + "\n").encode("utf-8", "surrogateescape"))
-')" || fail_closed 'Linux release paths cannot be represented safely.'
+')" || fail_closed 'Installation release paths cannot be represented safely.'
   [ -n "$paths" ] || return 0
   for revision in "$old" "$target"; do
     dir="$(mktemp -d)" || fail_closed 'Cannot inspect committed installation policy.'

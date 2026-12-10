@@ -324,6 +324,11 @@ writing either file.
 The full installer refreshes launchers after ordinary updates as well, so the
 next release starts from the current installed-source receipt. A source-only
 update must be followed by a full install before beginning another release.
+If the Windows source-only step already reached the pinned target, declare a
+fresh installation task at that target in the installed checkout. The deploy
+precheck verifies both launcher routes and the older committed receipt over
+the full release range. Reviewer-safety and protected changes still require
+their applicable installation route.
 For Windows four-line launchers, use the explicit
 `authorize-install --legacy-migration` route, including a reviewed cross-commit
 update. Linux legacy migration remains an unchanged-checkout operation. The
