@@ -598,13 +598,13 @@ grep -Fq 'could not verify private hub visibility' "$TMP/l2.out" ||
   fail "insteadOf fixture lost its diagnosis: $(tail -3 "$TMP/l2.out")"
 
 # --- the installed launcher is a symlink (#2818) ------------------------------
-# /usr/local/bin/ai-memory-sync points into the checkout. A root derived from
-# the link itself is /usr/local, with no memory/project-map.tsv beside it, so
-# every alias in the map is ignored and one machine folder lands in two hub
-# projects depending on how the sync was started.
+# Both launchers need the checkout root. The wrapper needs the child tool
+# there, and the child needs the project map to resolve aliases.
 mkdir -p "$TMP/launcher-bin" "$CLAUDE_A/projects/-/memory"
 if ln -s "$ROOT/bin/ai-memory-sync" "$TMP/launcher-bin/ai-memory-sync" &&
    [[ -L "$TMP/launcher-bin/ai-memory-sync" ]]; then
+  ln -s "$ROOT/bin/ai-sync-memory" "$TMP/launcher-bin/sync-target"
+  ln -s sync-target "$TMP/launcher-bin/ai-sync-memory"
   printf '# Memory index\n\n- [alias](alias.md) - fact under a mapped folder.\n' > "$CLAUDE_A/projects/-/memory/MEMORY.md"
   printf -- '---\nname: alias\ndescription: a fact in a folder the project map renames\n---\n\nfact\n' > "$CLAUDE_A/projects/-/memory/alias.md"
   # No AI_MEMORY_TOOL_ROOT here on purpose: the root must come from the link.
@@ -616,7 +616,27 @@ if ln -s "$ROOT/bin/ai-memory-sync" "$TMP/launcher-bin/ai-memory-sync" &&
   grep -Fq 'push  -  ->  memory/hetz-root' "$TMP/launcher.out" ||
     fail "launcher run ignored the project map: $(grep -E '^  (push|pull|skip) +- ' "$TMP/launcher.out" | tr '\n' ';')"
   ! grep -Eq '^  push  -  ->  memory/-$' "$TMP/launcher.out" ||
-    fail "launcher run wrote a mapped folder under its unmapped name"
+    fail "launcher preview would push a mapped folder under its unmapped name"
+  (
+    cd "$TMP"
+    CLAUDE_HOME="$CLAUDE_A" AI_MEMORY_HUB_ROOT="$HUB_A" \
+      ./launcher-bin/ai-sync-memory push --dry-run
+  ) > "$TMP/direct-launcher.out" 2>&1 ||
+    fail "copy tool through a relative launcher failed: $(tail -3 "$TMP/direct-launcher.out")"
+  grep -Fq 'push  -  ->  memory/hetz-root' "$TMP/direct-launcher.out" ||
+    fail "copy tool preview did not resolve the alias through the relative launcher"
+
+  (
+    readlink() { return 1; }
+    export -f readlink
+    for launcher in ai-memory-sync ai-sync-memory; do
+      if bash "$TMP/launcher-bin/$launcher" --dry-run > "$TMP/readlink.out" 2>&1; then
+        fail "$launcher accepted an unreadable symlink"
+      fi
+      grep -Fq "$launcher: cannot read launcher symlink" "$TMP/readlink.out" ||
+        fail "$launcher did not diagnose the unreadable symlink"
+    done
+  )
 else
   echo "SKIP: the launcher alias check needs real symlinks"
 fi
