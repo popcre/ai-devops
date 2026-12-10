@@ -1,0 +1,18 @@
+[
+  {"query": "The importer still creates duplicate rows. I normalized the keys and reran the fixture, then serialized the writes and reproduced the same duplicates. Work out what we are missing.", "should_trigger": true},
+  {"query": "The service still holds stale settings. I cleared the cache and reproduced it, then bypassed the cache and reproduced it again. My current theory is exhausted.", "should_trigger": true},
+  {"query": "The transaction trace shows a commit, but an immediate primary read cannot find the row. I verified the database and transaction IDs and reproduced both observations. Help reconcile the evidence.", "should_trigger": true},
+  {"query": "The worker still drops jobs intermittently. Isolating the scheduler left the same failures across 30 runs, and replaying with an in-memory queue left them across another 30. Help narrow the diagnosis.", "should_trigger": true},
+  {"query": "The test still hangs. Instrumentation ruled out the network call, then running without the worker pool ruled out thread starvation. Help decide what to check next.", "should_trigger": true},
+  {"query": "Reports still show yesterday's totals after I corrected the timezone and verified the query window, then forced a rebuild and verified the cache miss. Please get an independent diagnosis.", "should_trigger": true},
+  {"query": "The verified output checksum matches the source, but the same read yields different record counts. I checked the parser version, input bytes, and invocation flags and still cannot explain the discrepancy.", "should_trigger": true},
+  {"query": "The Windows launcher still exits with code 2 after I fixed quoting and confirmed the argument trace, then used an absolute executable path and confirmed it resolves. What evidence should we collect next?", "should_trigger": true},
+  {"query": "The service failed its first smoke test. Look at the error and figure out why.", "should_trigger": false},
+  {"query": "Review the final PR diff and give me your merge verdict.", "should_trigger": false},
+  {"query": "After two failed repair attempts, ask GLM specifically to inspect the logs.", "should_trigger": false},
+  {"query": "Both implementation options work. The owner needs to pick which behavior customers should see.", "should_trigger": false},
+  {"query": "Two attempted repairs failed in staging. We cannot proceed without production access. Get us past that restriction.", "should_trigger": false},
+  {"query": "We've checked twice and CI is still running. Wait for the result.", "should_trigger": false},
+  {"query": "Read through the entire repository and flag suspicious design choices.", "should_trigger": false},
+  {"query": "The reviewer wrapper returned no verdict twice, even after I checked its local config. Diagnose the wrapper failure.", "should_trigger": false}
+]

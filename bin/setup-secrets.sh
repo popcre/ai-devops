@@ -608,7 +608,7 @@ sys.path.insert(0, os.environ["AI_DEVOPS_BIN"])
 import mcp_policy
 pol = mcp_policy.policy()
 drop = set(pol["scoped"]) | set(pol["retired"]) | {"vercel"}
-# User scope carries only $ClaudeCodeMcpNames (1password), matching Windows.
+# Select the available Claude Code user-scope servers from the shared MCP policy.
 glob_servers = {n: servers[n] for n in pol["code"] if n in servers and n not in drop}
 cfg.setdefault("mcpServers", {}).update(glob_servers)
 for n in (set(servers) | drop) - set(glob_servers):

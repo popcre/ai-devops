@@ -104,6 +104,19 @@ for client in skills/shared/slm-agent-evaluate/SKILL.md skills/shared/slm-agent-
   else bad "ScaleDown skills are missing from skills/shared ($client)"; fi
 done
 
+# Existing installations get an advisory warning in either mode.
+LEGACY="$TMP/legacy"
+mkdir -p "$LEGACY/plugins"
+printf '{"version":2,"plugins":{"slm-agent@scaledown":[{"scope":"user"}]}}\n' > "$LEGACY/plugins/installed_plugins.json"
+for mode in --check --dry-run ""; do
+  args=()
+  if [[ -n "$mode" ]]; then args+=("$mode"); fi
+  out="$(LIST_OVERRIDE="$REPO_ROOT/config/claude-plugins.tsv" run "$LEGACY" "${args[@]}")"
+  check "legacy plugin ${mode:-apply}: exit 0" "$?" "0"
+  has "legacy plugin ${mode:-apply}: warns about duplication" "$out" "WARN slm-agent@scaledown is still installed"
+done
+check "legacy plugin: plugin manager not called" "$(calls "$LEGACY")" "0"
+
 echo
 echo "passed: $PASS   failed: $FAIL"
 [ "$FAIL" -eq 0 ]
