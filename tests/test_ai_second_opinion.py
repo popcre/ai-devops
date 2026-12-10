@@ -131,11 +131,29 @@ class SecondOpinion(unittest.TestCase):
         call = self.calls()[0]
         self.assertIn("second-opinion", call["args"])
         self.assertIn("zai-coding-plan/glm-5.4", call["args"])
+        args = call["args"]
+        self.assertEqual(args.count("--variant"), 1)
+        self.assertEqual(args[args.index("--variant") + 1], "high")
         self.assertNotEqual(os.path.realpath(call["cwd"]), os.path.realpath(self.repo))
         with open(os.path.join(call["cwd"], "a.txt")) as fh:
             self.assertEqual(fh.read(), "one\ntwo\n")  # uncommitted edit carried over
         self.assertTrue(os.path.exists(os.path.join(call["cwd"], "untracked.txt")))
         self.assertFalse(os.access(os.path.join(call["cwd"], "a.txt"), os.W_OK))
+
+    def test_glm_opencode_review_passes_high_variant(self):
+        with open(os.path.join(self.state, "mode"), "w") as fh:
+            fh.write("verdict")
+        head = subprocess.check_output(["git", "-C", self.repo, "rev-parse", "HEAD"], text=True).strip()
+        out = os.path.join(self.tmp, "glm.json")
+        result = subprocess.run([sys.executable, os.path.join(ROOT, "bin", "ai-review-simple"),
+                                 "--provider", "glm", "--repo", self.repo, "--base", head,
+                                 "--head", head, "--out", out],
+                                env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        args = self.calls()[0]["args"]
+        self.assertEqual(args[args.index("--model") + 1], "zai-coding-plan/glm-5.4")
+        self.assertEqual(args.count("--variant"), 1)
+        self.assertEqual(args[args.index("--variant") + 1], "high")
 
     def test_fresh_tree_gets_current_model_catalogue(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
