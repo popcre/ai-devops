@@ -240,7 +240,7 @@ class BoundedDesignFlowQATarget(ClosedRecoveryTarget):
         }))
         os.chmod(self.evidence_path, 0o600)
         target.update({
-            "fixture_prefix": f"AI-QA-20261121-{name}-abcdef12-",
+            "fixture_prefix": f"AI-QA-20261121-{name}-abcdef123456-",
             "source_head": self.head,
             "expires_at": (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "bindings": manifest_bindings,

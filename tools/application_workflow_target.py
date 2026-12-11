@@ -852,13 +852,14 @@ def common_sense_development_proof(value, root):
 
 
 def bounded_metadata(value, root, synthetic=True, maximum_hours=24,
-                     repository="popcre/designflow-backend"):
+                     repository="popcre/designflow-backend", maximum_purpose_length=40):
     """Shared source, issue, prefix and expiry checks for bounded profiles."""
     if not isinstance(value["issue"], str) or not re.fullmatch(
             r"https://github\.com/" + re.escape(repository) + r"/issues/[1-9][0-9]*", value["issue"]):
         return False
     if synthetic and (not isinstance(value["fixture_prefix"], str) or not re.fullmatch(
-            r"AI-QA-[0-9]{8}-[a-z0-9][a-z0-9-]{0,39}-", value["fixture_prefix"])):
+            rf"AI-QA-[0-9]{{8}}-[a-z0-9][a-z0-9-]{{0,{maximum_purpose_length - 1}}}-",
+            value["fixture_prefix"])):
         return False
     head = value["source_head"]
     if not isinstance(head, str) or not re.fullmatch(r"[0-9a-f]{40}", head):
@@ -981,8 +982,11 @@ def bounded_designflow_qa(value, root):
         # The issue belongs to the owning feature repository. Its exact URL and
         # the separate executable repository have already matched above.
         issue_repository = target["issue"].removeprefix("https://github.com/").split("/issues/", 1)[0]
+        # The recovery scope takes 29 characters before the separator and 12-character suffix.
+        maximum_purpose_length = 42 if name == "hts-eight-interviews-recovery" else 40
         if not bounded_metadata(value, root, maximum_hours=1,
-                                repository=issue_repository):
+                                repository=issue_repository,
+                                maximum_purpose_length=maximum_purpose_length):
             continue
         if not private_qa_bindings(value, root, target):
             continue
