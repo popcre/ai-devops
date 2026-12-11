@@ -58,8 +58,12 @@ elif script.endswith("mine.py"):
     if lock_file:
         import fcntl
         with open(lock_file, "a+") as fh:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                pass
+            else:
+                sys.exit("writer lock released during mine.py")
     print("MINE_ARGS=" + " ".join(sys.argv[2:]))
     if os.environ.get("FAKE_MINE_FAIL") == "1":
         sys.exit(7)
@@ -69,7 +73,7 @@ export AI_TRANSCRIPT_STORE_PYTHON="$work/py/python3" AI_TRANSCRIPT_STORE_LOGS="$
 run="$idir/ai-transcript-store-run"
 out="$(bash "$run" --no-publish)"; check "run wrapper succeeds with --no-publish and skips mine" '[ $? -eq 0 ] && [ ! -e "$work"/logs/mine-*.log ]'
 check "run log written, key absent" 'grep -q "no-publish" "$work"/logs/run-*.json && ! grep -rq fake-key "$work/logs" && ! printf "%s" "$out" | grep -q fake-key'
-out="$(bash "$run")"; check "normal publish run invokes mine.py without key or lock" '[ $? -eq 0 ] && grep -q "MINE_ARGS=skill-bypass" "$work"/logs/mine-*.log && grep -q -- "--repo-root $idir/repo-snapshot" "$work"/logs/mine-*.log && grep -q -- "--since-days 30 --min-sessions 3 --delta" "$work"/logs/mine-*.log'
+out="$(bash "$run")"; check "normal publish run invokes mine.py with the writer lock held and no key" 'printf "%s" "$out" | grep -q "transcript-store mine rc=0" && grep -q "MINE_ARGS=skill-bypass" "$work"/logs/mine-*.log && grep -q -- "--repo-root $idir/repo-snapshot" "$work"/logs/mine-*.log && grep -q -- "--since-days 30 --min-sessions 3 --delta" "$work"/logs/mine-*.log'
 out="$(FAKE_MINE_FAIL=1 bash "$run")"; check "mine failure does not fail build exit code" '[ $? -eq 0 ] && printf "%s" "$out" | grep -q "transcript-store mine rc=7"'
 check "run exits 1 if flock is missing from PATH" '! PATH=/nonexistent /bin/bash "$run" >/dev/null 2>&1'
 exec 8>"$work/writer.lock"; flock -n 8
@@ -84,4 +88,16 @@ check "dry-run remove changes nothing" '[ -f "$t" ] && [ -d "$idir" ]'
 bash "$inst" --remove >/dev/null
 check "remove drops timer and copies, keeps the key" '[ ! -e "$t" ] && [ ! -e "$idir" ] && [ -s "$key" ]'
 check "--check fails after remove" '! bash "$inst" --check >/dev/null'
+
+fixture="$work/checkout"
+mkdir -p "$fixture/bin" "$fixture/tools/transcript_store" "$fixture/skills/demo/__pycache__"
+cp "$inst" "$here/../bin/ai-transcript-store-run" "$fixture/bin/"
+touch "$fixture/skills/demo/"{SKILL.md,legacy.pyc,legacy.pyo,__pycache__/demo.pyc}
+check "snapshot omits skill bytecode and --check ignores it" '
+  bash "$fixture/bin/ai-install-transcript-store" --no-key --no-timer >/dev/null &&
+  [ -f "$idir/repo-snapshot/skills/demo/SKILL.md" ] &&
+  [ ! -e "$idir/repo-snapshot/skills/demo/__pycache__" ] &&
+  [ ! -e "$idir/repo-snapshot/skills/demo/legacy.pyc" ] &&
+  [ ! -e "$idir/repo-snapshot/skills/demo/legacy.pyo" ] &&
+  bash "$fixture/bin/ai-install-transcript-store" --check --no-key --no-timer >/dev/null'
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]

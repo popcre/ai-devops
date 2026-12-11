@@ -33,7 +33,6 @@ for arg in "$@"; do
 done
 "$python" "$tools/build.py" "$@" > "$log" 2> "$log_dir/run-$stamp.err"
 rc=$?
-exec 9>&-
 unset SCALEDOWN_API_KEY
 if [ "$rc" -eq 0 ] && [ "$skip_mine" -eq 0 ]; then
   mine_repo="${AI_TRANSCRIPT_STORE_REPO_ROOT:-$here/repo-snapshot}"
@@ -48,6 +47,7 @@ if [ "$rc" -eq 0 ] && [ "$skip_mine" -eq 0 ]; then
   mine_rc=$?
   echo "transcript-store mine rc=$mine_rc log=$mine_log"
 fi
+exec 9>&-
 # keep a year of run logs
 find "$log_dir" -maxdepth 1 \( -name 'run-*' -o -name 'mine-*' \) -mtime +365 -delete 2>/dev/null || true
 echo "transcript-store run rc=$rc log=$log"

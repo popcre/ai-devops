@@ -60,7 +60,7 @@ if (( check_only )); then
   fi
   diff -rq -x __pycache__ "$repo_root/tools/transcript_store" "$inst_dir/transcript_store" >/dev/null 2>&1 \
     || { echo "ERROR installed transcript_store differs from the checkout"; rc=1; }
-  diff -rq "$repo_root/skills" "$inst_dir/repo-snapshot/skills" >/dev/null 2>&1 \
+  diff -rq -x __pycache__ -x '*.py[co]' "$repo_root/skills" "$inst_dir/repo-snapshot/skills" >/dev/null 2>&1 \
     || { echo "ERROR installed repo-snapshot skills differ from the checkout"; rc=1; }
   for cfg in skill-scope.json skill-trigger-policy.json; do
     if [ -f "$repo_root/config/$cfg" ]; then
@@ -94,6 +94,8 @@ rm -rf "$inst_dir/transcript_store.old"
 rm -rf "$inst_dir/repo-snapshot.new" "$inst_dir/repo-snapshot.old"
 mkdir -p "$inst_dir/repo-snapshot.new/skills" "$inst_dir/repo-snapshot.new/config" || exit 1
 cp -r "$repo_root/skills/." "$inst_dir/repo-snapshot.new/skills/" || exit 1
+find "$inst_dir/repo-snapshot.new/skills" \( -name __pycache__ -o -name '*.py[co]' \) \
+  -prune -exec rm -rf -- {} + || exit 1
 for cfg in skill-scope.json skill-trigger-policy.json; do
   [ -f "$repo_root/config/$cfg" ] && cp "$repo_root/config/$cfg" "$inst_dir/repo-snapshot.new/config/$cfg"
 done

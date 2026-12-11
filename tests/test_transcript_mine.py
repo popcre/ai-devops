@@ -132,7 +132,10 @@ class TestMine(Base):
 
     def test_triggers_overlap(self):
         conn = make_store(self.tmp / "s.db", [])
-        flags, _ = mine.check_triggers([], self.ctx(conn), 0.5)
+        ctx = self.ctx(conn)
+        pdf = next(s for s in ctx["skills"] if s["name"] == "pdf-merge")
+        ctx["skills"].append(dict(pdf, name="manual-pdf", manual_only=True))
+        flags, _ = mine.check_triggers([], ctx, 0.5)
         self.assertEqual([f["object"] for f in flags], ["pdf-merge <> pdf-split"])
 
     def test_toolseq_patterns(self):
