@@ -25,8 +25,10 @@ self-contained and the result is never trusted blind.
 - **Looser / more autonomous coding (`gpt-6.2-sol` at `low` reasoning):**
   If the executor instead needs to handle looser coding work on its own with
   less step-by-step specification, use `gpt-6.2-sol` at `--effort low` (step
-  up to `medium` only when judgment is genuinely required). Sol and Astra remain
-  restricted to `low` and `medium`.
+  up to `medium` only when judgment is genuinely required). Sol remains
+  restricted to `low` and `medium`; **Astra (`gpt-6.2-astra`, `gpt-6-astra`)
+  is blocked completely for helper and execution work** (reserved for reviews
+  only).
 
 ## Trigger phrases
 
@@ -42,7 +44,7 @@ wraps `codex exec` so every run automatically:
 
 1. Creates an isolated linked Git worktree when `--worktree` is passed (keeping canonical checkouts landing-only).
 2. Spins up a clean disposable local PostgreSQL cluster when `--pg` is passed (exporting `DATABASE_URL`, `BRAIN_TEST_DATABASE_URL`, `TEST_DATABASE_URL`, and `PG*`, and destroying it on exit).
-3. Enforces model-aware reasoning effort: `low` / `medium` for Sol/Astra (default `gpt-6.2-sol` at `medium`, or pass `--model gpt-6-luna` / `gpt-6.1-terra` where `low`, `medium`, `high`, `xhigh`, and `max` are allowed; `none`/`minimal`/`ultra` are refused).
+3. Enforces model-aware reasoning effort and blocks Astra for execution: `low` / `medium` for Sol (default `gpt-6.2-sol` at `medium`, or pass `--model gpt-6-luna` / `gpt-6.1-terra` where `low`, `medium`, `high`, `xhigh`, and `max` are allowed; Astra models and `none`/`minimal`/`ultra` efforts are refused).
 4. Resolves the real non-junction `codex.exe` on Windows and checks for `401 token_expired` warnings.
 5. Streams concise live progress lines to stderr and saves the full event log + `-o` report under `~/.local/state/ai-devops/codex-exec/<run-id>/`.
 
@@ -112,10 +114,12 @@ Notes on the flags:
   - **Luna & Terra** (`gpt-6-luna`, `gpt-6.1-terra`, etc.): `low`, `medium`,
     `high`, `xhigh`, and `max` are allowed (`none`, `minimal`, `ultra` refused).
     Use `gpt-6-luna` at `high` as the default helper for concrete, clear steps.
-  - **Sol & Astra** (`gpt-6.2-sol`, `gpt-6.2-astra`, etc.): only `low` and
-    `medium` are allowed (`high`, `xhigh`, `max`, `none`, `minimal` refused).
-    Use `gpt-6.2-sol` at `low` when the executor must handle looser coding work
-    on its own (`medium` only if judgment is required).
+  - **Sol** (`gpt-6.2-sol`): only `low` and `medium` are allowed (`high`, `xhigh`,
+    `max`, `none`, `minimal` refused). Use `gpt-6.2-sol` at `low` when the
+    executor must handle looser coding work on its own (`medium` only if
+    judgment is required).
+  - **Astra** (`gpt-6.2-astra`, `gpt-6-astra`): **blocked completely** for
+    helper and execution work (reserved for read-only reviews only).
   - `ai-codex-exec` prints the selected model and effort in its startup banner.
 - By default `ai-codex-exec run` uses `-s workspace-write -c approval_policy="never"`.
   Pass `--full-access` (which passes `--dangerously-bypass-approvals-and-sandbox`)

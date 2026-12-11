@@ -422,3 +422,17 @@ Current rule:
 - Optional third opinions from Neon High go to GLM 5.4 high (`ask-glm`), but a
   reviewer must never bog down or stop work: if GLM stalls or is very slow,
   drop it or replace it with Muse Spark 1.3 Contributor (`ask-muse`).
+
+## 2026-12-11 (follow-up) — Block Astra for helper/execution; make Neon High default in Antigravity
+
+Verbatim, from Albert's chat: "astra should be blocked ompletely. now make this the default in antigravity for all future sessions" and (clarifying scope) "blocked only for helper and execution work while keeping Astra for reviews".
+
+Current rule:
+- Astra models (`gpt-6.2-astra`, `gpt-6-astra`, etc.) are blocked completely for
+  helper and execution work (`ai-codex-exec` and `ai-codex implement`) while
+  remaining allowed for read-only reviews and second opinions (preserving the
+  2026-12-07 review ruling).
+- The Neon High + Codex helper / non-blocking GLM→Muse workflow and Astra
+  execution block are the default for all future Antigravity sessions via
+  `templates/system/global-overrides/antigravity.append` and
+  `templates/system/AGENTS-global-antigravity.md`.

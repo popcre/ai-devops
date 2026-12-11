@@ -231,3 +231,20 @@ The public Entire trial ended November 4, 2026, 4:25 PM EST by owner decision:
 not adopted. Use GitHub only for source, checks and delivery. Do not install,
 enable or consult Entire (Trails, CLI, hooks, capture, Agents) for any task.
 Historical receipts stay on #2022; do not reopen the trial.
+
+## Antigravity default orchestration (Neon High + Codex helper)
+
+- **Default helper delegation (`codex-handoff`):** For substantial coding, ops,
+  or multi-step execution work, Neon High plans, writes clear, concrete steps
+  (exact files, edits, and verification gates), dispatches to Codex via
+  `ai-codex-exec` (`gpt-6-luna` at `high` reasoning; `xhigh` and `max` are also
+  allowed for Luna and `gpt-6.1-terra`), and verifies every result itself
+  (read report and diff, re-run gates, confirm live state).
+- **Looser autonomous coding:** When the executor must handle looser coding
+  work on its own, use `gpt-6.2-sol` at `low` reasoning (`medium` only when
+  judgment is needed). **Astra (`gpt-6.2-astra`, `gpt-6-astra`) is blocked for
+  all helper and execution work** (reserved for reviews only).
+- **Optional third opinion (non-blocking):** If Neon High wants a third opinion,
+  ask GLM 5.4 high (`ask-glm` / `ai-glm`). Never let a reviewer bog down or
+  stop work: if GLM gets stuck, fails, or is very slow, immediately drop it or
+  replace it with Muse Spark 1.3 Contributor (`ask-muse` / `ai-muse`).

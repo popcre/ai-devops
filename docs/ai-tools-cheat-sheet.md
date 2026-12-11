@@ -34,7 +34,7 @@ ai-codex-exec doctor [--live] [--model MODEL] [--effort low|medium|high|xhigh|ma
 ai-codex-exec run [--repo DIR] [--worktree] [--base REF] [--pg] [--pg-db NAMES] [--pg-extensions LIST] [--model MODEL] [--effort low|medium|high|xhigh|max] [--full-access] (--prompt-file FILE | --prompt TEXT)
 ai-codex-exec list | status RUN_ID | cleanup (RUN_ID | --all-clean) [--force]
 ```
-(`high`, `xhigh`, and `max` are allowed only for Luna/Terra models; Sol and Astra allow `low` or `medium`.)
+(`high`, `xhigh`, and `max` are allowed for Luna/Terra models; Sol allows `low` or `medium`; Astra is blocked for helper/execution work.)
 
 ## ai-review-install (`bin/ai-review-install`)
 

@@ -62,6 +62,7 @@ STATE = os.environ.get("AI_SECOND_OPINION_HOME") or os.path.expanduser(
 
 LUNA_TERRA_ALLOWED_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 LUNA_TERRA_MODEL_RE = re.compile(r"(?:^|[-_])(luna|terra)(?:$|[-_])", re.IGNORECASE)
+ASTRA_MODEL_RE = re.compile(r"(?:^|[-_])astra(?:$|[-_])", re.IGNORECASE)
 
 READ_AGENT = """---
 description: Read-only second opinion
@@ -610,12 +611,25 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
             "-c", 'approval_policy="never"']
     if sandbox == "workspace-write":
         opts += ["-c", "sandbox_workspace_write.network_access=false"]
-    model = spec.get("model") or ""
+    is_implement = meta.get("mode") == "implement"
+    if is_implement:
+        explicit_model = os.environ.get("AI_CODEX_MODEL") or ""
+        if explicit_model:
+            model = explicit_model
+            if ASTRA_MODEL_RE.search(model.strip()):
+                die(
+                    f"{provider}: model {model!r} is blocked for implementation/execution work (Astra is reserved for reviews only).",
+                    2,
+                )
+        else:
+            model = "gpt-6.2-sol"
+    else:
+        model = spec.get("model") or ""
     if model:
         opts += ["-m", model]
     # Owner rule: medium by default (raised from low 2026-12-07), low allowed,
     # never high or none on Sol/Astra; 2026-12-11 unblocks high/xhigh/max for
-    # Luna and Terra models.
+    # Luna and Terra models and blocks Astra for helper/execution work.
     effort = os.environ.get("AI_CODEX_EFFORT") or "medium"
     allowed = LUNA_TERRA_ALLOWED_EFFORTS if LUNA_TERRA_MODEL_RE.search(model.strip()) else ("low", "medium")
     if effort not in allowed:
