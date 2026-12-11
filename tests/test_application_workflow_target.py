@@ -250,6 +250,14 @@ class BoundedDesignFlowQATarget(ClosedRecoveryTarget):
             with self.subTest(scope=name):
                 self.assertEqual(self.validate(self.declaration(name)), 0)
 
+    def test_eight_interviews_cannot_expand_cases_answers_or_cost(self):
+        for field, value in (("maximum_fixtures", 9), ("maximum_answers_per_fixture", 3),
+                             ("maximum_total_cost_usd", 11), ("apply_classifications", True)):
+            candidate = self.declaration("hts-eight-interviews")
+            candidate["limits"][field] = value
+            with self.subTest(field=field):
+                self.assertEqual(self.validate(candidate), 1)
+
     def test_item_master_test_profile_suppresses_all_group_email_fanout(self):
         declaration = self.declaration("item-master-teams-delivery")
         limits = declaration["limits"]

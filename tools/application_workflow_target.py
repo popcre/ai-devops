@@ -59,6 +59,19 @@ RECOVERY_TARGET = {
 # sandbox proofs. The hashes bind private fixture IDs, recipient/group identity,
 # and cleanup IDs without placing those identifiers in GitHub source.
 DESIGNFLOW_QA_TARGETS = {
+    "hts-eight-interviews": {
+        **TARGET,
+        "issue": "https://github.com/popcre/designflow-backend/issues/794",
+        "scope": "hts-eight-interviews",
+        "routes": ["POST /findUserLoginInfo", "POST /api/hts-rag/jobs",
+                   "GET /api/hts-rag/jobs/:id", "POST /api/hts-rag/jobs/:id/answer"],
+        "limits": {
+            "maximum_fixtures": 8, "maximum_answers_per_fixture": 2,
+            "maximum_total_cost_usd": 10, "synthetic_only": True,
+            "existing_records_read_only": True, "apply_classifications": False,
+        },
+        "private_binding_keys": ["actor_sha256", "case_records_sha256", "executor_sha256"],
+    },
     "tracking-photo-removal": {
         "schema_version": 1,
         "repository": "popcre/designflow-tracking",
