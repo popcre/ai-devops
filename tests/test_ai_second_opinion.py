@@ -678,9 +678,11 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
             with self.subTest(effort=effort):
                 self.env["AI_CODEX_MODEL"] = "gpt-6.2-astra"
                 self.env["AI_CODEX_EFFORT"] = effort
-                bad = self.run_tool("codex", "implement", f"imp_astra_{effort}", "add file")
+                name = f"imp_astra_{effort}"
+                bad = self.run_tool("codex", "implement", name, "add file")
                 self.assertEqual(bad.returncode, 2)
                 self.assertIn("blocked", bad.stderr)
+                self.assertFalse((pathlib.Path(self.env["AI_SECOND_OPINION_HOME"]) / "codex" / name).exists())
 
         self.env.pop("AI_CODEX_MODEL", None)
         self.env["AI_CODEX_EFFORT"] = "medium"
