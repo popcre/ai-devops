@@ -59,6 +59,7 @@ approach.
 
 | Plans | Completion owner or durable evidence |
 |---|---|
+| [`plan_harness-sensors.md`](../plan_harness-sensors.md) | Closed [#2835](https://github.com/popcre/ai-devops/issues/2835), delivered in PR #2854. The plan STATUS records the installed-hook proof. |
 | [`plan_ghost-run-epoch.md`](../plan_ghost-run-epoch.md) | #2367 escape delivered in PR #2573; plan STATUS records post-merge verification. |
 | [`plan_windows-runner-maintenance-elevation.md`](../plan_windows-runner-maintenance-elevation.md) | Closed [#262](https://github.com/popcre/ai-devops/issues/262) (2026-10-14): source PR #560 `bdb44193`; host proofs [edge-dev-win](../tests/verification/windows-runner-maintenance-edge-dev-win-2026-10-09/README.md) and [EDGE-RUNN-ENVY](../tests/verification/windows-runner-maintenance-envy-2026-10-09/README.md); step 8 reconcile [record](../tests/verification/windows-runner-maintenance-step8-reconcile-2026-10-14/README.md). Separate runner-qualification admission remains with #963. |
 | [`plan_reviewer-spend-waste.md`](../plan_reviewer-spend-waste.md) | Parent [#1436](https://github.com/popcre/ai-devops/issues/1436) (closed): C1-C9 all done 2026-10-07 with live proof; do not redo. Locks still binding: never cap turn budgets, no silent paid-key fallback |
