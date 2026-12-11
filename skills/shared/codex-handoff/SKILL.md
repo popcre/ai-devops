@@ -149,13 +149,29 @@ gates. When Codex reports done:
 ## Optional third opinion (never let a reviewer stall work)
 
 - If Neon High wants or needs a third opinion on a plan, diff, or tricky
-  question, ask **GLM 5.4 high** via `ai-glm` (follow `ask-glm`).
+  question, prepare the read-only brief using `ask-glm` and start a named
+  **GLM 5.4 high** session in the background. Set `brief` to the brief's path
+  and `SP` to the scratchpad directory.
+
+  ```bash
+  AI_SECOND_OPINION_TIMEOUT=60 ai-glm new codex-handoff-glm --prompt-file "$brief" \
+    > "$SP/glm-opinion.log" 2>&1 &
+  ```
+
+  Continue verification immediately.
+
 - **Hard rule: never let a reviewer bog down or stop work.** Third opinions are
   advisory only. If GLM gets stuck, fails, or is very slow, immediately drop it
-  (run `ai-glm abort <name>` if a session is hanging) or replace it with **Muse
-  Spark 1.3 Contributor** via `ai-muse` (follow `ask-muse`). If Muse is also
-  slow or unavailable, drop the third opinion and proceed with your own
-  verification — never wait in a retry loop or block delivery on a reviewer.
+  (run `ai-glm abort codex-handoff-glm` if the session is hanging) or use the
+  same brief for **Muse Spark 1.3 Contributor** with the same timeout.
+
+  ```bash
+  AI_SECOND_OPINION_TIMEOUT=60 ai-muse new codex-handoff-muse --prompt-file "$brief" \
+    > "$SP/muse-opinion.log" 2>&1 &
+  ```
+
+  Continue verification immediately. If Muse is slow or unavailable, drop the
+  third opinion. Never wait in a retry loop or block delivery on a reviewer.
 
 ## Anti-patterns
 
