@@ -666,6 +666,9 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.assertEqual(self.run_tool("codex", "ask", "bad sol").returncode, 2)
 
     def test_implement_blocks_astra_and_defaults_to_sol(self):
+        # The default check must not inherit a machine's configured model.
+        self.env.pop("AI_CODEX_MODEL", None)
+        self.env.pop("AI_CODEX_EFFORT", None)
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("write")
         r = self.run_tool("codex", "implement", "imp_default", "add file")
