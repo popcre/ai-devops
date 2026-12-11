@@ -6,6 +6,7 @@ live target identity immediately before requests and retain actual acceptance.
 import json
 import pathlib
 import datetime
+import hashlib
 import hmac
 import math
 import os
@@ -55,6 +56,12 @@ RECOVERY_TARGET = {
     },
 }
 
+# Canonical SHA-256 of the sorted pair of original random determination IDs.
+# The raw identifiers remain in the private evidence file. Renewing a manifest
+# or generating a new HMAC key cannot substitute other sandbox records.
+HTS_EIGHT_INTERVIEWS_RECOVERY_IDS = "88e3883ac74b206fe6971078edc32d44a0170245828965a385461dbbbf59f128"
+
+
 # These time-limited declarations authorize only the existing DesignFlow
 # sandbox proofs. The hashes bind private fixture IDs, recipient/group identity,
 # and cleanup IDs without placing those identifiers in GitHub source.
@@ -77,6 +84,24 @@ DESIGNFLOW_QA_TARGETS = {
             "existing_records_read_only": True, "apply_classifications": False,
         },
         "private_binding_keys": ["actor_sha256", "case_records_sha256", "executor_sha256"],
+    },
+    "hts-eight-interviews-recovery": {
+        **TARGET,
+        "issue": "https://github.com/popcre/designflow-backend/issues/794",
+        "scope": "hts-eight-interviews-recovery",
+        "routes": ["POST /findUserLoginInfo", "GET /api/hts-rag/jobs/:id",
+                   "POST /api/hts-rag/jobs/:id/retry"],
+        "limits": {
+            "maximum_determinations": 2,
+            "maximum_retries_per_determination": 1,
+            "maximum_total_retries": 2,
+            "maximum_total_cost_usd": 10,
+            "synthetic_only": True,
+            "preserve_submitted_answers": True,
+            "uncertain_retry_policy": "reconcile-without-reposting",
+            "apply_classifications": False,
+        },
+        "private_binding_keys": ["actor_sha256", "determination_ids_sha256", "executor_sha256"],
     },
     "tracking-photo-removal": {
         "schema_version": 1,
@@ -900,6 +925,22 @@ def private_qa_bindings(value, root, target):
     expected_keys = {key.removesuffix("_sha256") for key in target["private_binding_keys"]}
     if not isinstance(raw_bindings, dict) or raw_bindings.keys() != expected_keys:
         return False
+    if target["scope"] == "hts-eight-interviews-recovery":
+        ids = raw_bindings["determination_ids"]
+        if (not isinstance(ids, list) or len(ids) != 2
+                or not all(isinstance(item, str) and re.fullmatch(
+                    r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", item)
+                           for item in ids)
+                or ids[0] >= ids[1]
+                or not isinstance(raw_bindings["actor"], str)
+                or not re.fullmatch(r"[a-z0-9]{26}", raw_bindings["actor"])
+                or not isinstance(raw_bindings["executor"], str)
+                or not re.fullmatch(r"[a-f0-9]{64}", raw_bindings["executor"])):
+            return False
+        encoded = json.dumps(ids, separators=(",", ":")).encode("utf-8")
+        if not hmac.compare_digest(hashlib.sha256(encoded).hexdigest(),
+                                   HTS_EIGHT_INTERVIEWS_RECOVERY_IDS):
+            return False
     approved = {
         "recipient": target.get("authorized_recipient"),
         "teams_group": target.get("authorized_teams_group"),

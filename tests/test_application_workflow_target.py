@@ -1,6 +1,7 @@
 """Offline adversarial tests of the closed HTS retry declaration."""
 import copy
 import datetime
+import hashlib
 import hmac
 import importlib.util
 import json
@@ -209,6 +210,14 @@ class BoundedDesignFlowQATarget(ClosedRecoveryTarget):
                 raw_bindings[raw_name] = target["authorized_teams_group"]
             elif raw_name == "recipient_set":
                 raw_bindings[raw_name] = ["authorized-member-id"]
+            elif name == "hts-eight-interviews-recovery":
+                raw_bindings[raw_name] = {
+                    "actor": "a" * 26, "executor": "b" * 64,
+                    "determination_ids": [
+                        "934602ef-ea89-4787-af03-091df83aa261",
+                        "a072ada8-a2cd-4cf0-86f6-e18b7276abb7",
+                    ],
+                }[raw_name]
             elif raw_name == "cleanup_ids":
                 raw_bindings[raw_name] = ["fixture-record-id"]
             else:
@@ -231,7 +240,7 @@ class BoundedDesignFlowQATarget(ClosedRecoveryTarget):
         }))
         os.chmod(self.evidence_path, 0o600)
         target.update({
-            "fixture_prefix": f"AI-QA-20261121-{name}-abcdef123456-",
+            "fixture_prefix": f"AI-QA-20261121-{name}-abcdef12-",
             "source_head": self.head,
             "expires_at": (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "bindings": manifest_bindings,
@@ -248,7 +257,15 @@ class BoundedDesignFlowQATarget(ClosedRecoveryTarget):
     def test_all_exact_sandbox_profiles_are_admitted(self):
         for name in TARGET.DESIGNFLOW_QA_TARGETS:
             with self.subTest(scope=name):
-                self.assertEqual(self.validate(self.declaration(name)), 0)
+                candidate = self.declaration(name)
+                if name == "hts-eight-interviews-recovery":
+                    evidence = json.loads(self.evidence_path.read_text())
+                    ids = json.dumps(evidence["bindings"]["determination_ids"], separators=(",", ":"))
+                    with patch.object(TARGET, "HTS_EIGHT_INTERVIEWS_RECOVERY_IDS",
+                                      hashlib.sha256(ids.encode()).hexdigest()):
+                        self.assertEqual(self.validate(candidate), 0)
+                else:
+                    self.assertEqual(self.validate(candidate), 0)
 
     def test_eight_interviews_cannot_expand_cases_answers_or_cost(self):
         for field, value in (("maximum_fixtures", 9), ("maximum_answers_per_fixture", 3),
@@ -278,6 +295,28 @@ class BoundedDesignFlowQATarget(ClosedRecoveryTarget):
                 del candidate["limits"][field]
                 self.assertEqual(self.validate(candidate), 1)
                 candidate["limits"][field] = required[field]
+
+    def test_interview_recovery_rejects_rebound_unverified_pair(self):
+        # Even correctly HMAC-bound alternative UUIDs cannot change the pinned pair.
+        self.assertEqual(self.validate(self.declaration("hts-eight-interviews-recovery")), 1)
+
+    def test_interview_recovery_does_not_admit_extra_writes(self):
+        candidate = self.declaration("hts-eight-interviews-recovery")
+        evidence = json.loads(self.evidence_path.read_text())
+        ids = json.dumps(evidence["bindings"]["determination_ids"], separators=(",", ":"))
+        with patch.object(TARGET, "HTS_EIGHT_INTERVIEWS_RECOVERY_IDS", hashlib.sha256(ids.encode()).hexdigest()):
+            for route in ("POST /api/hts-rag/jobs", "POST /api/hts-rag/jobs/:id/answer",
+                          "POST /api/hts-rag/jobs/:id/apply"):
+                changed = copy.deepcopy(candidate)
+                changed["routes"].append(route)
+                self.assertEqual(self.validate(changed), 1)
+            for field, value in (("maximum_retries_per_determination", 2),
+                                 ("maximum_determinations", 3),
+                                 ("preserve_submitted_answers", False),
+                                 ("uncertain_retry_policy", "retry")):
+                changed = copy.deepcopy(candidate)
+                changed["limits"][field] = value
+                self.assertEqual(self.validate(changed), 1)
 
     def test_item_master_test_profile_suppresses_all_group_email_fanout(self):
         declaration = self.declaration("item-master-teams-delivery")

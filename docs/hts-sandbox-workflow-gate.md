@@ -108,6 +108,23 @@ provider/model, catalog limit, retry behavior or pricing requires a new reviewed
 profile rather than silently reusing this envelope. Source tests and normal
 delivery are separate from protected two-OS installation and live admission.
 
+## Recover the two interrupted synthetic interviews from DesignFlow #794
+
+The separate `hts-eight-interviews-recovery` profile admits login, examination
+of the two original sandbox inquiries, and one application retry request per
+inquiry. It pins the canonical digest of the sorted pair of original
+determination IDs. Its private bindings also cover the exact actor and
+executor. A replacement pair fails even with a correctly signed manifest.
+The original interview profile keeps the retry route outside its scope.
+
+Keep the original answers, account for the entire run against the $10 test
+budget, and verify the same answer turns before and after retrying. Before each
+retry, the bound executor checks the deployed sandbox target, persists its
+one-use marker and confirms the record is eligible. A lost response permits
+read-back only. The profile excludes new jobs, new answers, classification
+Apply, SQL, manual dispatch, and production. Retire this one-off profile when
+both original inquiries settle and the issue records the result.
+
 ## Historical implementation and verification record
 
 Owner: Codex; application outcome: DesignFlow backend issue #94. Central safety
