@@ -256,7 +256,7 @@ class CodexExecTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(res_low.stdout)["effort"], "low")
 
-        for bad in ("high", "none", "minimal"):
+        for bad in ("high", "xhigh", "max", "none", "minimal"):
             bad_res = self.run_cli(
                 "run",
                 "--repo", self.repo,
@@ -266,6 +266,56 @@ class CodexExecTests(unittest.TestCase):
             )
             self.assertEqual(bad_res.returncode, 2)
             self.assertIn("invalid reasoning effort", bad_res.stderr)
+
+    def test_luna_and_terra_allow_high_xhigh_max(self):
+        for model in ("gpt-6-luna", "gpt-6.1-terra"):
+            for effort in ("low", "medium", "high", "xhigh", "max"):
+                with self.subTest(model=model, effort=effort):
+                    res = self.run_cli(
+                        "run",
+                        "--repo", self.repo,
+                        "--no-fetch",
+                        "--base", "HEAD",
+                        "--model", model,
+                        "--effort", effort,
+                        "--prompt", f"check {model} {effort}",
+                        "--json-summary",
+                    )
+                    meta = json.loads(res.stdout)
+                    self.assertEqual(meta["model"], model)
+                    self.assertEqual(meta["effort"], effort)
+                    argv = self.read_calls(os.path.join(self.codex_state, "codex_calls.jsonl"))[-1]["argv"]
+                    self.assertIn(model, argv)
+                    self.assertIn(f'model_reasoning_effort="{effort}"', argv)
+
+            for bad in ("none", "minimal", "ultra"):
+                with self.subTest(model=model, bad_effort=bad):
+                    bad_res = self.run_cli(
+                        "run",
+                        "--repo", self.repo,
+                        "--model", model,
+                        "--effort", bad,
+                        "--prompt", "bad",
+                        check=False,
+                    )
+                    self.assertEqual(bad_res.returncode, 2)
+                    self.assertIn("invalid reasoning effort", bad_res.stderr)
+
+        for model, effort in (("gpt-6-luna", "high"), ("gpt-6.1-terra", "max")):
+            doc_res = self.run_cli("doctor", "--model", model, "--effort", effort)
+            self.assertIn(f"effort: {effort}", doc_res.stdout)
+
+        for bad in ("high", "xhigh", "max"):
+            astra_res = self.run_cli(
+                "run",
+                "--repo", self.repo,
+                "--model", "gpt-6.2-astra",
+                "--effort", bad,
+                "--prompt", "bad",
+                check=False,
+            )
+            self.assertEqual(astra_res.returncode, 2)
+            self.assertIn("invalid reasoning effort", astra_res.stderr)
 
     def test_worktree_edit_list_status_and_cleanup(self):
         with open(os.path.join(self.codex_state, "mode"), "w", encoding="utf-8") as fh:

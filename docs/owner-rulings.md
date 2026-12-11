@@ -405,3 +405,20 @@ Current rule: give comparisons a discoverable home in the repository's existing
 evaluation directory or `evals/bakeoffs/`. Record inputs, expected answers,
 settings, results, and decisions. Put sensitive source material and raw outputs
 in approved private storage and record only safe evidence in the repository.
+
+## 2026-12-11 — Luna/Terra high–max reasoning; Neon High Codex handoff & non-blocking third opinion
+
+Verbatim, from Albert's chat: "unblock high and extra-high/max reasoning for Luna and Terra. update the Codex handoff skill to make sure Neon High gives it clear, concrete steps and verifies the result. If the executor instead needs to handle looser coding work on its own, let it use GPT-6.2-Sol at low reasoning. make sure this is all in the Skill. If Neon wants/needs a third opinion, it can ask-glm 5.4 high. but if GLM gets stuck or very slow, drop it or replace it with Muse Spark 1.3 contributor, DON'T let a reviewer bgog down or stop work."
+
+Current rule:
+- Luna and Terra Codex models (`gpt-6-luna`, `gpt-6.1-terra`, etc.) allow
+  `low`, `medium`, `high`, `xhigh`, and `max` reasoning effort in
+  `ai-codex-exec` and `ai-second-opinion`; Sol and Astra models stay restricted
+  to `low` and `medium` (`none`/`minimal`/`ultra` refused everywhere).
+- In `codex-handoff`, when Neon High (Antigravity) orchestrates Codex, Neon
+  High gives clear, concrete steps and verifies every result itself, dispatching
+  concrete helper steps to `gpt-6-luna` at `high` (or `gpt-6.2-sol` at `low`
+  when the executor handles looser coding work on its own).
+- Optional third opinions from Neon High go to GLM 5.4 high (`ask-glm`), but a
+  reviewer must never bog down or stop work: if GLM stalls or is very slow,
+  drop it or replace it with Muse Spark 1.3 Contributor (`ask-muse`).

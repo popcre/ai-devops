@@ -41,6 +41,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import signal
 import stat
@@ -58,6 +59,9 @@ import reviewer_routes as RR  # shared candidate routes (#2549/#2550)
 
 STATE = os.environ.get("AI_SECOND_OPINION_HOME") or os.path.expanduser(
     "~/.local/state/ai-devops/second-opinion")
+
+LUNA_TERRA_ALLOWED_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+LUNA_TERRA_MODEL_RE = re.compile(r"(?:^|[-_])(luna|terra)(?:$|[-_])", re.IGNORECASE)
 
 READ_AGENT = """---
 description: Read-only second opinion
@@ -606,13 +610,16 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
             "-c", 'approval_policy="never"']
     if sandbox == "workspace-write":
         opts += ["-c", "sandbox_workspace_write.network_access=false"]
-    if spec.get("model"):
-        opts += ["-m", spec["model"]]
+    model = spec.get("model") or ""
+    if model:
+        opts += ["-m", model]
     # Owner rule: medium by default (raised from low 2026-12-07), low allowed,
-    # never high or none.
+    # never high or none on Sol/Astra; 2026-12-11 unblocks high/xhigh/max for
+    # Luna and Terra models.
     effort = os.environ.get("AI_CODEX_EFFORT") or "medium"
-    if effort not in ("low", "medium"):
-        die(f"{provider}: AI_CODEX_EFFORT must be low or medium, not {effort!r}.", 2)
+    allowed = LUNA_TERRA_ALLOWED_EFFORTS if LUNA_TERRA_MODEL_RE.search(model.strip()) else ("low", "medium")
+    if effort not in allowed:
+        die(f"{provider}: AI_CODEX_EFFORT for {model or 'codex'} must be one of {', '.join(allowed)}, not {effort!r}.", 2)
     opts += ["-c", f'model_reasoning_effort="{effort}"']
     resume = meta.get("session")
     if resume:

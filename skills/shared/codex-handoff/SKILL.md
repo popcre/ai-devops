@@ -1,16 +1,32 @@
 ---
 name: codex-handoff
-description: "Hand a substantial implementation, ops, or verification task to Codex (GPT-5.x), drive it to completion, and verify. Use for \"use codex\", \"have codex do X\", \"hand this off to codex\", \"use the codex-cli MCP\", \"delegate this to gpt-5\", or long autonomous second-engine work. Opinions, reviews and small changes go to ask-codex."
+description: "Hand a substantial implementation, ops, or verification task to Codex (Luna, Terra, or Sol), drive it to completion, and verify. Use when Neon High (Antigravity) or Claude orchestrates Codex as helper/executor, for \"use codex\", \"have codex do X\", \"hand this off to codex\", \"use the codex-cli MCP\", \"delegate this to gpt-5\", or long autonomous second-engine work. Opinions, reviews and small changes go to ask-codex."
 ---
 
 # codex-handoff
 
-Codex (GPT-5.x, OpenAI's coding CLI) is a strong second engine on Albert's
-machines. Claude is best at planning, review, and verification; Codex is fast and
-reliable at implementation and at grinding through multi-step ops. The high-value
-pattern is a **handoff loop**: Claude writes a tight brief → Codex executes
-autonomously → Claude verifies the result. This skill captures how to run that
-loop so the handoff is self-contained and the result is never trusted blind.
+Codex (OpenAI's coding CLI: Luna, Terra, and Sol) is a strong second engine on
+Albert's machines. **Neon High (Antigravity)** or **Claude** plans, specs, and
+verifies; Codex executes implementation and multi-step ops. The high-value
+pattern is a **handoff loop**: the orchestrator (Neon High or Claude) writes a
+tight, concrete brief → Codex executes autonomously → the orchestrator verifies
+every result itself. This skill captures how to run that loop so the handoff is
+self-contained and the result is never trusted blind.
+
+## Model and reasoning selection (Neon High orchestrator)
+
+- **Default for concrete helper steps (`gpt-6-luna` at `high` reasoning):**
+  Neon High gives Codex **clear, concrete, step-by-step instructions** (exact
+  files, exact edits, and exact verification gates) and dispatches to
+  `gpt-6-luna` with `--effort high`. For harder bounded Luna or visual/computer-use
+  `gpt-6.1-terra` steps, `xhigh` and `max` are also unblocked. Neon High **must
+  verify the result itself** (read the report and diff, re-run the gates, and
+  independently confirm outcomes).
+- **Looser / more autonomous coding (`gpt-6.2-sol` at `low` reasoning):**
+  If the executor instead needs to handle looser coding work on its own with
+  less step-by-step specification, use `gpt-6.2-sol` at `--effort low` (step
+  up to `medium` only when judgment is genuinely required). Sol and Astra remain
+  restricted to `low` and `medium`.
 
 ## Trigger phrases
 
@@ -26,7 +42,7 @@ wraps `codex exec` so every run automatically:
 
 1. Creates an isolated linked Git worktree when `--worktree` is passed (keeping canonical checkouts landing-only).
 2. Spins up a clean disposable local PostgreSQL cluster when `--pg` is passed (exporting `DATABASE_URL`, `BRAIN_TEST_DATABASE_URL`, `TEST_DATABASE_URL`, and `PG*`, and destroying it on exit).
-3. Enforces `gpt-6.2-sol` (or `--model`) and `low` / `medium` reasoning effort (refusing `high` / `none`).
+3. Enforces model-aware reasoning effort: `low` / `medium` for Sol/Astra (default `gpt-6.2-sol` at `medium`, or pass `--model gpt-6-luna` / `gpt-6.1-terra` where `low`, `medium`, `high`, `xhigh`, and `max` are allowed; `none`/`minimal`/`ultra` are refused).
 4. Resolves the real non-junction `codex.exe` on Windows and checks for `401 token_expired` warnings.
 5. Streams concise live progress lines to stderr and saves the full event log + `-o` report under `~/.local/state/ai-devops/codex-exec/<run-id>/`.
 
@@ -63,27 +79,44 @@ Long tasks (prod runs, multi-file builds, test loops) should run in the
 background so partial work survives and the chat stays light — this mirrors
 Albert's standing "long operations as background tasks" rule. Use
 `ai-codex-exec` so worktree isolation, optional disposable PostgreSQL, model and
-effort pinning (`gpt-6.2-sol`, `medium` or `low`), live progress streaming, and
-`-o` report capture are all handled consistently:
+effort pinning, live progress streaming, and `-o` report capture are all
+handled consistently:
 
 ```bash
 SP="<scratchpad-dir>"
+# Concrete, step-by-step helper task from Neon High (default helper route):
 ai-codex-exec run \
   --repo /path/to/repo \
   --worktree \
-  --effort medium \
+  --model gpt-6-luna \
+  --effort high \
   --name my-task \
+  --prompt-file "$SP/codex-brief.md" \
+  --report "$SP/codex-report.md" \
+  > "$SP/codex-summary.txt" 2> "$SP/codex-progress.log"
+
+# Looser / more autonomous coding task handled on its own:
+ai-codex-exec run \
+  --repo /path/to/repo \
+  --worktree \
+  --model gpt-6.2-sol \
+  --effort low \
+  --name my-loose-task \
   --prompt-file "$SP/codex-brief.md" \
   --report "$SP/codex-report.md" \
   > "$SP/codex-summary.txt" 2> "$SP/codex-progress.log"
 ```
 
 Notes on the flags:
-- `--effort medium|low` (default `medium`) is **enforced**. Albert's standing rule
-  (updated 2026-11-17): the latest Sol model defaults to `low`; `medium` is allowed — never `high`, never
-  `none`/`minimal`. `ai-codex-exec` refuses any other effort value and prints
-  model + effort in its startup banner. Use `low` for mechanical grinding,
-  `medium` for anything needing judgement.
+- `--effort` is **enforced per model**:
+  - **Luna & Terra** (`gpt-6-luna`, `gpt-6.1-terra`, etc.): `low`, `medium`,
+    `high`, `xhigh`, and `max` are allowed (`none`, `minimal`, `ultra` refused).
+    Use `gpt-6-luna` at `high` as the default helper for concrete, clear steps.
+  - **Sol & Astra** (`gpt-6.2-sol`, `gpt-6.2-astra`, etc.): only `low` and
+    `medium` are allowed (`high`, `xhigh`, `max`, `none`, `minimal` refused).
+    Use `gpt-6.2-sol` at `low` when the executor must handle looser coding work
+    on its own (`medium` only if judgment is required).
+  - `ai-codex-exec` prints the selected model and effort in its startup banner.
 - By default `ai-codex-exec run` uses `-s workspace-write -c approval_policy="never"`.
   Pass `--full-access` (which passes `--dangerously-bypass-approvals-and-sandbox`)
   only when network, 1Password, or local service access is needed — pair it with
@@ -97,9 +130,10 @@ Notes on the flags:
 
 ## Verify Codex's work — non-negotiable
 
-Albert's standing rule: **verify a sub-agent's / Codex's work.** Every session
-that has done this caught real bugs in otherwise-good Codex output by reading the
-diff and running the gates. When Codex reports done:
+Albert's standing rule: **verify a sub-agent's / Codex's work.** Whether the
+orchestrator is **Neon High** or **Claude**, every session that verifies catches
+real bugs in otherwise-good Codex output by reading the diff and running the
+gates. When Codex reports done:
 
 1. **Read the report** (`codex-report.md`) and the diff (`git diff`) yourself —
    don't take the verdict at face value.
@@ -111,6 +145,17 @@ diff and running the gates. When Codex reports done:
    restored.**
 4. Only then report to Albert with evidence (SHAs, run ids, query results), and
    flag anything Codex skipped or couldn't finish.
+
+## Optional third opinion (never let a reviewer stall work)
+
+- If Neon High wants or needs a third opinion on a plan, diff, or tricky
+  question, ask **GLM 5.4 high** via `ai-glm` (follow `ask-glm`).
+- **Hard rule: never let a reviewer bog down or stop work.** Third opinions are
+  advisory only. If GLM gets stuck, fails, or is very slow, immediately drop it
+  (run `ai-glm abort <name>` if a session is hanging) or replace it with **Muse
+  Spark 1.3 Contributor** via `ai-muse` (follow `ask-muse`). If Muse is also
+  slow or unavailable, drop the third opinion and proceed with your own
+  verification — never wait in a retry loop or block delivery on a reviewer.
 
 ## Anti-patterns
 

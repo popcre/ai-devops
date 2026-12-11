@@ -644,6 +644,27 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.env["AI_CODEX_EFFORT"] = "high"
         self.assertEqual(self.run_tool("codex", "ask", "hello again").returncode, 2)
 
+    def test_luna_and_terra_allow_high_xhigh_max(self):
+        for model in ("gpt-6-luna", "gpt-6.1-terra"):
+            for effort in ("high", "xhigh", "max"):
+                with self.subTest(model=model, effort=effort):
+                    self.env["AI_CODEX_MODEL"] = model
+                    self.env["AI_CODEX_EFFORT"] = effort
+                    r = self.run_tool("codex", "ask", f"check {model} {effort}")
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    args = self.calls()[-1]["args"]
+                    self.assertIn(model, args)
+                    self.assertIn(f'model_reasoning_effort="{effort}"', args)
+
+        for bad in ("ultra", "none"):
+            self.env["AI_CODEX_MODEL"] = "gpt-6-luna"
+            self.env["AI_CODEX_EFFORT"] = bad
+            self.assertEqual(self.run_tool("codex", "ask", "bad").returncode, 2)
+
+        self.env["AI_CODEX_MODEL"] = "gpt-6.2-sol"
+        self.env["AI_CODEX_EFFORT"] = "high"
+        self.assertEqual(self.run_tool("codex", "ask", "bad sol").returncode, 2)
+
     def test_failed_turn_is_unavailable(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("fail")
