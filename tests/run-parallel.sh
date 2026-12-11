@@ -143,7 +143,7 @@ order_by_cost suites ordered; suites=("${ordered[@]}")
 
 # Short-lived temp root outside the log tree; see run_one.
 TMP_ROOT="$(dirname "$(mktemp -u)")/ait-$$"
-mkdir -p "$TMP_ROOT"
+mkdir -p -m 700 "$TMP_ROOT"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 printf 'run-parallel: %s suites, %s workers, logs in %s\n\n' \
@@ -158,7 +158,9 @@ run_one() {
   # them a temp directory inside .test-logs (already ~140 characters deep in a
   # worktree) silently broke file writes and turned six healthy suites red.
   local tmp="$TMP_ROOT/${name#test-}"
-  mkdir -p "$tmp"
+  # Private (700): the GitHub read cache refuses group-writable parents, so a
+  # caller umask of 002 silently disabled caching and failed its suites.
+  mkdir -p -m 700 "$tmp"
   start="$(date +%s)"
   TMPDIR="$tmp" TMP="$tmp" TEMP="$tmp" AI_TEST_PARALLEL=1 \
     bash "$SUITE_DIR/$name" >"$log" 2>&1
