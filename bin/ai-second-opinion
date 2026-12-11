@@ -604,6 +604,8 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
     timeout = int(os.environ.get("AI_SECOND_OPINION_TIMEOUT") or spec["timeout"])
     opts = ["--json", "--skip-git-repo-check", "-c", f'sandbox_mode="{sandbox}"',
             "-c", 'approval_policy="never"']
+    if sandbox == "workspace-write":
+        opts += ["-c", "sandbox_workspace_write.network_access=false"]
     if spec.get("model"):
         opts += ["-m", spec["model"]]
     # Owner rule: medium by default (raised from low 2026-12-07), low allowed,
@@ -615,11 +617,12 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
     resume = meta.get("session")
     if resume:
         cmd = [codex, "exec", "resume", *opts, resume, "-"]
-        full_prompt = prompt
     else:
         cmd = [codex, "exec", *opts, "-C", meta["work"], "-"]
-        prefix = AGY_WRITE_PREFIX if meta.get("mode") == "implement" else AGY_READ_PREFIX
-        full_prompt = prefix + prompt
+    if sandbox == "read-only":
+        full_prompt = AGY_READ_PREFIX + prompt
+    else:
+        full_prompt = prompt if resume else AGY_WRITE_PREFIX + prompt
     meta.pop("child_pid", None)
     meta.update(state="running", pid=os.getpid(), updated=time.time())
     save_meta(sdir, meta)
@@ -653,7 +656,9 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
         elif kind in ("error", "turn.failed"):
             errors.append(str(ev.get("message") or (ev.get("error") or {}).get("message") or ev))
     # A progress message followed by a failure is not an answer.
-    answer = ars.redact((texts[-1] if texts and completed else "").strip())
+    answer = ars.redact(
+        texts[-1].strip() if texts and completed and not errors and proc.returncode == 0 else ""
+    )
     with open(os.path.join(sdir, "transcript.md"), "a", encoding="utf-8") as fh:
         fh.write(f"\n\n## Request ({time.strftime('%Y-%m-%d %H:%M:%S')})\n\n{prompt}\n"
                  f"\n## {provider}\n\n{answer}\n")
