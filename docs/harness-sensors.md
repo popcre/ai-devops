@@ -111,7 +111,8 @@ ai-install-completion-check-hook --check
 ai-install-pr-poll-guard-hook --check
 ```
 
-`OK` means current. `DRIFT` means the machine still has the old registration
+`OK` means the hook registration is current. The protected installer records
+its own stage results. `DRIFT` means the machine still has the old registration
 (the one that swallowed the stop); rerun the installer through the protected
 install to upgrade it in place.
 
