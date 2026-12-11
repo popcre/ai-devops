@@ -461,7 +461,7 @@ def check_instructions(segs, ctx, thr):
 
 
 def check_triggers(segs, ctx, thr):
-    skills = [s for s in ctx["skills"] if s["description"]]
+    skills = [s for s in ctx["skills"] if s["description"] and not s.get("manual_only")]
     idf = Idf(words(s["description"]) for s in skills)
     vecs = [idf.vec(words(s["description"])) for s in skills]
     flags = []
