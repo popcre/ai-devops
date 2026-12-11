@@ -113,6 +113,6 @@ keeping.
   including the destroyed review this warning made unrecoverable.
 - Reviewer issue `20260820T013646Z-edge-dev-muse-spark-1.2-contributor-394599` — the
   Muse verdict-detection defect, recoverable *because* its output was saved.
-- `docs/reviewer-trial-2026-08-19-glm-gemini-muse.md` — the trial in which this was
+- `docs/bake-offs/2026-08-19-reviewer-trial-glm-gemini-muse.md` — the trial in which this was
   confirmed across four wrappers.
 - `u2giants/shared-db#1220` — reviewer wrappers exiting 0 with no verdict.

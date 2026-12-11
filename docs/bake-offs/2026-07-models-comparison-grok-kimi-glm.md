@@ -1008,7 +1008,7 @@ Kimi still exposes no trustworthy returned-model, token, cache, context, or cost
 ## 2026-08-19 reviewer trial: GLM restored, Gemini and Muse measured
 
 Owner instruction: stop Kimi, restore GLM, trial Gemini and Muse and report. Full
-write-up in `docs/reviewer-trial-2026-08-19-glm-gemini-muse.md`. Measured during
+write-up in `docs/bake-offs/2026-08-19-reviewer-trial-glm-gemini-muse.md`. Measured during
 shared-db orchestrator session `claude-20260819-092000Z` (marker `#1229`). All three
 reviewed the SAME pull request (`u2giants/shared-db#1282`) from the SAME
 self-contained copy on the SAME brief, independently.

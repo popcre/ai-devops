@@ -30,9 +30,9 @@ must not be resumed; the files stay as history:
 
 ## Issue implementation plans
 
-For PostgreSQL impact analysis, read [the SchemaGraph trial STATUS](../plan_schemagraph-evaluation.md) first.
+For PostgreSQL impact analysis, read [the SchemaGraph trial STATUS](bake-offs/2026-11-19-schemagraph-evaluation.md) first.
 
-For CodeGraph fit and comparative evidence, read [the trial STATUS](../plan_codegraph-evaluation.md) first.
+For CodeGraph fit and comparative evidence, read [the trial STATUS](bake-offs/2026-11-19-codegraph-evaluation.md) first.
 
 These plans record issue-specific assessments; read each verdict or STATUS before
 acting. Some call only for live proof or closure, rather than implementation.

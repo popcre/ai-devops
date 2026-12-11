@@ -1,0 +1,22 @@
+---
+summary: Register of every model and tool bake-off in ai-devops, with result, decision and record link.
+kind: living
+status: current
+read-when: Before running, citing or repeating a model or tool comparison
+---
+
+# Bake-off register
+
+Every model or tool comparison in this repository lives in this folder. Log new
+runs here with the `bake-off-log` skill. Raw outputs and sensitive inputs stay in
+approved private storage; these records hold the scores, settings and decision.
+
+| Date | Record | Compared | Decision |
+|---|---|---|---|
+| 2026-07 | [Grok, Kimi and GLM coding-agent comparison](2026-07-models-comparison-grok-kimi-glm.md) | Grok 4.5, Kimi K3, GLM 5.2 (plus later reviewer trials) | Historical; see record |
+| 2026-08-19 | [Reviewer trial: GLM, Gemini, Muse](2026-08-19-reviewer-trial-glm-gemini-muse.md) | GLM, Gemini, Muse, Grok as reviewers | Keep GLM and Muse over Gemini |
+| 2026-11-16 | [DeepSeek, Muse and Hy4 harness findings](2026-11-16-deepseek-muse-hy4-harness-findings.md) | DeepSeek Harness, native Muse, OpenCode, Hy4 | Baseline for route qualification |
+| 2026-11-18 | [Reviewer cache and cost findings](2026-11-18-reviewer-cache-cost-findings.md) | Cache on vs off for Muse, DeepSeek, Hy4 | Muse cache opt-in only |
+| 2026-11-19 | [CodeGraph evaluation](2026-11-19-codegraph-evaluation.md) | CodeGraph vs ordinary search | Not adopted |
+| 2026-11-19 | [SchemaGraph evaluation](2026-11-19-schemagraph-evaluation.md) | SchemaGraph vs standard investigation | No demonstrated benefit |
+| 2026-11-23 | [DeepSeek reviewer rejected candidates](2026-11-23-deepseek-reviewer-rejected-candidates.md) | Cache, high reasoning, direct API vs current route | All three rejected |

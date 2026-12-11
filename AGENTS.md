@@ -185,9 +185,10 @@ with [`docs/ghost-run-escape.md`](docs/ghost-run-escape.md) (drain, bump `LANE_E
 
 ## Specialized task router
 
-SchemaGraph on shared-db: read [the trial STATUS](plan_schemagraph-evaluation.md) first.
+Model or tool bake-offs: read and log in [the bake-off register](docs/bake-offs/README.md).
+SchemaGraph on shared-db: read [the trial STATUS](docs/bake-offs/2026-11-19-schemagraph-evaluation.md) first.
 
-CodeGraph evaluation: read [the trial STATUS](plan_codegraph-evaluation.md) first.
+CodeGraph evaluation: read [the trial STATUS](docs/bake-offs/2026-11-19-codegraph-evaluation.md) first.
 
 Selective EGM-inspired fresh-reader checks for complex plans or handoffs: read
 [`plan_selective-fresh-reader.md`](plan_selective-fresh-reader.md) STATUS first;
