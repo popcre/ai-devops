@@ -286,12 +286,21 @@ done
 newturn v17; edit v17
 jq -nc '{hook_event_name:"PostToolUse",session_id:"v17",tool_name:"Bash",tool_input:{command:"pytest"}}' | PATH="$NOPY" "$fixture_bash" "$HOOK" --sensors >/dev/null 2>&1; nopy_rc=$?
 sstop v17 q17 'Done.\n\nThe task is complete.' >/dev/null
-check "sensors: python3 missing -> inspection, no crash" "[ $nopy_rc = 0 ] && [ \"\$(rc)\" = 2 ]"
-WAPPS="$TMP/WindowsApps"; mkdir -p "$WAPPS"; printf '#!/bin/sh\necho verification\n' >"$WAPPS/python3"; chmod +x "$WAPPS/python3"
+check "sensors: python3 missing during Bash -> proof-of-done fails open" "[ $nopy_rc = 0 ] && [ \"\$(rc)\" = 0 ]"
+WAPPS="$TMP/WindowsApps"; mkdir -p "$WAPPS"
+export ALIAS_MARKER="$TMP/python-alias-ran"
+printf '#!%s\nprintf ran >"$ALIAS_MARKER"\n' "$fixture_bash" >"$WAPPS/python3"
+chmod +x "$WAPPS/python3"
 newturn v18; edit v18
-jq -nc '{hook_event_name:"PostToolUse",session_id:"v18",tool_name:"Bash",tool_input:{command:"echo hi"}}' | PATH="$WAPPS:$NOPY" "$fixture_bash" "$HOOK" --sensors >/dev/null 2>&1
+jq -nc '{hook_event_name:"PostToolUse",session_id:"v18",tool_name:"Bash",tool_input:{command:"pytest"}}' | PATH="$WAPPS:$NOPY" "$fixture_bash" "$HOOK" --sensors >/dev/null 2>&1
 sstop v18 q18 'Done.\n\nThe task is complete.' >/dev/null
-check "sensors: a WindowsApps python3 alias is never run" "[ \"\$(rc)\" = 2 ]"
+check "sensors: a WindowsApps python3 alias is skipped and proof-of-done fails open" "[ \"\$(rc)\" = 0 ] && [ ! -e \"$ALIAS_MARKER\" ]"
+
+newturn v19; edit v19
+jq -nc '{hook_event_name:"Stop",session_id:"v19",prompt_id:"q19",last_assistant_message:"The task is complete."}' \
+  | PATH="$NOPY" "$fixture_bash" "$HOOK" --sensors >/dev/null 2>&1
+nopy_stop_rc=$?
+check "sensors: python3 missing at Stop -> proof-of-done fails open" "[ $nopy_stop_rc = 0 ]"
 
 # Off switches survive reinstall because they are files, not settings.
 SW="$TMP/swhome/.config/ai-devops"; mkdir -p "$SW"

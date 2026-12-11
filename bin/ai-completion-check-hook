@@ -34,6 +34,7 @@
 #                   (tests, --check, ai-pr-wait, gh pr checks, curl --fail ...)
 #                   joined only by && (a pipe needs set -o pipefail first)
 #     inspection    everything else
+#     unavailable   Bash verification could not be classified without Python
 #   At Stop, a turn that changed things and has no passing check after the last
 #   content change is blocked once if it claims completion, or if it closes with
 #   no word that the work is unverified, pending or open. The block is a real
@@ -53,6 +54,11 @@ sensors=0
 #   promise-block.off   an empty promise gets the JSON nudge only, no exit 2
 switch_dir="$HOME/.config/ai-devops"
 [[ -e "$switch_dir/proof-of-done.off" ]] && sensors=0
+sensor_python=""
+if (( sensors )); then
+  sensor_python="$(command -v python3 2>/dev/null || true)"
+  [[ "$sensor_python" == *WindowsApps* ]] && sensor_python=""
+fi
 promise_hard=1
 [[ -e "$switch_dir/promise-block.off" ]] && promise_hard=0
 
@@ -71,25 +77,23 @@ turn_log="$state_dir/turns/$safe_session"
 
 # Print "<class> <check>" for a Bash command:
 #   class: "mutation", "publish", or "inspection" (command-position, quote-aware)
-#   check: "verification" when exit status belongs to a real check, else "inspection"
+#   check: "verification", "unavailable", or "inspection"
 # Embedded on purpose: installers copy this one file. Python because quote-aware
 # splitting in sed/awk is where earlier guards went wrong. python3 missing or a
 # Windows Store alias falls back to safe command-position regex for class and
-# "inspection" for check.
+# marks verification unavailable for this turn.
 classify_bash() {
-  local py cls=inspection
-  py="$(command -v python3 2>/dev/null || true)"
-  case "$py" in
-    ""|*WindowsApps*)
-      if printf '%s' "$1" | grep -Eiq '(^|[;&|(])[[:space:]]*(apply_patch|git[[:space:]]+(merge|rebase|cherry-pick|pull))([;&|[:space:]]|$)'; then
-        cls=mutation
-      elif printf '%s' "$1" | grep -Eiq '(^|[;&|(])[[:space:]]*git[[:space:]]+(add|commit|push)([;&|[:space:]]|$)'; then
-        cls=publish
-      fi
-      printf '%s inspection\n' "$cls"
-      return 0 ;;
-  esac
-  AI_SENSOR_CMD="$1" "$py" -I - <<'PY' 2>/dev/null || echo "inspection inspection"
+  local cls=inspection
+  if [[ -z "$sensor_python" ]]; then
+    if printf '%s' "$1" | grep -Eiq '(^|[;&|(])[[:space:]]*(apply_patch|git[[:space:]]+(merge|rebase|cherry-pick|pull))([;&|[:space:]]|$)'; then
+      cls=mutation
+    elif printf '%s' "$1" | grep -Eiq '(^|[;&|(])[[:space:]]*git[[:space:]]+(add|commit|push)([;&|[:space:]]|$)'; then
+      cls=publish
+    fi
+    printf '%s unavailable\n' "$cls"
+    return 0
+  fi
+  AI_SENSOR_CMD="$1" "$sensor_python" -I - <<'PY' 2>/dev/null || echo "inspection unavailable"
 import os, re, sys
 
 SHELLS = ('bash', 'sh', 'zsh', 'dash', 'ksh', 'ash')
@@ -443,7 +447,9 @@ case "$event" in
       # One short printf per line: an O_APPEND write of this size is atomic, so
       # parallel tool completions never lose or interleave an event.
       [[ "$s_class" != inspection ]] && printf '%s %s %s\n' "$seq" "$s_class" "$status" >>"$turn_log" 2>/dev/null
-      [[ "${s_check:-}" == verification ]] && printf '%s verification %s\n' "$((seq + 1))" "$status" >>"$turn_log" 2>/dev/null
+      case "${s_check:-}" in
+        verification|unavailable) printf '%s %s %s\n' "$((seq + 1))" "$s_check" "$status" >>"$turn_log" 2>/dev/null ;;
+      esac
       [[ "$event" == PostToolUseFailure ]] && exit 0
     fi
     [[ "$event" == PostToolUse ]] || exit 0
@@ -563,14 +569,15 @@ match_kind="completion"
 
 # Proof-of-done (--sensors only). changed = any mutation or publish this prompt;
 # verified = a passing check came after the last content change.
-if (( sensors )); then
+if (( sensors )) && [[ -n "$sensor_python" ]]; then
   changed=0; verified=0
   if [[ -s "$turn_log" ]]; then
     read -r changed verified < <(awk '
       $2 == "mutation" || $2 == "publish" { ch = 1 }
       $2 == "mutation" && $1 + 0 > lm { lm = $1 + 0 }
       $2 == "verification" && $3 == "ok" && $1 + 0 > lv { lv = $1 + 0; seen = 1 }
-      END { print (ch ? 1 : 0), ((seen && lv > lm) ? 1 : 0) }' "$turn_log" 2>/dev/null || echo "0 0")
+      $2 == "unavailable" { unavailable = 1 }
+      END { print ((ch && !unavailable) ? 1 : 0), ((seen && lv > lm) ? 1 : 0) }' "$turn_log" 2>/dev/null || echo "0 0")
   fi
   if (( verified )) && [[ -n "$matched" ]]; then
     exit 0
