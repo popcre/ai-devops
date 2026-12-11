@@ -29,7 +29,17 @@ case "$1 $2" in
     fi
     ;;
   "api repos/"*)
-    printf '%s\n' "${GH_FIXTURE_BODY:-PR: https://github.com/o/r/pull/7}"
+    if [ -n "${GH_FIXTURE_ISSUES:-}" ]; then
+      jq -r --argjson number "${2##*/}" '.[] | select(.number == $number) | .body' <<< "$GH_FIXTURE_ISSUES"
+    else
+      printf '%s\n' "${GH_FIXTURE_BODY:-PR: https://github.com/o/r/pull/7
+Head SHA: \`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\`}"
+    fi
+    ;;
+  "issue close")
+    if [ "$3" = "${GH_FAIL_CLOSE:-}" ]; then
+      exit 1
+    fi
     ;;
   "issue edit")
     if [ -n "${GH_EDIT_BODY_FILE:-}" ]; then

@@ -140,14 +140,15 @@ check "API job names survive spaces, quotes, backslashes and equals signs" "grep
 : > "$LOG"
 GH_FIXTURE_ISSUE=42 bash "$CMD" --run-url example/12 --repo o/r --per-test \
   --results 'linux-offline=failure' --pr-number 8 --head-sha "$HEAD_SHA" >"$TMP/other"
-check "same job on a different PR joins the open issue (#3415)" \
-  "! grep -q 'issue create' '$LOG' && grep -q 'issue edit 42' '$LOG' && grep -q 'issue comment 42' '$LOG'"
+check "a new fixer source supersedes the old issue without changing its receipt" \
+  "grep -q 'issue create.*--label ci-red' <(tr '\n' ' ' < '$LOG') &&
+   grep -q 'issue close 42.*continues at #99' '$LOG' && ! grep -q 'issue edit 42' '$LOG'"
 
 # Shared issue keeps the fixer contract: one PR line (the latest failing PR),
 # one full Head SHA, and every PR that hit the failure listed (#2400, #3415).
 SHA_B='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
 : > "$LOG"
-GH_FIXTURE_ISSUE=42 GH_EDIT_BODY_FILE="$TMP/edited" \
+GH_FIXTURE_ISSUE=42 GH_BODY_FILE="$TMP/edited" \
   GH_FIXTURE_BODY=$'PR: https://github.com/o/r/pull/8\r\nHead SHA: `'"$HEAD_SHA"$'`\r\nSeen on: https://github.com/o/r/pull/7\r\nSeen on: https://github.com/o/r/pull/8' \
   bash "$CMD" --run-url example/12b --repo o/r --per-test \
   --results 'linux-offline=failure' --pr-number 9 --head-sha "$SHA_B" >"$TMP/third"
@@ -161,6 +162,48 @@ assert prs == ['9'] and heads == ['$SHA_B'], (prs, heads)
 PY"
 check "shared issue body lists every PR that hit the failure" \
   "test \"\$(grep -c '^Seen on: https://github.com/o/r/pull/[789]\$' '$TMP/edited')\" = 3"
+
+# PR 7 and PR 8 already had separate trackers. An exact source match wins
+# even when GitHub lists PR 8's issue first, and greens reach all matches.
+legacy_issues="$(jq -n --arg sha "$HEAD_SHA" '[
+  {number: 43, title: "ci-red: linux-offline",
+   body: ("PR: https://github.com/o/r/pull/8\nHead SHA: `" + $sha + "`")},
+  {number: 42, title: "ci-red: linux-offline",
+   body: ("PR: https://github.com/o/r/pull/7\nHead SHA: `" + $sha + "`")}
+]')"
+: > "$LOG"
+GH_FIXTURE_ISSUES="$legacy_issues" bash "$CMD" --run-url example/legacy-red --repo o/r --per-test \
+  --results 'linux-offline=failure' --pr-number 7 --head-sha "$HEAD_SHA" >"$TMP/legacy-red"
+check "a recurrence updates its legacy source issue without touching the other" \
+  "grep -q 'issue edit 42' '$LOG' && ! grep -Eq 'issue (edit|comment) 43|issue create' '$LOG'"
+
+: > "$LOG"
+GH_FIXTURE_ISSUES="$(jq '.[0].body += "\nSeen on: https://github.com/o/r/pull/7"' <<< "$legacy_issues")" \
+  GH_FIXTURE_GREEN_COUNT=3 bash "$CMD" --run-url example/legacy-green --repo o/r --per-test \
+  --results 'linux-offline=success' --pr-number 7 --head-sha "$HEAD_SHA" >"$TMP/legacy-green"
+check "a green drains both legacy issues when both already list its PR" \
+  "grep -q 'issue close 42' '$LOG' && grep -q 'issue close 43' '$LOG'"
+
+: > "$LOG"
+rc=0
+GH_FIXTURE_ISSUES="$(jq '.[1:] | .[0].labels = [{name: "ci-red"}, {name: "fixer-done"}]' <<< "$legacy_issues")" \
+  GH_FAIL_CLOSE=42 GH_BODY_FILE="$TMP/successor" \
+  bash "$CMD" --run-url example/supersede --repo o/r --per-test \
+  --results 'linux-offline=failure' --pr-number 8 --head-sha "$SHA_B" >"$TMP/supersede" 2>&1 || rc=$?
+check "a failure on B creates a clean successor for A's handled issue" \
+  "test '$rc' = 1 && grep -q '^PR: .*pull/8$' '$TMP/successor' &&
+   grep -q '^Head SHA: .*$SHA_B' '$TMP/successor' &&
+   grep -q '^Seen on: .*pull/7$' '$TMP/successor' &&
+   grep -q 'issue create.*--label ci-red' <(tr '\n' ' ' < '$LOG') &&
+   ! grep -Eq 'issue edit 42|--label fixer-done' '$LOG'"
+
+: > "$LOG"
+GH_FIXTURE_ISSUES="$(jq --rawfile body "$TMP/successor" '.[1:] +
+  [{number: 99, title: "ci-red: linux-offline", body: $body}]' <<< "$legacy_issues")" \
+  bash "$CMD" --run-url example/supersede-retry --repo o/r --per-test \
+  --results 'linux-offline=failure' --pr-number 8 --head-sha "$SHA_B" >"$TMP/supersede-retry"
+check "a recurrence retries closing the predecessor without creating another successor" \
+  "grep -q 'issue edit 99' '$LOG' && grep -q 'issue close 42' '$LOG' && ! grep -q 'issue create' '$LOG'"
 
 : > "$LOG"
 GH_FIXTURE_ISSUE=42 GH_FIXTURE_GREEN_COUNT=3 \
