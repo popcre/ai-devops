@@ -665,6 +665,29 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.env["AI_CODEX_EFFORT"] = "high"
         self.assertEqual(self.run_tool("codex", "ask", "bad sol").returncode, 2)
 
+    def test_implement_blocks_astra_and_defaults_to_sol(self):
+        with open(os.path.join(self.state, "mode"), "w") as fh:
+            fh.write("write")
+        r = self.run_tool("codex", "implement", "imp_default", "add file")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        args = self.calls()[-1]["args"]
+        self.assertIn("gpt-6.2-sol", args)
+        self.assertNotIn("gpt-6.2-astra", args)
+
+        for effort in ("low", "medium"):
+            with self.subTest(effort=effort):
+                self.env["AI_CODEX_MODEL"] = "gpt-6.2-astra"
+                self.env["AI_CODEX_EFFORT"] = effort
+                bad = self.run_tool("codex", "implement", f"imp_astra_{effort}", "add file")
+                self.assertEqual(bad.returncode, 2)
+                self.assertIn("blocked", bad.stderr)
+
+        self.env.pop("AI_CODEX_MODEL", None)
+        self.env["AI_CODEX_EFFORT"] = "medium"
+        ask_ok = self.run_tool("codex", "ask", "review question")
+        self.assertEqual(ask_ok.returncode, 0, ask_ok.stderr)
+        self.assertIn("gpt-6.2-astra", self.calls()[-1]["args"])
+
     def test_failed_turn_is_unavailable(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("fail")

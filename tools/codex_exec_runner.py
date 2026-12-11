@@ -3,8 +3,8 @@
 
 Manages isolated git worktrees, optional disposable local PostgreSQL clusters,
 default gpt-6.2-sol + low|medium reasoning effort (plus high|xhigh|max for
-Luna/Terra models), real-time JSONL progress streaming, auth/401 detection,
-report persistence, and safe cleanup.
+Luna/Terra models; Astra models blocked for helper/execution work), real-time
+JSONL progress streaming, auth/401 detection, report persistence, and safe cleanup.
 """
 import argparse
 import glob
@@ -38,6 +38,7 @@ DEFAULT_EFFORT = os.environ.get("AI_CODEX_EXEC_EFFORT") or "medium"
 ALLOWED_EFFORTS = ("low", "medium")
 LUNA_TERRA_ALLOWED_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 LUNA_TERRA_MODEL_RE = re.compile(r"(?:^|[-_])(luna|terra)(?:$|[-_])", re.IGNORECASE)
+ASTRA_MODEL_RE = re.compile(r"(?:^|[-_])astra(?:$|[-_])", re.IGNORECASE)
 ALLOWED_SANDBOXES = ("read-only", "workspace-write", "danger-full-access")
 STATE_ROOT = os.environ.get("AI_CODEX_EXEC_HOME") or os.path.expanduser(
     "~/.local/state/ai-devops/codex-exec"
@@ -57,6 +58,16 @@ def utf8_streams():
 def die(msg, code=1):
     print(f"ai-codex-exec: {msg}", file=sys.stderr, flush=True)
     sys.exit(code)
+
+
+def validate_model(model):
+    """Refuse Astra models for helper and execution work (reserved for reviews)."""
+    if ASTRA_MODEL_RE.search((model or "").strip()):
+        die(
+            f"model {model!r} is blocked for helper/execution work (Astra is reserved for reviews only).",
+            2,
+        )
+    return model
 
 
 def allowed_efforts_for_model(model):
@@ -667,6 +678,7 @@ def run_codex_process(
 
 
 def cmd_run(args):
+    validate_model(args.model)
     effort = validate_effort(args.effort, args.model)
     codex_bin = resolve_codex_bin()
     if not codex_bin:
@@ -874,6 +886,7 @@ def cmd_run(args):
 
 
 def cmd_doctor(args):
+    validate_model(args.model)
     effort = validate_effort(args.effort, args.model)
     ok = True
 
@@ -1033,8 +1046,8 @@ def build_parser():
     p_run.add_argument("--no-fetch", action="store_true", help="Skip fetching origin before creating worktree")
     p_run.add_argument("--cwd", help="Run directly inside an existing working directory")
     p_run.add_argument("--name", help="Short label used in run id and branch name")
-    p_run.add_argument("--model", default=DEFAULT_MODEL, help=f"Codex model (default: {DEFAULT_MODEL})")
-    p_run.add_argument("--effort", default=DEFAULT_EFFORT, help=f"Reasoning effort: low|medium (plus high|xhigh|max for Luna/Terra; default: {DEFAULT_EFFORT})")
+    p_run.add_argument("--model", default=DEFAULT_MODEL, help=f"Codex model (default: {DEFAULT_MODEL}; Astra blocked)")
+    p_run.add_argument("--effort", default=DEFAULT_EFFORT, help=f"Reasoning effort: low|medium for Sol (plus high|xhigh|max for Luna/Terra; default: {DEFAULT_EFFORT})")
     p_run.add_argument("--sandbox", default="workspace-write", choices=ALLOWED_SANDBOXES)
     p_run.add_argument("--full-access", action="store_true", help="Pass --dangerously-bypass-approvals-and-sandbox")
     p_run.add_argument("--prompt-file", help="Path to UTF-8 brief file")

@@ -305,17 +305,30 @@ class CodexExecTests(unittest.TestCase):
             doc_res = self.run_cli("doctor", "--model", model, "--effort", effort)
             self.assertIn(f"effort: {effort}", doc_res.stdout)
 
-        for bad in ("high", "xhigh", "max"):
-            astra_res = self.run_cli(
-                "run",
-                "--repo", self.repo,
+    def test_astra_is_blocked_for_exec(self):
+        for model in ("gpt-6.2-astra", "gpt-6-astra"):
+            for effort in ("low", "medium", "high", "xhigh", "max"):
+                with self.subTest(model=model, effort=effort):
+                    astra_res = self.run_cli(
+                        "run",
+                        "--repo", self.repo,
+                        "--model", model,
+                        "--effort", effort,
+                        "--prompt", "blocked",
+                        check=False,
+                    )
+                    self.assertEqual(astra_res.returncode, 2)
+                    self.assertIn("blocked", astra_res.stderr)
+
+        for effort in ("low", "medium"):
+            doc_res = self.run_cli(
+                "doctor",
                 "--model", "gpt-6.2-astra",
-                "--effort", bad,
-                "--prompt", "bad",
+                "--effort", effort,
                 check=False,
             )
-            self.assertEqual(astra_res.returncode, 2)
-            self.assertIn("invalid reasoning effort", astra_res.stderr)
+            self.assertEqual(doc_res.returncode, 2)
+            self.assertIn("blocked", doc_res.stderr)
 
     def test_worktree_edit_list_status_and_cleanup(self):
         with open(os.path.join(self.codex_state, "mode"), "w", encoding="utf-8") as fh:

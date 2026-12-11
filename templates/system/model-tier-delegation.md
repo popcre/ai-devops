@@ -15,6 +15,7 @@ session that wrote the plan is the one checking the result.
 
 | Harness | Lead (plans, does lead-only steps, verifies) | Helper (does helper-ok steps) |
 |---|---|---|
+| Antigravity | Neon High | Codex `gpt-6-luna`, `high` reasoning (`xhigh`/`max` allowed for Luna/Terra; `gpt-6.2-sol` `low` for looser work; Astra blocked) |
 | Claude | Opus, `low` effort | Haiku, `high` effort |
 | Codex | latest Sol model, `low` reasoning (`medium` allowed) | Luna, `high` reasoning |
 | ZCode | GLM MAX | GLM Flash |
