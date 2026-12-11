@@ -150,7 +150,9 @@ jobs:
           missing=''
           # Every tool a selected suite would otherwise skip without (python,
           # ssh-keygen, pwsh, shellcheck) is required, so a skip never passes.
-          for tool in bash git jq rg node python python3 curl ssh-keygen pwsh shellcheck; do
+          # bwrap and openssl match the hosted lane's install; the isolation
+          # suites fail without bwrap (#3418).
+          for tool in bash git jq rg node python python3 curl ssh-keygen pwsh shellcheck bwrap openssl; do
             command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
           done
           if [ -n "$missing" ]; then
