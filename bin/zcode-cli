@@ -41,12 +41,13 @@ fi
 
 # ZCode draws its terminal interface with UTF-8 bytes. A native Windows
 # console can still be using an OEM code page when launched from PowerShell.
-if [[ -n "$suffix" && -t 0 && -t 1 ]]; then
-  console_page="$(cmd.exe //c chcp 2>/dev/null || true)"
+if [[ -n "$suffix" && -t 0 && -t 1 && -n "${SystemRoot:-}" ]] &&
+  chcp="$(cygpath -u "$SystemRoot/System32/chcp.com")"; then
+  console_page="$("$chcp" 2>/dev/null || true)"
   if [[ "$console_page" =~ ([0-9]+)[[:space:]]*$ ]]; then
     console_page="${BASH_REMATCH[1]}"
-    if [[ "$console_page" != 65001 ]] && cmd.exe //c chcp 65001 >/dev/null 2>&1; then
-      trap 'cmd.exe //c chcp "$console_page" >/dev/null 2>&1 || true' EXIT
+    if [[ "$console_page" != 65001 ]] && "$chcp" 65001 >/dev/null 2>&1; then
+      trap '"$chcp" "$console_page" >/dev/null 2>&1 || true' EXIT
       "$node" "$runtime/dist/zcode.cjs" "$@"
       exit "$?"
     fi
