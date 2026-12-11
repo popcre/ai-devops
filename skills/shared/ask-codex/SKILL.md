@@ -38,9 +38,11 @@ ai-codex list | show <name> | transcript <name> | abort <name> | delete <name>  
 ```
 
 Reasoning effort follows the standing rule: `ai-codex` uses `medium` unless
-`AI_CODEX_EFFORT=low` is set, and refuses any other value. Use `low` for
-mechanical work; `AI_CODEX_MODEL` overrides the model. Sign-in is the Codex CLI's own;
-there is no key to store.
+`AI_CODEX_EFFORT` is set. Sol and Astra models allow only `low` or `medium`
+(use `low` for mechanical work). When `AI_CODEX_MODEL` is a Luna or Terra
+model, `low`, `medium`, `high`, `xhigh`, and `max` are allowed (`none`,
+`minimal`, and `ultra` remain refused). Sign-in is the Codex CLI's own; there is
+no key to store.
 
 ## Debate is the default
 

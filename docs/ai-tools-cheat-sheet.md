@@ -30,10 +30,11 @@ installation operation is `ai-review-install` below.
 ## Autonomous Codex execution (`bin/ai-codex-exec`)
 
 ```text
-ai-codex-exec doctor [--live] [--model MODEL] [--effort low|medium]
-ai-codex-exec run [--repo DIR] [--worktree] [--base REF] [--pg] [--pg-db NAMES] [--pg-extensions LIST] [--effort low|medium] [--full-access] (--prompt-file FILE | --prompt TEXT)
+ai-codex-exec doctor [--live] [--model MODEL] [--effort low|medium|high|xhigh|max]
+ai-codex-exec run [--repo DIR] [--worktree] [--base REF] [--pg] [--pg-db NAMES] [--pg-extensions LIST] [--model MODEL] [--effort low|medium|high|xhigh|max] [--full-access] (--prompt-file FILE | --prompt TEXT)
 ai-codex-exec list | status RUN_ID | cleanup (RUN_ID | --all-clean) [--force]
 ```
+(`high`, `xhigh`, and `max` are allowed only for Luna/Terra models; Sol and Astra allow `low` or `medium`.)
 
 ## ai-review-install (`bin/ai-review-install`)
 

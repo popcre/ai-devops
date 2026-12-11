@@ -2,8 +2,9 @@
 """ai-codex-exec: reusable Codex CLI autonomous executor wrapper.
 
 Manages isolated git worktrees, optional disposable local PostgreSQL clusters,
-pinned gpt-6.2-sol + low|medium reasoning effort, real-time JSONL progress
-streaming, auth/401 detection, report persistence, and safe cleanup.
+default gpt-6.2-sol + low|medium reasoning effort (plus high|xhigh|max for
+Luna/Terra models), real-time JSONL progress streaming, auth/401 detection,
+report persistence, and safe cleanup.
 """
 import argparse
 import glob
@@ -35,6 +36,8 @@ _ars_loader.exec_module(ars)
 DEFAULT_MODEL = os.environ.get("AI_CODEX_EXEC_MODEL") or "gpt-6.2-sol"
 DEFAULT_EFFORT = os.environ.get("AI_CODEX_EXEC_EFFORT") or "medium"
 ALLOWED_EFFORTS = ("low", "medium")
+LUNA_TERRA_ALLOWED_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+LUNA_TERRA_MODEL_RE = re.compile(r"(?:^|[-_])(luna|terra)(?:$|[-_])", re.IGNORECASE)
 ALLOWED_SANDBOXES = ("read-only", "workspace-write", "danger-full-access")
 STATE_ROOT = os.environ.get("AI_CODEX_EXEC_HOME") or os.path.expanduser(
     "~/.local/state/ai-devops/codex-exec"
@@ -56,10 +59,18 @@ def die(msg, code=1):
     sys.exit(code)
 
 
-def validate_effort(effort):
-    if effort not in ALLOWED_EFFORTS:
+def allowed_efforts_for_model(model):
+    """Return supported reasoning efforts for a Codex model slug."""
+    if LUNA_TERRA_MODEL_RE.search((model or "").strip()):
+        return LUNA_TERRA_ALLOWED_EFFORTS
+    return ALLOWED_EFFORTS
+
+
+def validate_effort(effort, model=DEFAULT_MODEL):
+    allowed = allowed_efforts_for_model(model)
+    if effort not in allowed:
         die(
-            f"invalid reasoning effort {effort!r}; only {', '.join(ALLOWED_EFFORTS)} are allowed.",
+            f"invalid reasoning effort {effort!r} for model {model!r}; only {', '.join(allowed)} are allowed.",
             2,
         )
     return effort
@@ -656,7 +667,7 @@ def run_codex_process(
 
 
 def cmd_run(args):
-    effort = validate_effort(args.effort)
+    effort = validate_effort(args.effort, args.model)
     codex_bin = resolve_codex_bin()
     if not codex_bin:
         die("codex CLI not found.", 3)
@@ -863,7 +874,7 @@ def cmd_run(args):
 
 
 def cmd_doctor(args):
-    effort = validate_effort(args.effort)
+    effort = validate_effort(args.effort, args.model)
     ok = True
 
     codex_bin = resolve_codex_bin()
@@ -1023,7 +1034,7 @@ def build_parser():
     p_run.add_argument("--cwd", help="Run directly inside an existing working directory")
     p_run.add_argument("--name", help="Short label used in run id and branch name")
     p_run.add_argument("--model", default=DEFAULT_MODEL, help=f"Codex model (default: {DEFAULT_MODEL})")
-    p_run.add_argument("--effort", default=DEFAULT_EFFORT, help=f"Reasoning effort: low|medium (default: {DEFAULT_EFFORT})")
+    p_run.add_argument("--effort", default=DEFAULT_EFFORT, help=f"Reasoning effort: low|medium (plus high|xhigh|max for Luna/Terra; default: {DEFAULT_EFFORT})")
     p_run.add_argument("--sandbox", default="workspace-write", choices=ALLOWED_SANDBOXES)
     p_run.add_argument("--full-access", action="store_true", help="Pass --dangerously-bypass-approvals-and-sandbox")
     p_run.add_argument("--prompt-file", help="Path to UTF-8 brief file")
