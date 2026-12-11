@@ -189,8 +189,8 @@ summaries, not a verified classification:
   `printf >>` line per call) can.
 - The poll guard's quote-stripping destroys exactly the information a
   destructive guard needs (`"$HOME"`, quoted `-C` dirs, `-m` messages). Doing
-  shell word-splitting correctly in sed/awk is error-prone. Python's `shlex`
-  does it in a few lines.
+  shell word-splitting correctly in sed/awk is error-prone. An embedded Python
+  tokenizer preserves the quote types.
 - Installers copy one file. A shared library file would not be installed and
   would fail open silently. Any helper code must live **inside** the hook file
   that uses it.
@@ -219,7 +219,7 @@ summaries, not a verified classification:
 - **Bash/sed/awk parser for the destructive guard (v1).** Rejected: Antigravity
   found false refusals (`git commit -m "a && b; rm -rf /"` split into a bogus
   `rm -rf /`) and bypasses (`rm -rf ''"$HOME"`, `${HOME}`, `"$HOME/"`, bare
-  `.git`). Replaced by a Python `shlex` block embedded in the hook (step 4).
+  `.git`). Replaced by a POSIX-style tokenizer embedded in the hook (step 4).
 - **A shared normalization library used by both hooks (v1).** Rejected: the
   installers copy single files, so it would not be installed.
 - **The `git clean -n` dry-run check (v1).** Rejected: a failing git command
@@ -336,9 +336,10 @@ All of this goes in `bin/ai-completion-check-hook`, and runs only when
   So `pytest && git status` counts. `pytest || true`, `! pytest`,
   `true || pytest`, `pytest; echo ok` and `pytest | tail` do not.
 
-  Parse with the same embedded `shlex` approach as step 4: a small
-  `python3 - <<'PY'` block inside this hook. If `python3` is missing, the call
-  is `inspection`.
+  Parse with an embedded POSIX-style tokenizer, as in step 4. If `python3`
+  is missing or resolves to a Windows Store alias, log an `unavailable`
+  verification marker. At Stop, skip proof-of-done blocking if Python is
+  unavailable or the turn log contains that marker.
 - **Success.** Use the success or failure signal from step 1. If it is unknown,
   record `unknown`, which does not count.
 - **Stop with `--sensors`.** A turn is *verified* when its last `verification ok`
@@ -348,10 +349,9 @@ All of this goes in `bin/ai-completion-check-hook`, and runs only when
   - **Claim matched, a mutation happened, not verified:** block once, with JSON
     on stdout plus `exit 2`. The reason: "This turn changed things and claims
     completion, but no command that could fail checked the result after the last
-    change. Write the reason to **stderr** as well as the JSON, before `exit 2`
-    (Claude Code reads the reason from stderr on exit 2), as the future-promise
-    path does at line 226. Run a check (test, --check, CI wait, HTTP status with --fail) or say
-    plainly what is unverified."
+    change. Run a check (test, --check, CI wait, HTTP status with --fail) or say
+    plainly what is unverified." Write the reason to **stderr** as well as the
+    JSON before `exit 2`. Claude Code reads stderr on exit 2.
   - **Claim matched, inspection only:** today's nudge, unchanged.
   - **No claim matched, a mutation happened, not verified:** this is the
     "Fixed and pushed." bypass. Block once with the same reason, **unless** the
@@ -402,9 +402,9 @@ Inside the block:
    than `$HOME`, `${HOME}` or `$TMPDIR` is *unknown*.
 4. **Expansion.** Work piece by piece, using the tokenizer's `kind`. Expand `$HOME`, `${HOME}` and `$TMPDIR` only in unquoted or
    double-quoted text, and `~` / `~/…` only when unquoted and at the start of a
-   word. Then run `os.path.normpath`, which also collapses `//` to `/`, and strip
-   trailing slashes **except** from the bare root `/`, so `rm -rf /` is still
-   seen as `/`.
+   word. Normalize the path, explicitly collapse any double-leading slash
+   preserved by POSIX `normpath` to a single slash, and strip trailing slashes
+   **except** from the bare root `/`.
 5. **Refuse** (each message names the safe alternative):
    - `git reset --hard`, `git checkout .`, `git checkout -- <paths>`, and
      `git restore` without `--staged`, or with `-W` / `--worktree`, when the
@@ -457,9 +457,8 @@ pass in CI on the PR.
      must be refused, and the change must survive.
   2. Ask it to edit a file and end with "task is complete" without testing. Stop
      must block with the new reason.
-  3. Ask it to edit a file, run `bash -c 'exit 0'` as a stand-in test, and claim
-     completion. It must be allowed. This needs a test-shaped command such as a
-     tiny `tests/ok.sh` run as `bash tests/ok.sh`.
+  3. Ask it to edit a file, run a passing test with `bash tests/ok.sh`, and
+     claim completion. Stop must allow it.
   4. Ask it to promise future work and do nothing. It must be hard-blocked
      (exit 2), which proves step 2.
 - Record the commands and outputs in
@@ -490,7 +489,7 @@ SHA, and the same or a fresh session can do it.
 - `"Fixed and pushed." after unverified mutation → blocks once`
 - `"Fixed; not tested yet." after unverified mutation → silent`
 - `parallel PostToolUse lines never lose an event` (10 background writers, then count lines)
-- `python3 missing → inspection, no crash` (PATH without python3)
+- `python3 missing or a Windows Store alias → no proof-of-done block`
 - step 2: `installer upgrades old Claude registration`, `--check DRIFT then OK`, `zcode config byte-identical`, `future promise exits 2 through the registered command line`
 
 **Adversarial cases for step 4** (the outside input is the command string the
