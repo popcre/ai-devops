@@ -19,4 +19,5 @@ approved private storage; these records hold the scores, settings and decision.
 | 2026-11-18 | [Reviewer cache and cost findings](2026-11-18-reviewer-cache-cost-findings.md) | Cache on vs off for Muse, DeepSeek, Hy4 | Muse cache opt-in only |
 | 2026-11-19 | [CodeGraph evaluation](2026-11-19-codegraph-evaluation.md) | CodeGraph vs ordinary search | Not adopted |
 | 2026-11-19 | [SchemaGraph evaluation](2026-11-19-schemagraph-evaluation.md) | SchemaGraph vs standard investigation | No demonstrated benefit |
+| 2026-11-23 | [DeepSeek reviewer optimization](../decisions/2026-11-23-deepseek-reviewer-optimization.md#decision) | Automatic session titles on vs off | Disable automatic session titles. Spend fell 37.3%, with 6/6 usable reviews in both settings. |
 | 2026-11-23 | [DeepSeek reviewer rejected candidates](2026-11-23-deepseek-reviewer-rejected-candidates.md) | Cache, high reasoning, direct API vs current route | All three rejected |
