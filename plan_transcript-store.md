@@ -41,7 +41,7 @@ Installation and recovery instructions are in the
 [hetz transcript skill](skills/shared/transcript-to-dropbox/SKILL.md).
 
 **Fresh-session entry:** the nine store stages and #2373 are complete. The
-[hetz installation handoff](HANDOFF.d/2026-10-29T1842Z-hetz-zcode-transcript-dropbox-pipeline.md)
+[hetz installation handoff](https://github.com/popcre/ai-devops/blob/fc88fcbb169fe4465c68a461c439481dff0b43c6/HANDOFF.d/2026-10-29T1842Z-hetz-zcode-transcript-dropbox-pipeline.md)
 is still open. Verify the installed checkout and skill symlink before closing
 it. Neither check requires repeating the backfill.
 
