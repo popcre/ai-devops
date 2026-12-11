@@ -14,7 +14,7 @@ debate below is run honestly.
 `ai-codex` is a thin entry to `bin/ai-second-opinion codex`, the same session,
 private-copy and verdict machinery as `ai-glm`, `ai-muse` and
 `ai-antigravity`. Every call runs on a private copy of the repository (HEAD
-plus uncommitted changes, no git remote); your checkout is never touched.
+plus uncommitted changes, no git remote).
 `new`, `ask` and `review` run Codex's `read-only` sandbox; `implement` runs
 `workspace-write` inside the private writable copy. A session keeps its mode:
 continue a read-only session with `ask` and an implement session with
@@ -108,5 +108,7 @@ brief. Point at facts, not credentials.
 
 Exit code 3 means Codex was unavailable (not signed in, usage limit, timeout,
 or no answer); use another second-opinion tool rather than retrying in a loop.
-The implementer can run commands only inside its sandboxed private copy: apply
-its diff, then run the tests yourself.
+Implementation commands run from the private copy with sandboxed network access
+disabled. Extra writable roots configured in Codex settings can allow writes
+outside that copy, including to your checkout. Apply the diff, then run the
+tests yourself.

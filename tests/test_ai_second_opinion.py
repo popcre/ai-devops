@@ -579,9 +579,15 @@ CODEX_FAKE = textwrap.dedent("""\
     if mode == "fail":
         print(json.dumps({"type": "turn.failed", "error": {"message": "usage limit"}}))
         sys.exit(1)
+    if mode == "error":
+        print(json.dumps({"type": "error", "message": "provider error"}))
+    if mode in ("error", "nonzero"):
+        print("provider diagnostic", file=sys.stderr)
     if mode == "write":
         open("CODEX_NEW.txt", "w").write("x\\n")
     print(json.dumps({"type": "turn.completed", "usage": {}}))
+    if mode == "nonzero":
+        sys.exit(1)
 """)
 
 
@@ -612,6 +618,9 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.assertIn('sandbox_mode="read-only"', first["args"])
         self.assertEqual(second["args"][:2], ["exec", "resume"])
         self.assertIn("th_fake1", second["args"])
+        for call in (first, second):
+            self.assertIn('sandbox_mode="read-only"', call["args"])
+            self.assertIn("Never change files.", call["prompt"])
         self.assertFalse(any("dangerously" in a for a in first["args"] + second["args"]))
 
     test_implement_uses_accept_edits_and_returns_diff = None  # Antigravity-only
@@ -623,7 +632,11 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("CODEX_NEW.txt", r.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.repo, "CODEX_NEW.txt")))
-        self.assertIn('sandbox_mode="workspace-write"', self.calls()[0]["args"])
+        args = self.calls()[0]["args"]
+        self.assertIn('sandbox_mode="workspace-write"', args)
+        self.assertIn("sandbox_workspace_write.network_access=false", args)
+        self.assertEqual(self.run_tool("codex", "ask", "imp1", "follow up").returncode, 2)
+        self.assertEqual(len(self.calls()), 1)
 
     def test_effort_defaults_medium_and_refuses_high(self):
         self.assertEqual(self.run_tool("codex", "ask", "hello").returncode, 0)
@@ -636,6 +649,18 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
             fh.write("fail")
         r = self.run_tool("codex", "ask", "hello")
         self.assertEqual(r.returncode, 3)
+
+    def test_completion_with_provider_failure_is_unavailable(self):
+        for mode in ("error", "nonzero"):
+            with self.subTest(mode=mode):
+                with open(os.path.join(self.state, "mode"), "w") as fh:
+                    fh.write(mode)
+                r = self.run_tool("codex", "ask", "hello")
+                self.assertEqual(r.returncode, 3)
+                self.assertNotIn("CODEX: hello", r.stdout)
+                self.assertIn("provider diagnostic", r.stderr)
+                if mode == "error":
+                    self.assertIn("provider error", r.stderr)
 
     def running_session(self, **ids):
         """A codex session recorded as running with the given process numbers."""
