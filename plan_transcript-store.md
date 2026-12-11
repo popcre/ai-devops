@@ -41,9 +41,9 @@ Installation and recovery instructions are in the
 [hetz transcript skill](skills/shared/transcript-to-dropbox/SKILL.md).
 
 **Fresh-session entry:** the nine store stages and #2373 are complete. The
-[hetz installation handoff](https://github.com/popcre/ai-devops/blob/fc88fcbb169fe4465c68a461c439481dff0b43c6/HANDOFF.d/2026-10-29T1842Z-hetz-zcode-transcript-dropbox-pipeline.md)
-is still open. Verify the installed checkout and skill symlink before closing
-it. Neither check requires repeating the backfill.
+hetz installation handoff was retired in #3463. The #2373 acceptance record
+above verifies the installed upload and restore. The checkout and skill
+symlink checks were tracked under [#2045](https://github.com/popcre/ai-devops/issues/2045).
 
 **Original implementation sequence (historical):** Stage B (steps 2–4) and Stage D (step 8) needed no installs. Step 1 wrote and tested its scripts at once, but installing them on hosts waited while the observation-week freeze window file (#1948) was present on that host; check first with `ai-task-gates start --class installation`. The freeze never blocked B or D. Step 5 was a quality check before step 6.
 
