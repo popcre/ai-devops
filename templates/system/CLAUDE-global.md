@@ -174,7 +174,7 @@ Historical receipts stay on #2022; do not reopen the trial.
 - Reuse the repository's shared plans, workflows, harnesses, and provider
   helpers before adding another copy. Any new shared artifact needs an explicit owner, necessity, and consolidation or retirement path.
 
-- **Bake-off evidence:** each repository keeps a discoverable home for model or tool comparisons. Reuse the existing evaluation directory or use `evals/bakeoffs/`. Record the inputs, expected answers, scores, settings, and decision. Keep sensitive inputs and raw outputs in approved private storage.
+- **Bake-off evidence:** each repository keeps a discoverable home for model or tool comparisons. Reuse the existing evaluation directory or use `evals/bakeoffs/`. Record the inputs, expected answers, scores, settings, and decision. Keep sensitive inputs and raw outputs in approved private storage. Log every bake-off with the `bake-off-log` skill.
 
 ## Work discipline
 
