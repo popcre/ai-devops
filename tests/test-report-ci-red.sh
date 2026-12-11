@@ -140,7 +140,49 @@ check "API job names survive spaces, quotes, backslashes and equals signs" "grep
 : > "$LOG"
 GH_FIXTURE_ISSUE=42 bash "$CMD" --run-url example/12 --repo o/r --per-test \
   --results 'linux-offline=failure' --pr-number 8 --head-sha "$HEAD_SHA" >"$TMP/other"
-check "same job on a different PR opens its own issue" "grep -q 'issue create' '$LOG' && ! grep -q 'issue comment' '$LOG'"
+check "same job on a different PR joins the open issue (#3415)" \
+  "! grep -q 'issue create' '$LOG' && grep -q 'issue edit 42' '$LOG' && grep -q 'issue comment 42' '$LOG'"
+
+# Shared issue keeps the fixer contract: one PR line (the latest failing PR),
+# one full Head SHA, and every PR that hit the failure listed (#2400, #3415).
+SHA_B='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+: > "$LOG"
+GH_FIXTURE_ISSUE=42 GH_EDIT_BODY_FILE="$TMP/edited" \
+  GH_FIXTURE_BODY=$'PR: https://github.com/o/r/pull/8\r\nHead SHA: `'"$HEAD_SHA"$'`\r\nSeen on: https://github.com/o/r/pull/7\r\nSeen on: https://github.com/o/r/pull/8' \
+  bash "$CMD" --run-url example/12b --repo o/r --per-test \
+  --results 'linux-offline=failure' --pr-number 9 --head-sha "$SHA_B" >"$TMP/third"
+check "shared issue body points the fixer at the latest failing PR" \
+  "python3 - '$TMP/edited' <<'PY'
+import re, sys
+body = open(sys.argv[1]).read()
+prs = re.findall(r'^PR:\\s*https://github\\.com/o/r/pull/(\\d+)\\s*$', body, re.M)
+heads = re.findall(r'^Head SHA:\\s*\\x60?([0-9a-f]{40})\\x60?\\s*$', body, re.M)
+assert prs == ['9'] and heads == ['$SHA_B'], (prs, heads)
+PY"
+check "shared issue body lists every PR that hit the failure" \
+  "test \"\$(grep -c '^Seen on: https://github.com/o/r/pull/[789]\$' '$TMP/edited')\" = 3"
+
+: > "$LOG"
+GH_FIXTURE_ISSUE=42 GH_FIXTURE_GREEN_COUNT=3 \
+  GH_FIXTURE_BODY=$'PR: https://github.com/o/r/pull/7\nSeen on: https://github.com/o/r/pull/8' \
+  bash "$CMD" --run-url example/12c --repo o/r --per-test \
+  --results 'linux-offline=success' --pr-number 10 --head-sha "$HEAD_SHA" >"$TMP/unrelated"
+check "a green on an unrelated PR neither counts nor closes" \
+  "! grep -q 'issue comment 42' '$LOG' && ! grep -q 'issue close' '$LOG'"
+
+: > "$LOG"
+GH_FIXTURE_ISSUE=42 \
+  GH_FIXTURE_BODY=$'PR: https://github.com/o/r/pull/7\nSeen on: https://github.com/o/r/pull/8' \
+  bash "$CMD" --run-url example/12d --repo o/r --per-test \
+  --results 'linux-offline=success' --pr-number 8 --head-sha "$HEAD_SHA" >"$TMP/listed"
+check "a green on any listed PR counts" "grep -q 'issue comment 42' '$LOG'"
+
+: > "$LOG"
+GH_FIXTURE_ISSUE=42 GH_FIXTURE_BODY='Source: scheduled run (no pull request)' \
+  bash "$CMD" --run-url example/12e --repo o/r --per-test \
+  --results 'linux-offline=failure' --pr-number 8 --head-sha "$HEAD_SHA" >"$TMP/sched"
+check "a PR failure never joins a scheduled-source issue" \
+  "grep -q 'issue create' '$LOG' && ! grep -q 'issue edit 42' '$LOG'"
 
 : > "$LOG"
 GH_FIXTURE_ISSUE=42 CI_RED_CAP=1 bash "$CMD" --run-url example/13 --repo o/r --per-test \
