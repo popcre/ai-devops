@@ -75,15 +75,22 @@ check "missing feature flag is loud" "printf '%s' \"\$out\" | grep -q 'does not 
 
 # --- no Codex installed ------------------------------------------------------
 rm -f "$TMP/bin/codex"
+# PATH holds only the tools the script and stub call, never a system folder, so
+# a real Codex anywhere on the test machine stays hidden (/usr/bin/codex, #3418).
 # AI_CODEX_SYSTEM_BIN hides a real /usr/local/bin/codex on the test machine (#1962).
-out="$(PATH="$TMP/bin:/usr/bin:/bin" HOME="$TMP/nohome" USERPROFILE="$TMP/nohome" AI_CODEX_SYSTEM_BIN="$TMP/absent/codex" bash "$SCRIPT" 2>&1)"; rc=$?
+mkdir -p "$TMP/tools"
+for t in bash cat awk; do
+  printf '#!%s\nexec %q "$@"\n' "$BASH" "$(command -v "$t")" > "$TMP/tools/$t"
+  chmod +x "$TMP/tools/$t"
+done
+out="$(PATH="$TMP/tools" HOME="$TMP/nohome" USERPROFILE="$TMP/nohome" AI_CODEX_SYSTEM_BIN="$TMP/absent/codex" "$BASH" "$SCRIPT" 2>&1)"; rc=$?
 check "no Codex exits 2" "[ $rc -eq 2 ]"
 check "no Codex is informational, not an error" "printf '%s' \"\$out\" | grep -q 'not installed'"
 
 # --- Codex only at the standard system path (not on PATH) --------------------
 mk_stub true 1
 mkdir -p "$TMP/sys"; mv "$TMP/bin/codex" "$TMP/sys/codex"
-out="$(PATH="/usr/bin:/bin" HOME="$TMP/nohome" USERPROFILE="$TMP/nohome" CODEX_HOME="$CODEX_HOME" AI_CODEX_SYSTEM_BIN="$TMP/sys/codex" bash "$SCRIPT" 2>&1)"; rc=$?
+out="$(PATH="$TMP/tools" HOME="$TMP/nohome" USERPROFILE="$TMP/nohome" CODEX_HOME="$CODEX_HOME" AI_CODEX_SYSTEM_BIN="$TMP/sys/codex" "$BASH" "$SCRIPT" 2>&1)"; rc=$?
 check "Codex at the standard system path is found" "[ $rc -eq 0 ]"
 
 # --- bad usage ---------------------------------------------------------------
