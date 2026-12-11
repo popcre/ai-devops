@@ -258,6 +258,27 @@ class BoundedDesignFlowQATarget(ClosedRecoveryTarget):
             with self.subTest(field=field):
                 self.assertEqual(self.validate(candidate), 1)
 
+    def test_eight_interviews_requires_bounded_job_creation(self):
+        required = {
+            "maximum_job_creation_attempts_per_fixture": 1,
+            "maximum_total_job_creation_attempts": 8,
+            "uncertain_job_creation_policy": "reconcile-before-continuing-or-stop",
+        }
+        candidate = self.declaration("hts-eight-interviews")
+        for field, value in required.items():
+            self.assertEqual(candidate["limits"][field], value)
+        for field, value in (
+            ("maximum_job_creation_attempts_per_fixture", 2),
+            ("maximum_total_job_creation_attempts", 9),
+            ("uncertain_job_creation_policy", "retry"),
+        ):
+            with self.subTest(field=field):
+                candidate["limits"][field] = value
+                self.assertEqual(self.validate(candidate), 1)
+                del candidate["limits"][field]
+                self.assertEqual(self.validate(candidate), 1)
+                candidate["limits"][field] = required[field]
+
     def test_item_master_test_profile_suppresses_all_group_email_fanout(self):
         declaration = self.declaration("item-master-teams-delivery")
         limits = declaration["limits"]

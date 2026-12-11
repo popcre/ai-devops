@@ -67,6 +67,12 @@ DESIGNFLOW_QA_TARGETS = {
                    "GET /api/hts-rag/jobs/:id", "POST /api/hts-rag/jobs/:id/answer"],
         "limits": {
             "maximum_fixtures": 8, "maximum_answers_per_fixture": 2,
+            "maximum_job_creation_attempts_per_fixture": 1,
+            "maximum_total_job_creation_attempts": 8,
+            # The bound executor counts each POST before sending it and uses
+            # read-only evidence to reconcile uncertainty. If reconciliation
+            # fails, it stops. An uncertain POST never permits a retry.
+            "uncertain_job_creation_policy": "reconcile-before-continuing-or-stop",
             "maximum_total_cost_usd": 10, "synthetic_only": True,
             "existing_records_read_only": True, "apply_classifications": False,
         },
