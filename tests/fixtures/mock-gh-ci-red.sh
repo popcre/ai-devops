@@ -28,6 +28,20 @@ case "$1 $2" in
       fi
     fi
     ;;
+  "api repos/"*)
+    printf '%s\n' "${GH_FIXTURE_BODY:-PR: https://github.com/o/r/pull/7}"
+    ;;
+  "issue edit")
+    if [ -n "${GH_EDIT_BODY_FILE:-}" ]; then
+      while [ "$#" -gt 1 ]; do
+        if [ "$1" = --body ]; then
+          printf '%s\n' "$2" > "$GH_EDIT_BODY_FILE"
+          break
+        fi
+        shift
+      done
+    fi
+    ;;
   "issue view")
     if [[ "$*" == *"--json state"* ]]; then
       echo "${GH_FIXTURE_TRACKER_STATE:-OPEN}"

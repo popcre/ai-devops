@@ -5,8 +5,11 @@
 # Capacity (timeout, kill, rate-limit) is not broken code. A `result` label
 # means a real test outcome. Empty-verdict never lands here as `result`.
 #
-# Per-test mode (--per-test): one ci-red issue per failing test, closed
-# automatically after three later green runs. Capacity failures produce none.
+# Per-test mode (--per-test): one ci-red issue per failing test, shared by
+# every PR that hits it (#3415). Its PR/Head SHA lines name the latest failing
+# PR, which the fixer reads; "Seen on:" lines list every PR. Only a listed PR's
+# green run counts, any new failure resets the streak, and three greens close
+# it. Capacity failures produce none.
 # The fixer also accepts ci-red (plan_ci-process-repair.md step 1.4).
 #
 # Usage:
@@ -78,17 +81,31 @@ if [ "$PER_TEST" -eq 1 ]; then
   else
     [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] ||
       die 'per-test reporting requires a valid PR number and full head SHA (or --no-pr)'
-    pr_line="PR: https://github.com/${REPO}/pull/${PR_NUMBER}"
+    pr_url="https://github.com/${REPO}/pull/${PR_NUMBER}"
+    pr_line="PR: $pr_url"
+    seen_line="Seen on: $pr_url"
     match_line="$pr_line"
     source_lines="$pr_line
 Head SHA: \`$HEAD_SHA\`"
   fi
 
+  # $2=any: a failure joins the open issue of any PR; otherwise only an issue
+  # that lists this PR (or the scheduled source) matches.
   find_ci_red_issue() {
     gh api --paginate "repos/$REPO/issues?state=open&labels=ci-red&per_page=100" |
-      jq -r --arg title "ci-red: $1" --arg match "$match_line" '
+      jq -r --arg title "ci-red: $1" --arg match "$match_line" --arg seen "${seen_line:-}" \
+        --arg any "${2:-}" --arg prefix "PR: https://github.com/${REPO}/pull/" '
         .[] | select(.pull_request == null and .title == $title and
-          (((.body // "") | gsub("\r"; "") | split("\n") | index($match)) != null)) | .number' | sed -n '1p'
+          ((.body // "") | gsub("\r"; "") | split("\n") |
+            if $any == "any" and $seen != "" then any(.[]; startswith($prefix))
+            else index($match) != null or ($seen != "" and index($seen) != null) end)) |
+        .number' | sed -n '1p'
+  }
+
+  # Merge the issue's PR list with this PR: every earlier source stays listed.
+  seen_lines() {
+    { printf '%s\n' "$1" | tr -d '\r' | sed -n "s#^PR: \(https://github.com/${REPO}/pull/[0-9][0-9]*\)\$#Seen on: \1#p; /^Seen on: /p"
+      printf '%s\n' "$seen_line"; } | awk 'NF && !seen[$0]++'
   }
 
   green_count() {
@@ -124,7 +141,7 @@ Head SHA: \`$HEAD_SHA\`"
     # Green tracking: a success closes ci-red issues after three greens.
     case "$conclusion" in
       success)
-        if ! existing_green="$(find_ci_red_issue "$job")"; then
+        if ! existing_green="$(find_ci_red_issue "$job" listed)"; then
           ci_red_failed 'could not look up the existing issue'
           continue
         fi
@@ -158,6 +175,22 @@ Head SHA: \`$HEAD_SHA\`"
         continue ;;
     esac
 
+    if ! existing="$(find_ci_red_issue "$job" any)"; then
+      ci_red_failed 'could not look up the existing issue; skipping to avoid duplicates'
+      continue
+    fi
+    seen_block=""
+    if [ "$NO_PR" -eq 0 ]; then
+      old_body=""
+      if [ -n "$existing" ] &&
+         ! old_body="$(gh api "repos/$REPO/issues/$existing" --jq '.body // ""')"; then
+        ci_red_failed 'could not read the existing issue'
+        continue
+      fi
+      seen_block="
+$(seen_lines "$old_body")"
+    fi
+
     title="ci-red: ${job}"
     body="CI red: \`${job}\` failed in a ${EVENT_NAME:-CI} run.
 
@@ -165,18 +198,15 @@ Run: ${RUN_URL}
 Action label: \`result\`
 Report-only category: ${job_detail}
 
-$source_lines
+${source_lines}${seen_block}
 
 Guidance: result is a real test outcome. Diagnose the failing suite.
-A test failing on two or more unrelated changes is treated as flaky and gets this same issue.
+Every PR that hits this failure shares this issue; PR above is the latest one.
 This issue is advisory: it blocks nothing."
 
-    if ! existing="$(find_ci_red_issue "$job")"; then
-      ci_red_failed 'could not look up the existing issue; skipping to avoid duplicates'
-      continue
-    fi
     if [ -n "$existing" ]; then
-      if ! gh issue comment "$existing" --repo "$REPO" --body "$body"; then
+      if { [ "$NO_PR" -eq 0 ] && ! gh issue edit "$existing" --repo "$REPO" --body "$body" >/dev/null; } ||
+         ! gh issue comment "$existing" --repo "$REPO" --body "$body"; then
         ci_red_failed 'could not update the issue'
         continue
       fi
