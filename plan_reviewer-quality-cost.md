@@ -44,11 +44,7 @@ In scope: safe request and response handling, installed proof, opt-in Muse OpenR
 
 ## 6. Key findings
 
-The [previous cache comparison](plan_deepseek-harness-openrouter.md#L78) used six trials per setting. Muse OpenRouter cost $0.028986 → $0.020753 with 6/6 usable in each. Muse direct had incomplete estimates. DeepSeek cost $0.119102 → $0.100936 with 5/6 → 4/6 usable. That difference does not establish causation. Hy4 cost $0.219216 → $0.268168 with 0/6 usable in each at 150 seconds. Its later normal-deadline Windows reviews passed. Named-session savings were measured separately. Never combine them with cache savings.
-
-[OpenRouter's caching guide](https://openrouter.ai/blog/tutorials/prompt-caching-sticky-routing/) describes cache charges, expiry, and session affinity. Cache counters establish reuse. Provider charges, including retries and failures, establish cost. A stable affinity ID can change endpoint selection, so log the actual endpoint and isolate affinity from provider cache controls.
-
-The confirmation used 24 exact-head pairs in six sequences across two runs on edge-dev3. Both settings used Meta on OpenRouter and scoped affinity. The explicit key reduced billed cost per usable review by 40.0%, with a whole-sequence paired 95% interval of 28.3% to 48.0%. All 216 provider requests reconciled. Both settings identified and cited the 12 seeded or late defects. Some secondary observations differed, including a conditional warning without a demonstrated failure in one cached report. Keep caching opt-in.
+Moved to [the bake-off record](docs/bake-offs/2026-11-18-reviewer-cache-cost-findings.md): the measured cache-cost comparisons (40.0% Muse saving, DeepSeek and Hy4 results).
 
 ## 7. Rejected approaches
 

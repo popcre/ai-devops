@@ -64,7 +64,7 @@ Primary files:
 - [`bin/setup-machine.ps1`](bin/setup-machine.ps1): Windows machine setup and doctor wiring.
 - [`config/kimi/readonly-review.md`](config/kimi/readonly-review.md): structurally read-only Kimi profile.
 - [`skills/shared/kimi-code-delegation/SKILL.md`](skills/shared/kimi-code-delegation/SKILL.md): instructions used by Claude and Codex.
-- [`models_comparison_grok_kim_glm.md`](docs/archive/models_comparison_grok_kim_glm.md): observed model-quality and transport evidence.
+- [`2026-07-models-comparison-grok-kimi-glm.md`](docs/bake-offs/2026-07-models-comparison-grok-kimi-glm.md): observed model-quality and transport evidence.
 - [`AGENTS.md`](AGENTS.md): documentation router and hard-won constraints.
 
 Official Kimi references, checked 2026-08-17:
@@ -541,7 +541,7 @@ Dependencies: Phases A–D.
 
 Change:
 
-- `docs/archive/models_comparison_grok_kim_glm.md`: add a dated report separating Kimi's completed-work quality from Windows transport availability; document this incident and the fixed behavior.
+- `docs/bake-offs/2026-07-models-comparison-grok-kimi-glm.md`: add a dated report separating Kimi's completed-work quality from Windows transport availability; document this incident and the fixed behavior.
 - `docs/model-setup.md`: document `KIMI_CODE_HOME` and its security boundary.
 - `docs/configuration.md`: document new wrapper settings and job-state location.
 - `docs/development.md` and `docs/architecture.md`: document detached lifecycle, completion, recovery, and testing.

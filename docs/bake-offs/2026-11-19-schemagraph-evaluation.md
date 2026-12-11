@@ -7,7 +7,7 @@ read-when: Running or interpreting the shared-db SchemaGraph trial
 
 # Does SchemaGraph help us predict what a database change affects?
 
-[Execution issue #2705](https://github.com/popcre/ai-devops/issues/2705) · [Handoff](HANDOFF.d/2026-11-19T1657Z-edge-dev3-codex-schemagraph.md)
+[Execution issue #2705](https://github.com/popcre/ai-devops/issues/2705) · [Handoff](../../HANDOFF.d/2026-11-19T1657Z-edge-dev3-codex-schemagraph.md)
 
 ## STATUS
 
@@ -127,6 +127,6 @@ Publish per-case anonymized scores, missed-dependency categories, times, setup a
 ## Coordinator launch prompt
 
 ```text
-Coordinate the SchemaGraph trial through completion. Read https://github.com/popcre/ai-devops/blob/main/plan_schemagraph-evaluation.md and https://github.com/popcre/ai-devops/issues/2705 first. Claim execution. Delegate every work packet to isolated subagents and fill available slots as dependencies allow. Keep coordination, independent verification, security decisions, scoring judgment and publication yourself. Dispatch tool setup, schema preparation and key research concurrently. Freeze keys before timed runs. Separate keys, arms and scorers. Refill slots until every pair has evidence. Resume recoverable failures. Report whether SchemaGraph actually helped shared-db, where it missed, and how much time it saved after setup.
+Coordinate the SchemaGraph trial through completion. Read https://github.com/popcre/ai-devops/blob/main/docs/bake-offs/2026-11-19-schemagraph-evaluation.md and https://github.com/popcre/ai-devops/issues/2705 first. Claim execution. Delegate every work packet to isolated subagents and fill available slots as dependencies allow. Keep coordination, independent verification, security decisions, scoring judgment and publication yourself. Dispatch tool setup, schema preparation and key research concurrently. Freeze keys before timed runs. Separate keys, arms and scorers. Refill slots until every pair has evidence. Resume recoverable failures. Report whether SchemaGraph actually helped shared-db, where it missed, and how much time it saved after setup.
 Your helper is your own tool's smaller model — Haiku (high effort) for Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never a full-strength model. Follow https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md. Helpers return completed receipts or an evidenced blocker; no design decisions, merges or posts. Take back or reroute work after 30 minutes stuck. Personally verify isolation, keys, completeness, arithmetic, final receipts and the verdict.
 ```

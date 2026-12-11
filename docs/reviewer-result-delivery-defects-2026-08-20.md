@@ -274,7 +274,7 @@ Check `git status` in `ai-devops` before editing any wrapper.
 - Reviewer issue `20260820T013646Z-edge-dev-muse-spark-1.2-contributor-394599` — the
   earlier Muse verdict-detection observation.
 - [`reviewer-wrapper-gitignore-false-warning.md`](reviewer-wrapper-gitignore-false-warning.md) — the Grok/Kimi/Gemini artifact-suppression bug.
-- [`reviewer-trial-2026-08-19-glm-gemini-muse.md`](reviewer-trial-2026-08-19-glm-gemini-muse.md) — the head-to-head trial behind the roster change.
+- [`reviewer-trial-2026-08-19-glm-gemini-muse.md`](bake-offs/2026-08-19-reviewer-trial-glm-gemini-muse.md) — the head-to-head trial behind the roster change.
 - `u2giants/shared-db#1298` — the GLM liveness signal.
 - `u2giants/shared-db#1296` — evidence-packet isolation, and the corrected git-ignore mechanism above.
 - `u2giants/shared-db#1297` — `replaceFailedReviewer` can strand a replacement.
