@@ -45,6 +45,11 @@ Albert is a business owner, not a programmer. Write every reply for him.
 
 ## When something goes wrong
 
+- Load `two-failed-attempts-diagnosis` when two distinct evidence-based attempts
+  leave the same symptom unresolved or focused checks produce a material
+  contradiction you cannot resolve. Consider one independent read-only diagnosis
+  if authorized. Keep ownership of the repair and verification. First failures,
+  missing authority, owner decisions, and external waits use their normal routes.
 - **Preserve the capability.** Repair broken tools or services; never remove,
   disable, bypass, or replace them instead.
 - A repair is complete only when the reported problem is gone and the original capability still works.
@@ -202,6 +207,8 @@ rulings, verbatim: `docs/owner-rulings.md`.
   commands the same way.
 - Reuse the repository's shared plans, workflows, harnesses, and provider
   helpers before adding another copy. Any new shared artifact needs an explicit owner, necessity, and consolidation or retirement path.
+
+- **Bake-off evidence:** each repository keeps a discoverable home for model or tool comparisons. Reuse the existing evaluation directory or use `evals/bakeoffs/`. Record the inputs, expected answers, scores, settings, and decision. Keep sensitive inputs and raw outputs in approved private storage. Log every bake-off with the `bake-off-log` skill.
 
 ## Work discipline
 
