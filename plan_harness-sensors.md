@@ -444,11 +444,12 @@ pass in CI on the PR.
 
 #### Step 6 — Protected install and live proof (`lead-only`: live-proof judgment)
 
-- After merge, install on edge-dev3 **through the protected install in
-  `docs/deployment.md`**: a candidate worktree at the merged SHA, then
-  `ai-task-gates authorize-install --target-head <SHA>`, then that candidate's
-  `update.sh`. Never `git pull` or a direct `install.sh` in the installed
-  checkout.
+- After merge, install on edge-dev3 through the [protected Linux update](docs/deployment.md).
+  From a clean candidate worktree at the full merged SHA that shares the
+  installed checkout's Git common directory, run
+  `./update.sh --installed-checkout <installed-path> --expected-head <full-merged-SHA>`.
+  The updater declares the `installation` task and runs its gate before
+  advancing the installed checkout.
 - Confirm with `ai-install-completion-check-hook --check` and
   `ai-install-pr-poll-guard-hook --check`. Both must print OK, and the Claude
   command line must show `--sensors` and no `|| true`.
@@ -574,8 +575,8 @@ The existing suites must stay green: `bash tests/test-ai-completion-check-hook.s
 - #2835's boxes are ticked and the issue is closed.
 
 **Risks and rollback:**
-- A false refusal blocks real work. Revert the PR and reinstall through the
-  protected install.
+- A false refusal blocks real work. Merge a revert PR and run the protected
+  update in Step 6 from a candidate pinned to the merged revert SHA.
 - Making the hard block real (step 2) is a behavior change. Sessions that today
   silently get past an empty promise will now be stopped once per prompt. This
   is the intended behavior from 2026-10-21, and it was never active.
