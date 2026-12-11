@@ -611,18 +611,8 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
             "-c", 'approval_policy="never"']
     if sandbox == "workspace-write":
         opts += ["-c", "sandbox_workspace_write.network_access=false"]
-    is_implement = meta.get("mode") == "implement"
-    if is_implement:
-        explicit_model = os.environ.get("AI_CODEX_MODEL") or ""
-        if explicit_model:
-            model = explicit_model
-            if ASTRA_MODEL_RE.search(model.strip()):
-                die(
-                    f"{provider}: model {model!r} is blocked for implementation/execution work (Astra is reserved for reviews only).",
-                    2,
-                )
-        else:
-            model = "gpt-6.2-sol"
+    if sandbox == "workspace-write":
+        model = os.environ.get("AI_CODEX_MODEL") or "gpt-6.2-sol"
     else:
         model = spec.get("model") or ""
     if model:
@@ -1184,6 +1174,13 @@ def main(argv):
         prompt = read_prompt(args)
         if not prompt.strip():
             die("nothing to ask: give --prompt-file or text.")
+        if p == "codex" and cmd == "implement":
+            model = os.environ.get("AI_CODEX_MODEL") or ""
+            if ASTRA_MODEL_RE.search(model.strip()):
+                die(
+                    f"{p}: model {model!r} is blocked for implementation/execution work (Astra is reserved for reviews only).",
+                    2,
+                )
         if existing:
             if cmd == "new":
                 die(f"session {name} already exists; use ask.")
