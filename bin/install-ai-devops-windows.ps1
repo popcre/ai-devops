@@ -1662,6 +1662,15 @@ if (Get-Command gh -ErrorAction SilentlyContinue) {
     Write-Note "GitHub CLI not found. Install when needed: winget install GitHub.cli"
 }
 
+# Git Bash posts to GitHub sign with $AI_GH_SIGNATURE; bin/setup-secrets.sh
+# sets it on Ubuntu, this sets it on Windows (from the installed checkout).
+$sigShellrc = Join-Path $PSScriptRoot 'ai-gh-signature-shellrc.ps1'
+if ((Test-Path -LiteralPath $sigShellrc) -and -not $SkillsDryRun -and $env:AI_DEVOPS_INSTALL_TEST_MODE -ne '1') {
+    $sigProbe = Invoke-NativeProbe -Command 'powershell.exe' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $sigShellrc, '-RepoPath', $RepoPath)
+    if ($sigProbe.ExitCode -eq 0) { Write-Note "GitHub signature: $($sigProbe.Output -join ' ')" }
+    else { Write-Warning "Installing the GitHub signature block FAILED (exit $($sigProbe.ExitCode)): $($sigProbe.Output -join ' ')" }
+}
+
 if (Get-Command codex -ErrorAction SilentlyContinue) {
     Write-Note "Codex CLI found. If not logged in, run: codex login"
 } else {
