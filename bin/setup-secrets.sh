@@ -291,6 +291,32 @@ ensure_include() {
 ensure_include "$HOME/.bashrc"
 ensure_include "$HOME/.profile"
 
+# Claude Code shells keep only PATH from the profile, so they never see the
+# signature above. Its settings env reaches every new session; BASH_ENV makes
+# each noninteractive Claude shell source the snippet (which returns before
+# loading any secret unless explicitly opted in).
+CLAUDE_SETTINGS="$HOME/.claude/settings.json"
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "[dry-run] would register BASH_ENV=$SHELLRC in $CLAUDE_SETTINGS"
+elif [ -f "$CLAUDE_SETTINGS" ] && python3 -c 'import json' >/dev/null 2>&1; then
+  CLAUDE_SETTINGS="$CLAUDE_SETTINGS" SHELLRC="$SHELLRC" python3 - <<'PYENV' && ok "Claude Code shells source $SHELLRC" || warn "Could not register BASH_ENV in $CLAUDE_SETTINGS"
+import json, os
+path, rc = os.environ["CLAUDE_SETTINGS"], os.environ["SHELLRC"]
+with open(path, encoding="utf-8") as f:
+    data = json.load(f)
+env = data.setdefault("env", {})
+if env.get("BASH_ENV") not in (None, "", rc):
+    raise SystemExit("BASH_ENV already points elsewhere")
+if env.get("BASH_ENV") != rc:
+    env["BASH_ENV"] = rc
+    tmp = path + ".ai-devops-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+PYENV
+fi
+
 # --------------------------------------------------------------------------
 # 4b. MCP launchers (mirror of the Windows setup-machine.ps1 launchers)
 # --------------------------------------------------------------------------
