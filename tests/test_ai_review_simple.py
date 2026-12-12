@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -479,7 +480,15 @@ class ZcodeEffortTests(unittest.TestCase):
                 json.dump({"config": {"defaultModelSelection": {"providerId": "p", "modelId": "GLM-5.4"}}}, fh)
             extra = {"ZCODE_DATA_BASE_DIR": state}
             self.assertEqual(ars.GLM_EFFORT, "high")
-            self.assertEqual(ars.zcode_ensure_effort(extra, "high"), "high")
+            if os.name == "posix":
+                os.chmod(path, 0o600)
+            previous_umask = os.umask(0o022)
+            try:
+                self.assertEqual(ars.zcode_ensure_effort(extra, "high"), "high")
+            finally:
+                os.umask(previous_umask)
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
             with open(path, encoding="utf-8") as fh:
                 sel = json.load(fh)["config"]["defaultModelSelection"]
             self.assertEqual(sel, {"providerId": "p", "modelId": "GLM-5.4", "options": {"reasoningLevel": "high"}})

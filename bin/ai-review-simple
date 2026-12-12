@@ -530,30 +530,38 @@ def zcode_ensure_effort(extra, effort):
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
+            mode = stat.S_IMODE(os.fstat(fh.fileno()).st_mode) if os.name == "posix" else None
         sel = data["config"]["defaultModelSelection"]
         if (sel.get("options") or {}).get("reasoningLevel") == effort:
             return effort
         sel["options"] = {**(sel.get("options") or {}), "reasoningLevel": effort}
-        tmp = f"{path}.{os.getpid()}.tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=2)
+        if mode is not None:
+            os.chmod(tmp, mode)
         os.replace(tmp, path)
         return effort
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
-def zcode_configured_model(extra):
-    """ZCode's selected default model id (its CLI has no per-run model flag)."""
+def zcode_model_selection(extra):
+    """Read ZCode's default model selection without changing it."""
     state = (extra or {}).get("ZCODE_DATA_BASE_DIR")
     if not state:
-        return None
+        return {}
     try:
         with open(os.path.join(state, ".zcode", "v2", "provider_config.json"), encoding="utf-8") as fh:
             sel = json.load(fh)["config"]["defaultModelSelection"]
-        return sel.get("modelId")
+        return sel if isinstance(sel, dict) else {}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return None
+        return {}
+
+
+def zcode_configured_model(extra):
+    """ZCode's selected default model id (its CLI has no per-run model flag)."""
+    return zcode_model_selection(extra).get("modelId")
 
 
 def zcode_env(extra):
