@@ -13,8 +13,6 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=../tools/lib/path-identity.sh
-source "$REPO_ROOT/tools/lib/path-identity.sh"
 
 if ! command -v pwsh >/dev/null 2>&1; then
   echo "SKIP: pwsh not installed — nothing to compare against."
@@ -36,21 +34,28 @@ real_home="${HOME:-}"
 : > "$TMP_ROOT/started"
 checked_ps_cache=0
 
-# Check both the physical starting folder and (when distinct) the PowerShell
-# fallback cache path under the real HOME so pre-existing files in $HOME/Microsoft
-# do not false-positive while any cache written during this run is still caught.
+# Check for writes to the starting folder and the known host cache locations.
+# Existing cache files are allowed if this run did not update them.
 check_no_stray_ps_cache() {
   if [ -e "$start_dir/Microsoft" ] && [ -n "$(find "$start_dir/Microsoft" -newer "$TMP_ROOT/started" -print -quit 2>/dev/null)" ]; then
     echo "FAIL: the test left a Microsoft folder in the folder it was started from ($start_dir/Microsoft)" >&2
     return 1
   fi
-  if [ -n "$real_home" ] && ! ai_same_path "$real_home" "$start_dir"; then
-    local home_cache="$real_home/Microsoft/Windows/PowerShell/ModuleAnalysisCache"
-    if [ -e "$home_cache" ] && [ "$home_cache" -nt "$TMP_ROOT/started" ]; then
-      echo "FAIL: the test left a PowerShell module analysis cache under $home_cache" >&2
+  local cache
+  local caches=()
+  if [ -n "$real_home" ]; then
+    caches+=("$real_home/Microsoft/Windows/PowerShell/ModuleAnalysisCache")
+  fi
+  if [ "$on_windows" -eq 1 ] && [ -n "${LOCALAPPDATA:-}" ]; then
+    caches+=("$LOCALAPPDATA/Microsoft/Windows/PowerShell/ModuleAnalysisCache"
+             "$LOCALAPPDATA/Microsoft/PowerShell/ModuleAnalysisCache")
+  fi
+  for cache in ${caches[@]+"${caches[@]}"}; do
+    if [ -e "$cache" ] && [ "$cache" -nt "$TMP_ROOT/started" ]; then
+      echo "FAIL: the test wrote a PowerShell module analysis cache at $cache" >&2
       return 1
     fi
-  fi
+  done
   return 0
 }
 
@@ -124,8 +129,11 @@ locked_installer="$(cygpath -w "$REPO_ROOT/tests/fixtures/installer-parity-locke
 # (non-Windows) -> $TMP_ROOT/profile/.gemini/config.
 ps_home_env=()
 if [ "$on_windows" -eq 0 ]; then
-  ps_home_env=(HOME="$TMP_ROOT/profile" AI_GH_STATE_DIR="${AI_GH_STATE_DIR:-$real_home/.ai-devops/gh-throttle}")
+  ps_home_env=(HOME="$TMP_ROOT/profile")
 fi
+# Keep the installer's optional GitHub probes out of the host's throttle state.
+gh_state_dir="$(cygpath -m "$TMP_ROOT/gh-throttle" 2>/dev/null || echo "$TMP_ROOT/gh-throttle")"
+ps_home_env+=(AI_GH_STATE_DIR="$gh_state_dir")
 AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 \
 HOME="$TMP_ROOT/profile" USERPROFILE="$profile_native" AI_INSTALL_LOG="$TMP_ROOT/bash-install.tsv" \
 CLAUDE_HOME="$TMP_ROOT/bash/claude" CODEX_HOME="$TMP_ROOT/bash/codex" \
@@ -306,20 +314,6 @@ for engine in bash ps; do
 done
 [[ "$PS_CROSS_BIN" != powershell.exe ]] || powershell.exe -NoProfile -Command '$PSVersionTable.PSVersion.Major' | tr -d '\r' | grep -qx 5 \
   || fail "cross-installer check did not run under Windows PowerShell 5.1"
-# Directly verify on Windows that PowerShell 5.1 honors PSModuleAnalysisCachePath
-# when USERPROFILE is redirected, instead of falling back to a relative path under cwd.
-if [ "$on_windows" -eq 1 ] && [ "$PS_CROSS_BIN" = powershell.exe ]; then
-  ps_cache_resolved="$(
-    cd "$TMP_ROOT"
-    USERPROFILE="$profile_native" powershell.exe -NoProfile -Command '
-      $t = [PSObject].Assembly.GetType("System.Management.Automation.AnalysisCacheData")
-      $f = $t.GetField("cacheStoreLocation", [Reflection.BindingFlags]"NonPublic,Static")
-      $f.GetValue($null)
-    ' | tr -d '\r'
-  )" || fail "could not inspect Windows PowerShell 5.1 module analysis cache location"
-  ai_same_path "$ps_cache_resolved" "$TMP_ROOT/ModuleAnalysisCache" \
-    || fail "Windows PowerShell 5.1 resolved module cache to '$ps_cache_resolved' instead of '$module_cache_native'"
-fi
 # End-of-run check (the EXIT trap also runs this on early failure paths).
 checked_ps_cache=1
 check_no_stray_ps_cache || exit 1
