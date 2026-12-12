@@ -5,7 +5,11 @@
 param(
     [string]$BashRc = (Join-Path $HOME '.bashrc'),
     [string]$RepoPath = (Split-Path -Parent $PSScriptRoot),
-    [ValidateSet('User', 'Process')][string]$BashEnvScope = 'User'
+    [ValidateSet('User', 'Process')][string]$BashEnvScope = 'User',
+    # Claude Code shells keep only PATH from the profile and inherit the app's
+    # launch environment, so a new user BASH_ENV misses them until the app
+    # restarts. Its settings env reaches every new session.
+    [string]$ClaudeSettings = (Join-Path $HOME '.claude\settings.json')
 )
 $ErrorActionPreference = 'Stop'
 $begin = '# >>> ai-devops gh-signature (managed by bin/ai-gh-signature-shellrc.ps1) >>>'
@@ -47,4 +51,16 @@ if (!$bashEnv) {
     [Environment]::SetEnvironmentVariable('BASH_ENV', $startupPath, $BashEnvScope)
 } elseif ($bashEnv -cne $startupPath) {
     Write-Warning 'BASH_ENV already points to another startup file. The signature block was installed for interactive Bash only.'
+}
+if ($ClaudeSettings -and (Test-Path -LiteralPath $ClaudeSettings)) {
+    $settings = Get-Content -Raw -LiteralPath $ClaudeSettings | ConvertFrom-Json
+    if (-not $settings.env) { $settings | Add-Member -NotePropertyName env -NotePropertyValue ([pscustomobject]@{}) }
+    $claudeBashEnv = $settings.env.BASH_ENV
+    if (!$claudeBashEnv -or $claudeBashEnv -like '*/.ai-gh-signature-env.sh') {
+        $settings.env | Add-Member -NotePropertyName BASH_ENV -NotePropertyValue $startupPath -Force
+        [IO.File]::WriteAllText($ClaudeSettings, ($settings | ConvertTo-Json -Depth 100) + "`n", (New-Object Text.UTF8Encoding $false))
+        Write-Output "Registered the signature startup file for Claude Code shells in $ClaudeSettings"
+    } elseif ($claudeBashEnv -cne $startupPath) {
+        Write-Warning 'Claude Code settings already set BASH_ENV to another file; Claude shells may lack the signature.'
+    }
 }
