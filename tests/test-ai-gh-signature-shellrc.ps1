@@ -34,8 +34,12 @@ exec "$AI_SIG_TEST_PYTHON" "$@"
     $env:PATH = "$tmp$([IO.Path]::PathSeparator)$env:PATH"
     & $Bash -c 'python3 --version >/dev/null 2>&1'
     if ($LASTEXITCODE -ne 1) { throw 'FAIL: failing python3 fixture was not selected' }
-    & $Script -BashRc $rc -BashEnvScope Process | Out-Null
-    & $Script -BashRc $rc -BashEnvScope Process | Out-Null
+    $claude = Join-Path $tmp 'settings.json'
+    [IO.File]::WriteAllText($claude, '{"theme":"dark","env":{"KEEP":"1"}}')
+    & $Script -BashRc $rc -BashEnvScope Process -ClaudeSettings $claude | Out-Null
+    & $Script -BashRc $rc -BashEnvScope Process -ClaudeSettings $claude | Out-Null
+    $cs = Get-Content -Raw -LiteralPath $claude | ConvertFrom-Json
+    if ($cs.env.BASH_ENV -ne $env:BASH_ENV -or $cs.env.KEEP -ne '1' -or $cs.theme -ne 'dark') { throw 'FAIL: Claude settings env not registered' }
     $text = [IO.File]::ReadAllText($rc)
     if (([regex]::Matches($text, 'ai-devops gh-signature \(managed')).Count -ne 1) { throw 'FAIL: block not exactly once' }
     if (-not $text.StartsWith("echo keep`n")) { throw 'FAIL: existing content changed' }
