@@ -238,10 +238,11 @@ exec "$FAKE_NATIVE_PYTHON" "$@"
         abandoned.touch()
         os.utime(abandoned, (time.time() - 120, time.time() - 120))
         lock = self.hold()
-        p = self.start("no-wait", AI_GH_NO_WAIT="1", AI_GH_NO_WAIT_LOCK_SECONDS="1")
-        self.finish(p, 75)
-        self.assertFalse(abandoned.exists())
+        p = self.start("recover-expired-ticket")
+        self.wait_for(lambda: not abandoned.exists())
         self.assertEqual((lock / "owner").read_text().split()[-1], "fixture")
+        shutil.rmtree(lock)
+        self.assertEqual(self.finish(p), "api recover-expired-ticket\n")
         self.assertEqual(self.ticket_count(), 0)
 
     def test_hard_killed_waiter_expires_without_pid_recovery(self):
