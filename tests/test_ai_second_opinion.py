@@ -980,6 +980,25 @@ class ProductionEngines(unittest.TestCase):
         self.assertEqual(args[args.index("--disallowed-tools") + 1], "Bash")
         self.assertFalse(os.path.exists(os.path.join(self.repo, "NEW.txt")))
 
+    def test_glm_doctor_reports_mismatched_model_without_rewriting_settings(self):
+        config = pathlib.Path(self.state, ".zcode", "v2", "provider_config.json")
+        config.parent.mkdir(parents=True)
+        original = b'{"config":{"defaultModelSelection":{"modelId":"other","options":{"reasoningLevel":"low"}}}}'
+        config.write_bytes(original)
+        code = """import os, runpy, sys
+ns = runpy.run_path(sys.argv[1])
+binary = os.environ.pop('AI_REVIEW_SIMPLE_ZCODE')
+state = os.environ['AI_REVIEW_SIMPLE_FAKE_STATE']
+ns['main'].__globals__['ars'].resolve_zcode = lambda: ([binary], {'ZCODE_DATA_BASE_DIR': state})
+sys.exit(ns['main'](['glm', 'doctor']))
+"""
+        result = subprocess.run([sys.executable, "-c", code, TOOL], cwd=self.repo,
+                                env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("zcode default model: other", result.stdout)
+        self.assertIn("zcode effort: low", result.stdout)
+        self.assertEqual(config.read_bytes(), original)
+
     def test_glm_doctor_live_uses_zcode_not_opencode(self):
         r = self.run_tool("glm", "doctor", "--live")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

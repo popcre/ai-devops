@@ -1404,10 +1404,13 @@ def main(argv):
             print(f"zcode: {found[0][-1] if found else 'MISSING'}")
             ok &= bool(found)
             if found and not os.environ.get("AI_REVIEW_SIMPLE_ZCODE"):
-                model = ars.zcode_configured_model(found[1])
+                selection = ars.zcode_model_selection(found[1])
+                model = selection.get("modelId")
                 print(f"zcode default model: {model or 'NOT SELECTED'}")
                 if shown.get("effort"):
-                    print(f"zcode effort: {ars.zcode_ensure_effort(found[1], shown['effort']) or 'NOT SET'}")
+                    options = selection.get("options")
+                    effort = options.get("reasoningLevel") if isinstance(options, dict) else None
+                    print(f"zcode effort: {effort or 'NOT SET'}")
                 ok &= model == shown["model"]
         else:
             if engine == "deepseek-harness":
