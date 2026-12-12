@@ -272,6 +272,15 @@ newturn v15f; bashok v15f 'env -i git pull'
 sstop v15f q15f 'Done.\n\nThe task is complete.' >/dev/null
 check "sensors: env -i git pull is still classified as mutation (#2855)" "[ \"\$(rc)\" = 2 ]"
 
+for git_action in 'pull' 'merge main' 'rebase main' 'reset --hard'; do
+  sid="v15g-${git_action%% *}"
+  newturn "$sid"; bashok "$sid" "timeout -s KILL 10 git $git_action"
+  sstop "$sid" "q$sid" 'Done.\n\nThe task is complete.' >/dev/null
+  check "sensors: timeout with separate signal preserves git $git_action (#3086)" "[ \"\$(rc)\" = 2 ]"
+done
+newturn v15h; bashok v15h 'timeout -s KILL 10 git reset -- --hard'
+check "sensors: a reset path named --hard is not a hard reset (#3086)" "[ ! -e \"$XDG_STATE_HOME/ai-devops/completion-check/turns/v15h\" ]"
+
 newturn v16
 for i in 1 2 3 4 5 6 7 8 9 10; do edit v16 & done; wait
 check "sensors: parallel PostToolUse lines never lose an event" "[ \"\$(grep -c mutation \"$XDG_STATE_HOME/ai-devops/completion-check/turns/v16\")\" = 10 ]"
