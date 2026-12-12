@@ -1,5 +1,8 @@
 import io
 import json
+import os
+from contextlib import nullcontext
+from http.client import BadStatusLine, IncompleteRead
 from pathlib import Path
 import sys
 import tempfile
@@ -11,6 +14,7 @@ from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import openrouter_provider_registry as routing
+import deepseek_harness_chat as harness
 
 VECTORS = Path(__file__).resolve().parent / "fixtures/ai-provider-registry-test-vectors.v2.json"
 SNAPSHOT = datetime(2026, 12, 4, 18, tzinfo=timezone.utc)
@@ -132,6 +136,97 @@ class RegistryTests(unittest.TestCase):
                          "Bearer " + env["OPENROUTER_API_KEY"])
         self.assertEqual(json.loads(upstream.request.call_args.kwargs["body"])["provider"],
                          {"ignore": ["bad"], "sort": "price"})
+
+    def test_provider_validation(self):
+        registry = routing.ProviderRegistry(
+            rules=lambda model: [rule("bad", "block", {}), rule("good", "validated", {})],
+            now=lambda: SNAPSHOT,
+        )
+        nullable = {"ignore": None, "order": None, "only": None}
+        for provider in ("good", {"ignore": [{}]}, {"order": "good"}, {"only": 1}, nullable):
+            with self.subTest(provider=provider), patch.object(routing, "REGISTRY", registry):
+                body = {"model": "author/model", "provider": provider}
+                data = json.dumps(body).encode()
+                handler = Mock(path="/api/v1/chat/completions", rfile=io.BytesIO(data))
+                handler.server.token = "test-token"
+                handler.headers = {"Content-Length": str(len(data)), "Authorization": "Bearer test-token"}
+                routing.OpenRouterRequest.do_POST(handler)
+                if provider is nullable:
+                    handler.error_response.assert_not_called()
+                    body["provider"] = {"ignore": ["bad"], "order": ["good"], "allow_fallbacks": True}
+                    handler.relay.assert_called_once_with(body)
+                else:
+                    handler.error_response.assert_called_once_with(400, "Invalid OpenRouter request")
+                    handler.relay.assert_not_called()
+
+    def test_harness_uses_explicit_secrets_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "ai-openrouter-observations-token").write_text("fixture", encoding="utf-8")
+            argv = ["deepseek-harness-chat", "--route", "deepseek-openrouter",
+                    "--secrets-dir", tmp, "--dsh-home", str(directory / "dsh"),
+                    "--home", str(directory / "home")]
+
+            def transport(spec, env):
+                self.assertEqual(routing.runtime_secret("AI_OPENROUTER_OBSERVATIONS_TOKEN"), "fixture")
+                self.assertNotIn("AI_REVIEW_SIMPLE_SECRETS_DIR", env)
+                return nullcontext(env)
+
+            proc = Mock(returncode=0)
+            proc.communicate.return_value = ('{"type":"final","reason":{"kind":"completed"},"text":"ok"}', "")
+            with patch.dict(os.environ, AI_OPENROUTER_OBSERVATIONS_TOKEN="", AI_REVIEW_USAGE="0"), \
+                    patch.object(sys, "argv", argv), patch.object(sys, "stdin", io.StringIO("prompt")), \
+                    patch.object(sys, "stdout", io.StringIO()), patch.object(sys, "stderr", io.StringIO()), \
+                    patch.multiple(harness.RR, read_key=Mock(return_value="fixture"),
+                                   resolve_deepseek_harness=Mock(return_value="fixture"),
+                                   billing_session_id=Mock(return_value="fixture"),
+                                   openrouter_transport=Mock(side_effect=transport)), \
+                    patch.object(harness.subprocess, "Popen", return_value=proc):
+                self.assertEqual(harness.main(), 0)
+
+    def test_non_stream_relay_preserves_status_and_body(self):
+        for status, outcome in ((200, "ok"), (408, "timeout"), (503, "http_error")):
+            with self.subTest(status=status):
+                data = b'{"provider":"Good"}'
+                upstream = Mock()
+                response = upstream.getresponse.return_value
+                response.status = status
+                response.getheader.return_value = "application/json"
+                response.read.return_value = data
+                handler = Mock(headers={}, path="/api/v1/chat/completions")
+                with patch.multiple(routing, HTTPSConnection=Mock(return_value=upstream), report=Mock()):
+                    routing.OpenRouterRequest.relay(handler, {"model": "author/model"})
+                    routing.report.assert_called_once_with("author/model", outcome, "Good", status)
+                handler.send_response.assert_called_once_with(status)
+                handler.wfile.write.assert_called_once_with(data)
+
+    def test_relay_reports_unfinished_responses(self):
+        for failure in (BadStatusLine("invalid"), IncompleteRead(b""), None):
+            with self.subTest(failure=failure):
+                upstream = Mock()
+                response = upstream.getresponse.return_value
+                response.status = 200
+                response.getheader.return_value = "text/event-stream"
+
+                def stream():
+                    yield b'data: {"provider":"Good"}\n'
+                    if failure is not None:
+                        raise failure
+
+                response.__iter__ = Mock(side_effect=stream)
+                before_headers = isinstance(failure, BadStatusLine)
+                if before_headers:
+                    upstream.getresponse.side_effect = failure
+                handler = Mock(headers={}, path="/api/v1/chat/completions")
+                with patch.multiple(routing, HTTPSConnection=Mock(return_value=upstream), report=Mock()):
+                    routing.OpenRouterRequest.relay(handler, {"model": "author/model"})
+                    if before_headers:
+                        routing.report.assert_called_once_with("author/model", "other", None, None)
+                        handler.error_response.assert_called_once_with(502, "OpenRouter transport failed")
+                    else:
+                        routing.report.assert_called_once_with("author/model", "other", "Good", 200)
+                        handler.error_response.assert_not_called()
+                upstream.close.assert_called_once()
 
     def test_observation_uses_monitor_with_only_technical_metadata(self):
         receiver = Mock()

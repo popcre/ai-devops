@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 import hmac
-from http.client import HTTPSConnection
+from http.client import HTTPException, HTTPSConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
@@ -153,7 +153,7 @@ def resolve(model, task_scopes, endpoint_tags, rules, caller_provider, now):
             matches.setdefault(tag, []).append((row["status"], row.get("request_tips") or {}))
     provider = dict(caller_provider or {})
     blocked = [tag for tag, found in matches.items() if any(status == "block" for status, _ in found)]
-    ignored = list(dict.fromkeys([*provider.get("ignore", []), *blocked]))
+    ignored = list(dict.fromkeys([*(provider.get("ignore") or []), *blocked]))
     validated = []
     tips = {}
     for tag, found in matches.items():
@@ -179,7 +179,7 @@ def resolve(model, task_scopes, endpoint_tags, rules, caller_provider, now):
         pass
     elif fresh and validated:
         validated.sort(key=lambda tag: (tag not in prices, prices.get(tag, 0), tag))
-        provider["order"] = list(dict.fromkeys([*provider.get("order", []), *validated]))
+        provider["order"] = list(dict.fromkeys([*(provider.get("order") or []), *validated]))
         provider.setdefault("allow_fallbacks", True)
     elif "sort" not in provider and not provider.get("order"):
         provider["sort"] = "price"
@@ -293,6 +293,16 @@ class OpenRouterRequest(BaseHTTPRequestHandler):
                 raise ValueError("Expected one OpenRouter model")
             if body.get("models"):
                 raise ValueError("Model fallbacks must declare their own provider policy")
+            provider = body.get("provider")
+            if provider is not None:
+                if not isinstance(provider, dict):
+                    raise ValueError("Expected a provider object")
+                for field in ("ignore", "order", "only"):
+                    tags = provider.get(field)
+                    if tags is None:
+                        provider.pop(field, None)
+                    elif not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
+                        raise ValueError(f"Expected provider {field} to be a list of strings")
         except (AttributeError, OSError, ValueError):
             self.error_response(400, "Invalid OpenRouter request")
             return
@@ -358,7 +368,9 @@ class OpenRouterRequest(BaseHTTPRequestHandler):
                     except (AttributeError, ValueError):
                         pass
                 self.wfile.write(line)
-        except OSError as error:
+            if not reported and outcome == "ok":
+                outcome = "other"
+        except (OSError, HTTPException) as error:
             outcome = "timeout" if isinstance(error, TimeoutError) else "other"
             if not sent:
                 self.error_response(502, "OpenRouter transport failed")
