@@ -257,7 +257,7 @@ def strip_prefix(ws):
         break
     return ws
 
-def git_subcommand(ws):
+def git_command(ws):
     i = 1
     while i < len(ws):
         a = ws[i]
@@ -265,8 +265,8 @@ def git_subcommand(ws):
             i += 2; continue
         if a.startswith('-'):
             i += 1; continue
-        return a.lower()
-    return ''
+        return a.lower(), ws[i + 1:]
+    return '', []
 
 def cmd_class(cmd, depth=0):
     if depth > 4:
@@ -317,8 +317,10 @@ def cmd_class(cmd, depth=0):
         if n0 == 'apply_patch':
             mut = True
         elif n0 == 'git':
-            sub = git_subcommand(ws)
-            if sub in ('merge', 'rebase', 'cherry-pick', 'pull'):
+            sub, args = git_command(ws)
+            if '--' in args:
+                args = args[:args.index('--')]
+            if sub in ('merge', 'rebase', 'cherry-pick', 'pull') or (sub == 'reset' and '--hard' in args):
                 mut = True
             elif sub in ('add', 'commit', 'push'):
                 pub = True
