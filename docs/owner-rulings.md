@@ -436,3 +436,14 @@ Current rule:
   execution block are the default for all future Antigravity sessions via
   `templates/system/global-overrides/antigravity.append` and
   `templates/system/AGENTS-global-antigravity.md`.
+
+## 2026-12-12 — Muse reviewer mothballed
+
+Verbatim, from Albert's chat: "Meta deprecated Muse Spark 1.3 contributor and the
+non-contributor version is too expensive. so for now we're going to mothball the
+Muse reviewer. don't delete it, just don't update it for now and remove ask-muse
+from the Skills that automatically load on every session."
+
+Current rule: the `ask-muse` skill is kept under `mothballed/skills/` and is no
+longer installed (installers quarantine existing copies, recoverably). Muse Code
+is neither installed nor updated; existing binaries, wrappers and key stores stay.

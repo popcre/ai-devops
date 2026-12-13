@@ -58,9 +58,9 @@ possible. Consult current health and quarantine evidence and run the provider's
 existing preflight through its wrapper or skill. Do not invent a ranking and do
 not fan out. Load and obey exactly one existing provider-specific skill, such as
 [`ask-codex`](../ask-codex/SKILL.md), [`ask-glm`](../ask-glm/SKILL.md),
-[`ask-muse`](../ask-muse/SKILL.md), [`ask-antigravity`](../ask-antigravity/SKILL.md),
-or [`ask-deepseek`](../ask-deepseek/SKILL.md). These are the five eligible
-reviewers (owner ruling 2026-12-08).
+[`ask-antigravity`](../ask-antigravity/SKILL.md), or
+[`ask-deepseek`](../ask-deepseek/SKILL.md). These are the eligible reviewers
+(owner ruling 2026-12-08; Muse mothballed 2026-12-12).
 
 The reviewer stays read-only. Use its analysis, architecture, or second-opinion
 mode and a named session where supported. Do not ask for a generic verdict.

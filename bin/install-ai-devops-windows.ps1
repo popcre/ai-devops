@@ -1505,7 +1505,11 @@ if (Test-Path -LiteralPath $museWrapper) {
 # run Meta's official Windows installer, then verify version and SHA-256.
 # A failure leaves the install incomplete (reported before the launcher
 # receipt); ai-muse refuses to run an unpinned or mismatched binary either way.
-if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
+# Mothballed by owner ruling 2026-12-12 (mothballed/README.md): neither
+# installed nor updated; an existing copy is left in place.
+if ($true) {
+    Write-Note 'Muse Code is mothballed (owner ruling 2026-12-12): not installing or updating it.'
+} elseif ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
     Write-Note 'Test mode: not installing Muse Code.'
 } else {
     try {
