@@ -298,17 +298,23 @@ ensure_include "$HOME/.profile"
 CLAUDE_SETTINGS="$HOME/.claude/settings.json"
 if [ "$DRY_RUN" -eq 1 ]; then
   echo "[dry-run] would register BASH_ENV=$SHELLRC in $CLAUDE_SETTINGS"
-elif [ -f "$CLAUDE_SETTINGS" ] && python3 -c 'import json' >/dev/null 2>&1; then
+elif python3 -c 'import json' >/dev/null 2>&1; then
   CLAUDE_SETTINGS="$CLAUDE_SETTINGS" SHELLRC="$SHELLRC" python3 - <<'PYENV' && ok "Claude Code shells source $SHELLRC" || warn "Could not register BASH_ENV in $CLAUDE_SETTINGS"
 import json, os
 path, rc = os.environ["CLAUDE_SETTINGS"], os.environ["SHELLRC"]
-with open(path, encoding="utf-8") as f:
-    data = json.load(f)
+try:
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+except FileNotFoundError:
+    data = {}
 env = data.setdefault("env", {})
 if env.get("BASH_ENV") not in (None, "", rc):
     raise SystemExit("BASH_ENV already points elsewhere")
 if env.get("BASH_ENV") != rc:
+    if os.environ.get("BASH_ENV") not in (None, "", rc):
+        raise SystemExit("Inherited BASH_ENV already points elsewhere")
     env["BASH_ENV"] = rc
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".ai-devops-tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
