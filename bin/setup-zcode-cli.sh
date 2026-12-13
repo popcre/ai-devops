@@ -23,7 +23,37 @@ if [[ -z "$suffix" && "$EUID" -eq 0 ]]; then
   exit 1
 fi
 
-if [[ "$("$repo_root/bin/zcode-cli" --version 2>/dev/null)" == "$cli_version" ]]; then
+root="$profile_root/.local/share/ai-devops/zcode-cli"
+target="$root/$revision"
+
+native_path() {
+  if [[ -n "$suffix" ]]; then
+    cygpath -m "$1"
+  else
+    printf '%s' "$1"
+  fi
+}
+
+runtime_ready() {
+  local dir="$1"
+  local quiet="${2:-1}"
+  local node_bin="$dir/node$suffix"
+  local cli_bundle="$dir/dist/zcode.cjs"
+  local probe_out=""
+  [[ -x "$node_bin" && -f "$cli_bundle" ]] || return 1
+  [[ "$("$node_bin" "$cli_bundle" --version 2>/dev/null)" == "$cli_version" ]] || return 1
+  if ! probe_out="$(
+    cd "$dir/dist"
+    "$node_bin" -e 'import("@zcode/tui").then((m) => process.exit(typeof m.runTui === "function" ? 0 : 1))' 2>&1
+  )"; then
+    if [[ "$quiet" == "0" && -n "$probe_out" ]]; then
+      printf '%s\n' "$probe_out" >&2
+    fi
+    return 1
+  fi
+}
+
+if runtime_ready "$target"; then
   printf 'ZCode CLI %s already current.\n' "$cli_version"
   exit 0
 fi
@@ -35,15 +65,12 @@ for command in git npm; do
   fi
 done
 
-root="$profile_root/.local/share/ai-devops/zcode-cli"
-target="$root/$revision"
 mkdir -p "$root"
 stage="$(mktemp -d "$root/.build.XXXXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
 
 # Windows Git and npm expect a native path when it is passed inside an option.
-toolchain="$stage/tools"
-if [[ -n "$suffix" ]]; then toolchain="$(cygpath -m "$toolchain")"; fi
+toolchain="$(native_path "$stage/tools")"
 
 printf 'Building ZCode CLI %s from Z.ai commit %.12s.\n' "$cli_version" "$revision"
 npm install --prefix "$toolchain" --no-audit --no-fund --no-save "node@$node_version" "pnpm@$pnpm_version"
@@ -65,7 +92,141 @@ payload="$stage/payload"
 mkdir "$payload"
 cp "$node" "$payload/node$suffix"
 cp -R "$source/apps/zcode-cli/packages/cli/dist" "$payload/dist"
-[[ "$("$payload/node$suffix" "$payload/dist/zcode.cjs" --version)" == "$cli_version" ]]
+"$node" --input-type=module - "$(native_path "$source")" "$(native_path "$stage/tui-assets")" "$(native_path "$payload")" <<'EOF'
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const [sourceRoot, stagingDirectory, payloadDir] = process.argv.slice(2);
+const appCliRoot = resolve(sourceRoot, "apps/zcode-cli");
+const scriptsDir = resolve(appCliRoot, "packages/cli/scripts");
+const { opentuiNativePackageForTarget } = await import(
+  pathToFileURL(resolve(scriptsDir, "sea-tui-assets.mjs")).href
+);
+const { placeRuntimePackage, resolveRuntimePackageDirectory } = await import(
+  pathToFileURL(resolve(scriptsDir, "sea-runtime-package-resolution.mjs")).href
+);
+const { stageSeaPackageAssets } = await import(
+  pathToFileURL(resolve(scriptsDir, "sea-workspace-package-assets.mjs")).href
+);
+const { hostTarget, targetParts } = await import(
+  pathToFileURL(resolve(scriptsDir, "sea-targets.mjs")).href
+);
+
+const target = hostTarget();
+const { arch, releasePlatform } = targetParts(target);
+const pkgPlatform = releasePlatform === "win" ? "win32" : releasePlatform;
+const tuiDirectory = resolve(appCliRoot, "packages/tui");
+const workspacePackageDirectories = new Map([["@zcode/tui", tuiDirectory]]);
+
+function walkFiles(directory) {
+  const results = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.name === "node_modules") continue;
+    const fullPath = resolve(directory, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkFiles(fullPath));
+    } else if (entry.isFile()) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+function shouldIncludeFile(packageName, relPath) {
+  if (relPath.endsWith(".map")) return false;
+  if (packageName === "@zcode/tui") {
+    return relPath === "package.json" || relPath.startsWith(`dist${sep}`);
+  }
+  if (packageName === "koffi") {
+    return (
+      ["index.d.ts", "index.js", "indirect.js", "LICENSE.txt", "package.json"].includes(relPath) ||
+      relPath === join("build", "koffi", `${pkgPlatform}_${arch}`, "koffi.node")
+    );
+  }
+  if (packageName === "unsafe-pointer") {
+    const nativeFile = pkgPlatform === "linux" ? "unsafe-pointer.glibc.node" : "unsafe-pointer.node";
+    return (
+      ["index.d.ts", "index.js", "index.mjs", "package.json"].includes(relPath) ||
+      relPath === join("prebuilds", `${pkgPlatform}-${arch}`, nativeFile)
+    );
+  }
+  return true;
+}
+
+// packages/tui/scripts/build.mjs bundles every @zcode/* workspace dependency into
+// @zcode/tui/dist/index.js, leaving only non-workspace npm packages external.
+const queue = [{ fromDirectory: tuiDirectory, packageName: "@zcode/tui" }];
+const placements = new Map();
+
+while (queue.length > 0) {
+  const entry = queue.shift();
+  const packageDirectory = await resolveRuntimePackageDirectory({
+    fromDirectory: entry.fromDirectory,
+    packageName: entry.packageName,
+    root: appCliRoot,
+    workspacePackageDirectories,
+  });
+  const assetPackagePath = placeRuntimePackage({
+    packageName: entry.packageName,
+    packageDirectory,
+    placements,
+    fromAssetPath: entry.fromAssetPath ?? "node_modules/@zcode/tui",
+  });
+  if (!assetPackagePath) continue;
+
+  const packageFiles = [];
+  for (const srcPath of walkFiles(packageDirectory)) {
+    const relPath = relative(packageDirectory, srcPath);
+    if (!shouldIncludeFile(entry.packageName, relPath)) continue;
+    packageFiles.push({
+      assetPath: posix.join(assetPackagePath, relPath.split(sep).join("/")),
+      sourcePath: srcPath,
+    });
+  }
+  const { assets } = await stageSeaPackageAssets({
+    packageFiles,
+    workspacePackage: entry.packageName === "@zcode/tui",
+    stagingDirectory,
+    assetPrefix: "",
+  });
+  for (const [relPath, srcPath] of Object.entries(assets)) {
+    const destPath = resolve(payloadDir, relPath);
+    mkdirSync(dirname(destPath), { recursive: true });
+    copyFileSync(srcPath, destPath);
+    if (/\.(?:dll|dylib|node|so)$/i.test(relPath)) {
+      chmodSync(destPath, 0o755);
+    }
+  }
+
+  const manifest = JSON.parse(readFileSync(resolve(packageDirectory, "package.json"), "utf8"));
+  for (const depName of Object.keys(manifest.dependencies ?? {})) {
+    if (depName.startsWith("@types/") || depName.startsWith("@zcode/")) continue;
+    queue.push({
+      fromAssetPath: assetPackagePath,
+      fromDirectory: packageDirectory,
+      packageName: depName,
+    });
+  }
+  if (entry.packageName === "@mbears/opentui-core") {
+    queue.push({
+      fromAssetPath: assetPackagePath,
+      fromDirectory: packageDirectory,
+      packageName: opentuiNativePackageForTarget(target),
+    });
+    for (const optionalName of ["koffi", "unsafe-pointer"]) {
+      if (manifest.optionalDependencies?.[optionalName]) {
+        queue.push({
+          fromAssetPath: assetPackagePath,
+          fromDirectory: packageDirectory,
+          packageName: optionalName,
+        });
+      }
+    }
+  }
+}
+EOF
+runtime_ready "$payload" 0
 "$payload/node$suffix" "$payload/dist/zcode.cjs" doctor
 
 # Publish only a tested bundle. Serialize replacement of a damaged bundle.
@@ -75,12 +236,12 @@ if ! mkdir "$publish_lock" 2>/dev/null; then
   exit 1
 fi
 trap 'rmdir -- "$publish_lock"; rm -rf -- "$stage"' EXIT
-if [[ "$("$repo_root/bin/zcode-cli" --version 2>/dev/null)" != "$cli_version" ]]; then
+if ! runtime_ready "$target"; then
   if [[ -e "$target" ]]; then mv -T -- "$target" "$stage/previous"; fi
   if ! mv -T -- "$payload" "$target"; then
     if [[ -e "$stage/previous" ]]; then mv -T -- "$stage/previous" "$target"; fi
     exit 1
   fi
 fi
-[[ "$("$repo_root/bin/zcode-cli" --version)" == "$cli_version" ]]
+runtime_ready "$target"
 printf 'ZCode CLI %s installed. Use zcode-cli login zai --no-browser to sign in if needed.\n' "$cli_version"
