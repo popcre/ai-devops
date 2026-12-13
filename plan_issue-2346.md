@@ -1,24 +1,16 @@
 ---
-summary: Plan for issue 2346 edge-dev3 heartbeat bypassing the GitHub call throttle; regression test and live proof remain.
+summary: Superseded plan for issue 2346; the installed edge-dev4 shared-note heartbeat replaced the proposed throttle fix.
 kind: plan
-status: open
-read-when: Fixing the edge-dev3 heartbeat throttle bypass (issue 2346)
+status: done
+read-when: Looking up the retired throttle-fix proposal for issue 2346
 ---
 
 # Implementation plan — popcre/ai-devops#2346 (edge-dev3 heartbeat bypasses the GitHub call throttle)
 
-## STATUS (2026-11-04 3:52 PM EST)
+## STATUS — superseded
 
-| Step | State | Evidence |
-|---|---|---|
-| 0. Confirm still real on main | done 2026-11-04 | `tools/ci/edge-dev3-heartbeat.sh:31` on main `f2b4f5bd` calls bare `gh variable set`; `systemctl --user list-timers` on edge-dev3 shows `edge-dev3-heartbeat.timer` live, firing every minute |
-| 1. Route the write through `bin/ai-gh` | open | |
-| 2. Add regression test | open | |
-| 3. PR, merge, live proof on edge-dev3, close #2346 | open | |
-
-**Verdict: STILL REAL.** Small fix, worth doing under skinny rules (one-line change in an existing script, no new tool, no new gate). Fresh session starts at step 1.
-
-Handoff link: the implementing session creates its own `HANDOFF.d/<UTC>-edge-dev3-<agent>-heartbeat-ai-gh.md` linking this plan (and this plan's copy in the PR links back) — see §13.
+PRs #3305 and #3311 landed the shared-note heartbeat in place of this proposal.
+See the [successor plan](plan_heartbeat-shared-note.md) for the installed implementation and outstanding live proof. The steps below are historical.
 
 ---
 

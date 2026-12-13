@@ -1,8 +1,8 @@
 ---
-summary: Completed plan for the edge-dev4 shared-note runner heartbeat published via git push (PRs #3305, #3311; #2346 closed).
+summary: Edge-dev4 shared-note runner heartbeat landed and installed via PRs #3305 and #3311; live proof remains open.
 kind: plan
-status: done
-read-when: Historical record or debugging the edge-dev4 shared-note runner heartbeat (#2346)
+status: open
+read-when: Verifying or debugging the edge-dev4 shared-note runner heartbeat (#2346)
 ---
 
 # Implementation plan — edge-dev3 heartbeat as one quiet shared note (popcre/ai-devops#2346)
@@ -19,7 +19,13 @@ Host renamed edge-dev3 → edge-dev4 (#3203); every name below means the
 | 1. Router reads the note | done | `tests/test-ci-edge-dev4-route.sh` (old cases + 19 note cases) |
 | 2. Heartbeat pushes one note | done | `tests/test-ci-edge-dev4-host.sh` |
 | 3. Unit files | done | service no longer needs the ai-gh lock wait |
-| 4–6. Land, install, live proof | done | PRs #3305, #3311 merged and installed; routed job ran on edge-dev4-linux: https://github.com/u2giants/ansible/actions/runs/48151013927 ; #2346 closed |
+| 4–5. Land and install | done | PRs #3305 and #3311 merged and installed; #2346 closed. |
+| 5–6. Live proof | open | The [`u2giants` run](https://github.com/u2giants/ansible/actions/runs/48151013927) shows a job ran on edge-dev4-linux. The checks below still need evidence. |
+
+- [ ] Timer active and enabled, with two fresh 28-line notes fetched five minutes apart.
+- [ ] Shared-note selection in both the `u2giants` and `popcre` routing logs, with jobs running on edge-dev4.
+- [ ] Stale note sends a job to `ubuntu-24.04`, followed by a fresh note after the timer is restored.
+- [ ] Ten-minute process trace showing zero heartbeat `gh` calls, with allowance readings and the separate 24-hour repository size check from step 6.
 
 Handoff: [HANDOFF.d/2026-11-18T1957Z-edge-dev-claude-heartbeat-shared-note-plan.md](HANDOFF.d/2026-11-18T1957Z-edge-dev-claude-heartbeat-shared-note-plan.md).
 This plan supersedes [plan_issue-2346.md](plan_issue-2346.md) (same issue,
