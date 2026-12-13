@@ -847,6 +847,20 @@ cp "$TMP/windows-receipt" "$empty_launcher"
 cp "$TMP/windows-receipt.cmd" "$empty_launcher.cmd"
 check 'authentic older Windows receipt permits ordinary source-only recovery' \
   "rc 0 '$TMP/empty-release' check --before deploy $empty_proof"
+mkdir -p "$TMP/fake-py-stub"
+real_py=""
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; raise SystemExit(sys.version_info < (3, 0))' >/dev/null 2>&1; then
+    real_py="$(command -v "$candidate")"
+    break
+  fi
+done
+[ -n "$real_py" ] || { printf 'Python 3 is required for this regression check\n' >&2; exit 2; }
+printf '#!/bin/sh\nexit 9009\n' > "$TMP/fake-py-stub/python3"
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_py" > "$TMP/fake-py-stub/python"
+chmod +x "$TMP/fake-py-stub/python3" "$TMP/fake-py-stub/python"
+check 'Windows source-only recovery falls back from a non-running python3 alias to python' \
+  "( PATH='$TMP/fake-py-stub:$PATH' rc 0 '$TMP/empty-release' check --before deploy $empty_proof )"
 sed -i "s/source-hash=$empty_hash/source-hash=$(printf '%064d' 0)/" "$empty_launcher" "$empty_launcher.cmd"
 check 'wrong committed gate hash refuses Windows source-only recovery' \
   "rc 3 '$TMP/empty-release' check --before deploy $empty_proof"

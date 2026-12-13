@@ -134,12 +134,12 @@ AI_GH_MIN_SPACING_SECONDS=6 AI_GH_DEADLINE_SECONDS=3 "$GH" api second > "$TMP/dl
 check 'request spacing does not count against the deadline' "[ $rc -eq 0 ] && grep -q 'out:api second' '$TMP/dl-out'"
 : > "$FAKE_LOG"
 s=$SECONDS
-# Leave room for Git Bash startup and cleanup while still distinguishing the
-# caller's deadline from the probe's own timeout.
-AI_GH_STATE_DIR="$TMP/dl-state" FAKE_MODE=probe-timeout FAKE_TOKEN=deadline-token FAKE_PROBE_SLEEP=40 \
-  AI_GH_PROBE_TIMEOUT_SECONDS=40 AI_GH_QUOTA_PROBE_SECONDS=300 AI_GH_DEADLINE_SECONDS=10 \
+# Leave headroom for cold Git Bash identity and context setup to reach the
+# quota probe, while distinguishing the 20s caller deadline from its 60s timeout.
+AI_GH_STATE_DIR="$TMP/dl-state" FAKE_MODE=probe-timeout FAKE_TOKEN=deadline-token FAKE_PROBE_SLEEP=60 \
+  AI_GH_MIN_SPACING_SECONDS=0 AI_GH_PROBE_TIMEOUT_SECONDS=60 AI_GH_QUOTA_PROBE_SECONDS=300 AI_GH_DEADLINE_SECONDS=20 \
   "$GH" api repos/o/dl > /dev/null 2> "$TMP/dl-err"; rc=$?; took=$(( SECONDS - s ))
-check 'a quota probe cut short by the deadline defers and makes no call' "[ $rc -eq 124 ] && [ $took -lt 30 ] && grep -q 'api rate_limit' '$FAKE_LOG' && ! grep -q 'repos/o/dl' '$FAKE_LOG' && grep -q 'deferred' '$TMP/dl-err'"
+check 'a quota probe cut short by the deadline defers and makes no call' "[ $rc -eq 124 ] && [ $took -lt 45 ] && grep -q 'api rate_limit' '$FAKE_LOG' && ! grep -q 'repos/o/dl' '$FAKE_LOG' && grep -q 'deferred' '$TMP/dl-err'"
 check 'a probe cut short by the deadline records no quota rows' "[ ! -e '$TMP/dl-state/quota' ] && [ ! -e '$TMP/dl-state/quota-resources' ]"
 # Waiting behind another local caller is not blamed on GitHub (#2887).
 mkdir -p "$TMP/dl-lock/lock.d"; echo "99999 $(date +%s) other-token" > "$TMP/dl-lock/lock.d/owner"

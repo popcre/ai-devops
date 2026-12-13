@@ -2144,8 +2144,16 @@ install_policy_digest(){
 # versions. A target may delete or weaken the rule that protected its source.
 install_release_classes(){
   local old="$1" target="$2" paths revision dir policy saved_policy="$POLICY_FILE" saved_consumer="$CONSUMER_FILE"
+  local py="" candidate
   [ "$old" != "$target" ] || return 0
-  paths="$(git -C "$TOPLEVEL" diff --no-renames --name-only -z "$old" "$target" | python3 -c '
+  for candidate in python3 python; do
+    command -v "$candidate" >/dev/null 2>&1 || continue
+    "$candidate" -c 'import sys; raise SystemExit(sys.version_info < (3, 0))' >/dev/null 2>&1 || continue
+    py="$(command -v "$candidate")"
+    break
+  done
+  [ -n "$py" ] || fail_closed 'Installation release paths cannot be represented safely.'
+  paths="$(git -C "$TOPLEVEL" diff --no-renames --name-only -z "$old" "$target" | "$py" -c '
 import sys
 items = [x.decode("utf-8", "surrogateescape") for x in sys.stdin.buffer.read().split(b"\0") if x]
 if any("\n" in x or "\r" in x for x in items): sys.exit(2)
