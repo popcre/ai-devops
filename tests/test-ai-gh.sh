@@ -41,7 +41,7 @@ case "${FAKE_MODE:-ok}" in
   missing-resource) if [ "$1 $2" = 'api rate_limit' ]; then printf 'core\t4999\t5000\t%s\n' $(( $(date +%s) + 9000 ));
     elif [ "$1 $2" = 'api --include' ]; then printf 'HTTP/2 200\nX-Ratelimit-Reset: %s\n\ncore\t4999\t5000\t%s\n' $(( $(date +%s) + 9000 )) $(( $(date +%s) + 9000 ));
     else echo 'gh: API rate limit already exceeded for user ID 55610577. (HTTP 403)' >&2; exit 1; fi ;;
-  probe-timeout) if [ "$1 $2" = 'api rate_limit' ]; then sleep 2; else echo "out:$*"; fi ;;
+  probe-timeout) if [ "$1 $2" = 'api rate_limit' ]; then sleep "${FAKE_PROBE_SLEEP:-2}"; else echo "out:$*"; fi ;;
   graphql-200-primary|graphql-200-secondary|graphql-200-partial|graphql-cli-error|graphql-crash|graphql-large|graphql-unknown|graphql-malformed-errors|graphql-jq-scalar|graphql-jq-empty|graphql-jq-error|graphql-pages|graphql-pages-error)
     if [ "$1 $2" = 'api rate_limit' ]; then
       printf 'core\t4000\t5000\t%s\ngraphql\t4000\t5000\t%s\n' $(( $(date +%s) + 1800 )) $(( $(date +%s) + 2400 ))
@@ -134,9 +134,12 @@ AI_GH_MIN_SPACING_SECONDS=6 AI_GH_DEADLINE_SECONDS=3 "$GH" api second > "$TMP/dl
 check 'request spacing does not count against the deadline' "[ $rc -eq 0 ] && grep -q 'out:api second' '$TMP/dl-out'"
 : > "$FAKE_LOG"
 s=$SECONDS
-AI_GH_STATE_DIR="$TMP/dl-state" FAKE_MODE=probe-timeout FAKE_TOKEN=deadline-token AI_GH_PROBE_TIMEOUT_SECONDS=15 \
-  AI_GH_QUOTA_PROBE_SECONDS=300 AI_GH_DEADLINE_SECONDS=1 "$GH" api repos/o/dl > /dev/null 2> "$TMP/dl-err"; rc=$?; took=$(( SECONDS - s ))
-check 'a quota probe cut short by the deadline defers and makes no call' "[ $rc -eq 124 ] && [ $took -lt 10 ] && ! grep -q 'repos/o/dl' '$FAKE_LOG' && grep -q 'deferred' '$TMP/dl-err'"
+# Leave room for Git Bash startup and cleanup while still distinguishing the
+# caller's deadline from the probe's own timeout.
+AI_GH_STATE_DIR="$TMP/dl-state" FAKE_MODE=probe-timeout FAKE_TOKEN=deadline-token FAKE_PROBE_SLEEP=40 \
+  AI_GH_PROBE_TIMEOUT_SECONDS=40 AI_GH_QUOTA_PROBE_SECONDS=300 AI_GH_DEADLINE_SECONDS=10 \
+  "$GH" api repos/o/dl > /dev/null 2> "$TMP/dl-err"; rc=$?; took=$(( SECONDS - s ))
+check 'a quota probe cut short by the deadline defers and makes no call' "[ $rc -eq 124 ] && [ $took -lt 30 ] && grep -q 'api rate_limit' '$FAKE_LOG' && ! grep -q 'repos/o/dl' '$FAKE_LOG' && grep -q 'deferred' '$TMP/dl-err'"
 check 'a probe cut short by the deadline records no quota rows' "[ ! -e '$TMP/dl-state/quota' ] && [ ! -e '$TMP/dl-state/quota-resources' ]"
 # Waiting behind another local caller is not blamed on GitHub (#2887).
 mkdir -p "$TMP/dl-lock/lock.d"; echo "99999 $(date +%s) other-token" > "$TMP/dl-lock/lock.d/owner"
