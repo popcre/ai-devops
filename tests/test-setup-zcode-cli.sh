@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "$OSTYPE" == linux* && "$EUID" -eq 0 ]]; then
+  echo "skip: ZCode CLI setup requires a non-root user on Linux"
+  exit 0
+fi
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 read -r revision cli_version _ < <(sed -n '2{ s/\r$//; p; }' "$ROOT/config/zcode-cli.tsv")
 
