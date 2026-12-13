@@ -144,6 +144,10 @@ Historical receipts stay on #2022; do not reopen the trial.
 - **Lean required checks** (owner ruling 2026-10-30): only checks that stop
   production-data damage or secret leaks may block a merge; every other check
   is advisory. Drop a hanging or flaky required check first, repair after.
+- **AI credit routing** (owner ruling 2026-12-11): OpenAI and Anthropic calls
+  go direct until that account's credit for the billing period runs out, then
+  to Straitly until it resets. Set once in Central Admin; Haiku Batch and
+  embeddings stay direct.
 - **Route every successor from its own work,** never a predecessor's.
 - **Synology:** NAS reads over 25 s load `synology-long-running-operations`.
 
