@@ -36,10 +36,26 @@ exec "$AI_SIG_TEST_PYTHON" "$@"
     if ($LASTEXITCODE -ne 1) { throw 'FAIL: failing python3 fixture was not selected' }
     $claude = Join-Path $tmp 'settings.json'
     [IO.File]::WriteAllText($claude, '{"theme":"dark","env":{"KEEP":"1"}}')
+    $customStartup = (Join-Path $tmp 'custom-startup.sh') -replace '\\', '/'
+    $env:BASH_ENV = $customStartup
+    $originalSettings = [IO.File]::ReadAllText($claude)
+    & $Script -BashRc $rc -BashEnvScope Process -ClaudeSettings $claude | Out-Null
+    if ($env:BASH_ENV -cne $customStartup -or [IO.File]::ReadAllText($claude) -cne $originalSettings) {
+        throw 'FAIL: inherited custom BASH_ENV was not preserved'
+    }
+    Remove-Item Env:BASH_ENV
+    $newSettings = Join-Path $tmp '.claude\settings.json'
+    & $Script -BashRc $rc -BashEnvScope Process -ClaudeSettings $newSettings | Out-Null
+    $createdSettings = [IO.File]::ReadAllText($newSettings) | ConvertFrom-Json
+    if (!$createdSettings.env.BASH_ENV -or $createdSettings.env.BASH_ENV -cne $env:BASH_ENV) {
+        throw 'FAIL: missing Claude settings were not created with the managed BASH_ENV'
+    }
+    $nonAscii = "caf$([char]0x00e9)"
+    [IO.File]::WriteAllText($claude, $originalSettings.Replace('"1"', ('"' + $nonAscii + '"')), (New-Object Text.UTF8Encoding $false))
     & $Script -BashRc $rc -BashEnvScope Process -ClaudeSettings $claude | Out-Null
     & $Script -BashRc $rc -BashEnvScope Process -ClaudeSettings $claude | Out-Null
-    $cs = Get-Content -Raw -LiteralPath $claude | ConvertFrom-Json
-    if ($cs.env.BASH_ENV -ne $env:BASH_ENV -or $cs.env.KEEP -ne '1' -or $cs.theme -ne 'dark') { throw 'FAIL: Claude settings env not registered' }
+    $cs = [IO.File]::ReadAllText($claude, [Text.Encoding]::UTF8) | ConvertFrom-Json
+    if ($cs.env.BASH_ENV -ne $env:BASH_ENV -or $cs.env.KEEP -cne $nonAscii -or $cs.theme -ne 'dark') { throw 'FAIL: Claude settings registration did not preserve existing values' }
     $text = [IO.File]::ReadAllText($rc)
     if (([regex]::Matches($text, 'ai-devops gh-signature \(managed')).Count -ne 1) { throw 'FAIL: block not exactly once' }
     if (-not $text.StartsWith("echo keep`n")) { throw 'FAIL: existing content changed' }
