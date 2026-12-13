@@ -309,6 +309,9 @@ if (Test-Path -LiteralPath $pendingAuthorization -PathType Leaf) {
 }
 Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $transactionPath -Force
+if (-not $fixture) {
+  & (Join-Path $PSScriptRoot 'ai-retire-launchers.ps1') -Target $target -CatalogPath $canonicalCatalog
+}
 } finally {
   if ($installMutexHeld) { $installMutex.ReleaseMutex() }
   $installMutex.Dispose()
