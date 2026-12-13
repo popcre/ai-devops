@@ -473,3 +473,23 @@ Current rule:
 - Recorded in `templates/system/global-overrides/antigravity.append` and
   rendered into `templates/system/AGENTS-global-antigravity.md`; easily
   undoable by reverting the single PR commit and running `bin/ai-adopt-globals`.
+
+## 2026-12-11 — AI calls: direct credit first, then Straitly
+
+Verbatim (2026-12-13): "calls go through openai direct and anthropic direct
+until those accounts run out of credit for the billing period, then switch to
+straitly until the direct credits reset."
+
+Verbatim (2026-12-11): "Haiku Batch never goes to straitly, it stays on
+anthropic-direct API"
+
+Current rule: every app that calls OpenAI or Anthropic tries the direct API
+first. Only a credit, quota, or billing-limit error (for example OpenAI
+`billing_hard_limit_reached`, `insufficient_quota`, Anthropic "credit balance
+is too low") moves the call to Straitly (api.straitly.ai, OpenAI-compatible).
+Other errors do not. The primary and fallback endpoints are set once in Central
+Admin (`core.ai_model_endpoint_route.fallback_endpoint` in the shared
+database), never per app. Anthropic batch calls, OpenAI batch calls, and
+embeddings never use Straitly, because Straitly has no batch or embeddings
+service. Live in Oracle, DesignFlow, PopDAM and POP CRM
+(u2giants/theoracle#1368, popcre/shared-db#7649).
