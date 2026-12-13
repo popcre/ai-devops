@@ -17,6 +17,8 @@ import {
   planGhostActions,
   runGhostSweep,
   DEFAULT_GHOST_MIN_AGE_MS,
+  DEFAULT_LISTING_RETRY_DELAY_MS,
+  DEFAULT_LISTING_RETRY_BUDGET_MS,
 } from '../tools/ci/ghost-run-sweep.mjs'
 
 const GHOST_NOW = Date.parse('2026-11-12T22:00:00Z')
@@ -101,4 +103,178 @@ test('reads later pages during discovery and survivor verification', () => {
   assert.deepEqual(pages, [1, 2, 1, 2])
   assert.deepEqual(writes, [9001, 9001])
   assert.deepEqual(result.remaining.map(run => run.id), [9001])
+})
+
+test('runGhostSweep retries an incomplete discovery listing once and proceeds', () => {
+  const sleeps = []
+  const logs = []
+  const mutations = []
+  let listingCalls = 0
+  const io = {
+    readJson: args => {
+      if (args[1].includes('/jobs?')) return { total_count: 0 }
+      listingCalls += 1
+      return { total_count: listingCalls === 1 ? 2 : 1, workflow_runs: [ghost({})] }
+    },
+    recordMissing: () => false,
+    cancelRun: (...args) => mutations.push(['cancel', ...args]),
+    deleteRun: (...args) => mutations.push(['delete', ...args]),
+    sleep: ms => sleeps.push(ms),
+    clock: () => 0,
+    log: line => logs.push(line),
+  }
+
+  const result = runGhostSweep({ repo: 'acme/widgets', io, nowMs: GHOST_NOW })
+
+  assert.equal(listingCalls, 2)
+  assert.deepEqual(sleeps, [DEFAULT_LISTING_RETRY_DELAY_MS])
+  assert.ok(logs.some(line => /incomplete queued run listing .*retrying/.test(line)))
+  assert.deepEqual(result.reap, [])
+  assert.deepEqual(mutations, [])
+})
+
+test('runGhostSweep fails closed when discovery remains incomplete after one retry', () => {
+  const sleeps = []
+  const mutations = []
+  let listingCalls = 0
+  const io = {
+    readJson: () => {
+      listingCalls += 1
+      return { total_count: 2, workflow_runs: [ghost({})] }
+    },
+    recordMissing: () => true,
+    cancelRun: (...args) => mutations.push(['cancel', ...args]),
+    deleteRun: (...args) => mutations.push(['delete', ...args]),
+    sleep: ms => sleeps.push(ms),
+    clock: () => 0,
+    log: () => {},
+  }
+
+  assert.throws(() => runGhostSweep({ repo: 'acme/widgets', io, nowMs: GHOST_NOW }), /incomplete queued run listing/)
+  assert.equal(listingCalls, 2)
+  assert.deepEqual(sleeps, [DEFAULT_LISTING_RETRY_DELAY_MS])
+  assert.deepEqual(mutations, [])
+})
+
+test('runGhostSweep does not retry when the listing retry budget would be exceeded', () => {
+  const sleeps = []
+  const mutations = []
+  let listingCalls = 0
+  let clockCalls = 0
+  const io = {
+    readJson: () => {
+      listingCalls += 1
+      return { total_count: 2, workflow_runs: [ghost({})] }
+    },
+    recordMissing: () => true,
+    cancelRun: (...args) => mutations.push(['cancel', ...args]),
+    deleteRun: (...args) => mutations.push(['delete', ...args]),
+    sleep: ms => sleeps.push(ms),
+    clock: () => clockCalls++ === 0 ? 0 : 26000,
+    log: () => {},
+  }
+
+  assert.throws(
+    () => runGhostSweep({ repo: 'acme/widgets', io, nowMs: GHOST_NOW }),
+    /incomplete queued run listing .*after 1 attempt/,
+  )
+  assert.equal(listingCalls, 1)
+  assert.deepEqual(sleeps, [])
+  assert.deepEqual(mutations, [])
+})
+
+test('runGhostSweep retries incomplete survivor verification and fails closed if it stays incomplete', async t => {
+  await t.test('recovers when the second verification listing is complete', () => {
+    const sleeps = []
+    let listingCalls = 0
+    const mutations = []
+    const io = {
+      readJson: args => {
+        if (args[1].includes('/jobs?')) return { total_count: 0 }
+        listingCalls += 1
+        if (listingCalls === 1) return { total_count: 1, workflow_runs: [ghost({})] }
+        if (listingCalls === 2) return { total_count: 2, workflow_runs: [ghost({})] }
+        return { total_count: 0, workflow_runs: [] }
+      },
+      recordMissing: () => true,
+      cancelRun: (_, id) => mutations.push(['cancel', id]),
+      deleteRun: (_, id) => mutations.push(['delete', id]),
+      sleep: ms => sleeps.push(ms),
+      clock: () => 0,
+      log: () => {},
+    }
+
+    const result = runGhostSweep({ repo: 'acme/widgets', io, nowMs: GHOST_NOW })
+
+    assert.equal(listingCalls, 3)
+    assert.deepEqual(sleeps, [DEFAULT_LISTING_RETRY_DELAY_MS])
+    assert.deepEqual(mutations, [['cancel', 9001], ['delete', 9001]])
+    assert.deepEqual(result.remaining, [])
+  })
+
+  await t.test('throws when the second verification listing is still incomplete', () => {
+    const sleeps = []
+    let listingCalls = 0
+    const mutations = []
+    const io = {
+      readJson: args => {
+        if (args[1].includes('/jobs?')) return { total_count: 0 }
+        listingCalls += 1
+        return listingCalls === 1
+          ? { total_count: 1, workflow_runs: [ghost({})] }
+          : { total_count: 2, workflow_runs: [ghost({})] }
+      },
+      recordMissing: () => true,
+      cancelRun: (_, id) => mutations.push(['cancel', id]),
+      deleteRun: (_, id) => mutations.push(['delete', id]),
+      sleep: ms => sleeps.push(ms),
+      clock: () => 0,
+      log: () => {},
+    }
+
+    assert.throws(() => runGhostSweep({ repo: 'acme/widgets', io, nowMs: GHOST_NOW }), /incomplete queued run listing/)
+    assert.equal(listingCalls, 3)
+    assert.deepEqual(sleeps, [DEFAULT_LISTING_RETRY_DELAY_MS])
+    assert.deepEqual(mutations, [['cancel', 9001], ['delete', 9001]])
+  })
+})
+
+test('runGhostSweep does not retry a queued listing without an array of workflow_runs', () => {
+  const sleeps = []
+  let listingCalls = 0
+  const io = {
+    readJson: () => {
+      listingCalls += 1
+      return { total_count: 1 }
+    },
+    sleep: ms => sleeps.push(ms),
+    clock: () => 0,
+    log: () => {},
+  }
+
+  assert.throws(() => runGhostSweep({ repo: 'acme/widgets', io }), /queued run listing did not return workflow_runs/)
+  assert.equal(listingCalls, 1)
+  assert.deepEqual(sleeps, [])
+})
+
+test('runGhostSweep validates retry options before reading queued runs', () => {
+  assert.equal(DEFAULT_LISTING_RETRY_BUDGET_MS, 30 * 1000)
+  const invalidOptions = [
+    ['listingMaxRetries', -1, /invalid listingMaxRetries/],
+    ['listingMaxRetries', 1.5, /invalid listingMaxRetries/],
+    ['listingRetryDelayMs', -1, /invalid listingRetryDelayMs/],
+    ['listingRetryDelayMs', Infinity, /invalid listingRetryDelayMs/],
+    ['listingRetryBudgetMs', -1, /invalid listingRetryBudgetMs/],
+    ['listingRetryBudgetMs', NaN, /invalid listingRetryBudgetMs/],
+  ]
+
+  for (const [name, value, error] of invalidOptions) {
+    let listingCalls = 0
+    const io = { readJson: () => { listingCalls += 1 } }
+    assert.throws(
+      () => runGhostSweep({ repo: 'acme/widgets', io, [name]: value }),
+      error,
+    )
+    assert.equal(listingCalls, 0)
+  }
 })

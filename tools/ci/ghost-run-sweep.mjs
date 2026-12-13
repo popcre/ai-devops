@@ -34,6 +34,13 @@ import { pathToFileURL } from 'node:url'
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_GHOST_MIN_AGE_MS = 30 * 60 * 1000
+export const DEFAULT_LISTING_RETRY_DELAY_MS = 5 * 1000
+export const DEFAULT_LISTING_RETRY_BUDGET_MS = 30 * 1000
+
+function sleepSync(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.ceil(ms))
+}
 
 const REPO_SLUG = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 
@@ -124,23 +131,40 @@ export function runGhostSweep({
   nowMs = Date.now(),
   minAgeMs = DEFAULT_GHOST_MIN_AGE_MS,
   dryRun = false,
+  listingMaxRetries = 1,
+  listingRetryDelayMs = DEFAULT_LISTING_RETRY_DELAY_MS,
+  listingRetryBudgetMs = DEFAULT_LISTING_RETRY_BUDGET_MS,
 } = {}) {
   if (!REPO_SLUG.test(String(repo ?? ''))) throw new Error('--repo owner/name (or GITHUB_REPOSITORY) is required')
   const log = io.log ?? console.log
+  const sleep = io.sleep ?? sleepSync
+  const clock = io.clock ?? Date.now
   const readQueued = () => {
-    const runs = new Map()
-    let expected
-    for (let page = 1; ; page++) {
-      const answer = io.readJson(['api', `repos/${repo}/actions/runs?status=queued&per_page=100&page=${page}`])
-      if (!Array.isArray(answer?.workflow_runs)) throw new Error('queued run listing did not return workflow_runs')
-      expected ??= answer.total_count
-      for (const run of answer.workflow_runs) runs.set(run.id, run)
-      if (answer.workflow_runs.length < 100 || runs.size === expected) break
+    const startedAt = clock()
+    for (let attempt = 1; ; attempt++) {
+      const runs = new Map()
+      let expected
+      for (let page = 1; ; page++) {
+        const answer = io.readJson(['api', `repos/${repo}/actions/runs?status=queued&per_page=100&page=${page}`])
+        if (!Array.isArray(answer?.workflow_runs)) throw new Error('queued run listing did not return workflow_runs')
+        expected ??= answer.total_count
+        for (const run of answer.workflow_runs) runs.set(run.id, run)
+        if (answer.workflow_runs.length < 100 || runs.size === expected) break
+      }
+      if (expected === undefined || runs.size === expected) return [...runs.values()]
+      const elapsedMs = Math.max(0, clock() - startedAt)
+      if (attempt <= listingMaxRetries && elapsedMs + listingRetryDelayMs <= listingRetryBudgetMs) {
+        log(`ghost sweep: incomplete queued run listing (expected ${expected}, got ${runs.size}); retrying in ${listingRetryDelayMs}ms (attempt ${attempt + 1}/${listingMaxRetries + 1})`)
+        sleep(listingRetryDelayMs)
+        continue
+      }
+      throw new Error(`incomplete queued run listing (expected ${expected}, got ${runs.size} after ${attempt} ${attempt === 1 ? 'attempt' : 'attempts'})`)
     }
-    if (expected !== undefined && runs.size !== expected) throw new Error('incomplete queued run listing')
-    return [...runs.values()]
   }
   if (!Number.isFinite(minAgeMs) || minAgeMs < 0) throw new Error('invalid --min-age-minutes')
+  if (!Number.isSafeInteger(listingMaxRetries) || listingMaxRetries < 0) throw new Error('invalid listingMaxRetries')
+  if (!Number.isFinite(listingRetryDelayMs) || listingRetryDelayMs < 0) throw new Error('invalid listingRetryDelayMs')
+  if (!Number.isFinite(listingRetryBudgetMs) || listingRetryBudgetMs < 0) throw new Error('invalid listingRetryBudgetMs')
   const runs = readQueued()
   for (const run of runs) {
     if (run.status !== 'queued' || !Number.isSafeInteger(run.id) || run.id <= 0 ||
