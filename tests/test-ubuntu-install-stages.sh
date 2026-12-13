@@ -54,9 +54,14 @@ grep -Fq 'apt_packages=(git git-lfs curl jq ripgrep unzip python3 python3-pip gh
 grep -Fq 'require_commands git git-lfs curl jq rg unzip python3 pip3 gh tar rsync' "$ROOT/install.sh" ||
   fail 'Ubuntu dependency verification does not require GNU tar'
 
+grep -Fq 'SKIP\toptional\tMuse Code (Linux): mothballed' "$ROOT/install.sh" ||
+  fail 'Ubuntu install does not report that Muse Code is skipped'
+if grep -Eq '^[[:space:]]*run_stage[[:space:]].*[[:space:]]install_muse_code_linux([[:space:]]|$)' "$ROOT/install.sh"; then
+  fail 'Ubuntu install still runs the Muse Code installation stage'
+fi
+
 # Audit #10: reviewer setup and the backup timer on its host are required.
-for stage in 'run_stage required "Muse Code (Linux)" as_dev_user install_muse_code_linux' \
-  'run_stage required "Reviewer provider CLIs" as_dev_user install_provider_clis' \
+for stage in 'run_stage required "Reviewer provider CLIs" as_dev_user install_provider_clis' \
   'run_stage required "ZCode CLI for GLM" as_dev_user install_zcode_glm' \
   'run_stage required "Codex CLI" as_dev_user install_codex_cli' \
   'run_user_stage required "OpenRouter provider picker (cheapest reliable)"' \
