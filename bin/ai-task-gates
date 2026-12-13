@@ -510,7 +510,7 @@ refuse_raw_archives(){
 refuse_release_raw_archives(){
   local action="$1" old="$2" target="$3" paths
   [ "$old" != "$target" ] || return 0
-  paths="$(git -C "$TOPLEVEL" diff --no-renames --name-only -z "$old" "$target" 2>/dev/null | tr '\0' '\n')" || return 0
+  paths="$(git -C "$TOPLEVEL" diff --no-renames --diff-filter=d --name-only -z "$old" "$target" 2>/dev/null | tr '\0' '\n')" || return 0
   refuse_raw_archives "$action" "$paths"
 }
 
