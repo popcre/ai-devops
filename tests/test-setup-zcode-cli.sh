@@ -74,3 +74,82 @@ grep -Fq "Building ZCode CLI $cli_version" <<<"$out" ||
   fail "incomplete zcode-cli install did not enter rebuild path: $out"
 
 echo "ok: setup-zcode-cli checks @zcode/tui runtime readiness"
+
+# Git Bash uppercases Windows env vars (SystemRoot -> SYSTEMROOT), so zcode-cli
+# must check SYSTEMROOT before skipping the Windows UTF-8 code-page switch.
+grep -Fq 'SYSTEMROOT' "$ROOT/bin/zcode-cli" ||
+  fail "bin/zcode-cli does not check uppercase SYSTEMROOT for Windows chcp.com"
+
+if command -v python3 >/dev/null 2>&1 && python3 -c 'import pty, termios' >/dev/null 2>&1; then
+  pty_dir="$T/pty-zcode-cli"
+  pty_runtime="$pty_dir/home/.local/share/ai-devops/zcode-cli/$revision"
+  mkdir -p "$pty_runtime/dist" "$pty_dir/home/.local/share/ai-devops/zcode-cli/state" "$pty_dir/win/System32" "$pty_dir/bin"
+  : > "$pty_runtime/dist/zcode.cjs"
+  : > "$pty_dir/home/.local/share/ai-devops/zcode-cli/state/credential-secret"
+  printf '437\n' > "$pty_dir/cp_state"
+
+  cat > "$pty_dir/bin/cygpath" <<'EOF'
+#!/usr/bin/env bash
+shift
+printf '%s\n' "${1:-}"
+EOF
+  cat > "$pty_dir/win/System32/chcp.com" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ \$# -eq 0 ]]; then
+  printf 'Active code page: %s\n' "\$(cat "$pty_dir/cp_state")"
+else
+  printf '%s\n' "\$1" > "$pty_dir/cp_state"
+  printf 'Active code page: %s\n' "\$1"
+fi
+EOF
+  cat > "$pty_runtime/node.exe" <<EOF
+#!/usr/bin/env bash
+cat "$pty_dir/cp_state" > "$pty_dir/node_saw_cp"
+EOF
+  chmod +x "$pty_dir/bin/cygpath" "$pty_dir/win/System32/chcp.com" "$pty_runtime/node.exe"
+
+  python3 - "$ROOT/bin/zcode-cli" "$pty_dir" <<'PY'
+import os, pty, sys
+
+zcode_cli, pty_dir = sys.argv[1], sys.argv[2]
+env = os.environ.copy()
+env.pop("SystemRoot", None)
+env.pop("windir", None)
+env.pop("WINDIR", None)
+env["SYSTEMROOT"] = os.path.join(pty_dir, "win")
+env["HOME"] = os.path.join(pty_dir, "home")
+env["USERPROFILE"] = os.path.join(pty_dir, "home")
+env["PATH"] = os.path.join(pty_dir, "bin") + os.pathsep + env.get("PATH", "")
+
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvpe(
+        "bash",
+        ["bash", "-c", 'OSTYPE=msys; source "$1" --version', "bash", zcode_cli],
+        env,
+    )
+while True:
+    try:
+        if not os.read(fd, 4096):
+            break
+    except OSError:
+        break
+os.close(fd)
+_, status = os.waitpid(pid, 0)
+if os.waitstatus_to_exitcode(status) != 0:
+    sys.exit(1)
+PY
+
+  [[ "$(cat "$pty_dir/node_saw_cp" 2>/dev/null || true)" == "65001" ]] ||
+    fail "bin/zcode-cli did not switch console to 65001 when only SYSTEMROOT was set"
+  [[ "$(cat "$pty_dir/cp_state" 2>/dev/null || true)" == "437" ]] ||
+    fail "bin/zcode-cli did not restore original code page 437 on exit"
+  echo "ok: zcode-cli switches CP437 -> 65001 and restores on exit using SYSTEMROOT"
+fi
+
+if [[ "$suffix" == ".exe" ]]; then
+  win_chcp="$(env -u SystemRoot bash -c 'win_root="${SYSTEMROOT:-${SystemRoot:-}}"; cygpath -u "$win_root/System32/chcp.com"')"
+  [[ -x "$win_chcp" ]] || fail "SYSTEMROOT chcp.com lookup failed on Windows: $win_chcp"
+  echo "ok: SYSTEMROOT resolves executable chcp.com on Windows"
+fi
