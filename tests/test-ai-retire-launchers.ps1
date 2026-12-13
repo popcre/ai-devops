@@ -9,6 +9,25 @@ try {
     $managed = "#!/usr/bin/env bash`n# Managed by ai-devops install-machine-tools.ps1.`n"
     foreach ($n in 'keep-a', 'keep-a.cmd', 'old-tool', 'old-tool.cmd') { [IO.File]::WriteAllText((Join-Path $bin $n), $managed) }
     [IO.File]::WriteAllText((Join-Path $bin 'user-tool'), "#!/bin/sh`necho mine`n")
+    # Simulate Windows refusing the second move after the first succeeded.
+    $script:moveCount = 0
+    function Move-Item($LiteralPath, $Destination) {
+        $script:moveCount++
+        if ($script:moveCount -eq 2) { throw 'Simulated Windows launcher lock' }
+        Microsoft.PowerShell.Management\Move-Item -LiteralPath $LiteralPath -Destination $Destination
+    }
+    try {
+        & $Script -Target $bin -CatalogPath $cat -BackupRoot $bak | Out-Null
+        throw 'FAIL: second move did not stop retirement'
+    } catch {
+        if ($_.Exception.Message -ne 'Simulated Windows launcher lock') { throw }
+    } finally {
+        Remove-Item Function:\Move-Item
+    }
+    foreach ($n in 'old-tool', 'old-tool.cmd') {
+        if ([IO.File]::ReadAllText((Join-Path $bin $n)) -cne $managed) { throw "FAIL: $n was not restored" }
+    }
+    if (@(Get-ChildItem $bak -Recurse -File).Count) { throw 'FAIL: rollback left files in backup' }
     & $Script -Target $bin -CatalogPath $cat -BackupRoot $bak | Out-Null
     $left = (Get-ChildItem $bin -File | % Name | sort) -join ','
     if ($left -ne 'keep-a,keep-a.cmd,user-tool') { throw "FAIL: left '$left'" }
