@@ -132,14 +132,28 @@ check 'a deadlined call leaves no lock behind' "[ ! -d '$TMP/state/lock.d' ]"
 AI_GH_MIN_SPACING_SECONDS=6 "$GH" api first >/dev/null 2>&1
 AI_GH_MIN_SPACING_SECONDS=6 AI_GH_DEADLINE_SECONDS=3 "$GH" api second > "$TMP/dl-out" 2>/dev/null; rc=$?
 check 'request spacing does not count against the deadline' "[ $rc -eq 0 ] && grep -q 'out:api second' '$TMP/dl-out'"
+# Warm the identity cache and quota context in $TMP/dl-state so the caller
+# deadline measures the quota probe itself rather than cold Git Bash identity
+# setup, then clear cached quota rows so the timed call must probe rate_limit.
+AI_GH_STATE_DIR="$TMP/dl-state" FAKE_MODE=quota FAKE_REMAINING=4000 FAKE_TOKEN=deadline-token \
+  AI_GH_MIN_SPACING_SECONDS=0 AI_GH_QUOTA_PROBE_SECONDS=300 \
+  "$GH" api repos/o/warm >/dev/null 2>&1
+rm -f "$TMP/dl-state"/quota "$TMP/dl-state"/quota.* "$TMP/dl-state"/quota-resources "$TMP/dl-state"/principal-salt
 : > "$FAKE_LOG"
+: > "$TMP/dl-reservations"
 s=$SECONDS
-# Leave headroom for cold Git Bash identity and context setup to reach the
-# quota probe, while distinguishing the 20s caller deadline from its 60s timeout.
 AI_GH_STATE_DIR="$TMP/dl-state" FAKE_MODE=probe-timeout FAKE_TOKEN=deadline-token FAKE_PROBE_SLEEP=60 \
   AI_GH_MIN_SPACING_SECONDS=0 AI_GH_PROBE_TIMEOUT_SECONDS=60 AI_GH_QUOTA_PROBE_SECONDS=300 AI_GH_DEADLINE_SECONDS=20 \
+  AI_GH_RESERVATION_LOG="$TMP/dl-reservations" \
   "$GH" api repos/o/dl > /dev/null 2> "$TMP/dl-err"; rc=$?; took=$(( SECONDS - s ))
-check 'a quota probe cut short by the deadline defers and makes no call' "[ $rc -eq 124 ] && [ $took -lt 45 ] && grep -q 'api rate_limit' '$FAKE_LOG' && ! grep -q 'repos/o/dl' '$FAKE_LOG' && grep -q 'deferred' '$TMP/dl-err'"
+dl_ok=0
+if [ "$rc" -eq 124 ] && [ "$took" -lt 45 ] && grep -q 'api rate_limit' "$FAKE_LOG" && ! grep -q 'repos/o/dl' "$FAKE_LOG" && grep -q 'deferred' "$TMP/dl-err"; then
+  dl_ok=1
+else
+  printf '  diag quota-probe-deadline: rc=%s took=%s fake_log=[%s] reservations=[%s] err=[%s]\n' \
+    "$rc" "$took" "$(tr '\n' ';' < "$FAKE_LOG")" "$(tr '\n' ';' < "$TMP/dl-reservations")" "$(tr '\n' ';' < "$TMP/dl-err")"
+fi
+check 'a quota probe cut short by the deadline defers and makes no call' "[ $dl_ok -eq 1 ]"
 check 'a probe cut short by the deadline records no quota rows' "[ ! -e '$TMP/dl-state/quota' ] && [ ! -e '$TMP/dl-state/quota-resources' ]"
 # Waiting behind another local caller is not blamed on GitHub (#2887).
 mkdir -p "$TMP/dl-lock/lock.d"; echo "99999 $(date +%s) other-token" > "$TMP/dl-lock/lock.d/owner"

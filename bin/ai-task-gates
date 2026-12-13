@@ -1342,14 +1342,14 @@ windows_launcher_route(){
   bash_home="${bash_lines[$offset]#export HOME=\"}"; bash_home="${bash_home%\"}"
   cmd_home="${cmd_lines[$offset]#set \"HOME=}"; cmd_home="${cmd_home%\"}"
   [ -n "${USERPROFILE:-}" ] || return 1
-  expected_home="$(cygpath -wa "$USERPROFILE" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+  expected_home="$( { cygpath -wal "$USERPROFILE" 2>/dev/null || cygpath -wa "$USERPROFILE" 2>/dev/null; } | tr '[:upper:]' '[:lower:]')"
   [ -n "$expected_home" ] || return 1
-  [ "$(cygpath -wa "$bash_home" 2>/dev/null | tr '[:upper:]' '[:lower:]')" = "$expected_home" ] || return 1
-  [ "$(cygpath -wa "$cmd_home" 2>/dev/null | tr '[:upper:]' '[:lower:]')" = "$expected_home" ] || return 1
+  [ "$( { cygpath -wal "$bash_home" 2>/dev/null || cygpath -wa "$bash_home" 2>/dev/null; } | tr '[:upper:]' '[:lower:]')" = "$expected_home" ] || return 1
+  [ "$( { cygpath -wal "$cmd_home" 2>/dev/null || cygpath -wa "$cmd_home" 2>/dev/null; } | tr '[:upper:]' '[:lower:]')" = "$expected_home" ] || return 1
   source_path="$(sed -n 's/^exec "\(.*\)" "\$@"$/\1/p' <<< "${bash_lines[$((offset+1))]}")"
   [ -n "$source_path" ] && command -v cygpath >/dev/null 2>&1 || return 1
-  launcher_target="$(cygpath -wa "$source_path" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
-  expected_target="$(cygpath -wa "$expected_source" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+  launcher_target="$( { cygpath -wal "$source_path" 2>/dev/null || cygpath -wa "$source_path" 2>/dev/null; } | tr '[:upper:]' '[:lower:]')"
+  expected_target="$( { cygpath -wal "$expected_source" 2>/dev/null || cygpath -wa "$expected_source" 2>/dev/null; } | tr '[:upper:]' '[:lower:]')"
   [ -n "$launcher_target" ] && [ "$launcher_target" = "$expected_target" ] || return 1
   cmd_route="${cmd_lines[$((offset+1))]}"
   program_files="$(windows_program_files)"
@@ -1366,8 +1366,8 @@ windows_partial_launcher_route(){
   local expected_source="$1" launcher="$2" source_path expected_target expected_home line route
   local -a lines=()
   command -v cygpath >/dev/null 2>&1 && [ -n "${USERPROFILE:-}" ] || return 1
-  expected_target="$(cygpath -wa "$expected_source" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
-  expected_home="$(cygpath -wa "$USERPROFILE" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+  expected_target="$( { cygpath -wal "$expected_source" 2>/dev/null || cygpath -wa "$expected_source" 2>/dev/null; } | tr '[:upper:]' '[:lower:]')"
+  expected_home="$( { cygpath -wal "$USERPROFILE" 2>/dev/null || cygpath -wa "$USERPROFILE" 2>/dev/null; } | tr '[:upper:]' '[:lower:]')"
   if [ -f "$launcher" ]; then
     mapfile -t lines < <(tr -d '\r' < "$launcher")
     [ "${#lines[@]}" -eq 4 ] || [ "${#lines[@]}" -eq 6 ] || return 1
@@ -1379,9 +1379,9 @@ windows_partial_launcher_route(){
     fi
     [[ "${lines[$offset]}" =~ ^export\ HOME=\"[^\"]+\"$ ]] || return 1
     line="${lines[$offset]#export HOME=\"}"; line="${line%\"}"
-    [ "$(cygpath -wa "$line" 2>/dev/null | tr '[:upper:]' '[:lower:]')" = "$expected_home" ] || return 1
+    [ "$( { cygpath -wal "$line" 2>/dev/null || cygpath -wa "$line" 2>/dev/null; } | tr '[:upper:]' '[:lower:]')" = "$expected_home" ] || return 1
     source_path="$(sed -n 's/^exec "\(.*\)" "\$@"$/\1/p' <<< "${lines[$((offset+1))]}")"
-    [ -n "$source_path" ] && [ "$(cygpath -wa "$source_path" 2>/dev/null | tr '[:upper:]' '[:lower:]')" = "$expected_target" ] || return 1
+    [ -n "$source_path" ] && [ "$( { cygpath -wal "$source_path" 2>/dev/null || cygpath -wa "$source_path" 2>/dev/null; } | tr '[:upper:]' '[:lower:]')" = "$expected_target" ] || return 1
   else
     mapfile -t lines < <(tr -d '\r' < "$launcher.cmd")
     [ "${#lines[@]}" -eq 4 ] || [ "${#lines[@]}" -eq 6 ] || return 1
@@ -1393,12 +1393,12 @@ windows_partial_launcher_route(){
     fi
     [[ "${lines[$offset]}" =~ ^set\ \"HOME=[^\"]+\"$ ]] || return 1
     line="${lines[$offset]#set \"HOME=}"; line="${line%\"}"
-    [ "$(cygpath -wa "$line" 2>/dev/null | tr '[:upper:]' '[:lower:]')" = "$expected_home" ] || return 1
+    [ "$( { cygpath -wal "$line" 2>/dev/null || cygpath -wa "$line" 2>/dev/null; } | tr '[:upper:]' '[:lower:]')" = "$expected_home" ] || return 1
     route="${lines[$((offset+1))]}"
     local cmd_exe
     cmd_exe="$(sed -n 's/^"\([^"]*\)" "[^"]*" %\*$/\1/p' <<< "$route")"
     source_path="$(sed -n 's/^"[^"]*" "\([^"]*\)" %\*$/\1/p' <<< "$route")"
-    [ -n "$source_path" ] && [ "$(cygpath -wa "$source_path" 2>/dev/null | tr '[:upper:]' '[:lower:]')" = "$expected_target" ] || return 1
+    [ -n "$source_path" ] && [ "$( { cygpath -wal "$source_path" 2>/dev/null || cygpath -wa "$source_path" 2>/dev/null; } | tr '[:upper:]' '[:lower:]')" = "$expected_target" ] || return 1
     local program_files
     program_files="$(windows_program_files)"
     [ -n "$program_files" ] && [ "$cmd_exe" = "${program_files}\\Git\\bin\\bash.exe" ] ||
