@@ -287,11 +287,10 @@ class RegistryTests(Base):
                           "antigravity"])
         proc = subprocess.run([sys.executable, SCRIPT, "--rotation", "3"], env=self.env,
                               capture_output=True, text=True)
-        self.assertEqual(proc.stdout.split(), ["codex", "glm", "muse", "antigravity", "deepseek"])
+        self.assertEqual(proc.stdout.split(), ["codex", "glm", "antigravity", "deepseek"])
         proc = subprocess.run([sys.executable, SCRIPT, "--candidate-plan", "3"], env=self.env,
                               capture_output=True, text=True)
-        self.assertEqual(proc.stdout.split(), ["codex", "glm", "muse-meta", "muse-openrouter",
-                                               "antigravity", "deepseek-openrouter"])
+        self.assertEqual(proc.stdout.split(), ["codex", "glm", "antigravity", "deepseek-openrouter"])
         # DeepSeek goes to whichever OpenRouter provider is cheapest at call time.
         self.assertTrue(RR.route("deepseek-openrouter")["model"].endswith(":floor"))
 

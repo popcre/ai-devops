@@ -51,18 +51,15 @@ class RuleTests(unittest.TestCase):
         self.assertEqual((s["state"], s["reviewer"]), ("pass", "antigravity"))
 
     def test_rotation_is_codex_for_every_review(self):
-        # Owner ruling 2026-12-08: the only five reviewers, Codex first for every
-        # PR, then GLM, Muse, Antigravity and DeepSeek in a fixed order.
-        five = ["codex", "glm", "muse", "antigravity", "deepseek"]
+        reviewers = ["codex", "glm", "antigravity", "deepseek"]
         for pr in (0, 3, 7, 2046):
-            self.assertEqual(ars.rotation(pr), five)
+            self.assertEqual(ars.rotation(pr), reviewers)
         out = subprocess.run([sys.executable, SCRIPT, "--rotation", "7"], capture_output=True,
                              text=True, check=True).stdout.split()
-        self.assertEqual(out, five)
+        self.assertEqual(out, reviewers)
         plan = subprocess.run([sys.executable, SCRIPT, "--candidate-plan", "7"],
                               capture_output=True, text=True, check=True).stdout.split()
-        self.assertEqual(plan, ["codex", "glm", "muse-meta", "muse-openrouter",
-                                "antigravity", "deepseek-openrouter"])
+        self.assertEqual(plan, ["codex", "glm", "antigravity", "deepseek-openrouter"])
         self.assertEqual(ars.PROVIDERS["codex"]["engine"], "codex")
         if not os.environ.get("AI_CODEX_MODEL"):
             self.assertEqual(ars.PROVIDERS["codex"]["model"], "gpt-6.2-astra")
