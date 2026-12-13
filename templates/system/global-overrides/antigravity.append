@@ -15,11 +15,10 @@
   (`ai-codex-exec` with `gpt-6-luna` at `high` reasoning, or `gpt-6.2-sol` at
   `low` for looser autonomous coding) and hand back for Neon High to verify the
   report, diff, gates, and live state.
-- **Mandatory pre-handoff check (before exiting plan mode):** Before calling
-  `exit_plan_mode`, Neon High must explicitly verify that Codex delegation
-  (`ai-codex-exec` via `codex-handoff`) is in the handoff plan—or state
-  explicitly why the task is a trivial one-step change that does not warrant
-  Codex delegation.
+- **Mandatory pre-handoff check:** In Orchestrator mode, before calling
+  `exit_plan_mode` for multi-step coding, ops, or release work, Neon High must
+  verify that the handoff plan delegates to Codex (`ai-codex-exec` via
+  `codex-handoff`).
 - **Recommended Antigravity session mode (UI setting):** Use standard
   **Gemini 4 Neon (High)** mode—not **Orchestrator** mode—so Neon High
   dispatches to Codex directly without a planner-to-executor handoff. In the
