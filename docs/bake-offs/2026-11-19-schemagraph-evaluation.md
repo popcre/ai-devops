@@ -7,7 +7,7 @@ read-when: Running or interpreting the shared-db SchemaGraph trial
 
 # Does SchemaGraph help us predict what a database change affects?
 
-[Execution issue #2705](https://github.com/popcre/ai-devops/issues/2705) · [Handoff](../../HANDOFF.d/2026-11-19T1657Z-edge-dev3-codex-schemagraph.md)
+[Execution issue #2705](https://github.com/popcre/ai-devops/issues/2705) · [Handoff](https://github.com/popcre/ai-devops/blob/49ddfd947bca16c5e86cd002aa518ee9166df75b/HANDOFF.d/2026-11-19T1657Z-edge-dev3-codex-schemagraph.md)
 
 ## STATUS
 
