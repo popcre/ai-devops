@@ -28,6 +28,7 @@
     { "glob": "uninstall.sh", "class": "installation" },
     { "glob": "bin/bootstrap-*.ps1", "class": "installation" },
     { "glob": "bin/install-*", "class": "installation" },
+    { "glob": "bin/ai-retire-launchers.ps1", "class": "installation" },
     { "glob": "bin/setup-machine.ps1", "class": "installation" },
     { "glob": "config/machine-tools.tsv", "class": "installation" }
   ],

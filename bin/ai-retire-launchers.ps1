@@ -16,16 +16,29 @@ foreach ($line in Get-Content -LiteralPath $CatalogPath) {
 if ($current.Count -lt 2) { throw 'Machine-tools catalog looks empty; refusing to retire launchers.' }
 if (-not (Test-Path -LiteralPath $Target -PathType Container)) { return }
 $backup = $null
-foreach ($file in @(Get-ChildItem -LiteralPath $Target -File)) {
-    $header = @(Get-Content -LiteralPath $file.FullName -TotalCount 2 -ErrorAction SilentlyContinue)
-    if (-not ($header | Where-Object { $_ -clike '*Managed by ai-devops install-machine-tools.ps1.*' })) { continue }
-    $command = if ($file.Name.EndsWith('.cmd')) { $file.Name.Substring(0, $file.Name.Length - 4) } else { $file.Name }
-    if ($current.ContainsKey($command)) { continue }
-    if (-not $backup) {
-        $backup = Join-Path $BackupRoot (Get-Date -Format 'yyyyMMddTHHmmss')
-        New-Item -ItemType Directory -Force -Path $backup | Out-Null
+# Retirement runs after launcher installation commits, so undo its own moves
+# if a later launcher cannot be moved.
+$moved = [Collections.Generic.List[string]]::new()
+try {
+    foreach ($file in @(Get-ChildItem -LiteralPath $Target -File)) {
+        $header = @(Get-Content -LiteralPath $file.FullName -TotalCount 2 -ErrorAction SilentlyContinue)
+        if (-not ($header | Where-Object { $_ -clike '*Managed by ai-devops install-machine-tools.ps1.*' })) { continue }
+        $command = if ($file.Name.EndsWith('.cmd')) { $file.Name.Substring(0, $file.Name.Length - 4) } else { $file.Name }
+        if ($current.ContainsKey($command)) { continue }
+        if (-not $backup) {
+            $backup = Join-Path $BackupRoot ('{0}-{1}' -f (Get-Date -Format 'yyyyMMddTHHmmss'), [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Path $backup | Out-Null
+        }
+        Move-Item -LiteralPath $file.FullName -Destination (Join-Path $backup $file.Name)
+        $moved.Add($file.Name)
     }
-    Move-Item -LiteralPath $file.FullName -Destination (Join-Path $backup $file.Name)
-    Write-Host "OK retired $($file.Name)"
+} catch {
+    $failure = $_
+    for ($index = $moved.Count - 1; $index -ge 0; $index--) {
+        $name = $moved[$index]
+        [IO.File]::Move((Join-Path $backup $name), (Join-Path $Target $name))
+    }
+    throw $failure
 }
+foreach ($name in $moved) { Write-Host "OK retired $name" }
 if ($backup) { Write-Host "Retired launchers kept in $backup" }
