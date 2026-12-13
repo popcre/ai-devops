@@ -961,7 +961,8 @@ if [ "$(uname -s)" = Linux ] && dev_user_known; then
     [ -f "$bin" ] || { echo "Meta installed a different Muse Code than the pinned $ver; re-pin $pin"; return 1; }
     [ "$(sha256sum "$bin" | cut -d' ' -f1)" = "$want" ] || { echo "Muse Code $ver does not match the pinned SHA-256"; return 1; }
   }
-  run_stage required "Muse Code (Linux)" as_dev_user install_muse_code_linux
+  # Mothballed by owner ruling 2026-12-12 (mothballed/README.md): not installed or updated.
+  stage_results+=("SKIP\toptional\tMuse Code (Linux): mothballed 2026-12-12")
 fi
 
 # Reviewer provider CLIs, all per-user and required (the five reviewers, owner
