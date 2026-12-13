@@ -447,3 +447,28 @@ from the Skills that automatically load on every session."
 Current rule: the `ask-muse` skill is kept under `mothballed/skills/` and is no
 longer installed (installers quarantine existing copies, recoverably). Muse Code
 is neither installed nor updated; existing binaries, wrappers and key stores stay.
+
+## 2026-12-12 — Never bypass Codex in Antigravity Orchestrator mode
+
+Verbatim, from Albert's chat: "Update the Antigravity global orchestration rule in popcre/ai-devops so Antigravity never bypasses Codex for multi-step coding, ops, or release work when Antigravity's built-in plan-and-execute (Orchestrator) mode is active."
+
+Current rule:
+- Even when Antigravity's built-in plan-and-execute (Orchestrator) mode is
+  active, Neon High must not hand multi-step coding, ops, or release work to
+  Antigravity's built-in execution model to run directly; the handoff plan must
+  direct execution to dispatch through `codex-handoff` (`ai-codex-exec` with
+  `gpt-6-luna` at `high`, or `gpt-6.2-sol` at `low` for looser autonomous
+  coding) and hand back for Neon High to verify the report, diff, gates, and
+  live state.
+- Before exiting plan mode, Neon High must run a mandatory pre-handoff check
+  verifying Codex delegation is in the plan (or explicitly stating why the task
+  is a trivial one-step change).
+- Standard **Gemini 4 Neon (High)** mode (not **Orchestrator** mode) is the
+  recommended Antigravity session mode. In Antigravity App this is a UI-only
+  model-selector choice (`Gemini 4 Neon` → `High` under the prompt box, and
+  optionally setting both Planner and Executor to `Gemini 4 Neon (High)` under
+  **Settings > Models > Orchestrator Settings**); machine sync does not mutate
+  Antigravity's undocumented internal `MODEL_PLACEHOLDER_Mxxx` config fields.
+- Recorded in `templates/system/global-overrides/antigravity.append` and
+  rendered into `templates/system/AGENTS-global-antigravity.md`; easily
+  undoable by reverting the single PR commit and running `bin/ai-adopt-globals`.
