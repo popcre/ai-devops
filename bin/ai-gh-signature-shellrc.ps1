@@ -19,6 +19,7 @@ $startupFile = [IO.Path]::GetFullPath("$BashRc.ai-devops-sig")
 $startupPath = $startupFile -replace '\\', '/'
 if ($sig.Contains("'") -or $startupPath.Contains("'")) { throw 'Unsupported signature setup path containing an apostrophe.' }
 $bashEnv = [Environment]::GetEnvironmentVariable('BASH_ENV', $BashEnvScope)
+$inheritedBashEnv = $env:BASH_ENV
 
 $startup = @"
 export AI_GH_SIGNATURE="Posted by Claude chat `${CLAUDE_CODE_SESSION_ID:-unknown} on `$(hostname 2>/dev/null || echo unknown)"
@@ -52,12 +53,22 @@ if (!$bashEnv) {
 } elseif ($bashEnv -cne $startupPath) {
     Write-Warning 'BASH_ENV already points to another startup file. The signature block was installed for interactive Bash only.'
 }
-if ($ClaudeSettings -and (Test-Path -LiteralPath $ClaudeSettings)) {
-    $settings = Get-Content -Raw -LiteralPath $ClaudeSettings | ConvertFrom-Json
-    if (-not $settings.env) { $settings | Add-Member -NotePropertyName env -NotePropertyValue ([pscustomobject]@{}) }
+if ($ClaudeSettings) {
+    $settings = if (Test-Path -LiteralPath $ClaudeSettings) {
+        [IO.File]::ReadAllText($ClaudeSettings, [Text.Encoding]::UTF8) | ConvertFrom-Json
+    } else { [pscustomobject]@{} }
     $claudeBashEnv = $settings.env.BASH_ENV
+    if (!$claudeBashEnv -and (
+        ($inheritedBashEnv -and $inheritedBashEnv -cne $startupPath) -or
+        ($bashEnv -and $bashEnv -cne $startupPath)
+    )) {
+        Write-Warning 'Claude Code may inherit a custom BASH_ENV. Its settings were left unchanged.'
+        return
+    }
     if (!$claudeBashEnv -or $claudeBashEnv -like '*/.ai-gh-signature-env.sh') {
+        if (-not $settings.env) { $settings | Add-Member -NotePropertyName env -NotePropertyValue ([pscustomobject]@{}) -Force }
         $settings.env | Add-Member -NotePropertyName BASH_ENV -NotePropertyValue $startupPath -Force
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($ClaudeSettings))) | Out-Null
         [IO.File]::WriteAllText($ClaudeSettings, ($settings | ConvertTo-Json -Depth 100) + "`n", (New-Object Text.UTF8Encoding $false))
         Write-Output "Registered the signature startup file for Claude Code shells in $ClaudeSettings"
     } elseif ($claudeBashEnv -cne $startupPath) {
