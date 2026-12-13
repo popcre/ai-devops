@@ -444,8 +444,9 @@ non-contributor version is too expensive. so for now we're going to mothball the
 Muse reviewer. don't delete it, just don't update it for now and remove ask-muse
 from the Skills that automatically load on every session."
 
-Current rule: the `ask-muse` skill is kept under `mothballed/skills/` and is no
-longer installed (installers quarantine existing copies, recoverably). Muse Code
+Current rule: the `ask-muse` skill is retained and no longer installed
+(installers quarantine existing copies, recoverably). See the
+[Muse mothballing and revival instructions](../mothballed/README.md). Muse Code
 is neither installed nor updated; existing binaries, wrappers and key stores stay.
 
 ## 2026-12-12 — Never bypass Codex in Antigravity Orchestrator mode
