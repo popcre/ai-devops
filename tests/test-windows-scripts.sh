@@ -242,7 +242,7 @@ fi
 
 echo "== MCP catalog has explicit per-client membership =="
 if grep -q '\$McpServerCatalog\["chrome-devtools"\]' bin/setup-machine.ps1 &&
-   grep -Fq '$ClaudeCodeMcpNames = @("1password", "scaledown-migration-agent")' bin/setup-machine.ps1 &&
+   grep -Fq '$ClaudeCodeMcpNames = @("1password", "scaledown-migration-agent", "teams")' bin/setup-machine.ps1 &&
    grep -Fq '$ClaudeDesktopMcpNames = @("1password", "playwright")' bin/setup-machine.ps1 &&
    grep -Fq 'if (-not $ClaudeCodeMcpServers.Contains($name))' bin/setup-machine.ps1 &&
    grep -Fq '@{ servers = $ClaudeDesktopMcpServers; managed = $ManagedMcpServerNames }' bin/setup-machine.ps1 &&
