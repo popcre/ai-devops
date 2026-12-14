@@ -42,7 +42,7 @@ self-contained and the result is never trusted blind.
 **Use `ai-codex-exec` for autonomous implementation, ops, and test handoffs.** It
 wraps `codex exec` so every run automatically:
 
-1. Creates an isolated linked Git worktree when `--worktree` is passed (keeping canonical checkouts landing-only).
+1. Creates an isolated linked Git worktree when `--worktree` is passed (keeping canonical checkouts landing-only). It automatically links existing repo `node_modules`, `.venv`, and `venv` directories into the new worktree; pass `--no-link-packages` to skip this. Cleanup removes only the links and never touches package files in the canonical repo.
 2. Spins up a clean disposable local PostgreSQL cluster when `--pg` is passed (exporting `DATABASE_URL`, `BRAIN_TEST_DATABASE_URL`, `TEST_DATABASE_URL`, and `PG*`, and destroying it on exit).
 3. Enforces model-aware reasoning effort and blocks Astra for execution: `low` / `medium` for Sol (default `gpt-6.2-sol` at `medium`, or pass `--model gpt-6-luna` / `gpt-6.1-terra` where `low`, `medium`, `high`, `xhigh`, and `max` are allowed; Astra models and `none`/`minimal`/`ultra` efforts are refused).
 4. Resolves the real non-junction `codex.exe` on Windows and checks for `401 token_expired` warnings.
@@ -122,9 +122,7 @@ Notes on the flags:
     helper and execution work (reserved for read-only reviews only).
   - `ai-codex-exec` prints the selected model and effort in its startup banner.
 - By default `ai-codex-exec run` uses `-s workspace-write -c approval_policy="never"`.
-  Pass `--full-access` (which passes `--dangerously-bypass-approvals-and-sandbox`)
-  only when network, 1Password, or local service access is needed — pair it with
-  strict scope limits and a **restore checklist** in the brief.
+  Pass `--network` to enable `sandbox_workspace_write.network_access=true` and install packages inside that sandbox; it unsets `NODE_EXTRA_CA_CERTS` and provisions disposable writable package caches under `$TMPDIR`. `--keep-extra-ca-certs` preserves `NODE_EXTRA_CA_CERTS` when needed. Pass `--full-access` (which passes `--dangerously-bypass-approvals-and-sandbox`) only when full host access is needed; pair it with strict scope limits and a **restore checklist** in the brief.
 - Pass `--pg` (plus optional `--pg-db test_db --pg-extensions vector`) when the
   task needs a clean, isolated local PostgreSQL instance; `ai-codex-exec` starts
   and tears down the temporary cluster automatically on exit.
