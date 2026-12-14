@@ -268,7 +268,7 @@ done
 # ScaleDown's slm-agent skills are shared skills, so every coding client needs
 # their helper (#2791). Codex takes the whole catalog, so it needs no list row.
 for list in ClaudeCode ZCode Mimo Antigravity; do
-  if grep -Fq "\$${list}McpNames = @(\"1password\", \"scaledown-migration-agent\")" bin/setup-machine.ps1; then
+  if grep -F "\$${list}McpNames = @(" bin/setup-machine.ps1 | grep -Fq '"scaledown-migration-agent"'; then
     ok "$list registers the ScaleDown helper"
   else bad "$list does not register the ScaleDown helper"; fi
 done
