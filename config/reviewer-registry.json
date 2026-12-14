@@ -24,7 +24,7 @@
     },
     "deepseek": {
       "registry_state": "registered",
-      "reason": "The only five reviewers, in fallback order codex, glm, muse, antigravity, deepseek (owner ruling 2026-12-08, docs/owner-rulings.md). 5th: DeepSeek V4.1 Flash 1017 on OpenRouter, cheapest provider chosen live per request (route deepseek-openrouter, model deepseek/deepseek-v4.1-flash-1017:floor)."
+      "reason": "The only five reviewers, in fallback order codex, glm, muse, antigravity, deepseek (owner ruling 2026-12-08, docs/owner-rulings.md). 5th: DeepSeek V4.1 Flash 1214 on OpenRouter, cheapest provider chosen live per request (route deepseek-openrouter, model deepseek/deepseek-v4.1-flash-1214:floor)."
     }
   }
 }

@@ -27,8 +27,8 @@ roles, adapting CLI flags, and how the scripts use the commands.
   never reviews GLM-orchestrated ZCode work), Muse Spark 1.3 Contributor
   (direct Meta API, then OpenRouter),
   Antigravity + Gemini via `ai-antigravity` (subscription), and DeepSeek V4.1
-  Flash 1017 on the cheapest OpenRouter provider
-  (`deepseek/deepseek-v4.1-flash-1017:floor`). Qwen, Grok, StepFun, Kimi, Hy4
+  Flash 1214 on the cheapest OpenRouter provider
+  (`deepseek/deepseek-v4.1-flash-1214:floor`). Qwen, Grok, StepFun, Kimi, Hy4
   and the separate `ai-gemini` wrapper are retired. GLM and Muse still run
   on the OpenCode engine: the ZCode CLI and Muse Code review paths Albert named
   are not built yet (see `docs/owner-rulings.md` 2026-12-08).
