@@ -12,11 +12,13 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+from pathlib import Path
 import re
 import secrets
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -47,7 +49,7 @@ STATE_ROOT = os.environ.get("AI_CODEX_EXEC_HOME") or os.path.expanduser(
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 AUTH_WARNING_RE = re.compile(r"(401\s+Unauthorized|token_expired|failed to refresh available models)", re.I)
 WINDOWS_JUNCTION_FRAGMENT = os.path.join("AppData", "Local", "Programs", "OpenAI", "Codex", "bin").lower()
-PACKAGE_DIR_NAMES = ("node_modules", ".venv", "venv")
+PACKAGE_DIR_NAMES = ("node_modules",)
 PACKAGE_LINK_MAX_DEPTH = 3
 PACKAGE_CACHE_ENV_SUBDIRS = (
     ("npm_config_cache", "npm"),
@@ -469,11 +471,28 @@ def save_meta(run_dir, meta):
     os.replace(tmp, os.path.join(run_dir, "meta.json"))
 
 
-def is_dir_link(path):
-    return os.path.islink(path) or (
-        os.name == "nt"
-        and bool(getattr(os.path, "isjunction", None) and os.path.isjunction(path))
-    )
+def is_reparse_point(info):
+    return bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def package_link_identity(path):
+    info = os.lstat(path)
+    if stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1):
+        return [info.st_dev, info.st_ino, info.st_ctime_ns, os.readlink(path)]
+    return None
+
+
+def package_path(workdir, rel):
+    parts = rel.split("/")
+    if any(part in ("", ".", "..") or "\\" in part or ":" in part for part in parts):
+        return None
+    parent = workdir
+    for part in ["", *parts[:-1]]:
+        parent = os.path.join(parent, part) if part else parent
+        info = os.lstat(parent)
+        if not stat.S_ISDIR(info.st_mode) or is_reparse_point(info):
+            return None
+    return os.path.join(parent, parts[-1])
 
 
 def create_dir_link(src, dst):
@@ -486,8 +505,6 @@ def create_dir_link(src, dst):
 
 
 def remove_dir_link(path):
-    if not is_dir_link(path):
-        return False
     if os.name == "nt" and not os.path.islink(path):
         os.rmdir(path)
     else:
@@ -495,11 +512,35 @@ def remove_dir_link(path):
             os.unlink(path)
         except (PermissionError, IsADirectoryError):
             os.rmdir(path)
-    return True
 
 
-def link_repo_packages(repo_top, workdir, max_depth=PACKAGE_LINK_MAX_DEPTH, quiet=False):
-    linked = []
+def copy_packages(src, dst):
+    root = Path(src)
+
+    def inside_package(path):
+        target = Path(path)
+        return target == root or root in target.parents
+
+    def validate_links(directory, names):
+        for name in names:
+            path = os.path.join(directory, name)
+            info = os.lstat(path)
+            if stat.S_ISLNK(info.st_mode):
+                target = os.readlink(path)
+                lexical_target = os.path.abspath(os.path.join(directory, target))
+                if (os.path.splitdrive(target)[0] or target.startswith(("/", "\\"))
+                        or not inside_package(lexical_target)
+                        or not inside_package(os.path.realpath(path))):
+                    raise OSError(f"non-portable package link: {path}")
+            elif is_reparse_point(info):
+                raise OSError(f"non-portable package reparse point: {path}")
+        return []
+
+    shutil.copytree(src, dst, symlinks=True, ignore=validate_links)
+
+
+def link_repo_packages(repo_top, workdir, cache_dir, max_depth=PACKAGE_LINK_MAX_DEPTH, quiet=False):
+    linked = {}
     for dirpath, dirnames, _filenames in os.walk(workdir, topdown=True, followlinks=False):
         rel_dir = os.path.relpath(dirpath, workdir)
         if rel_dir == ".":
@@ -508,6 +549,7 @@ def link_repo_packages(repo_top, workdir, max_depth=PACKAGE_LINK_MAX_DEPTH, quie
         dirnames[:] = sorted(
             name for name in dirnames
             if name != ".git" and name not in PACKAGE_DIR_NAMES and not name.startswith(".")
+            and not is_reparse_point(os.lstat(os.path.join(dirpath, name)))
         )
         if depth >= max_depth:
             dirnames[:] = []
@@ -518,36 +560,48 @@ def link_repo_packages(repo_top, workdir, max_depth=PACKAGE_LINK_MAX_DEPTH, quie
             src = os.path.join(repo_top, rel_dir, pkg_name) if rel_dir else os.path.join(repo_top, pkg_name)
             if not os.path.isdir(src):
                 continue
-            real_src = os.path.realpath(src)
-            if not os.path.isdir(real_src):
-                continue
             rel_pkg = (f"{rel_dir}/{pkg_name}" if rel_dir else pkg_name).replace("\\", "/")
+            snapshot = os.path.join(cache_dir, rel_dir, pkg_name)
             try:
-                create_dir_link(real_src, dst)
+                info = os.lstat(src)
+                if not stat.S_ISDIR(info.st_mode) or is_reparse_point(info):
+                    continue
+                os.makedirs(os.path.dirname(snapshot), exist_ok=True)
+                copy_packages(os.path.realpath(src), snapshot)
+                create_dir_link(snapshot, dst)
+                linked[rel_pkg] = package_link_identity(dst)
             except OSError as exc:
-                emit_live(f"[codex-exec] warning: could not link {rel_pkg}: {exc}", quiet)
+                shutil.rmtree(snapshot, ignore_errors=True)
+                emit_live(f"[codex-exec] warning: could not reuse {rel_pkg}: {exc}", quiet)
                 continue
-            linked.append(rel_pkg)
     return linked
 
 
-def unlink_linked_packages(workdir, linked_packages=None):
-    candidates = set(linked_packages or ()) | set(PACKAGE_DIR_NAMES)
-    for rel in candidates:
-        path = os.path.join(workdir, *rel.split("/"))
-        if is_dir_link(path):
-            remove_dir_link(path)
+def inspect_package_links(workdir, linked_packages, force=False):
+    owned = {}
+    changed = []
+    for rel in linked_packages or ():
+        try:
+            path = package_path(workdir, rel)
+            if path is None:
+                changed.append(rel)
+                continue
+            identity = package_link_identity(path)
+        except FileNotFoundError:
+            continue
+        expected = linked_packages.get(rel) if isinstance(linked_packages, dict) else None
+        if identity is not None and identity == expected:
+            owned[rel] = path
+        elif not force or identity is not None or is_reparse_point(os.lstat(path)):
+            changed.append(rel)
+    return owned, changed
 
 
 def git_porcelain_lines(wt_dir, linked_packages=None):
     status = run_git(wt_dir, "status", "--porcelain", check=False)
     if status.returncode != 0:
         return status.returncode, []
-    active_links = {
-        rel.strip("/")
-        for rel in (linked_packages or ())
-        if is_dir_link(os.path.join(wt_dir, *rel.strip("/").split("/")))
-    }
+    active_links, changed_links = inspect_package_links(wt_dir, linked_packages)
     kept = []
     for line in status.stdout.splitlines():
         if line.startswith("?? "):
@@ -555,6 +609,7 @@ def git_porcelain_lines(wt_dir, linked_packages=None):
             if normalized in active_links:
                 continue
         kept.append(line)
+    kept.extend(f"?? {rel}" for rel in changed_links if f"?? {rel}" not in kept)
     return 0, kept
 
 
@@ -599,7 +654,11 @@ def remove_worktree(repo_top, wt_dir, branch=None, force=False, linked_packages=
         if status_code != 0 or status_lines:
             return False, "worktree has uncommitted changes (use --force to override)"
 
-    unlink_linked_packages(wt_dir, linked_packages)
+    owned, changed = inspect_package_links(wt_dir, linked_packages, force=force)
+    if changed:
+        return False, f"cannot verify package links for cleanup: {', '.join(changed)}"
+    for path in owned.values():
+        remove_dir_link(path)
     args = ["worktree", "remove"]
     if force:
         args.append("--force")
@@ -680,7 +739,7 @@ def run_codex_process(
 
     env = dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"
-    if not keep_extra_ca_certs and (network or (not full_access and sandbox != "danger-full-access")):
+    if network and not keep_extra_ca_certs:
         env.pop("NODE_EXTRA_CA_CERTS", None)
     if extra_env:
         env.update(extra_env)
@@ -863,7 +922,8 @@ def cmd_run(args):
 
     created_worktree = False
     branch_name = None
-    linked_packages = []
+    linked_packages = {}
+    package_cache_dir = os.path.abspath(os.path.join(run_dir, "packages"))
     if args.worktree:
         repo_name = os.path.basename(repo_top)
         default_wt = os.path.join(os.path.dirname(repo_top), f"{repo_name}-codex-wt", run_id)
@@ -875,7 +935,7 @@ def cmd_run(args):
             die(f"git worktree add failed: {(wt_res.stderr or wt_res.stdout).strip()}", 1)
         created_worktree = True
         if not args.no_link_packages:
-            linked_packages = link_repo_packages(repo_top, workdir, quiet=args.quiet)
+            linked_packages = link_repo_packages(repo_top, workdir, package_cache_dir, quiet=args.quiet)
     else:
         workdir = os.path.abspath(args.cwd) if args.cwd else repo_top
         br = run_git(workdir, "branch", "--show-current", check=False)
@@ -896,7 +956,7 @@ def cmd_run(args):
 
     effective_sandbox = "danger-full-access" if args.full_access else args.sandbox
     sandbox_network = bool(args.network and effective_sandbox == "workspace-write")
-    strip_extra_ca_certs = bool(not args.keep_extra_ca_certs and (args.network or effective_sandbox != "danger-full-access"))
+    strip_extra_ca_certs = bool(args.network and not args.keep_extra_ca_certs)
     meta = {
         "schema_version": 1,
         "run_id": run_id,
@@ -913,7 +973,8 @@ def cmd_run(args):
         "sandbox": effective_sandbox,
         "pg_used": bool(args.pg),
         "network": bool(args.network),
-        "linked_packages": linked_packages,
+        "linked_packages": list(linked_packages),
+        "package_link_identities": linked_packages,
         "strip_extra_ca_certs": strip_extra_ca_certs,
         "report": report_path,
         "events": events_path,
@@ -957,8 +1018,8 @@ def cmd_run(args):
         if linked_packages:
             runtime_lines.extend(
                 [
-                    f"- Existing repo package directories linked into this worktree: {', '.join(linked_packages)}.",
-                    "- Do NOT modify files inside a linked package directory in place; to install or upgrade packages locally, remove the link first (e.g. `cmd /c rmdir <path>` on Windows or `rm <path>` on Linux/macOS) and then run your package manager.",
+                    f"- Private copies of existing packages are linked into this worktree: {', '.join(linked_packages)}.",
+                    "- For dependency changes, remove the private copy's link first and run the package manager in the worktree.",
                 ]
             )
         if sandbox_network:
@@ -1023,6 +1084,8 @@ def cmd_run(args):
         elif args.cleanup_if_clean and worktree_is_clean_and_unchanged(workdir, base_sha, linked_packages):
             ok, cleanup_note = remove_worktree(repo_top, workdir, branch_name, force=False, linked_packages=linked_packages)
             worktree_removed = ok
+    if worktree_removed:
+        shutil.rmtree(package_cache_dir, ignore_errors=True)
 
     ok_run = result["returncode"] == 0 and result["completed"]
     meta.update(
@@ -1171,6 +1234,15 @@ def cmd_status(args):
 
 
 def cmd_cleanup(args):
+    def cleanup_run(run_dir, meta):
+        ok, note = remove_worktree(
+            meta["repo"], meta["workdir"], meta.get("branch"), force=args.force,
+            linked_packages=meta.get("package_link_identities", meta.get("linked_packages")),
+        )
+        if ok:
+            shutil.rmtree(os.path.join(run_dir, "packages"), ignore_errors=True)
+        return ok, note
+
     if args.all_clean:
         if not os.path.isdir(STATE_ROOT):
             return 0
@@ -1180,7 +1252,7 @@ def cmd_cleanup(args):
             meta = load_meta(rdir)
             if not meta or not meta.get("created_worktree") or meta.get("worktree_removed"):
                 continue
-            ok, note = remove_worktree(meta["repo"], meta["workdir"], meta.get("branch"), force=args.force, linked_packages=meta.get("linked_packages"))
+            ok, note = cleanup_run(rdir, meta)
             if ok:
                 meta["worktree_removed"] = True
                 meta["cleanup_note"] = note
@@ -1200,7 +1272,7 @@ def cmd_cleanup(args):
     if not meta.get("created_worktree"):
         print(f"{args.run_id}: no worktree was created for this run.")
         return 0
-    ok, note = remove_worktree(meta["repo"], meta["workdir"], meta.get("branch"), force=args.force, linked_packages=meta.get("linked_packages"))
+    ok, note = cleanup_run(rdir, meta)
     if not ok:
         die(f"cleanup refused for {args.run_id}: {note}", 1)
     meta["worktree_removed"] = True
@@ -1230,7 +1302,7 @@ def build_parser():
     p_run.add_argument("--effort", default=DEFAULT_EFFORT, help=f"Reasoning effort: low|medium for Sol (plus high|xhigh|max for Luna/Terra; default: {DEFAULT_EFFORT})")
     p_run.add_argument("--sandbox", default="workspace-write", choices=ALLOWED_SANDBOXES)
     p_run.add_argument("--full-access", action="store_true", help="Pass --dangerously-bypass-approvals-and-sandbox")
-    p_run.add_argument("--no-link-packages", action="store_true", help="Skip linking existing repo package directories into a new --worktree")
+    p_run.add_argument("--no-link-packages", action="store_true", help="Skip reusing portable node_modules in a new --worktree")
     p_run.add_argument("--network", action="store_true", help="Enable outbound network access in workspace-write sandbox with writable temp package caches")
     p_run.add_argument("--keep-extra-ca-certs", action="store_true", help="Keep NODE_EXTRA_CA_CERTS in the Codex child environment")
     p_run.add_argument("--prompt-file", help="Path to UTF-8 brief file")

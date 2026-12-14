@@ -135,6 +135,22 @@ FAKE_CODEX = textwrap.dedent("""\
     sys.exit(2)
 """)
 
+
+def link_dir(target, path):
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(target, path)
+    else:
+        os.symlink(target, path, target_is_directory=True)
+
+
+def unlink_dir(path):
+    if os.name == "nt":
+        os.rmdir(path)
+    else:
+        os.unlink(path)
+
 FAKE_PG_HELPER = textwrap.dedent("""\
     #!/usr/bin/env python3
     import json, os, sys
@@ -421,7 +437,7 @@ class CodexExecTests(unittest.TestCase):
             "--cleanup-if-clean", "--prompt", "read only probe", "--json-summary",
         )
         first_meta = json.loads(first.stdout)
-        self.assertEqual(set(first_meta["linked_packages"]), {"node_modules", ".venv", "packages/web/node_modules"})
+        self.assertEqual(set(first_meta["linked_packages"]), {"node_modules", "packages/web/node_modules"})
         self.assertEqual(first_meta["changed_files"], 0)
         self.assertTrue(first_meta["worktree_removed"])
 
@@ -430,9 +446,12 @@ class CodexExecTests(unittest.TestCase):
             "--prompt", "read only probe", "--json-summary",
         )
         second_meta = json.loads(second.stdout)
-        self.assertEqual(set(second_meta["linked_packages"]), {"node_modules", ".venv", "packages/web/node_modules"})
+        self.assertEqual(set(second_meta["linked_packages"]), {"node_modules", "packages/web/node_modules"})
         self.assertTrue(os.path.isfile(os.path.join(second_meta["workdir"], "node_modules", "demo", "index.js")))
         self.assertTrue(os.path.isfile(os.path.join(second_meta["workdir"], "packages", "web", "node_modules", "sub", "index.js")))
+        self.assertFalse(os.path.exists(os.path.join(second_meta["workdir"], ".venv")))
+        with open(os.path.join(second_meta["workdir"], "node_modules", "demo", "index.js"), "w", encoding="utf-8") as fh:
+            fh.write("private edit\n")
         brief = os.path.join(os.path.dirname(second_meta["report"]), "brief.md")
         with open(brief, encoding="utf-8") as fh:
             self.assertIn("Runtime Environment (Managed by ai-codex-exec)", fh.read())
@@ -449,6 +468,71 @@ class CodexExecTests(unittest.TestCase):
             "--cleanup-if-clean", "--prompt", "read only probe", "--json-summary",
         )
         self.assertEqual(json.loads(no_link.stdout)["linked_packages"], [])
+
+    def test_cleanup_preserves_replaced_nested_links(self):
+        nested = os.path.join(self.repo, "packages", "web")
+        os.makedirs(os.path.join(nested, "node_modules"))
+        with open(os.path.join(nested, "package.json"), "w", encoding="utf-8") as fh:
+            fh.write("{}\n")
+        git = ["git", "-C", self.repo]
+        subprocess.run(git + ["add", "packages/web/package.json"], check=True)
+        subprocess.run(
+            git + ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "add package"],
+            check=True,
+        )
+        res = self.run_cli(
+            "run", "--repo", self.repo, "--worktree", "--no-fetch", "--base", "HEAD",
+            "--prompt", "probe", "--json-summary",
+        )
+        meta = json.loads(res.stdout)
+        worktree_parent = os.path.join(meta["workdir"], "packages", "web")
+        package_link = os.path.join(worktree_parent, "node_modules")
+        unlink_dir(package_link)
+        outside = os.path.join(self.tmp, "outside")
+        os.mkdir(outside)
+        link_dir(nested, package_link)
+        refused = self.run_cli("cleanup", meta["run_id"], check=False)
+        self.assertIn("uncommitted changes", refused.stderr)
+        self.assertTrue(os.path.isdir(package_link))
+        unlink_dir(package_link)
+        os.rename(worktree_parent, worktree_parent + "-saved")
+        outside_link = os.path.join(outside, "node_modules")
+        link_dir(nested, outside_link)
+        link_dir(outside, worktree_parent)
+        refused = self.run_cli("cleanup", meta["run_id"], "--force", check=False)
+        self.assertIn("cannot verify package links", refused.stderr)
+        self.assertTrue(os.path.isdir(outside_link))
+
+    def test_external_workspace_dependency_is_not_reused(self):
+        package_dir = os.path.join(self.repo, "node_modules")
+        os.mkdir(package_dir)
+        target = self.repo if os.name == "nt" else ".."
+        link_dir(target, os.path.join(package_dir, "workspace"))
+        res = self.run_cli(
+            "run", "--repo", self.repo, "--worktree", "--no-fetch", "--base", "HEAD",
+            "--full-access", "--cleanup-if-clean", "--prompt", "probe", "--json-summary",
+        )
+        meta = json.loads(res.stdout)
+        self.assertEqual(meta["linked_packages"], [])
+        self.assertTrue(meta["worktree_removed"])
+
+    @unittest.skipIf(os.name == "nt", "creating tracked symlinks requires Windows symlink privileges")
+    def test_cleanup_preserves_tracked_root_package_link(self):
+        os.symlink("README.md", os.path.join(self.repo, "node_modules"))
+        git = ["git", "-C", self.repo, "-c", "core.symlinks=true"]
+        subprocess.run(git + ["add", "node_modules"], check=True)
+        subprocess.run(
+            git + ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "track link"],
+            check=True,
+        )
+        subprocess.run(git + ["config", "core.symlinks", "true"], check=True)
+        res = self.run_cli(
+            "run", "--repo", self.repo, "--worktree", "--no-fetch", "--base", "HEAD",
+            "--cleanup-if-clean", "--prompt", "probe", "--json-summary",
+        )
+        meta = json.loads(res.stdout)
+        self.assertTrue(meta["worktree_removed"])
+        self.assertTrue(os.path.islink(os.path.join(self.repo, "node_modules")))
 
     def test_network_flag_and_extra_ca_certs_handling(self):
         self.env["NODE_EXTRA_CA_CERTS"] = "/fake/zcode-ca-bundle.crt"
@@ -476,7 +560,7 @@ class CodexExecTests(unittest.TestCase):
         self.assertEqual(readonly.returncode, 2)
 
         _meta, call = run_and_read()
-        self.assertIsNone(call["env_pkg"]["NODE_EXTRA_CA_CERTS"])
+        self.assertEqual(call["env_pkg"]["NODE_EXTRA_CA_CERTS"], "/fake/zcode-ca-bundle.crt")
         self.assertNotIn("sandbox_workspace_write.network_access=true", call["argv"])
         _meta, call = run_and_read("--keep-extra-ca-certs")
         self.assertEqual(call["env_pkg"]["NODE_EXTRA_CA_CERTS"], "/fake/zcode-ca-bundle.crt")
@@ -530,9 +614,12 @@ class CodexExecTests(unittest.TestCase):
         self.assertTrue(any('CREATE EXTENSION IF NOT EXISTS "vector"' in s for s in psql_calls))
 
     def test_doctor_and_auth_warning_detection(self):
+        self.env["NODE_EXTRA_CA_CERTS"] = "/fake/proxy-ca-bundle.crt"
         ok_res = self.run_cli("doctor", "--live")
         self.assertIn("doctor: OK", ok_res.stdout)
         self.assertIn("live_auth_warning: false", ok_res.stdout)
+        call = self.read_calls(os.path.join(self.codex_state, "codex_calls.jsonl"))[-1]
+        self.assertEqual(call["env_pkg"]["NODE_EXTRA_CA_CERTS"], "/fake/proxy-ca-bundle.crt")
 
         with open(os.path.join(self.codex_state, "mode"), "w", encoding="utf-8") as fh:
             fh.write("auth-warning\n")
