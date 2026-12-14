@@ -48,6 +48,18 @@ FAKE_CODEX = textwrap.dedent("""\
                     "PGDATABASE",
                 )
             },
+            "env_pkg": {
+                k: os.environ.get(k)
+                for k in (
+                    "NODE_EXTRA_CA_CERTS",
+                    "npm_config_cache",
+                    "PIP_CACHE_DIR",
+                    "UV_CACHE_DIR",
+                    "YARN_CACHE_FOLDER",
+                    "PNPM_STORE_DIR",
+                    "COREPACK_HOME",
+                )
+            },
         }
         with open(os.path.join(state, "codex_calls.jsonl"), "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec) + "\\n")
@@ -381,6 +393,97 @@ class CodexExecTests(unittest.TestCase):
         self.assertTrue(meta["created_worktree"])
         self.assertTrue(meta["worktree_removed"])
         self.assertFalse(os.path.isdir(meta["workdir"]))
+
+    def test_worktree_links_existing_packages_and_safe_cleanup(self):
+        web_dir = os.path.join(self.repo, "packages", "web")
+        os.makedirs(web_dir)
+        with open(os.path.join(web_dir, "package.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"name":"web"}\n')
+        subprocess.run(["git", "-C", self.repo, "add", "packages/web/package.json"], check=True)
+        subprocess.run(
+            ["git", "-C", self.repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "add web package"],
+            check=True,
+        )
+
+        source_files = [
+            (os.path.join(self.repo, "node_modules", "demo", "index.js"), "root package\n"),
+            (os.path.join(web_dir, "node_modules", "sub", "index.js"), "nested package\n"),
+            (os.path.join(self.repo, ".venv", "pyvenv.cfg"), "home = python\n"),
+            (os.path.join(self.repo, "scratch-untracked", "node_modules", "skip.js"), "not linked\n"),
+        ]
+        for path, content in source_files:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(content)
+
+        first = self.run_cli(
+            "run", "--repo", self.repo, "--worktree", "--no-fetch", "--base", "HEAD",
+            "--cleanup-if-clean", "--prompt", "read only probe", "--json-summary",
+        )
+        first_meta = json.loads(first.stdout)
+        self.assertEqual(set(first_meta["linked_packages"]), {"node_modules", ".venv", "packages/web/node_modules"})
+        self.assertEqual(first_meta["changed_files"], 0)
+        self.assertTrue(first_meta["worktree_removed"])
+
+        second = self.run_cli(
+            "run", "--repo", self.repo, "--worktree", "--no-fetch", "--base", "HEAD",
+            "--prompt", "read only probe", "--json-summary",
+        )
+        second_meta = json.loads(second.stdout)
+        self.assertEqual(set(second_meta["linked_packages"]), {"node_modules", ".venv", "packages/web/node_modules"})
+        self.assertTrue(os.path.isfile(os.path.join(second_meta["workdir"], "node_modules", "demo", "index.js")))
+        self.assertTrue(os.path.isfile(os.path.join(second_meta["workdir"], "packages", "web", "node_modules", "sub", "index.js")))
+        brief = os.path.join(os.path.dirname(second_meta["report"]), "brief.md")
+        with open(brief, encoding="utf-8") as fh:
+            self.assertIn("Runtime Environment (Managed by ai-codex-exec)", fh.read())
+        cleaned = self.run_cli("cleanup", second_meta["run_id"])
+        self.assertIn("removed", cleaned.stdout)
+        self.assertFalse(os.path.isdir(second_meta["workdir"]))
+
+        for path, content in source_files:
+            with open(path, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), content)
+
+        no_link = self.run_cli(
+            "run", "--repo", self.repo, "--worktree", "--no-link-packages", "--no-fetch", "--base", "HEAD",
+            "--cleanup-if-clean", "--prompt", "read only probe", "--json-summary",
+        )
+        self.assertEqual(json.loads(no_link.stdout)["linked_packages"], [])
+
+    def test_network_flag_and_extra_ca_certs_handling(self):
+        self.env["NODE_EXTRA_CA_CERTS"] = "/fake/zcode-ca-bundle.crt"
+
+        def run_and_read(*flags):
+            res = self.run_cli(
+                "run", "--repo", self.repo, "--no-fetch", "--base", "HEAD", "--prompt", "network probe",
+                *flags, "--json-summary",
+            )
+            return json.loads(res.stdout), self.read_calls(os.path.join(self.codex_state, "codex_calls.jsonl"))[-1]
+
+        meta, call = run_and_read("--network")
+        self.assertIn("sandbox_workspace_write.network_access=true", call["argv"])
+        self.assertIsNone(call["env_pkg"]["NODE_EXTRA_CA_CERTS"])
+        cache_vars = ("npm_config_cache", "PIP_CACHE_DIR", "UV_CACHE_DIR", "YARN_CACHE_FOLDER", "PNPM_STORE_DIR", "COREPACK_HOME")
+        self.assertTrue(all(call["env_pkg"][key] for key in cache_vars))
+        cache_root = os.path.dirname(call["env_pkg"]["npm_config_cache"])
+        self.assertFalse(os.path.exists(cache_root))
+        self.assertTrue(meta["network"])
+        self.assertTrue(meta["strip_extra_ca_certs"])
+
+        readonly = self.run_cli(
+            "run", "--repo", self.repo, "--network", "--sandbox", "read-only", "--prompt", "invalid", check=False,
+        )
+        self.assertEqual(readonly.returncode, 2)
+
+        _meta, call = run_and_read()
+        self.assertIsNone(call["env_pkg"]["NODE_EXTRA_CA_CERTS"])
+        self.assertNotIn("sandbox_workspace_write.network_access=true", call["argv"])
+        _meta, call = run_and_read("--keep-extra-ca-certs")
+        self.assertEqual(call["env_pkg"]["NODE_EXTRA_CA_CERTS"], "/fake/zcode-ca-bundle.crt")
+        _meta, call = run_and_read("--full-access")
+        self.assertEqual(call["env_pkg"]["NODE_EXTRA_CA_CERTS"], "/fake/zcode-ca-bundle.crt")
+        _meta, call = run_and_read("--full-access", "--network")
+        self.assertIsNone(call["env_pkg"]["NODE_EXTRA_CA_CERTS"])
 
     def test_pg_lifecycle_and_cleanup_on_failure(self):
         with open(os.path.join(self.codex_state, "mode"), "w", encoding="utf-8") as fh:

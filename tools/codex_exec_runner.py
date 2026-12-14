@@ -13,6 +13,7 @@ import importlib.util
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -46,6 +47,16 @@ STATE_ROOT = os.environ.get("AI_CODEX_EXEC_HOME") or os.path.expanduser(
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 AUTH_WARNING_RE = re.compile(r"(401\s+Unauthorized|token_expired|failed to refresh available models)", re.I)
 WINDOWS_JUNCTION_FRAGMENT = os.path.join("AppData", "Local", "Programs", "OpenAI", "Codex", "bin").lower()
+PACKAGE_DIR_NAMES = ("node_modules", ".venv", "venv")
+PACKAGE_LINK_MAX_DEPTH = 3
+PACKAGE_CACHE_ENV_SUBDIRS = (
+    ("npm_config_cache", "npm"),
+    ("PIP_CACHE_DIR", "pip"),
+    ("UV_CACHE_DIR", "uv"),
+    ("YARN_CACHE_FOLDER", "yarn"),
+    ("PNPM_STORE_DIR", "pnpm"),
+    ("COREPACK_HOME", "corepack"),
+)
 
 
 def utf8_streams():
@@ -458,16 +469,137 @@ def save_meta(run_dir, meta):
     os.replace(tmp, os.path.join(run_dir, "meta.json"))
 
 
-def remove_worktree(repo_top, wt_dir, branch=None, force=False):
+def is_dir_link(path):
+    return os.path.islink(path) or (
+        os.name == "nt"
+        and bool(getattr(os.path, "isjunction", None) and os.path.isjunction(path))
+    )
+
+
+def create_dir_link(src, dst):
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(src, dst)
+    else:
+        os.symlink(src, dst, target_is_directory=True)
+
+
+def remove_dir_link(path):
+    if not is_dir_link(path):
+        return False
+    if os.name == "nt" and not os.path.islink(path):
+        os.rmdir(path)
+    else:
+        try:
+            os.unlink(path)
+        except (PermissionError, IsADirectoryError):
+            os.rmdir(path)
+    return True
+
+
+def link_repo_packages(repo_top, workdir, max_depth=PACKAGE_LINK_MAX_DEPTH, quiet=False):
+    linked = []
+    for dirpath, dirnames, _filenames in os.walk(workdir, topdown=True, followlinks=False):
+        rel_dir = os.path.relpath(dirpath, workdir)
+        if rel_dir == ".":
+            rel_dir = ""
+        depth = 0 if not rel_dir else rel_dir.count(os.sep) + 1
+        dirnames[:] = sorted(
+            name for name in dirnames
+            if name != ".git" and name not in PACKAGE_DIR_NAMES and not name.startswith(".")
+        )
+        if depth >= max_depth:
+            dirnames[:] = []
+        for pkg_name in PACKAGE_DIR_NAMES:
+            dst = os.path.join(dirpath, pkg_name)
+            if os.path.lexists(dst):
+                continue
+            src = os.path.join(repo_top, rel_dir, pkg_name) if rel_dir else os.path.join(repo_top, pkg_name)
+            if not os.path.isdir(src):
+                continue
+            real_src = os.path.realpath(src)
+            if not os.path.isdir(real_src):
+                continue
+            rel_pkg = (f"{rel_dir}/{pkg_name}" if rel_dir else pkg_name).replace("\\", "/")
+            try:
+                create_dir_link(real_src, dst)
+            except OSError as exc:
+                emit_live(f"[codex-exec] warning: could not link {rel_pkg}: {exc}", quiet)
+                continue
+            linked.append(rel_pkg)
+    return linked
+
+
+def unlink_linked_packages(workdir, linked_packages=None):
+    candidates = set(linked_packages or ()) | set(PACKAGE_DIR_NAMES)
+    for rel in candidates:
+        path = os.path.join(workdir, *rel.split("/"))
+        if is_dir_link(path):
+            remove_dir_link(path)
+
+
+def git_porcelain_lines(wt_dir, linked_packages=None):
+    status = run_git(wt_dir, "status", "--porcelain", check=False)
+    if status.returncode != 0:
+        return status.returncode, []
+    active_links = {
+        rel.strip("/")
+        for rel in (linked_packages or ())
+        if is_dir_link(os.path.join(wt_dir, *rel.strip("/").split("/")))
+    }
+    kept = []
+    for line in status.stdout.splitlines():
+        if line.startswith("?? "):
+            normalized = line[3:].strip().strip('"').replace("\\", "/").rstrip("/")
+            if normalized in active_links:
+                continue
+        kept.append(line)
+    return 0, kept
+
+
+class DisposablePackageCache:
+    def __init__(self):
+        self.root = None
+
+    def __enter__(self):
+        if os.name == "nt":
+            # Avoid tempfile.mkdtemp() on Windows: Python 3.13+ applies a non-inheriting
+            # 0o700 ACL that strips CodexSandboxUsers from %TEMP%, causing EPERM in sandbox.
+            base = tempfile.gettempdir()
+            for _ in range(32):
+                candidate = os.path.join(base, f"codex-pkg-cache-{os.getpid()}-{secrets.token_hex(4)}")
+                try:
+                    os.mkdir(candidate)
+                    self.root = candidate
+                    break
+                except FileExistsError:
+                    continue
+            if self.root is None:
+                raise RuntimeError("unable to allocate temporary package cache directory")
+        else:
+            self.root = tempfile.mkdtemp(prefix="codex-pkg-cache-")
+        for _env_var, subdir in PACKAGE_CACHE_ENV_SUBDIRS:
+            os.makedirs(os.path.join(self.root, subdir), exist_ok=True)
+        return {env_var: os.path.join(self.root, subdir) for env_var, subdir in PACKAGE_CACHE_ENV_SUBDIRS}
+
+    def __exit__(self, _exc_type, _exc_value, _traceback):
+        if self.root is not None:
+            shutil.rmtree(self.root, ignore_errors=True)
+        return False
+
+
+def remove_worktree(repo_top, wt_dir, branch=None, force=False, linked_packages=None):
     if not os.path.isdir(wt_dir):
         run_git(repo_top, "worktree", "prune", check=False)
         return True, "already absent"
 
     if not force:
-        status = run_git(wt_dir, "status", "--porcelain", check=False)
-        if status.returncode != 0 or status.stdout.strip():
+        status_code, status_lines = git_porcelain_lines(wt_dir, linked_packages)
+        if status_code != 0 or status_lines:
             return False, "worktree has uncommitted changes (use --force to override)"
 
+    unlink_linked_packages(wt_dir, linked_packages)
     args = ["worktree", "remove"]
     if force:
         args.append("--force")
@@ -483,11 +615,11 @@ def remove_worktree(repo_top, wt_dir, branch=None, force=False):
     return True, "removed"
 
 
-def worktree_is_clean_and_unchanged(wt_dir, base_sha):
+def worktree_is_clean_and_unchanged(wt_dir, base_sha, linked_packages=None):
     if not os.path.isdir(wt_dir):
         return False
-    st = run_git(wt_dir, "status", "--porcelain", check=False)
-    if st.returncode != 0 or st.stdout.strip():
+    status_code, status_lines = git_porcelain_lines(wt_dir, linked_packages)
+    if status_code != 0 or status_lines:
         return False
     head = run_git(wt_dir, "rev-parse", "HEAD", check=False)
     if head.returncode != 0 or head.stdout.strip() != base_sha:
@@ -495,9 +627,9 @@ def worktree_is_clean_and_unchanged(wt_dir, base_sha):
     return True
 
 
-def count_changed_files(workdir, base_sha=None):
-    st = run_git(workdir, "status", "--porcelain", check=False)
-    dirty = {ln[3:].strip() for ln in st.stdout.splitlines() if ln.strip()} if st.returncode == 0 else set()
+def count_changed_files(workdir, base_sha=None, linked_packages=None):
+    _status_code, status_lines = git_porcelain_lines(workdir, linked_packages)
+    dirty = {ln[3:].strip() for ln in status_lines if ln.strip()}
     committed = set()
     if base_sha:
         df = run_git(workdir, "diff", "--name-only", base_sha, "HEAD", check=False)
@@ -522,6 +654,8 @@ def run_codex_process(
     extra_env=None,
     skip_git_check=False,
     quiet=False,
+    network=False,
+    keep_extra_ca_certs=False,
 ):
     cmd = [
         codex_bin,
@@ -538,12 +672,16 @@ def run_codex_process(
         cmd.append("--dangerously-bypass-approvals-and-sandbox")
     else:
         cmd += ["-s", sandbox, "-c", 'approval_policy="never"']
+        if network and sandbox == "workspace-write":
+            cmd += ["-c", "sandbox_workspace_write.network_access=true"]
     if ephemeral:
         cmd.append("--ephemeral")
     cmd.append("-")
 
     env = dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"
+    if not keep_extra_ca_certs and (network or (not full_access and sandbox != "danger-full-access")):
+        env.pop("NODE_EXTRA_CA_CERTS", None)
     if extra_env:
         env.update(extra_env)
 
@@ -680,6 +818,8 @@ def run_codex_process(
 def cmd_run(args):
     validate_model(args.model)
     effort = validate_effort(args.effort, args.model)
+    if args.network and not args.full_access and args.sandbox == "read-only":
+        die("--network cannot be used with --sandbox read-only; use --sandbox workspace-write or --full-access.", 2)
     codex_bin = resolve_codex_bin()
     if not codex_bin:
         die("codex CLI not found.", 3)
@@ -723,6 +863,7 @@ def cmd_run(args):
 
     created_worktree = False
     branch_name = None
+    linked_packages = []
     if args.worktree:
         repo_name = os.path.basename(repo_top)
         default_wt = os.path.join(os.path.dirname(repo_top), f"{repo_name}-codex-wt", run_id)
@@ -733,6 +874,8 @@ def cmd_run(args):
         if wt_res.returncode != 0:
             die(f"git worktree add failed: {(wt_res.stderr or wt_res.stdout).strip()}", 1)
         created_worktree = True
+        if not args.no_link_packages:
+            linked_packages = link_repo_packages(repo_top, workdir, quiet=args.quiet)
     else:
         workdir = os.path.abspath(args.cwd) if args.cwd else repo_top
         br = run_git(workdir, "branch", "--show-current", check=False)
@@ -752,6 +895,8 @@ def cmd_run(args):
             pg_exts = [validate_ident(x.strip(), "extension") for x in args.pg_extensions.split(",") if x.strip()]
 
     effective_sandbox = "danger-full-access" if args.full_access else args.sandbox
+    sandbox_network = bool(args.network and effective_sandbox == "workspace-write")
+    strip_extra_ca_certs = bool(not args.keep_extra_ca_certs and (args.network or effective_sandbox != "danger-full-access"))
     meta = {
         "schema_version": 1,
         "run_id": run_id,
@@ -767,6 +912,9 @@ def cmd_run(args):
         "effort": effort,
         "sandbox": effective_sandbox,
         "pg_used": bool(args.pg),
+        "network": bool(args.network),
+        "linked_packages": linked_packages,
+        "strip_extra_ca_certs": strip_extra_ca_certs,
         "report": report_path,
         "events": events_path,
         "stderr_log": stderr_path,
@@ -775,11 +923,13 @@ def cmd_run(args):
     save_meta(run_dir, meta)
 
     pg_context = DisposablePostgres(pg_tools, run_dir, pg_dbs, pg_exts, keep=args.pg_keep) if args.pg else None
+    pkg_cache_context = DisposablePackageCache() if sandbox_network else None
     result = None
     try:
         extra_env = {}
         full_prompt = prompt
         pg_info = None
+        runtime_lines = []
         if pg_context:
             pg_info = pg_context.__enter__()
             extra_env.update(
@@ -793,16 +943,34 @@ def cmd_run(args):
                     "PGDATABASE": pg_info["primary_db"],
                 }
             )
-            full_prompt = (
-                "## Runtime Environment (Managed by ai-codex-exec)\n"
-                f"- An isolated disposable local PostgreSQL instance is already running at 127.0.0.1:{pg_info['port']}.\n"
-                f"- Databases ready: {', '.join(pg_info['dbs'])}"
-                + (f" (extensions: {', '.join(pg_exts)})" if pg_exts else "")
-                + ".\n"
-                "- `DATABASE_URL`, `BRAIN_TEST_DATABASE_URL`, `TEST_DATABASE_URL`, and `PG*` env vars are set in your shell.\n"
-                "- Do NOT stop or delete the database server; it will be torn down automatically after your run.\n\n"
-                + prompt
+            runtime_lines.extend(
+                [
+                    f"- An isolated disposable local PostgreSQL instance is already running at 127.0.0.1:{pg_info['port']}.",
+                    f"- Databases ready: {', '.join(pg_info['dbs'])}"
+                    + (f" (extensions: {', '.join(pg_exts)})" if pg_exts else "")
+                    + ".",
+                    "- `DATABASE_URL`, `BRAIN_TEST_DATABASE_URL`, `TEST_DATABASE_URL`, and `PG*` env vars are set in your shell.",
+                    "- Do NOT stop or delete the database server; it will be torn down automatically after your run.",
+                ]
             )
+
+        if linked_packages:
+            runtime_lines.extend(
+                [
+                    f"- Existing repo package directories linked into this worktree: {', '.join(linked_packages)}.",
+                    "- Do NOT modify files inside a linked package directory in place; to install or upgrade packages locally, remove the link first (e.g. `cmd /c rmdir <path>` on Windows or `rm <path>` on Linux/macOS) and then run your package manager.",
+                ]
+            )
+        if sandbox_network:
+            ca_note = "`NODE_EXTRA_CA_CERTS` preserved" if args.keep_extra_ca_certs else "`NODE_EXTRA_CA_CERTS` unset"
+            runtime_lines.append(
+                f"- Outbound network access is enabled inside the workspace-write sandbox ({ca_note}; writable package-manager caches provisioned in temp storage)."
+            )
+        if runtime_lines:
+            full_prompt = "## Runtime Environment (Managed by ai-codex-exec)\n" + "\n".join(runtime_lines) + "\n\n" + prompt
+
+        if pkg_cache_context:
+            extra_env.update(pkg_cache_context.__enter__())
 
         with open(brief_path, "w", encoding="utf-8") as bfh:
             bfh.write(full_prompt)
@@ -815,6 +983,10 @@ def cmd_run(args):
             banner += f" branch={branch_name}"
         if pg_info:
             banner += f" pg=127.0.0.1:{pg_info['port']}/{pg_info['primary_db']}"
+        if sandbox_network:
+            banner += " network=on"
+        if linked_packages:
+            banner += f" linked_packages={len(linked_packages)}"
         emit_live(banner, args.quiet)
 
         result = run_codex_process(
@@ -832,20 +1004,24 @@ def cmd_run(args):
             timeout=args.timeout,
             extra_env=extra_env,
             quiet=args.quiet,
+            network=args.network,
+            keep_extra_ca_certs=args.keep_extra_ca_certs,
         )
     finally:
+        if pkg_cache_context:
+            pkg_cache_context.__exit__(None, None, None)
         if pg_context:
             pg_context.__exit__(None, None, None)
 
-    changed_files = count_changed_files(workdir, base_sha) if os.path.isdir(workdir) else 0
+    changed_files = count_changed_files(workdir, base_sha, linked_packages) if os.path.isdir(workdir) else 0
     worktree_removed = False
     cleanup_note = None
     if created_worktree:
         if args.cleanup_worktree:
-            ok, cleanup_note = remove_worktree(repo_top, workdir, branch_name, force=True)
+            ok, cleanup_note = remove_worktree(repo_top, workdir, branch_name, force=True, linked_packages=linked_packages)
             worktree_removed = ok
-        elif args.cleanup_if_clean and worktree_is_clean_and_unchanged(workdir, base_sha):
-            ok, cleanup_note = remove_worktree(repo_top, workdir, branch_name, force=False)
+        elif args.cleanup_if_clean and worktree_is_clean_and_unchanged(workdir, base_sha, linked_packages):
+            ok, cleanup_note = remove_worktree(repo_top, workdir, branch_name, force=False, linked_packages=linked_packages)
             worktree_removed = ok
 
     ok_run = result["returncode"] == 0 and result["completed"]
@@ -876,6 +1052,10 @@ def cmd_run(args):
         print(f"cwd={workdir}")
         if branch_name:
             print(f"branch={branch_name}")
+        if args.network:
+            print("network=true")
+        if linked_packages:
+            print(f"linked_packages={','.join(linked_packages)}")
         print(f"report={report_path}")
         print(f"changed_files={changed_files}")
         print(f"auth_warning={str(result['auth_warning']).lower()}")
@@ -1000,7 +1180,7 @@ def cmd_cleanup(args):
             meta = load_meta(rdir)
             if not meta or not meta.get("created_worktree") or meta.get("worktree_removed"):
                 continue
-            ok, note = remove_worktree(meta["repo"], meta["workdir"], meta.get("branch"), force=args.force)
+            ok, note = remove_worktree(meta["repo"], meta["workdir"], meta.get("branch"), force=args.force, linked_packages=meta.get("linked_packages"))
             if ok:
                 meta["worktree_removed"] = True
                 meta["cleanup_note"] = note
@@ -1020,7 +1200,7 @@ def cmd_cleanup(args):
     if not meta.get("created_worktree"):
         print(f"{args.run_id}: no worktree was created for this run.")
         return 0
-    ok, note = remove_worktree(meta["repo"], meta["workdir"], meta.get("branch"), force=args.force)
+    ok, note = remove_worktree(meta["repo"], meta["workdir"], meta.get("branch"), force=args.force, linked_packages=meta.get("linked_packages"))
     if not ok:
         die(f"cleanup refused for {args.run_id}: {note}", 1)
     meta["worktree_removed"] = True
@@ -1050,6 +1230,9 @@ def build_parser():
     p_run.add_argument("--effort", default=DEFAULT_EFFORT, help=f"Reasoning effort: low|medium for Sol (plus high|xhigh|max for Luna/Terra; default: {DEFAULT_EFFORT})")
     p_run.add_argument("--sandbox", default="workspace-write", choices=ALLOWED_SANDBOXES)
     p_run.add_argument("--full-access", action="store_true", help="Pass --dangerously-bypass-approvals-and-sandbox")
+    p_run.add_argument("--no-link-packages", action="store_true", help="Skip linking existing repo package directories into a new --worktree")
+    p_run.add_argument("--network", action="store_true", help="Enable outbound network access in workspace-write sandbox with writable temp package caches")
+    p_run.add_argument("--keep-extra-ca-certs", action="store_true", help="Keep NODE_EXTRA_CA_CERTS in the Codex child environment")
     p_run.add_argument("--prompt-file", help="Path to UTF-8 brief file")
     p_run.add_argument("--prompt", help="Inline prompt text")
     p_run.add_argument("--report", help="Path for Codex -o final report")
