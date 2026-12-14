@@ -69,8 +69,9 @@ rulings, verbatim: `docs/owner-rulings.md`.
 
 ## Owner and execution
 
-- Albert Hazan owns POP Creations. GitHub identities are `u2giants` (personal)
-  and `popcre` (DesignFlow only); never mix them.
+- Albert Hazan owns POP Creations. GitHub: one login, `u2giants`. `popcre` is POP's
+  organization (DesignFlow repos), which `u2giants` belongs to; work there
+  under `u2giants` is correct. There is no second login.
 - **Start immediately.** A clear request authorizes ordinary scoped work. **Never ask a human to approve:**
   ask Albert only a genuine business-meaning question; AI review is advice
   only and never blocks. Authority the AI cannot obtain itself (a platform

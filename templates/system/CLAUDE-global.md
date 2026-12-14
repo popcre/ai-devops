@@ -73,8 +73,9 @@ Historical receipts stay on #2022; do not reopen the trial.
 
 ## Owner and execution
 
-- Albert owns POP Creations. GitHub identities are `u2giants` (personal)
-  and `popcre` (DesignFlow only); never mix them.
+- Albert owns POP Creations. GitHub: one login, `u2giants`. `popcre` is POP's
+  organization (DesignFlow repos), which `u2giants` belongs to; work there
+  under `u2giants` is correct. There is no second login.
 - **Start immediately.** **Never ask a human to approve:** ask Albert only a
   business-meaning question; AI review is advice only and never blocks.
   Authority the AI cannot obtain is reported `Blocked —`, never worked around.
