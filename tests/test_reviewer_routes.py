@@ -335,7 +335,7 @@ class SecretScopeTests(Base):
         self.assertNotIn("DEEPSEEK_API_KEY", call["env"])
         self.assertNotIn("MODEL_API_KEY", call["env"])
         self.assertRegex(call["patch"], r"baseURL: http://127\.0\.0\.1:\d+/api/v1")
-        self.assertIn("id: \"deepseek/deepseek-v4.1-flash-1017:floor\"", call["patch"])
+        self.assertIn("id: \"deepseek/deepseek-v4.1-flash-1214:floor\"", call["patch"])
         self.assertEqual(call["remote"], "")  # workspace has no git remote
         self.assertIn("--json", call["args"])
         self.assertEqual(call["args"][call["args"].index("--permission-mode") + 1],
@@ -956,7 +956,7 @@ class DeepseekAgentHarnessTests(Base):
         rows = self.dsh_log_rows()
         self.assertTrue(rows[0]["has_or_key"])
         self.assertFalse(rows[0]["has_ds_key"])
-        self.assertIn("deepseek/deepseek-v4.1-flash-1017", rows[0]["patch"])
+        self.assertIn("deepseek/deepseek-v4.1-flash-1214", rows[0]["patch"])
         self.assertIn("read-only", rows[0]["args"])
         self.assertIn(f'x-session-id: "{identifier}"', rows[0]["patch"])
         r2 = self.agent("show", session_id)
@@ -1420,7 +1420,7 @@ class CacheQualificationTests(SecondOpinionRouteTests):
         self.assertEqual(self.ars.harness_cache_receipts("not json\n{}"), {"read": None, "write": None})
 
         receipt = reviewer_attempt(stdout, route="deepseek-openrouter",
-                                   model="deepseek/deepseek-v4.1-flash-1017",
+                                   model="deepseek/deepseek-v4.1-flash-1214",
                                    engine="deepseek-harness", outcome="verdict", elapsed=1.5)
         self.assertEqual(receipt["step_starts"], 2)
         self.assertEqual(receipt["step_finishes"], 3)
