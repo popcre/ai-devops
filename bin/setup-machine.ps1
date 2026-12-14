@@ -573,6 +573,14 @@ $McpServerCatalog["synology-monitor"] = @{
   args = @("/c", $RemoteLauncher, "https://nas-mcp.designflow.app/mcp",
            "op://vibe_coding/f335s4oy3m6n74jmwj74hunrtu/nas_token")
 }
+# teams (remote/HTTP, u2giants/teams-mcp#1): Microsoft Teams as the dedicated
+# account claude@popcre.com, so every Claude Code session can message coworkers
+# and be woken by their replies. Same bearer-from-1Password launcher.
+$McpServerCatalog["teams"] = @{
+  command = "cmd"
+  args = @("/c", $RemoteLauncher, "https://teams-mcp.designflow.app/mcp",
+           "op://vibe_coding/xjus4hqvbqrrqfrko55r5jjrla/password")
+}
 
 # trigger (stdio). Wrapped in the launcher so `op` injects
 # TRIGGER_ACCESS_TOKEN (from mcp.env) at launch - no token in the config.
@@ -690,7 +698,7 @@ $ManagedMcpServerNames = @(@($McpServerCatalog.Keys) + $RetiredMcpServerNames)
 # scaledown-migration-agent is global in every coding client by owner request
 # (2026-11-23, #2791): the slm-agent skills are installed for all of them, and
 # the helper has no startup cost beyond one local node process.
-$ClaudeCodeMcpNames = @("1password", "scaledown-migration-agent")
+$ClaudeCodeMcpNames = @("1password", "scaledown-migration-agent", "teams")
 $ClaudeDesktopMcpNames = @("1password", "playwright")
 # ZCode gets the same minimal default as Claude Code. The plan's illustrative
 # "@("1password","codex-cli")" predates PR #573 (2026-09-17), which suspended

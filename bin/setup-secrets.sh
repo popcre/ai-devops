@@ -571,6 +571,9 @@ servers = {
     "synology-monitor": {"command": remote, "args": [
         "https://nas-mcp.designflow.app/mcp",
         "op://vibe_coding/f335s4oy3m6n74jmwj74hunrtu/nas_token"]},
+    "teams": {"command": remote, "args": [
+        "https://teams-mcp.designflow.app/mcp",
+        "op://vibe_coding/xjus4hqvbqrrqfrko55r5jjrla/password"]},
 
     # no secret at all. railway authenticates via mcp-remote's browser OAuth
     # flow, so it must NOT go through the remote launcher (that would force a
