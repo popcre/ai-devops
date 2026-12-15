@@ -210,5 +210,10 @@ else
   skip "Windows host script needs Windows and pwsh"
 fi
 
+# #3546: the elevated (no desktop session) start must run copies from an admin-only folder.
+wmi_block="$(sed -n '/No desktop session to run in/,/started=wmi/p' "$root/bin/ai-fleet-sync")"
+expect "elevated start uses admin-only folder" has "$wmi_block" "ProgramFiles"
+expect "elevated start rewrites the script path" has "$wmi_block" 'cmd = Join-Path ..p'
+
 echo "test-ai-fleet-sync: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
