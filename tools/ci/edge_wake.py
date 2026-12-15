@@ -125,6 +125,22 @@ def registration_due(marker, now):
 
 def archive():
     STATE.mkdir(parents=True, exist_ok=True)
+    # Check one repository per tick for work whose webhook never arrived.
+    # Advance even on a failed API call so a single outage cannot starve peers.
+    roster = [ARCHIVED] + sorted(set(inventory()) - {ARCHIVED})
+    cursor = STATE / "cursor"
+    index = int(cursor.read_text() or "0") if cursor.exists() else 0
+    repo = roster[index % len(roster)]
+    cursor.write_text(str((index + 1) % len(roster)))
+    if repo != ARCHIVED:
+        if not any((STATE / unit).exists() for unit in inventory()[repo]):
+            return
+        data = subprocess.check_output(
+            ["/worksp/ai-devops/bin/ai-gh", "api", f"repos/{repo}/actions/runs?per_page=100",
+             "--jq", ".workflow_runs[].status"], text=True, timeout=100)
+        if {"queued", "in_progress", "requested"} & set(data.split()):
+            (STATE / repo.replace("/", "_")).touch()
+        return
     flag = STATE / "archived"
     result = subprocess.check_output(
         ["/worksp/ai-devops/bin/ai-gh", "api", "repos/" + ARCHIVED, "--jq", ".archived"],
@@ -149,13 +165,16 @@ def control():
         active = set(ctl("list-units", "--state=active,activating", "--plain",
                          "--no-legend", "actions-runner-*.service").split())
         enabled = set((ROOT / "enabled").read_text().split())
-        start, stop = [], []
+        start, pause = [], []
         for repo, units in repos.items():
             signal = SIGNALS / repo.replace("/", "_")
             if repo == ARCHIVED:
                 signal = STATE / "archived"
             stamp = signal.stat().st_mtime if signal.exists() else None
             if busy.intersection(units) or any(registration_due(STATE / u, now) for u in units):
+                last[repo] = now
+            rescue = STATE / repo.replace("/", "_")
+            if rescue.exists() and now - rescue.stat().st_mtime < 60:
                 last[repo] = now
             run = wanted(stamp, repo in enabled, now, bool(busy.intersection(units)),
                          ok, last.setdefault(repo, now - 240))
@@ -168,15 +187,25 @@ def control():
                     if unit not in active:
                         start.append(unit)
                 elif unit in active:
-                    stop.append((unit, signal, stamp))
+                    pause.append((unit, signal, stamp))
         if start:
             ctl("--no-block", "start", *start)
-        if stop:
+        if pause:
+            # A stop can kill a newly assigned job. Freeze reversibly before
+            # checking again so no listener can spawn a worker during the check.
+            ctl("freeze", *(unit for unit, _, _ in pause))
             live = workers()
-            idle = [u for u, s, t in stop if u not in live and s.stat().st_mtime == t]
-            for unit in idle:
-                (STATE / unit).touch()
+            raced, idle = [], []
+            for unit, signal, stamp in pause:
+                if unit in live or signal.stat().st_mtime != stamp:
+                    raced.append(unit)
+                else:
+                    (STATE / unit).touch()
+                    idle.append(unit)
+            if raced:
+                ctl("thaw", *raced)
             if idle:
+                # systemd thaws the cgroup as part of the graceful stop.
                 ctl("--no-block", "stop", *idle)
         if active != previous:
             ctl("--no-block", "start", "edge-dev4-heartbeat.service")
@@ -189,7 +218,15 @@ def control():
 
 
 def restore():
-    ctl("--no-block", "start", *(u for units in inventory().values() for u in units))
+    units = [u for group in inventory().values() for u in group]
+    try:
+        active = set(ctl("list-units", "--state=active", "--plain",
+                         "--no-legend", "actions-runner-*.service").split())
+        thaw = [unit for unit in units if unit in active]
+        if thaw:
+            ctl("thaw", *thaw)
+    finally:
+        ctl("--no-block", "start", *units)
 
 
 if __name__ == "__main__":

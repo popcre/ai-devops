@@ -42,7 +42,9 @@ is no cloud release, container, or CI/CD. Canonical guide:
   after signed ping delivery. A missing signal keeps the pool online.
   Install edge-wake-archive.service and its timer under the same user.
   The archived HiClaw project cannot receive hooks. Check its archive
-  flag every 15 minutes and restore service if reopened or proof expires.
+  flag once per rotation and restore service if reopened or proof expires.
+  Every 45 seconds the timer checks one project, recovering missed events
+  for sleeping groups using the last 100 runs. A rotation takes about 20 minutes.
   The controller starts each repository's group on demand and waits five
   idle minutes after activity. After 7-10 continuous days asleep a group
   reconnects briefly to avoid GitHub removing registrations at 14 days.

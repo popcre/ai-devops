@@ -1,5 +1,5 @@
 [Unit]
-Description=Confirm archived project still has no Actions jobs
+Description=Recover missed runner events and check archive state
 
 [Service]
 Type=oneshot
