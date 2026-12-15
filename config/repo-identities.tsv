@@ -30,3 +30,8 @@ popdam3	github.com/u2giants/popdam3
 designflow-frontend	github.com/popcre/designflow-frontend
 synology-monitor	github.com/u2giants/synology-monitor
 
+shared-db	github.com/popcre/shared-db
+shared-db	github.com/u2giants/shared-db
+popcrm-web	github.com/u2giants/popcrm-web
+poppim-web	github.com/u2giants/poppim-web
+designflow-backend	github.com/popcre/designflow-backend

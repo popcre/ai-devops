@@ -695,10 +695,11 @@ $ManagedMcpServerNames = @(@($McpServerCatalog.Keys) + $RetiredMcpServerNames)
 # server's startup. The catalog definition is retained; restoring the entry
 # here re-wires both clients on the next setup run.
 #
-# scaledown-migration-agent is global in every coding client by owner request
-# (2026-11-23, #2791): the slm-agent skills are installed for all of them, and
-# the helper has no startup cost beyond one local node process.
-$ClaudeCodeMcpNames = @("1password", "scaledown-migration-agent", "teams")
+# scaledown-migration-agent was global by owner request (2026-11-23, #2791) and
+# is withdrawn from every client by owner request (2026-12-15: "i don't think we
+# need scaledown anymore"). The catalog definition is retained; restoring the
+# name in these lists re-wires the clients on the next setup run.
+$ClaudeCodeMcpNames = @("1password", "teams")
 $ClaudeDesktopMcpNames = @("1password", "playwright")
 # ZCode gets the same minimal default as Claude Code. The plan's illustrative
 # "@("1password","codex-cli")" predates PR #573 (2026-09-17), which suspended
@@ -706,12 +707,12 @@ $ClaudeDesktopMcpNames = @("1password", "playwright")
 # found no meaningful use; by D10's own criterion (exclude servers whose value
 # is unproven), ZCode starts with 1password plus the ScaleDown helper (#2791).
 # Expanding later is a one-line membership change here.
-$ZCodeMcpNames = @("1password", "scaledown-migration-agent")
+$ZCodeMcpNames = @("1password")
 # MiMo (Xiaomi MiMo Desktop / MiMoCode) gets the same default as Claude Code
 # and ZCode: 1password through the shared launcher, plus the ScaleDown helper
 # (#2791). Expanding later is a one-line membership change here.
-$MimoMcpNames = @("1password", "scaledown-migration-agent")
-$AntigravityMcpNames = @("1password", "scaledown-migration-agent")
+$MimoMcpNames = @("1password")
+$AntigravityMcpNames = @("1password")
 
 # Phase 3 (#705): single-project servers start only in sessions opened in the
 # owning repository. Keys are repository identities from
@@ -725,9 +726,17 @@ $AntigravityMcpNames = @("1password", "scaledown-migration-agent")
 # >=3-repository bar and stay OUT of this map. chrome-devtools had one 7-call
 # shared-db worktree doing DB Data Admin UI work, and that app moved to popdam3
 # (2026-09-16), so it is scoped to popdam3; revisit with fresh evidence.
+# Supabase (shared database, read-only) is scoped to every app repository that
+# uses it, by owner request 2026-12-15: CRM, PIM, DAM, DesignFlow PLM. Oracle
+# keeps its own project-specific supabase-oracle entry in its repository.
+# designflow-backend delivery also reaches the dflow_plm parent folder.
 $McpProjectScope = [ordered]@{
   "oracle"              = @("trigger", "vercel")
-  "popdam3"             = @("railway", "chrome-devtools")
+  "shared-db"           = @("supabase")
+  "popcrm-web"          = @("supabase")
+  "poppim-web"          = @("supabase")
+  "designflow-backend"  = @("supabase")
+  "popdam3"             = @("railway", "chrome-devtools", "supabase")
   "designflow-frontend" = @("ag-grid")
   "synology-monitor"    = @("devops-mcp", "synology-monitor")
 }

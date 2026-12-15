@@ -242,7 +242,7 @@ fi
 
 echo "== MCP catalog has explicit per-client membership =="
 if grep -q '\$McpServerCatalog\["chrome-devtools"\]' bin/setup-machine.ps1 &&
-   grep -Fq '$ClaudeCodeMcpNames = @("1password", "scaledown-migration-agent", "teams")' bin/setup-machine.ps1 &&
+   grep -Fq '$ClaudeCodeMcpNames = @("1password", "teams")' bin/setup-machine.ps1 &&
    grep -Fq '$ClaudeDesktopMcpNames = @("1password", "playwright")' bin/setup-machine.ps1 &&
    grep -Fq 'if (-not $ClaudeCodeMcpServers.Contains($name))' bin/setup-machine.ps1 &&
    grep -Fq '@{ servers = $ClaudeDesktopMcpServers; managed = $ManagedMcpServerNames }' bin/setup-machine.ps1 &&
@@ -268,10 +268,11 @@ done
 # ScaleDown's slm-agent skills are shared skills, so every coding client needs
 # their helper (#2791). Claude Code's list is checked above, and Codex takes
 # the whole catalog.
+# ScaleDown helper withdrawn from every client by owner request (2026-12-15).
 for list in ZCode Mimo Antigravity; do
-  if grep -Fq "\$${list}McpNames = @(\"1password\", \"scaledown-migration-agent\")" bin/setup-machine.ps1; then
-    ok "$list registers the ScaleDown helper"
-  else bad "$list does not register the ScaleDown helper"; fi
+  if grep -Fq "\$${list}McpNames = @(\"1password\")" bin/setup-machine.ps1; then
+    ok "$list no longer registers the ScaleDown helper"
+  else bad "$list still registers the ScaleDown helper"; fi
 done
 if grep -Fq 'scaledown = Join-Path $mcpBinRoot "scaledown-agent.cmd"' bin/setup-machine.ps1 &&
    grep -A3 -F '$McpServerCatalog["scaledown-migration-agent"]' bin/setup-machine.ps1 | grep -Fq '$McpCommands.scaledown' &&
