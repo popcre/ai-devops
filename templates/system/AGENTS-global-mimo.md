@@ -172,7 +172,10 @@ rulings, verbatim: `docs/owner-rulings.md`.
 - **AI credit routing** (owner ruling 2026-12-11): OpenAI and Anthropic calls
   go direct until that account's credit for the billing period runs out, then
   to Straitly until it resets. Set once in Central Admin; Haiku Batch and
-  embeddings stay direct.
+  embeddings stay direct. **Exhausted direct credit is the normal state, not
+  a fault** (owner 2026-12-15, asked too often): never ask Albert to top up,
+  add credit or pay for an API; size timeouts and latency for the Straitly
+  route.
 - **Route every successor from its own work,** never a predecessor's
   repository, work type, route, or object claim. Private artifacts stay in
   their approved private repository.

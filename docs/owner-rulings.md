@@ -493,3 +493,15 @@ database), never per app. Anthropic batch calls, OpenAI batch calls, and
 embeddings never use Straitly, because Straitly has no batch or embeddings
 service. Live in Oracle, DesignFlow, PopDAM and POP CRM
 (u2giants/theoracle#1368, popcre/shared-db#7649).
+
+Verbatim (2026-12-15): "We've established the process 100 times now, why are
+you still asking me to top up direct OpenAI credit? When OpenAI direct api
+credit runs out it automatically falls back to straitly.ai until the billing
+period resets. Document this EVERYWHERE because i keep getting asked this over
+and over again."
+
+So: running on Straitly after direct credit is exhausted is the expected
+operating state. Never suggest, ask or offer to top up, add credit, or pay for
+direct API access, and never report exhausted direct credit as a problem.
+When a step is slow or times out on Straitly, fix the step (its time limit,
+its route handling) to work on Straitly.
