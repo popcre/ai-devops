@@ -1,0 +1,277 @@
+#!/usr/bin/env bash
+# ai-fleet-sync — bring every development host to one pinned, merged ai-devops
+# commit in parallel and print one line per host.
+#
+# usage: ai-fleet-sync [--target SHA] [--hosts a,b,...] [--dry-run]
+#                      [--keep-days N] [--timeout MINUTES]
+#
+#   --target     merged commit to install (default: origin/main, resolved once)
+#   --hosts      subset of config/fleet-hosts.tsv (default: every host listed)
+#   --dry-run    find each host's installed checkout and HEAD; change nothing
+#   --keep-days  stale candidate folders older than this are removed (default 7)
+#   --timeout    per-host limit in minutes, at most 30 (default 30)
+#
+# Each host runs its own OS route (docs/deployment.md):
+#   Windows  candidate worktree + bin/install-ai-devops-windows.ps1 -ExpectedHead,
+#            started as a one-time interactive scheduled task (/IT /RL LIMITED)
+#            in the desktop session, because SSH logons are elevated and cannot
+#            traverse user junctions (tools/fleet-sync/windows-host.ps1).
+#   Linux    candidate worktree + update.sh --installed-checkout --expected-head,
+#            started detached (tools/fleet-sync/linux-host.sh).
+# The installed checkout is read from each host's managed ai-task-gates launcher.
+# Every run uses a fresh per-SHA candidate name and removes it afterwards, and
+# removes stale candidate folders that are not registered worktrees. Each host
+# then proves its installed HEAD (and Windows launcher receipt) and runs a live
+# `ai-second-opinion deepseek doctor --route deepseek-openrouter` and
+# `ai-memory-sync sync-if-stale`.
+#
+# Exit: 0 every host OK; 1 any host not OK; 2 usage error.
+# Test hooks: AI_FLEET_SSH, AI_FLEET_SCP, AI_FLEET_HOSTS_FILE, AI_FLEET_REPO,
+# AI_FLEET_LOCAL_HOSTNAME, AI_FLEET_POLL_SECONDS, AI_FLEET_STALL_MINUTES.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+HOSTS_FILE="${AI_FLEET_HOSTS_FILE:-$ROOT/config/fleet-hosts.tsv}"
+REPO="${AI_FLEET_REPO:-$ROOT}"
+SSH_BIN="${AI_FLEET_SSH:-ssh}"
+SCP_BIN="${AI_FLEET_SCP:-scp}"
+POLL="${AI_FLEET_POLL_SECONDS:-20}"
+STALL_MIN="${AI_FLEET_STALL_MINUTES:-10}"
+NETWORK_ONLY_RE='^(edge-alien|edge-runn-envy|edge-runn-xps|envy|xps|alien)$'
+STATE_NAME=".ai-devops-fleet-sync"   # under the user's home on every host
+
+die() { echo "ai-fleet-sync: $*" >&2; exit 2; }
+
+# ---------- pure helpers (tested offline) ----------
+
+# Print "name<TAB>os<TAB>ssh<TAB>key<TAB>hostnames" for each wanted host.
+# $1: comma list or empty for all. Refuses networking-only and unknown names.
+select_hosts() {
+  local want="$1" all name
+  all="$(grep -vE '^[[:space:]]*(#|$)' "$HOSTS_FILE" | tr -d '\r')" || die "no hosts in $HOSTS_FILE"
+  while IFS=$'\t' read -r name _; do
+    [[ "$name" =~ $NETWORK_ONLY_RE ]] && die "$name is networking-only and must never get the toolkit ($HOSTS_FILE)"
+  done <<< "$all"
+  if [ -z "$want" ]; then printf '%s\n' "$all"; return 0; fi
+  local w out=""
+  IFS=',' read -r -a list <<< "$want"
+  for w in "${list[@]}"; do
+    [[ "$w" =~ $NETWORK_ONLY_RE ]] && die "$w is networking-only and must never get the toolkit"
+    local line; line="$(awk -F'\t' -v n="$w" '$1 == n' <<< "$all")"
+    [ -n "$line" ] || die "unknown host $w (known: $(cut -f1 <<< "$all" | paste -sd, -))"
+    out+="$line"$'\n'
+  done
+  printf '%s' "$out"
+}
+
+# Installed checkout from a managed ai-task-gates launcher: either its
+# `exec "<repo>/bin/ai-task-gates" "$@"` line (Windows) or "link <target>" for a
+# symlinked launcher (Ubuntu, /usr/local/bin/ai-task-gates). Prints the checkout path; nonzero if not found.
+launcher_repo() {
+  local text="$1" p
+  p="$(printf '%s\n' "$text" | tr -d '\r' | sed -n 's#^link \(.*\)/bin/ai-task-gates$#\1#p; s#^exec "\(.*\)/bin/ai-task-gates" .*#\1#p' | head -n1)"
+  [ -n "$p" ] || return 1
+  printf '%s\n' "$p"
+}
+
+# Git Bash path (/C/repos/x or /c/repos/x) -> Windows path (C:\repos\x).
+win_path() {
+  local p="$1"
+  if [[ "$p" =~ ^/([A-Za-z])/(.*)$ ]]; then
+    p="${BASH_REMATCH[1]^^}:\\${BASH_REMATCH[2]//\//\\}"
+  fi
+  printf '%s\n' "$p"
+}
+
+# Read key from key=value result text.
+result_field() { printf '%s\n' "$2" | tr -d '\r' | sed -n "s/^$1=//p" | tail -n1; }
+
+# One summary line from a host's result text.
+summary_line() {
+  local name="$1" text="$2" status installed install doctor memsync reason removed kept note msg
+  status="$(result_field status "$text")"; installed="$(result_field installed "$text")"
+  install="$(result_field install "$text")"; doctor="$(result_field doctor "$text")"
+  memsync="$(result_field memsync "$text")"; reason="$(result_field reason "$text")"
+  removed="$(result_field cleanup_removed "$text")"; kept="$(result_field cleanup_kept "$text")"
+  note="$(result_field note "$text")"
+  case "$install" in already-at-target) msg="already at target" ;; ran) msg="installed" ;; *) msg="not installed" ;; esac
+  msg+="; deepseek doctor ${doctor:-not run}; memory sync ${memsync:-not run}"
+  [ -n "$removed" ] && msg+="; removed ${removed} stale candidate(s)"
+  [ "${kept:-0}" != 0 ] && [ -n "$kept" ] && msg+=", kept ${kept} with local work"
+  if [ "$status" = ok ] && [ "$doctor" != ok ]; then status=warn; fi
+  [ -n "$note" ] && msg+="; $note"
+  [ -n "$reason" ] && msg+="; $reason"
+  printf '%-10s %-5s %-8s %s\n' "$name" "$(tr '[:lower:]' '[:upper:]' <<< "${status:-fail}")" "${installed:0:8}" "$msg"
+}
+
+[ "${AI_FLEET_SOURCE_ONLY:-0}" = 1 ] && return 0 2>/dev/null
+
+# ---------- transport ----------
+
+LOCAL_HOST="$(tr '[:upper:]' '[:lower:]' <<< "${AI_FLEET_LOCAL_HOSTNAME:-$(hostname 2>/dev/null)}")"
+is_local() { local h; IFS=',' read -r -a hs <<< "$1"; for h in "${hs[@]}"; do [ "${h,,}" = "$LOCAL_HOST" ] && return 0; done; return 1; }
+
+# host_* functions read: H_NAME H_OS H_SSH H_KEY H_LOCAL
+ssh_opts() {
+  SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30)
+  if [ "$H_KEY" != "-" ]; then SSH_OPTS+=(-i "${H_KEY/#\~/$HOME}" -o IdentitiesOnly=yes); fi
+}
+# Run a shell command (Linux host) and print its stdout.
+lx() {
+  if [ "$H_LOCAL" = 1 ]; then bash -c "$1"; else ssh_opts; "$SSH_BIN" "${SSH_OPTS[@]}" "$H_SSH" "$1" 2>/dev/null; fi
+}
+# Run a PowerShell snippet (Windows host) and print its stdout.
+wps() {
+  local b64
+  b64="$(printf '%s' "\$ProgressPreference='SilentlyContinue'; $1" | iconv -f utf-8 -t utf-16le | base64 | tr -d '\n')"
+  if [ "$H_LOCAL" = 1 ]; then
+    pwsh -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand "$b64" 2>/dev/null | tr -d '\r'
+  else
+    ssh_opts; "$SSH_BIN" "${SSH_OPTS[@]}" "$H_SSH" "pwsh -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $b64" 2>/dev/null | tr -d '\r'
+  fi
+}
+# Copy a local file to <home>/<STATE_NAME>/<name> on the host.
+put_file() {
+  local src="$1" name="$2"
+  if [ "$H_LOCAL" = 1 ]; then
+    local home="$HOME"; [ "$H_OS" = windows ] && home="$(cygpath -u "$USERPROFILE")"
+    mkdir -p "$home/$STATE_NAME" && cp "$src" "$home/$STATE_NAME/$name"
+  else
+    ssh_opts; "$SCP_BIN" -q "${SSH_OPTS[@]}" "$src" "$H_SSH:$STATE_NAME/$name" 2>/dev/null
+  fi
+}
+
+# ---------- per-host flow ----------
+
+probe_host() {  # prints the installed checkout (host-native path) and HEAD
+  local text repo head
+  if [ "$H_OS" = windows ]; then
+    text="$(wps 'Get-Content -LiteralPath (Join-Path $env:USERPROFILE ".local\bin\ai-task-gates") -ErrorAction Stop | Select-String "^exec |source-sha=" | ForEach-Object Line')"
+  else
+    # install.sh links bin/* into /usr/local/bin; a per-user launcher is the fallback.
+    text="$(lx 'for f in "${AI_FLEET_LINUX_LAUNCHER:-/usr/local/bin/ai-task-gates}" "$HOME/.local/bin/ai-task-gates"; do [ -e "$f" ] || continue; if [ -L "$f" ]; then echo "link $(readlink -f "$f")"; else grep -m1 "^exec " "$f"; fi; break; done')"
+  fi
+  repo="$(launcher_repo "$text")" || return 1
+  [ "$H_OS" = windows ] && repo="$(win_path "$repo")"
+  if [ "$H_OS" = windows ]; then
+    head="$(wps "git -C '$repo' rev-parse HEAD")"
+  else
+    head="$(lx "git -C '$repo' rev-parse HEAD")"
+  fi
+  PROBE_REPO="$repo"; PROBE_HEAD="$(tr -d '[:space:]' <<< "$head")"
+  PROBE_RECEIPT="$(printf '%s\n' "$text" | sed -n 's/.*source-sha=\([0-9a-f]\{40\}\).*/\1/p' | head -n1)"
+}
+
+start_linux() {
+  local script="$STATE_NAME/linux-host-$T8.sh"
+  lx "mkdir -p ~/$STATE_NAME" >/dev/null
+  put_file "$ROOT/tools/fleet-sync/linux-host.sh" "linux-host-$T8.sh" || return 1
+  lx "cd ~ && rm -f $STATE_NAME/$T8.result && { command -v setsid >/dev/null && S=setsid || S=; \$S nohup bash $script --target $TARGET --repo '$PROBE_REPO' --state \"\$HOME/$STATE_NAME\" --keep-days $KEEP_DAYS >/dev/null 2>&1 </dev/null & } ; echo started" | grep -q started
+}
+
+start_windows() {
+  wps "New-Item -ItemType Directory -Force -Path (Join-Path \$env:USERPROFILE '$STATE_NAME') | Out-Null" >/dev/null
+  put_file "$ROOT/tools/fleet-sync/windows-host.ps1" "windows-host-$T8.ps1" || return 1
+  local out
+  out="$(wps "
+\$s = Join-Path \$env:USERPROFILE '$STATE_NAME'
+Remove-Item -LiteralPath (Join-Path \$s '$T8.result') -ErrorAction SilentlyContinue
+\$cmd = Join-Path \$s 'run-$T8.cmd'
+\$line = 'pwsh -NoProfile -ExecutionPolicy Bypass -File \"' + (Join-Path \$s 'windows-host-$T8.ps1') + '\" -Target $TARGET -RepoPath \"$PROBE_REPO\" -StateDir \"' + \$s + '\" -KeepDays $KEEP_DAYS >> \"' + (Join-Path \$s '$T8.task.log') + '\" 2>&1'
+Set-Content -LiteralPath \$cmd -Value @('@echo off', \$line) -Encoding ascii
+\$sessions = (query user 2>\$null) -join [char]10
+if (\$sessions -match ('(?im)^\s*>?' + [regex]::Escape(\$env:USERNAME) + '\s+.*\s(Active|Disc)\s')) {
+  schtasks.exe /Create /F /TN 'ai-devops-fleet-sync-$T8' /TR ('\"' + \$cmd + '\"') /SC ONCE /ST 23:59 /IT /RL LIMITED 2>&1 | Out-Null
+  schtasks.exe /Run /TN 'ai-devops-fleet-sync-$T8' 2>&1 | Out-Null
+  if (\$LASTEXITCODE -eq 0) { 'started=task' } else { 'started=none' }
+} else {
+  # No desktop session to run in: fall back to a detached process (runs elevated).
+  \$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ('cmd.exe /c \"' + \$cmd + '\"') }
+  if (\$r.ReturnValue -eq 0) { 'started=wmi' } else { 'started=none' }
+}")"
+  START_MODE="$(sed -n 's/^started=//p' <<< "$out" | tail -n1)"
+  [ "$START_MODE" = task ] || [ "$START_MODE" = wmi ]
+}
+
+poll_result() {  # prints the result text, or returns 1 on stall/timeout
+  local deadline=$(( $(date +%s) + TIMEOUT_MIN * 60 )) last_size=-1 last_change now out size
+  last_change="$(date +%s)"
+  while :; do
+    if [ "$H_OS" = windows ]; then
+      out="$(wps "\$s = Join-Path \$env:USERPROFILE '$STATE_NAME'; \$r = Join-Path \$s '$T8.result'; if (Test-Path -LiteralPath \$r) { 'DONE'; Get-Content -LiteralPath \$r } else { 'SIZE=' + ((Get-Item -LiteralPath (Join-Path \$s '$T8.log') -ErrorAction SilentlyContinue).Length + (Get-Item -LiteralPath (Join-Path \$s '$T8.task.log') -ErrorAction SilentlyContinue).Length) }")"
+    else
+      out="$(lx "s=~/$STATE_NAME; if [ -f \$s/$T8.result ]; then echo DONE; cat \$s/$T8.result; else echo SIZE=\$(wc -c < \$s/$T8.log 2>/dev/null || echo 0); fi")"
+    fi
+    if [ "$(head -n1 <<< "$out")" = DONE ]; then tail -n +2 <<< "$out"; return 0; fi
+    now="$(date +%s)"
+    size="$(sed -n 's/^SIZE=//p' <<< "$out")"
+    if [ -n "$size" ] && [ "$size" != "$last_size" ]; then last_size="$size"; last_change="$now"; fi
+    if [ $(( now - last_change )) -ge $(( STALL_MIN * 60 )) ]; then
+      echo "reason=no progress for $STALL_MIN minutes (log on host: ~/$STATE_NAME/$T8.log)"; return 1
+    fi
+    if [ "$now" -ge "$deadline" ]; then echo "reason=not finished within $TIMEOUT_MIN minutes (log on host: ~/$STATE_NAME/$T8.log)"; return 1; fi
+    sleep "$POLL"
+  done
+}
+
+cleanup_windows_task() {
+  wps "schtasks.exe /Delete /F /TN 'ai-devops-fleet-sync-$T8' 2>&1 | Out-Null; \$s = Join-Path \$env:USERPROFILE '$STATE_NAME'; Remove-Item -LiteralPath (Join-Path \$s 'run-$T8.cmd'), (Join-Path \$s 'windows-host-$T8.ps1') -ErrorAction SilentlyContinue" >/dev/null
+}
+
+sync_host() {  # $1 = host line; writes the summary line to $2
+  IFS=$'\t' read -r H_NAME H_OS H_SSH H_KEY H_HOSTNAMES <<< "$1"
+  H_LOCAL=0; is_local "$H_HOSTNAMES" && H_LOCAL=1
+  local out="$2" text
+  if ! probe_host; then
+    printf '%-10s %-5s %-8s %s\n' "$H_NAME" BLOCK "-" "unreachable, or no managed ai-task-gates launcher (ssh $H_SSH)" > "$out"; return
+  fi
+  if [ "$DRY_RUN" = 1 ]; then
+    local where="ssh $H_SSH"; [ "$H_LOCAL" = 1 ] && where="this machine"
+    local state="would install"; [ "$PROBE_HEAD" = "$TARGET" ] && state="already at target"
+    printf '%-10s %-5s %-8s %s\n' "$H_NAME" PLAN "${PROBE_HEAD:0:8}" "$state; checkout $PROBE_REPO ($H_OS, $where)" > "$out"; return
+  fi
+  if [ "$H_OS" = windows ]; then start_windows; else start_linux; fi || {
+    printf '%-10s %-5s %-8s %s\n' "$H_NAME" FAIL "${PROBE_HEAD:0:8}" "could not start the host run" > "$out"; return; }
+  text="$(poll_result)"
+  [ "$H_OS" = windows ] && cleanup_windows_task
+  [ "${START_MODE:-}" = wmi ] && text+=$'\n'"note=no desktop session, ran via WMI"
+  summary_line "$H_NAME" "$text" > "$out"
+}
+
+# ---------- main ----------
+
+TARGET="" WANT="" DRY_RUN=0 KEEP_DAYS=7 TIMEOUT_MIN=30
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --target) TARGET="${2:-}"; shift 2 ;;
+    --hosts) WANT="${2:-}"; shift 2 ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --keep-days) KEEP_DAYS="${2:-}"; shift 2 ;;
+    --timeout) TIMEOUT_MIN="${2:-}"; shift 2 ;;
+    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) die "unknown argument $1" ;;
+  esac
+done
+[[ "$KEEP_DAYS" =~ ^[0-9]+$ ]] && [ "$KEEP_DAYS" -ge 1 ] || die "--keep-days must be a positive number"
+[[ "$TIMEOUT_MIN" =~ ^[0-9]+$ ]] && [ "$TIMEOUT_MIN" -ge 1 ] && [ "$TIMEOUT_MIN" -le 30 ] || die "--timeout must be 1-30 minutes"
+
+HOSTS="$(select_hosts "$WANT")" || exit 2
+git -C "$REPO" fetch -q origin main 2>/dev/null || die "could not fetch origin main in $REPO"
+TARGET="$(git -C "$REPO" rev-parse --verify -q "${TARGET:-origin/main}^{commit}")" || die "unknown target commit"
+git -C "$REPO" merge-base --is-ancestor "$TARGET" origin/main || die "target ${TARGET:0:8} is not merged into origin/main"
+T8="${TARGET:0:8}"
+
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+echo "ai-fleet-sync: target $TARGET$([ "$DRY_RUN" = 1 ] && echo ' (dry run)')"
+i=0
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  i=$((i + 1))
+  sync_host "$line" "$WORK/$i.line" &
+done <<< "$HOSTS"
+wait
+rc=0
+for f in $(ls "$WORK"/*.line 2>/dev/null | sort -V); do
+  cat "$f"
+  grep -Eq '^[^ ]+ +(OK|PLAN) ' "$f" || rc=1
+done
+exit "$rc"

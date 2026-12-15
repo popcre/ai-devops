@@ -1,0 +1,13 @@
+# Development hosts updated by bin/ai-fleet-sync (one line each, tab-separated).
+# name	os	ssh-target	ssh-key	local-hostnames
+#   ssh-target  what `ssh` connects to (an alias from the managed SSH config, or user@alias)
+#   ssh-key     "-" to use the alias's own key, or a key path passed with IdentitiesOnly
+#   local-hostnames  comma list of `hostname` values that mean "this is the machine running the sync"
+# Networking-only hosts (edge-alien, edge-runn-envy, edge-runn-xps) never belong here;
+# bin/ai-fleet-sync refuses them even if added (AGENTS.md, Machine classes).
+# hetz must be reached as the ai user with the 916-alien key: the plain `hetz`
+# alias logs in as the wrong user and is refused (2026-12-14).
+edge-dev	windows	edge-dev	-	edge-dev
+edge-dev4	windows	edge-dev4	-	edge-dev4
+hetz	linux	ai@hetz	~/.ssh/916-alien	hetz
+4837	windows	4837	-	al8960ofc,4837

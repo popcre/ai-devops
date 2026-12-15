@@ -659,6 +659,20 @@ Field notes from the 2026-10-06 edge-dev3 recovery (verified, not theory):
 Without that exact reviewed evidence, the updater stops before changing the
 installed checkout.
 
+**Update every development host at once.** `bin/ai-fleet-sync` (from any
+Windows dev machine, in Git Bash) runs the routes below on edge-dev, edge-dev4,
+hetz and 4837 in parallel for one pinned merged SHA and prints one line per
+host. On Windows it starts the installer as a one-time interactive scheduled
+task (`schtasks /IT /RL LIMITED`) in the signed-in desktop session, because an
+SSH logon runs elevated and cannot traverse a user-created junction such as
+`.codex -> D:\ai-data\codex` ("untrusted mount point", edge-dev 2026-12-14). It
+reads each installed checkout from the host's managed `ai-task-gates`
+launcher, uses a fresh per-SHA candidate it removes afterwards, removes stale
+candidate folders older than seven days that are not registered worktrees,
+reaches hetz as `ai@hetz` with the 916-alien key, and finishes each host with a
+live DeepSeek doctor. A release that needs the reviewed authorization route
+still stops at the installer's gate and is reported on that host's line.
+
 **Update a Windows machine from another computer (verified 2026-11-24 on two
 machines, #2830).** Reach it over its SSH alias. On that machine, in Git Bash:
 fetch `origin main` in the installed checkout, add a candidate worktree at the
