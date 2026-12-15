@@ -279,7 +279,8 @@ compact_memory_index() {
       if (desc !~ /^: /) return link desc
       desc = substr(desc, 3)
       if (desc ~ /^[ \t]*Portable fact( preserved by lossless sync)?\.?[ \t]*$/) desc = ""
-      desc = trim_cut(desc)
+      # A cross-reference may be the only link to another fact.
+      if (desc !~ /\]\([^)]+\)/) desc = trim_cut(desc)
       return (desc == "" ? link : link ": " desc)
     }
     FNR == NR {
@@ -296,7 +297,7 @@ compact_memory_index() {
       listed[t] = 1
       b = fork_base(t)
       if (b != "" && (b in plain)) {
-        fold[b] = fold[b] " [+" fork_label(t) "](" t ")"
+        fold[b] = fold[b] "\n[+" fork_label(t) "](" t ")"
         next
       }
       lines[++n] = (mode == "fold" ? value : compact_line(value))
@@ -308,7 +309,7 @@ compact_memory_index() {
         t = owner[i]
         if (t != "" && (t in fold)) {
           extra = ""
-          m = split(substr(fold[t], 2), parts, " ")
+          m = split(substr(fold[t], 2), parts, "\n")
           for (j = 1; j <= m; j++) {
             if (!match(parts[j], /\]\([^)]+\)/)) continue
             if (index(line, substr(parts[j], RSTART + 1)) == 0) extra = extra " " parts[j]
@@ -415,10 +416,13 @@ merge_memory_index() {
       target = entry_target(value)
       if (target == "") next
       # A compacted entry also lists folded machine copies; each is covered.
+      seen[target] = 1
       rest = value
-      while (match(rest, /\]\([^)]+\)/)) {
-        seen[substr(rest, RSTART + 2, RLENGTH - 3)] = 1
-        rest = substr(rest, RSTART + RLENGTH)
+      sub(/^- \[[^]]+\]\([^)]+\)/, "", rest)
+      while (match(rest, /^ \[\+[^]]*\]\([^)]+\)/)) {
+        folded = substr(rest, 1, RLENGTH)
+        rest = substr(rest, RLENGTH + 1)
+        seen[entry_target("-" folded)] = 1
       }
       next
     }
