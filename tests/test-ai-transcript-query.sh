@@ -123,4 +123,23 @@ grep -Fq 'back up transcripts to Dropbox' "$ROOT/skills/shared/claude-transcript
 [[ -f "$ROOT/skills/shared/transcript-to-dropbox/SKILL.md" ]] || fail "hetz backup skill missing"
 [[ ! -e "$ROOT/skills/shared/codex-transcript-miner" ]] || fail "retired Codex miner remains discoverable"
 [[ -f "$ROOT/bin/ai-transcript-destination-check" ]] || fail "destination safety check missing"
+
+# Dropbox moved off the home folder (e.g. D:\Dropbox): the reader follows
+# Dropbox's own info.json instead of assuming <home>/Dropbox.
+fake_home="$work/home"; moved="$work/elsewhere/Dropbox"
+mkdir -p "$fake_home/.dropbox" "$moved/ai/transcript-store"
+printf '{}' >"$moved/ai/transcript-store/CURRENT.json"
+ROOT="$ROOT" PYTHONDONTWRITEBYTECODE=1 MOVED="$moved" python3 - "$fake_home" <<'PY' || fail "moved Dropbox folder not found"
+import json, os, sys
+from pathlib import Path
+home = Path(sys.argv[1]); moved = os.environ["MOVED"]
+(home / ".dropbox" / "info.json").write_text(json.dumps({"personal": {"path": moved}}))
+os.environ.pop("AI_TRANSCRIPT_STORE_ROOT", None)
+for v in ("LOCALAPPDATA", "APPDATA"): os.environ.pop(v, None)
+os.environ["USERPROFILE"] = os.environ["HOME"] = str(home)
+sys.path.insert(0, os.path.join(os.environ["ROOT"], "tools", "transcript_store"))
+import reader
+got = reader.default_store_root()
+assert Path(got) == Path(moved) / "ai" / "transcript-store", got
+PY
 printf 'PASS: ai-transcript-query\n'

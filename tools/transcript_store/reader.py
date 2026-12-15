@@ -66,8 +66,45 @@ def default_store_root() -> Path:
     env = os.environ.get("AI_TRANSCRIPT_STORE_ROOT")
     if env:
         return Path(env)
-    base = Path(os.environ.get("USERPROFILE") or Path.home()) if os.name == "nt" else Path.home()
-    return base / "Dropbox" / "ai" / "transcript-store"
+    tail = Path("ai") / "transcript-store"
+    candidates = [Path(p) / tail for p in _dropbox_roots()]
+    for c in candidates:
+        if (c / "CURRENT.json").is_file():
+            return c
+    return candidates[0]
+
+
+def _dropbox_roots() -> list:
+    """Dropbox folders on this machine, Dropbox's own record first.
+
+    Dropbox writes its real folder path to info.json; a folder moved off the
+    home directory (e.g. D:\\Dropbox) is found there. Drive roots are a last
+    resort for clients whose info.json is not visible to this process."""
+    roots = []
+    home = Path(os.environ.get("USERPROFILE") or Path.home()) if os.name == "nt" else Path.home()
+    info_dirs = [home / ".dropbox"]
+    for var in ("LOCALAPPDATA", "APPDATA"):
+        if os.environ.get(var):
+            info_dirs.append(Path(os.environ[var]) / "Dropbox")
+    info_dirs.append(home / "AppData" / "Local" / "Dropbox")
+    for d in info_dirs:
+        try:
+            info = json.loads((d / "info.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for account in ("personal", "business"):
+            path = (info.get(account) or {}).get("path")
+            if path and path not in roots:
+                roots.append(path)
+    default = str(home / "Dropbox")
+    if default not in roots:
+        roots.append(default)
+    if os.name == "nt":
+        for letter in "CDEFGH":
+            p = f"{letter}:\\Dropbox"
+            if p not in roots:
+                roots.append(p)
+    return roots
 
 
 def default_cache_dir() -> Path:

@@ -42,14 +42,14 @@ $ClaudeDesktopMcpNames = @("1password", "trigger")
   Assert-True ($LASTEXITCODE -eq 0) "matching sets pass the drift check"
 
   $realSetup = Join-Path $repoRoot "bin\setup-machine.ps1"
-  # The real script declares three Claude Code servers (the ScaleDown helper
-  # joined 1password in #2791, Teams in #3511). A profile that lacks it is drift;
-  # one that carries all three proves the real lists still parse.
+  # The real script declares two Claude Code servers (1password, and Teams from
+  # #3511; ScaleDown withdrawn 2026-12-15). A profile that lacks Teams is drift;
+  # one that carries both proves the real lists still parse.
   $out = & $shell -NoProfile -File $drift -SetupScript $realSetup -DesktopConfigPaths (Join-Path $testRoot "absent.json") -ClaudeCodeConfigPath $code -SkipProjectScope
-  Assert-True ($LASTEXITCODE -eq 1) "a Claude Code profile without the ScaleDown helper reports drift"
-  Assert-True (($out -join "`n") -match "declared but not installed: scaledown-migration-agent") "the drift report names the missing ScaleDown helper"
+  Assert-True ($LASTEXITCODE -eq 1) "a Claude Code profile without Teams reports drift"
+  Assert-True (($out -join "`n") -match "declared but not installed: teams") "the drift report names the missing Teams server"
 
-  Write-Json $code @{ mcpServers = @{ "1password" = @{ command = "x" }; "scaledown-migration-agent" = @{ command = "x" }; "teams" = @{ command = "x" } } }
+  Write-Json $code @{ mcpServers = @{ "1password" = @{ command = "x" }; "teams" = @{ command = "x" } } }
   # Keep the report: when setup-machine.ps1 gains a server this fixture lacks,
   # the failure must name it (#3522 hid it and was misread as a runner fault).
   $out = & $shell -NoProfile -File $drift -SetupScript $realSetup -DesktopConfigPaths (Join-Path $testRoot "absent.json") -ClaudeCodeConfigPath $code -SkipProjectScope
