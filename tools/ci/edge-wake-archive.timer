@@ -1,0 +1,10 @@
+[Unit]
+Description=Check one runner group for missed events or archive changes
+
+[Timer]
+OnStartupSec=30
+OnUnitActiveSec=45s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

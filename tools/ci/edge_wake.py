@@ -14,6 +14,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parent
 SIGNALS = Path("/var/lib/edge-wake")
 STATE = Path.home() / ".cache/edge-wake"
+ARCHIVED = "u2giants/hiclaw"
 # Seven-day worker counts, 2026-12-14. Shared-db (four) and Oracle docker
 # are outside the route list and never controlled here.
 WARM = {"u2giants/popdam3", "popcre/designflow-backend", "popcre/designflow-frontend"}
@@ -85,7 +86,9 @@ def serve():
 
 
 def ctl(*args):
-    return subprocess.check_output(["systemctl", "--user", *args], text=True, timeout=15)
+    env = os.environ.copy()
+    env.pop("NOTIFY_SOCKET", None)
+    return subprocess.check_output(["systemctl", "--user", *args], text=True, timeout=15, env=env)
 
 
 def healthy():
@@ -113,11 +116,47 @@ def wanted(signal, enabled, now, busy, ok, last):
     return now - last < 300
 
 
+def registration_due(marker, now):
+    # GitHub removes persistent runners after 14 days offline. Spread brief
+    # reconnects over days 7-10, only for continuously sleeping registrations.
+    offset = int.from_bytes(hashlib.sha256(marker.name.encode()).digest()[:4], "big")
+    return marker.exists() and now - marker.stat().st_mtime >= 7 * 86400 + offset % (3 * 86400)
+
+
+def archive():
+    STATE.mkdir(parents=True, exist_ok=True)
+    # Check one repository per tick for work whose webhook never arrived.
+    # Advance even on a failed API call so a single outage cannot starve peers.
+    roster = [ARCHIVED] + sorted(set(inventory()) - {ARCHIVED})
+    cursor = STATE / "cursor"
+    index = int(cursor.read_text() or "0") if cursor.exists() else 0
+    repo = roster[index % len(roster)]
+    cursor.write_text(str((index + 1) % len(roster)))
+    if repo != ARCHIVED:
+        if not any((STATE / unit).exists() for unit in inventory()[repo]):
+            return
+        data = subprocess.check_output(
+            ["/worksp/ai-devops/bin/ai-gh", "api", f"repos/{repo}/actions/runs?per_page=100",
+             "--jq", ".workflow_runs[].status"], text=True, timeout=100)
+        if {"queued", "in_progress", "requested"} & set(data.split()):
+            (STATE / repo.replace("/", "_")).touch()
+        return
+    flag = STATE / "archived"
+    result = subprocess.check_output(
+        ["/worksp/ai-devops/bin/ai-gh", "api", "repos/" + ARCHIVED, "--jq", ".archived"],
+        text=True, timeout=100)
+    if result.strip() == "true":
+        flag.touch()
+    else:
+        flag.unlink(missing_ok=True)
+
+
 def control():
     repos = inventory()
+    safe = {unit for units in repos.values() for unit in units
+            if (Path.home() / ".config/systemd/user" / (unit + ".d") / "90-edge-wake.conf").is_file()}
     STATE.mkdir(parents=True, exist_ok=True)
     last = {}
-    paused = {}
     previous = None
     while True:
         now = time.time()
@@ -126,31 +165,29 @@ def control():
         active = set(ctl("list-units", "--state=active,activating", "--plain",
                          "--no-legend", "actions-runner-*.service").split())
         enabled = set((ROOT / "enabled").read_text().split())
-        start, pause, resume = [], [], []
-        tick = time.monotonic()
+        start, pause = [], []
         for repo, units in repos.items():
             signal = SIGNALS / repo.replace("/", "_")
+            if repo == ARCHIVED:
+                signal = STATE / "archived"
             stamp = signal.stat().st_mtime if signal.exists() else None
-            if busy.intersection(units):
+            if busy.intersection(units) or any(registration_due(STATE / u, now) for u in units):
                 last[repo] = now
-            # A healthy tunnel cannot prove delivery. Give every sleeping
-            # pool a listening window even if the queued event never arrived.
-            if any(unit in paused and tick >= paused[unit] for unit in units):
-                last[repo] = max(last[repo], now - 270)  # listen for at least 30 seconds
+            rescue = STATE / repo.replace("/", "_")
+            if rescue.exists() and now - rescue.stat().st_mtime < 60:
+                last[repo] = now
             run = wanted(stamp, repo in enabled, now, bool(busy.intersection(units)),
                          ok, last.setdefault(repo, now - 240))
+            if repo == ARCHIVED and stamp is not None and 0 <= now - stamp < 1800:
+                run = bool(busy.intersection(units)) or now - last[repo] < 300 or not ok
             for unit in units:
-                if unit not in active:
-                    paused.pop(unit, None)
-                    start.append(unit)
-                elif run and unit in paused:
-                    resume.append(unit)
-                elif not run and unit not in paused:
+                marker = STATE / unit
+                if run or unit not in safe:
+                    marker.unlink(missing_ok=True)
+                    if unit not in active:
+                        start.append(unit)
+                elif unit in active:
                     pause.append((unit, signal, stamp))
-        if resume:
-            ctl("thaw", *resume)
-            for unit in resume:
-                del paused[unit]
         if start:
             ctl("--no-block", "start", *start)
         if pause:
@@ -158,14 +195,18 @@ def control():
             # checking again so no listener can spawn a worker during the check.
             ctl("freeze", *(unit for unit, _, _ in pause))
             live = workers()
-            raced = []
+            raced, idle = [], []
             for unit, signal, stamp in pause:
                 if unit in live or signal.stat().st_mtime != stamp:
                     raced.append(unit)
                 else:
-                    paused[unit] = tick + 30
+                    (STATE / unit).touch()
+                    idle.append(unit)
             if raced:
                 ctl("thaw", *raced)
+            if idle:
+                # systemd thaws the cgroup as part of the graceful stop.
+                ctl("--no-block", "stop", *idle)
         if active != previous:
             ctl("--no-block", "start", "edge-dev4-heartbeat.service")
             previous = active
@@ -179,10 +220,14 @@ def control():
 def restore():
     units = [u for group in inventory().values() for u in group]
     try:
-        ctl("thaw", *units)
+        active = set(ctl("list-units", "--state=active", "--plain",
+                         "--no-legend", "actions-runner-*.service").split())
+        thaw = [unit for unit in units if unit in active]
+        if thaw:
+            ctl("thaw", *thaw)
     finally:
         ctl("--no-block", "start", *units)
 
 
 if __name__ == "__main__":
-    {"serve": serve, "control": control, "restore": restore}[sys.argv[1]]()
+    {"serve": serve, "control": control, "restore": restore, "archive": archive}[sys.argv[1]]()

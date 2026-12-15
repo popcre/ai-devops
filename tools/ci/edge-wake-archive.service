@@ -1,0 +1,7 @@
+[Unit]
+Description=Recover missed runner events and check archive state
+
+[Service]
+Type=oneshot
+TimeoutStartSec=120
+ExecStart=/usr/bin/python3 -I /opt/edge-wake/edge_wake.py archive
