@@ -42,7 +42,7 @@ fi
 # KEEP days and not a registered worktree. A standalone clone with local-only
 # commits or uncommitted files is kept, never deleted.
 cleanup_stale() {
-  local parent d real reg removed=0 kept=0 changes commits
+  local parent d real reg removed=0 kept=0 changes commits linked
   parent="$(dirname "$R")"
   git -C "$R" worktree prune 2>/dev/null || return
   reg="$(git -C "$R" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' |
@@ -58,8 +58,12 @@ cleanup_stale() {
       if ! changes="$(git -C "$d" --git-dir=.git status --porcelain --ignored --untracked-files=all --ignore-submodules=none)" ||
          [ -n "$changes" ] ||
          ! commits="$(git -C "$d" --git-dir=.git rev-list -1 HEAD --all --not --remotes)" ||
-         [ -n "$commits" ] ||
-         [ -n "$(ls -A "$d/.git/worktrees" 2>/dev/null)" ]; then  # linked worktrees need this clone's Git data
+         [ -n "$commits" ]; then
+        kept=$((kept + 1)); continue
+      fi
+      # Linked worktrees need this clone's Git data. Only trust a successful listing.
+      if [ -e "$d/.git/worktrees" ] &&
+         { ! linked="$(ls -A "$d/.git/worktrees")" || [ -n "$linked" ]; }; then
         kept=$((kept + 1)); continue
       fi
     elif ! rmdir -- "$d" 2>/dev/null; then
