@@ -26,7 +26,27 @@ is no cloud release, container, or CI/CD. Canonical guide:
   `chat_transcripts/edge-dev3/` in Dropbox is history and is never rewritten.
   Dated notes below that name edge-dev3 describe the old Ubuntu install.
 
-  On-demand listeners (#3523) are owned by the edge-dev4 host operator.
+### Why edge-dev4 keeps eight Linux runners ready
+
+On December 14, 2026, all 37 listeners together used 4.55 GiB while
+idle, counting shared memory proportionally. Seven days of local worker
+records showed 6,308 jobs with an estimated peak of 15 concurrent jobs.
+Keeping eight ready reduces idle memory use without limiting capacity to
+eight jobs. The host operator owns this policy under [#3523](https://github.com/popcre/ai-devops/issues/3523).
+
+The eight busiest registrations were the four shared database runners,
+Oracle Docker, PopDAM and the DesignFlow backend and frontend. The selection
+is fixed. Recheck a representative week of job counts before changing it.
+The other 28 active registrations wake by repository across 25 projects.
+One request can wake several listeners. The remaining registration belongs
+to an archived project. Leave its archive protection in place.
+
+The 29 managed listeners accounted for 3,351 MiB before shutdown. With
+24 asleep, the other five used 652 MiB. These are listener measurements.
+Windows can reclaim memory from Ubuntu on a different schedule.
+
+### Install and recover the on-demand runners
+
   Install the merged tools/ci/edge_wake.py and config/edge-dev4-runners.tsv
   together under /opt/edge-wake. Keep the existing runners enabled. Install
   edge-wake.service (system user edge-wake) and edge-wake-tunnel.service
@@ -51,6 +71,34 @@ is no cloud release, container, or CI/CD. Canonical guide:
   Keep the installed housekeeping script in
   sync. To roll back, disable and stop the user controller first (restores
   all managed services), verify listeners, then retire timer, hooks and transport.
+
+### Verify a runner wake-up
+
+1. Confirm the receiver, tunnel, user controller and recovery timer are
+   active. The controller restores listeners if transport health fails.
+   Stopping the controller also starts the managed services.
+2. Choose an idle test repository and confirm its listener stopped. Trigger
+   a trusted job through the normal router. Check the assigned host in the
+   job results. A hosted fallback can pass without exercising this computer.
+3. Confirm the listener connects without a session conflict, finishes the
+   job and stops after five idle minutes. Verify the daily inventory reports
+   no unhealthy units and the availability report reflects the change.
+
+The first trial left a stale GitHub connection. The group interrupt lets
+the listener sign out cleanly. The controller briefly freezes the group
+and checks again for a worker or a new request before stopping it. A second
+trial read an old offline report. The router now refreshes that answer once
+after 12 seconds and retains the hosted fallback. If reports stay stale,
+check the heartbeat journal. During rollout, empty Git objects stopped
+publication. Preserving the damaged local cache and letting the publisher
+rebuild it restored updates.
+
+The [cold-start test](https://github.com/popcre/demo-repository/actions/runs/49455069741)
+ran on edge-dev4 and returned to sleep. The rollout check recorded 26
+successful completions across 11 listeners. It did not exercise every
+repository. Changes landed in [#3524](https://github.com/popcre/ai-devops/pull/3524),
+[#3528](https://github.com/popcre/ai-devops/pull/3528) and
+[#3529](https://github.com/popcre/ai-devops/pull/3529).
 
 For the dated edge-dev3 HTS continuation, see the
 [visible maintenance-route feasibility record](verification/hts-maintenance-route-feasibility-20261011.md).
