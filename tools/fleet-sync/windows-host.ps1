@@ -1,0 +1,150 @@
+# One Windows host's half of bin/ai-fleet-sync.
+#
+# bin/ai-fleet-sync starts this as a one-time interactive scheduled task
+# (schtasks /IT /RL LIMITED) in the signed-in user's desktop session, never in
+# the SSH session: SSH logons run elevated, and an elevated process cannot
+# traverse a user-created junction such as C:\Users\<u>\.codex -> D:\ai-data\codex
+# ("The path cannot be traversed because it contains an untrusted mount point",
+# edge-dev 2026-12-14).
+#
+# Writes <StateDir>\<sha8>.log and, last, <StateDir>\<sha8>.result (key=value
+# lines; status=ok|fail). The orchestrator waits for the result file.
+param(
+    [Parameter(Mandatory = $true)][string]$Target,
+    [Parameter(Mandatory = $true)][string]$RepoPath,
+    [Parameter(Mandatory = $true)][string]$StateDir,
+    [int]$KeepDays = 7,
+    # Tests only: run this script instead of the candidate's installer.
+    [string]$InstallerOverride = ''
+)
+$ErrorActionPreference = 'Continue'
+if ($Target -notmatch '^[0-9a-f]{40}$') { throw "Target must be a full SHA: $Target" }
+$t8 = $Target.Substring(0, 8)
+New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+$log = Join-Path $StateDir "$t8.log"
+$res = Join-Path $StateDir "$t8.result"
+$tmp = "$res.tmp"
+Remove-Item -LiteralPath $res -ErrorAction SilentlyContinue
+Set-Content -LiteralPath $tmp -Value @() -Encoding utf8
+
+function Write-Log([string]$Message) { Add-Content -LiteralPath $log -Value $Message -Encoding utf8 }
+function Add-Note([string]$Key, [string]$Value) { Add-Content -LiteralPath $tmp -Value "$Key=$Value" -Encoding utf8 }
+function Complete-Run([string]$Status, [string]$Reason = '') {
+    Add-Note 'status' $Status
+    if ($Reason) { Add-Note 'reason' ($Reason -replace '[\r\n]+', ' ') }
+    Move-Item -Force -LiteralPath $tmp -Destination $res
+    exit 0
+}
+function Invoke-Git {
+    $out = & git @args 2>&1 | Out-String
+    Write-Log $out.TrimEnd()
+    return $LASTEXITCODE
+}
+function Get-GitText { (& git @args 2>$null | Out-String).Trim() }
+function Get-FullPathKey([string]$Path) {
+    try { return [IO.Path]::GetFullPath($Path.Replace('/', '\')).TrimEnd('\').ToLowerInvariant() } catch { return '' }
+}
+function Get-GitBash {
+    $git = (Get-Command git.exe -ErrorAction SilentlyContinue).Source
+    $candidates = @()
+    if ($git) { $candidates += (Join-Path (Split-Path (Split-Path $git -Parent) -Parent) 'bin\bash.exe') }
+    $candidates += "$env:ProgramFiles\Git\bin\bash.exe", "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe"
+    foreach ($c in $candidates) { if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) { return $c } }
+    return $null
+}
+function Get-ReceiptSha {
+    $launcher = Join-Path $env:USERPROFILE '.local\bin\ai-task-gates'
+    $m = Select-String -LiteralPath $launcher -Pattern 'source-sha=([0-9a-f]{40})' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($m) { return $m.Matches[0].Groups[1].Value }
+    return ''
+}
+
+# Remove stale candidate folders next to the installed checkout: older than
+# KeepDays and not a registered worktree. A standalone clone with local-only
+# commits or uncommitted files is kept, never deleted.
+function Remove-StaleCandidates {
+    $parent = Split-Path $RepoPath -Parent
+    Invoke-Git -C $RepoPath worktree prune | Out-Null
+    $registered = @{}
+    foreach ($line in (& git -C $RepoPath worktree list --porcelain 2>$null)) {
+        if ($line -like 'worktree *') { $registered[(Get-FullPathKey $line.Substring(9))] = $true }
+    }
+    $self = Get-FullPathKey $RepoPath
+    $cutoff = (Get-Date).AddDays(-$KeepDays)
+    $removed = 0; $kept = 0
+    $dirs = Get-ChildItem -LiteralPath $parent -Directory -Force -ErrorAction SilentlyContinue | Where-Object {
+        $_.Name -like 'ai-devops-cand*' -or $_.Name -like 'ai-devops-rcand*' -or
+        $_.Name -like 'ai-devops-rev-*' -or $_.Name -like 'ai-devops-fleet-*'
+    }
+    foreach ($d in $dirs) {
+        $key = Get-FullPathKey $d.FullName
+        if ($key -eq $self -or $registered.ContainsKey($key)) { continue }
+        if ($d.LastWriteTime -gt $cutoff) { continue }
+        $dotGit = Join-Path $d.FullName '.git'
+        if (Test-Path -LiteralPath $dotGit -PathType Leaf) {
+            $gitdir = ((Get-Content -LiteralPath $dotGit -TotalCount 1) -replace '^gitdir:\s*', '').Trim()
+            if ($gitdir -and -not [IO.Path]::IsPathRooted($gitdir)) { $gitdir = Join-Path $d.FullName $gitdir }
+            # Still registered with some other repository: not ours to remove.
+            if ($gitdir -and (Test-Path -LiteralPath $gitdir)) { $kept++; continue }
+        } elseif (Test-Path -LiteralPath $dotGit -PathType Container) {
+            $dirty = Get-GitText -C $d.FullName status --porcelain
+            $local = Get-GitText -C $d.FullName log --branches --not --remotes --oneline
+            $stash = Get-GitText -C $d.FullName stash list
+            if ($dirty -or $local -or $stash) { $kept++; continue }
+        }
+        Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $d.FullName) { $kept++ } else { $removed++; Write-Log "removed stale candidate $($d.FullName)" }
+    }
+    Add-Note 'cleanup_removed' $removed
+    Add-Note 'cleanup_kept' $kept
+}
+
+Write-Log "== $((Get-Date).ToUniversalTime().ToString('o')) fleet sync to $Target in $RepoPath"
+if ((Invoke-Git -C $RepoPath fetch -q origin) -ne 0) { Complete-Run 'fail' "git fetch failed in $RepoPath" }
+& git -C $RepoPath merge-base --is-ancestor $Target origin/main 2>$null
+if ($LASTEXITCODE -ne 0) { Complete-Run 'fail' "target $t8 is not in origin/main" }
+Remove-StaleCandidates
+
+$rc = 0
+$current = Get-GitText -C $RepoPath rev-parse HEAD
+if ($current -eq $Target -and (Get-ReceiptSha) -eq $Target) {
+    Add-Note 'install' 'already-at-target'
+} else {
+    $cand = Join-Path (Split-Path $RepoPath -Parent) ("ai-devops-fleet-$t8-" + (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss'))
+    if ((Invoke-Git -C $RepoPath worktree add -q --detach $cand $Target) -ne 0) { Complete-Run 'fail' "could not add candidate worktree $cand" }
+    $installer = if ($InstallerOverride) { $InstallerOverride } else { Join-Path $cand 'bin\install-ai-devops-windows.ps1' }
+    & pwsh -NoProfile -ExecutionPolicy Bypass -File $installer -RepoPath $RepoPath -ExpectedHead $Target *>> $log
+    $rc = $LASTEXITCODE
+    Add-Note 'install_rc' $rc
+    if ((Invoke-Git -C $RepoPath worktree remove --force $cand) -ne 0) {
+        Remove-Item -LiteralPath $cand -Recurse -Force -ErrorAction SilentlyContinue
+        Invoke-Git -C $RepoPath worktree prune | Out-Null
+    }
+    Add-Note 'install' 'ran'
+}
+
+$installed = Get-GitText -C $RepoPath rev-parse HEAD
+$receipt = Get-ReceiptSha
+Add-Note 'installed' $installed
+Add-Note 'receipt' $receipt
+
+$bash = Get-GitBash
+if ($bash) {
+    $posix = '/' + $RepoPath.Substring(0, 1).ToLowerInvariant() + ($RepoPath.Substring(2) -replace '\\', '/')
+    & $bash -lc 'cd "$1" && bin/ai-second-opinion deepseek doctor --route deepseek-openrouter --live' fleet-sync $posix *>> $log
+    Add-Note 'doctor' $(if ($LASTEXITCODE -eq 0) { 'ok' } else { 'fail' })
+    & $bash -lc 'cd "$1" && bin/ai-memory-sync sync-if-stale' fleet-sync $posix *>> $log
+    Add-Note 'memsync' $(if ($LASTEXITCODE -eq 0) { 'ok' } else { 'fail' })
+} else {
+    Add-Note 'doctor' 'fail'
+    Add-Note 'memsync' 'fail'
+    Write-Log 'Git Bash not found: cannot run the DeepSeek doctor or memory sync.'
+}
+
+if ($rc -ne 0) {
+    $last = Select-String -LiteralPath $log -Pattern 'STOP|FAIL|Exception|error' | Select-Object -Last 1
+    Complete-Run 'fail' ("installer exited $rc" + $(if ($last) { ': ' + $last.Line.Trim().Substring(0, [Math]::Min(200, $last.Line.Trim().Length)) } else { '' }))
+}
+if ($installed -ne $Target) { Complete-Run 'fail' "installed checkout is at $($installed.Substring(0, [Math]::Min(8, $installed.Length))), not $t8" }
+if ($receipt -ne $Target) { Complete-Run 'fail' "launcher receipt names $receipt, not $t8" }
+Complete-Run 'ok'

@@ -136,11 +136,20 @@ skills,” run the full procedure below.
    `ssh -i ~/.ssh/916-alien -o IdentitiesOnly=yes ai@hetz` (passwordless sudo;
    installed checkout `/worksp/ai-devops`).
    **All hosts:** when Albert asks to update "everywhere", "all machines", or
-   names more than one host, update every development host (edge-dev, edge-dev4,
-   hetz, 4837) in one run: this machine locally, the others over SSH, each by its
-   own OS route, then prove each installed HEAD. Never touch the networking-only
-   hosts (edge-alien, edge-runn-envy, edge-runn-xps). Report any host you could
-   not reach as `Blocked —` with the reason.
+   names more than one host, run `<repo>/bin/ai-fleet-sync` once from any
+   Windows dev machine (Git Bash). It pins one merged SHA (default
+   `origin/main`; `--target SHA` to choose), updates every development host in
+   `config/fleet-hosts.tsv` (edge-dev, edge-dev4, hetz, 4837) in parallel by
+   its own OS route, and prints one line per host with the installed HEAD and
+   the live DeepSeek doctor result. Use `--dry-run` to see each host's checkout
+   and HEAD first; `--hosts a,b` for a subset. Do not hand-build per-host SSH
+   commands: the tool already handles the elevated-SSH junction failure (it
+   runs the Windows installer as an interactive scheduled task), fresh per-SHA
+   candidates and stale-candidate cleanup, `ai@hetz` with the 916-alien key,
+   and finding each checkout from its `ai-task-gates` launcher. It refuses the
+   networking-only hosts (edge-alien, edge-runn-envy, edge-runn-xps). Report
+   any host line that is not `OK` as `Blocked —` with its reason; the host log
+   is `~/.ai-devops-fleet-sync/<sha8>.log` on that host.
 1a. **DeepSeek reviewer = OpenRouter, cheapest reliable provider.** Reviews
    and machine setup reach DeepSeek only through route `deepseek-openrouter`
    (OpenRouter, provider chosen live from the shared-db validated list), never

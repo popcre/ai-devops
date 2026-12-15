@@ -81,6 +81,18 @@ ai-muse implement <name> [--base REF] --prompt TEXT|--prompt-file FILE|stdin
 ai-muse list | show <name> | transcript <name> | reconcile <name> | delete <name> | doctor
 ```
 
+## ai-fleet-sync (`bin/ai-fleet-sync`)
+
+```text
+ai-fleet-sync [--target SHA] [--hosts a,b,...] [--dry-run] [--keep-days N] [--timeout MINUTES]
+```
+
+Updates every development host in `config/fleet-hosts.tsv` to one merged SHA
+(default `origin/main`) in parallel and prints one line per host: `OK`, `WARN`
+(installed, DeepSeek doctor failed), `FAIL`, `BLOCK` (unreachable) or `PLAN`
+(dry run). Exit 0 only when every host is `OK`. Host log:
+`~/.ai-devops-fleet-sync/<sha8>.log` on each host.
+
 ## ai-pr-wait (`bin/ai-pr-wait`)
 
 ```text
