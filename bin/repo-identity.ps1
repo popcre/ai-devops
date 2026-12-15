@@ -151,6 +151,20 @@ function Get-AiDevOpsCloneRoots {
     return $found
 }
 
+# Sibling clones can share a delivery folder. Write and check its union once.
+function Get-AiDevOpsProjectScopeByRoot($Scope, $Roots) {
+    $byRoot = [ordered]@{}
+    foreach ($key in $Scope.Keys) {
+        foreach ($root in $Roots[$key]) {
+            if (-not $root) { continue }
+            $path = [IO.Path]::GetFullPath($root).TrimEnd('\', '/')
+            if (-not $byRoot.Contains($path)) { $byRoot[$path] = @() }
+            $byRoot[$path] = @($byRoot[$path] + $Scope[$key] | Select-Object -Unique)
+        }
+    }
+    return $byRoot
+}
+
 function Get-AiDevOpsProjectDeliveryRoots {
     [CmdletBinding()]
     param(

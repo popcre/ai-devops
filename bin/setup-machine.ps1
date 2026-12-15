@@ -687,7 +687,7 @@ if ($codexExe -and (Test-Path -LiteralPath $codexExe)) {
 
 # Retired everywhere (2026-09-24, owner ruling): still treated as managed so every
 # consumer deletes the entry an earlier run wrote.
-$RetiredMcpServerNames = @("recall-ai")
+$RetiredMcpServerNames = @("recall-ai", "scaledown-migration-agent")
 $ManagedMcpServerNames = @(@($McpServerCatalog.Keys) + $RetiredMcpServerNames)
 # codex-cli is suspended from Claude Code and Claude Desktop (2026-09-17):
 # transcript mining on edge-dev found ~34 real invocations in 1,489 Claude
@@ -1390,8 +1390,21 @@ if (Test-Path -LiteralPath $codexMcpSetup) {
     $CodexMcpServers[$name] = $copy
   }
 
-  # Scoped servers are delivered per repository in 7b and never global.
-  foreach ($name in $McpScopedAll) { $null = $CodexMcpServers.Remove($name) }
+  $removeGlobal = @($McpScopedAll + $RetiredMcpServerNames)
+  foreach ($name in $removeGlobal) { $null = $CodexMcpServers.Remove($name) }
+  # Preserve an existing global entry until every target has project coverage.
+  # Never add a new global Supabase entry.
+  foreach ($key in $McpProjectRoots.Keys) {
+    if ($McpProjectScope[$key] -notcontains 'supabase') { continue }
+    foreach ($root in $McpProjectRoots[$key]) {
+      $config = Join-Path $root '.codex/config.toml'
+      if (-not (Test-Path -LiteralPath $config) -or
+          -not (Select-String -LiteralPath $config -CaseSensitive -Quiet -Pattern '^\s*\[mcp_servers\.(supabase|"supabase"|''supabase'')\]')) {
+        $removeGlobal = @($removeGlobal | Where-Object { $_ -ne 'supabase' })
+        Warn "Keeping any existing global Supabase entry: missing from $config"
+      }
+    }
+  }
   if ($CodexMcpServers.Contains('codex-cli')) {
     $CodexMcpServers['codex-cli']['tool_timeout_sec'] = 3600
     # Parked like chrome-devtools (2026-09-17): mining found no meaningful
@@ -1401,7 +1414,7 @@ if (Test-Path -LiteralPath $codexMcpSetup) {
     $CodexMcpServers['codex-cli']['enabled'] = $false
   }
 
-  & $codexMcpSetup -Servers $CodexMcpServers -RemoveNames @($McpScopedAll + $RetiredMcpServerNames)
+  & $codexMcpSetup -Servers $CodexMcpServers -RemoveNames $removeGlobal
 } else {
   Warn "Missing $codexMcpSetup - Codex MCP server set left as-is."
 }

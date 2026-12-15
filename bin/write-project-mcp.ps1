@@ -342,114 +342,105 @@ if (-not $codeConfig.ContainsKey("projects") -or $null -eq $codeConfig["projects
 }
 $codeDirty = $false
 
-foreach ($key in $Scope.Keys) {
-  $desired = @($Scope[$key])
-  # NOT $roots: PowerShell variables are case-insensitive, so that would
-  # clobber the type-constrained $Roots parameter on the first iteration.
-  # A scope key the caller left out of $Roots (project not cloned here) is
-  # skipped: @($null).Count is 1 in PowerShell, so indexing alone would
-  # iterate once with a null root and die at GetFullPath (#705 live run).
-  $rootList = @()
-  if ($Roots.Contains($key)) { $rootList = @($Roots[$key] | Where-Object { $_ }) }
-  if ($rootList.Count -eq 0) { continue }
-  foreach ($root in $rootList) {
-    $rootPath = [IO.Path]::GetFullPath($root)
-    $codexNames = @($desired | Where-Object { $CodexServers.Contains($_) })
-    if ($codexNames.Count -gt 0) { Write-CodexProjectConfig $rootPath $codexNames }
-    Write-AntigravityProjectPlugin $rootPath $desired
-    Write-ZCodeProjectConfig $rootPath $desired
-    Write-MimoProjectConfig $rootPath $desired
-    $mcpJson = Join-Path $rootPath ".mcp.json"
-    $tracked = Test-McpJsonTracked $rootPath
-    $fileNames = @()
-    if (Test-Path -LiteralPath $mcpJson) {
-      $fileJson = Read-JsonHashtable $mcpJson
-      if ($fileJson -and $fileJson.ContainsKey("mcpServers") -and $fileJson["mcpServers"]) {
-        $fileNames = @($fileJson["mcpServers"].Keys)
-      }
+. (Join-Path $PSScriptRoot "repo-identity.ps1")
+$byRoot = Get-AiDevOpsProjectScopeByRoot $Scope $Roots
+foreach ($rootPath in $byRoot.Keys) {
+  $desired = $byRoot[$rootPath]
+  $codexNames = @($desired | Where-Object { $CodexServers.Contains($_) })
+  if ($codexNames.Count -gt 0) { Write-CodexProjectConfig $rootPath $codexNames }
+  Write-AntigravityProjectPlugin $rootPath $desired
+  Write-ZCodeProjectConfig $rootPath $desired
+  Write-MimoProjectConfig $rootPath $desired
+  $mcpJson = Join-Path $rootPath ".mcp.json"
+  $tracked = Test-McpJsonTracked $rootPath
+  $fileNames = @()
+  if (Test-Path -LiteralPath $mcpJson) {
+    $fileJson = Read-JsonHashtable $mcpJson
+    if ($fileJson -and $fileJson.ContainsKey("mcpServers") -and $fileJson["mcpServers"]) {
+      $fileNames = @($fileJson["mcpServers"].Keys)
     }
+  }
 
-    if (-not $tracked) {
-      # Our file to manage: desired names from the catalog, foreign preserved,
-      # managed-but-out-of-scope removed.
-      $newServers = [ordered]@{}
-      if (Test-Path -LiteralPath $mcpJson) {
-        foreach ($name in $fileNames) {
-          if (-not (Test-ManagedName $name)) { $newServers[$name] = $fileJson["mcpServers"][$name] }
-        }
+  if (-not $tracked) {
+    # Our file to manage: desired names from the catalog, foreign preserved,
+    # managed-but-out-of-scope removed.
+    $newServers = [ordered]@{}
+    if (Test-Path -LiteralPath $mcpJson) {
+      foreach ($name in $fileNames) {
+        if (-not (Test-ManagedName $name)) { $newServers[$name] = $fileJson["mcpServers"][$name] }
       }
-      foreach ($name in $desired) { $newServers[$name] = $Catalog[$name] }
-      $dropped = @($fileNames | Where-Object { (Test-ManagedName $_) -and $desired -notcontains $_ })
-      $added   = @($desired | Where-Object { $fileNames -notcontains $_ })
-      $newJsonText = ((@{ mcpServers = $newServers } | ConvertTo-Json -Depth 12) -replace "`r`n", "`n").TrimEnd() + "`n"
-      $curJsonText = if (Test-Path -LiteralPath $mcpJson) { (Get-Content -Raw -LiteralPath $mcpJson) -replace "`r`n", "`n" } else { $null }
-      if ($curJsonText -eq $newJsonText) {
-        Write-Host "  ok   $rootPath .mcp.json (untracked) already carries $($desired -join ', ')"
-        continue
-      }
-      if ($DryRun) {
-        Write-Host "  plan $rootPath .mcp.json (untracked): +$($added -join ',') -$($dropped -join ',')"
-        continue
-      }
-      $backup = Backup-Path $mcpJson
-      Write-Utf8NoBom $mcpJson $newJsonText
-      Write-Host "  ok   $rootPath .mcp.json (untracked): +$($added -join ', ') -$($dropped -join ', ')"
-      if ($backup) { Write-Host "       prior file kept at $(Split-Path -Leaf $backup)" }
-    } else {
-      # The repository tracks its own .mcp.json: never modify it. Deliver only
-      # the names it lacks through the Claude Code project entry.
-      $missing = @($desired | Where-Object { $fileNames -notcontains $_ })
-      # Claude Code keys projects by the FORWARD-slash path (C:/repos/oracle);
-      # a backslash key is never read. Earlier runs wrote backslash keys, so
-      # managed names are migrated out of that legacy entry (live proof,
-      # 2026-09-24: vercel under the backslash key for C:/repos/oracle never appeared).
-      $entryKey = $rootPath.Replace([string][char]92, '/')
-      if ($entryKey -cne $rootPath -and $codeConfig["projects"].ContainsKey($rootPath)) {
-        $legacy = $codeConfig["projects"][$rootPath]
-        if ($legacy -and $legacy.ContainsKey("mcpServers") -and $legacy["mcpServers"]) {
-          $legacyManaged = @($legacy["mcpServers"].Keys | Where-Object { Test-ManagedName $_ })
-          if ($legacyManaged.Count -gt 0 -and -not $DryRun) {
-            foreach ($name in $legacyManaged) { $null = $legacy["mcpServers"].Remove($name) }
-            if ($legacy["mcpServers"].Count -eq 0) { $null = $legacy.Remove("mcpServers") }
-            if ($legacy.Count -eq 0) { $null = $codeConfig["projects"].Remove($rootPath) }
-            $codeDirty = $true
-            Write-Host "  ok   $rootPath legacy backslash project entry: -$($legacyManaged -join ', ')"
-          }
-        }
-      }
-      $entry = $null
-      if ($codeConfig["projects"].ContainsKey($entryKey) -and $codeConfig["projects"][$entryKey]) {
-        $entry = $codeConfig["projects"][$entryKey]
-      }
-      $entryNames = @()
-      if ($entry -and $entry.ContainsKey("mcpServers") -and $entry["mcpServers"]) {
-        $entryNames = @($entry["mcpServers"].Keys)
-      }
-      # Stale = managed names we previously delivered that are no longer scoped
-      # for this root and are not provided by the tracked file either.
-      $stale = @($entryNames | Where-Object {
-        (Test-ManagedName $_) -and $desired -notcontains $_ -and $fileNames -notcontains $_ })
-      if ($missing.Count -eq 0 -and $stale.Count -eq 0) {
-        Write-Host "  ok   ${rootPath}: tracked .mcp.json already carries $($desired -join ', ')"
-        continue
-      }
-      if ($DryRun) {
-        Write-Host "  plan $rootPath project entry: +$($missing -join ',') -$($stale -join ',')"
-        continue
-      }
-      if (-not $entry) {
-        $entry = @{}
-        $codeConfig["projects"][$entryKey] = $entry
-      }
-      if (-not $entry.ContainsKey("mcpServers") -or $null -eq $entry["mcpServers"]) {
-        $entry["mcpServers"] = @{}
-      }
-      foreach ($name in $stale) { $null = $entry["mcpServers"].Remove($name) }
-      foreach ($name in $missing) { $entry["mcpServers"][$name] = $Catalog[$name] }
-      if ($entry["mcpServers"].Count -eq 0) { $null = $entry.Remove("mcpServers") }
-      $codeDirty = $true
-      Write-Host "  ok   $rootPath project entry: +$($missing -join ', ') -$($stale -join ', ')"
     }
+    foreach ($name in $desired) { $newServers[$name] = $Catalog[$name] }
+    $dropped = @($fileNames | Where-Object { (Test-ManagedName $_) -and $desired -notcontains $_ })
+    $added   = @($desired | Where-Object { $fileNames -notcontains $_ })
+    $newJsonText = ((@{ mcpServers = $newServers } | ConvertTo-Json -Depth 12) -replace "`r`n", "`n").TrimEnd() + "`n"
+    $curJsonText = if (Test-Path -LiteralPath $mcpJson) { (Get-Content -Raw -LiteralPath $mcpJson) -replace "`r`n", "`n" } else { $null }
+    if ($curJsonText -eq $newJsonText) {
+      Write-Host "  ok   $rootPath .mcp.json (untracked) already carries $($desired -join ', ')"
+      continue
+    }
+    if ($DryRun) {
+      Write-Host "  plan $rootPath .mcp.json (untracked): +$($added -join ',') -$($dropped -join ',')"
+      continue
+    }
+    $backup = Backup-Path $mcpJson
+    Write-Utf8NoBom $mcpJson $newJsonText
+    Write-Host "  ok   $rootPath .mcp.json (untracked): +$($added -join ', ') -$($dropped -join ', ')"
+    if ($backup) { Write-Host "       prior file kept at $(Split-Path -Leaf $backup)" }
+  } else {
+    # The repository tracks its own .mcp.json: never modify it. Deliver only
+    # the names it lacks through the Claude Code project entry.
+    $missing = @($desired | Where-Object { $fileNames -notcontains $_ })
+    # Claude Code keys projects by the FORWARD-slash path (C:/repos/oracle);
+    # a backslash key is never read. Earlier runs wrote backslash keys, so
+    # managed names are migrated out of that legacy entry (live proof,
+    # 2026-09-24: vercel under the backslash key for C:/repos/oracle never appeared).
+    $entryKey = $rootPath.Replace([string][char]92, '/')
+    if ($entryKey -cne $rootPath -and $codeConfig["projects"].ContainsKey($rootPath)) {
+      $legacy = $codeConfig["projects"][$rootPath]
+      if ($legacy -and $legacy.ContainsKey("mcpServers") -and $legacy["mcpServers"]) {
+        $legacyManaged = @($legacy["mcpServers"].Keys | Where-Object { Test-ManagedName $_ })
+        if ($legacyManaged.Count -gt 0 -and -not $DryRun) {
+          foreach ($name in $legacyManaged) { $null = $legacy["mcpServers"].Remove($name) }
+          if ($legacy["mcpServers"].Count -eq 0) { $null = $legacy.Remove("mcpServers") }
+          if ($legacy.Count -eq 0) { $null = $codeConfig["projects"].Remove($rootPath) }
+          $codeDirty = $true
+          Write-Host "  ok   $rootPath legacy backslash project entry: -$($legacyManaged -join ', ')"
+        }
+      }
+    }
+    $entry = $null
+    if ($codeConfig["projects"].ContainsKey($entryKey) -and $codeConfig["projects"][$entryKey]) {
+      $entry = $codeConfig["projects"][$entryKey]
+    }
+    $entryNames = @()
+    if ($entry -and $entry.ContainsKey("mcpServers") -and $entry["mcpServers"]) {
+      $entryNames = @($entry["mcpServers"].Keys)
+    }
+    # Stale = managed names we previously delivered that are no longer scoped
+    # for this root and are not provided by the tracked file either.
+    $stale = @($entryNames | Where-Object {
+      (Test-ManagedName $_) -and $desired -notcontains $_ -and $fileNames -notcontains $_ })
+    if ($missing.Count -eq 0 -and $stale.Count -eq 0) {
+      Write-Host "  ok   ${rootPath}: tracked .mcp.json already carries $($desired -join ', ')"
+      continue
+    }
+    if ($DryRun) {
+      Write-Host "  plan $rootPath project entry: +$($missing -join ',') -$($stale -join ',')"
+      continue
+    }
+    if (-not $entry) {
+      $entry = @{}
+      $codeConfig["projects"][$entryKey] = $entry
+    }
+    if (-not $entry.ContainsKey("mcpServers") -or $null -eq $entry["mcpServers"]) {
+      $entry["mcpServers"] = @{}
+    }
+    foreach ($name in $stale) { $null = $entry["mcpServers"].Remove($name) }
+    foreach ($name in $missing) { $entry["mcpServers"][$name] = $Catalog[$name] }
+    if ($entry["mcpServers"].Count -eq 0) { $null = $entry.Remove("mcpServers") }
+    $codeDirty = $true
+    Write-Host "  ok   $rootPath project entry: +$($missing -join ', ') -$($stale -join ', ')"
   }
 }
 

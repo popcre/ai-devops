@@ -134,6 +134,17 @@ sys.path.insert(0, sys.argv[4]); import mcp_policy
 pol = mcp_policy.policy()
 remove = set(pol["scoped"]) | set(pol["retired"])
 servers = {n: d for n, d in json.load(open(catalog_path)).items() if n not in remove}
+# Keep an existing global entry until project delivery covers every target.
+# Do this after filtering the catalog so we never add global Supabase.
+for key, names in pol["scope"].items():
+    if "supabase" not in names:
+        continue
+    for root in mcp_policy.delivery_roots(key):
+        config = os.path.join(root, ".codex", "config.toml")
+        if not os.path.isfile(config) or not re.search(
+                r"""(?m)^\s*\[mcp_servers\.(supabase|"supabase"|'supabase')\]""", open(config).read()):
+            remove.discard("supabase")
+            print("Keeping any existing global Supabase entry: missing from", config)
 if "codex-cli" in servers:
     # Parked on every machine since 2026-09-17; one `enabled` flip restores it.
     servers["codex-cli"].pop("env", None)

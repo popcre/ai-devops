@@ -68,12 +68,13 @@ try {
   # Claude Code reads only the forward-slash project key; the backslash key is
   # the legacy form earlier runs wrote, and its managed names must migrate out.
   $rootCkey = $rootCfull.Replace([string][char]92, '/')
+  $projects = @{ $rootCkey = @{ mcpServers = @{ "railway" = @{ command = "stale-entry" } } } }
+  if ([IO.Path]::DirectorySeparatorChar -eq '\') {
+    $projects[$rootCfull] = @{ mcpServers = @{ "railway" = @{ command = "stale-legacy" }; "own" = @{ command = "foreign" } } }
+  }
   Write-Json $claudeJson @{
     mcpServers = @{ "1password" = @{ command = "x" } }
-    projects = @{
-      $rootCfull = @{ mcpServers = @{ "railway" = @{ command = "stale-legacy" }; "own" = @{ command = "foreign" } } }
-      $rootCkey  = @{ mcpServers = @{ "railway" = @{ command = "stale-entry" } } }
-    }
+    projects = $projects
   }
 
   $scope = [ordered]@{
@@ -103,8 +104,10 @@ try {
   Assert-True (@(Compare-Object $bytesBefore $bytesAfter).Count -eq 0) "C: tracked .mcp.json bytes unchanged"
   $cfg = Read-Json $claudeJson
   $entry = $cfg["projects"][$rootCkey]["mcpServers"]
-  $legacyEntry = $cfg["projects"][$rootCfull]["mcpServers"]
-  Assert-True (@($legacyEntry.Keys) -join "," -eq "own") "C: managed names migrate out of the legacy backslash key, foreign kept"
+  if ([IO.Path]::DirectorySeparatorChar -eq '\') {
+    $legacyEntry = $cfg["projects"][$rootCfull]["mcpServers"]
+    Assert-True (@($legacyEntry.Keys) -join "," -eq "own") "C: managed names migrate out of the legacy backslash key, foreign kept"
+  }
   Assert-True (@($entry.Keys | Sort-Object) -join "," -eq "recall-ai") "C: project entry gains only the missing name and prunes the stale one"
   Assert-True ($cfg["mcpServers"]["1password"]["command"] -eq "x") "C: global mcpServers in claude.json untouched"
   $backups = @(Get-ChildItem -LiteralPath $testRoot -Filter "claude.json.aidevops.*.bak" -ErrorAction SilentlyContinue)
@@ -235,6 +238,14 @@ try {
     -Catalog $catalogF -ClaudeCodeConfig $claudeJson -CodexServers $codexF
   $afterAgy = Get-FileHash -LiteralPath (Join-Path $parentF ".agents\plugins\ai-devops-project-mcp\mcp_config.json")
   Assert-True ($beforeAgy.Hash -eq $afterAgy.Hash) "F: multi-harness rerun is idempotent"
+
+  $catalogF["supabase"] = $codexF["supabase"] = @{ command = "db" }
+  & $writer -Scope ([ordered]@{ backend = @("supabase"); frontend = @("ag-grid") }) `
+    -Roots @{ backend = @($parentF); frontend = @($rootF, $parentF) } `
+    -Catalog $catalogF -ClaudeCodeConfig $claudeJson -CodexServers $codexF
+  $shared = Get-Content -Raw -LiteralPath (Join-Path $parentF ".codex/config.toml")
+  Assert-True ($shared.Contains('"supabase"') -and $shared.Contains('"ag-grid"')) "F: parent keeps both siblings' servers"
+  Assert-True (-not (Get-Content -Raw -LiteralPath (Join-Path $rootF ".codex/config.toml")).Contains('"supabase"')) "F: frontend stays scoped"
 
   # Hand-written files in Antigravity/ZCode/MiMoCode (no marker) are never overwritten
   $rootG = Join-Path $testRoot "gamma-hand"

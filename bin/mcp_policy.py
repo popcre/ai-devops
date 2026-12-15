@@ -293,43 +293,47 @@ def deliver(catalog_path, claude_json, dry):
     cfg = json.load(open(claude_json)) if os.path.exists(claude_json) else {}
     projects = cfg.setdefault("projects", {})
     dirty = False
+    # A shared parent receives the union of its children's servers once.
+    by_root = {}
     for key, names in pol["scope"].items():
         wanted = {n: catalog[n] for n in names if n in catalog}
         roots = delivery_roots(key)
         if not roots:
             print("  skip %s not cloned here; loads nowhere: %s" % (key, ", ".join(names)))
         for root in roots:
-            is_git = _is_git(root)
-            if not is_git:
-                # Non-git parent folder (e.g. ~/repos/dflow_plm): write untracked .mcp.json
-                # directly so Claude Code sessions opened at the parent load it too.
-                mcp_path = os.path.join(root, ".mcp.json")
-                existing = json.load(open(mcp_path)) if os.path.exists(mcp_path) else {}
-                new_servers = {k: v for k, v in (existing.get("mcpServers") or {}).items() if k not in managed}
-                new_servers.update(wanted)
-                existing["mcpServers"] = new_servers  # keep other top-level keys (#2918)
-                _write_if_changed(mcp_path, json.dumps(existing, indent=2) + "\n", dry)
-            entry = projects.setdefault(_project_key(projects, root), {})
-            servers = entry.setdefault("mcpServers", {})
-            before = dict(servers)
-            for n in [n for n in servers if n in managed and n not in wanted]:
-                del servers[n]
-            servers.update(wanted)
-            if servers != before:
-                dirty = True
-            print("  ok %s: %s" % (root, ", ".join(sorted(wanted)) or "(none)"))
-            codex = os.path.join(root, ".codex", "config.toml")
-            if _is_tracked(root, ".codex/config.toml"):
-                print("  skip %s is tracked; left untouched" % codex)
-            elif os.path.exists(codex) and CODEX_MARKER not in open(codex).read():
-                print("  skip %s is hand-written; left untouched" % codex)
-            else:
-                text = "\n".join([CODEX_MARKER, ""] + [l for n in sorted(wanted) for l in _toml_block(n, wanted[n])]).rstrip() + "\n"
-                _write_if_changed(codex, text, dry)
-                _exclude(root, ["/.codex/config.toml"], dry)
-            _deliver_antigravity(root, wanted, dry)
-            _deliver_zcode(root, wanted, dry)
-            _deliver_mimo(root, wanted, dry)
+            by_root.setdefault(root, {}).update(wanted)
+    for root, wanted in by_root.items():
+        is_git = _is_git(root)
+        if not is_git:
+            # Non-git parent folder (e.g. ~/repos/dflow_plm): write untracked .mcp.json
+            # directly so Claude Code sessions opened at the parent load it too.
+            mcp_path = os.path.join(root, ".mcp.json")
+            existing = json.load(open(mcp_path)) if os.path.exists(mcp_path) else {}
+            new_servers = {k: v for k, v in (existing.get("mcpServers") or {}).items() if k not in managed}
+            new_servers.update(wanted)
+            existing["mcpServers"] = new_servers  # keep other top-level keys (#2918)
+            _write_if_changed(mcp_path, json.dumps(existing, indent=2) + "\n", dry)
+        entry = projects.setdefault(_project_key(projects, root), {})
+        servers = entry.setdefault("mcpServers", {})
+        before = dict(servers)
+        for n in [n for n in servers if n in managed and n not in wanted]:
+            del servers[n]
+        servers.update(wanted)
+        if servers != before:
+            dirty = True
+        print("  ok %s: %s" % (root, ", ".join(sorted(wanted)) or "(none)"))
+        codex = os.path.join(root, ".codex", "config.toml")
+        if _is_tracked(root, ".codex/config.toml"):
+            print("  skip %s is tracked; left untouched" % codex)
+        elif os.path.exists(codex) and CODEX_MARKER not in open(codex).read():
+            print("  skip %s is hand-written; left untouched" % codex)
+        else:
+            text = "\n".join([CODEX_MARKER, ""] + [l for n in sorted(wanted) for l in _toml_block(n, wanted[n])]).rstrip() + "\n"
+            _write_if_changed(codex, text, dry)
+            _exclude(root, ["/.codex/config.toml"], dry)
+        _deliver_antigravity(root, wanted, dry)
+        _deliver_zcode(root, wanted, dry)
+        _deliver_mimo(root, wanted, dry)
     if dirty:
         _write(claude_json, json.dumps(cfg, indent=2) + "\n", dry)
 
