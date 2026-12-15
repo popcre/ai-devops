@@ -169,7 +169,7 @@ check "the pending note reaches the job summary" \
 unset GITHUB_STEP_SUMMARY
 
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --accept-pending --require windows-offline)"; RC=$?
-check "pending evidence cannot satisfy required Windows coverage" "test '$RC' -eq 1 && grep -qx 'state=pending' '$GITHUB_OUTPUT'"
+check "pending required Windows coverage is reported pending, never verified" "test '$RC' -eq 0 && tail -1 '$GITHUB_OUTPUT' | grep -qx 'state=pending' && printf '%s' \"\$OUT\" | grep -q 'still pending: windows-offline'"
 
 set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tcompleted\tfailure\n')" ''
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --accept-pending)"; RC=$?

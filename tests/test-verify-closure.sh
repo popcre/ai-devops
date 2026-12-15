@@ -34,7 +34,10 @@ reject() {
 check 'a complete code pull request closes' bash "$TOOL" pull_request success true success success success success success
 check 'a classified prose-only pull request closes with the declared Linux skip' bash "$TOOL" pull_request success false success success skipped success success
 check 'a verified merge group closes without repeating Windows suites' bash "$TOOL" merge_group success true success success success skipped success verified
-for state in pending '' unknown; do
+check 'a merge group with pending evidence reports pending without failing' bash "$TOOL" merge_group success true success success success skipped success pending
+reject 'pending evidence cannot mask failed merge-group Linux verification' bash "$TOOL" merge_group success true success success failure skipped success pending
+reject 'pending evidence cannot mask a failed evidence job' bash "$TOOL" merge_group success true success failure success skipped success pending
+for state in '' unknown; do
   reject "merge group cannot close with evidence state '$state'" bash "$TOOL" merge_group success true success success success skipped success "$state"
 done
 reject 'merge group cannot close without an evidence state' bash "$TOOL" merge_group success true success success success skipped success

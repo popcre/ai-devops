@@ -88,10 +88,16 @@ if [ "$DOC_STATE" != success ]; then
 fi
 
 if [ "$EVENT" = merge_group ]; then
-  if [ "$EVIDENCE_STATE" != verified ]; then
-    echo "verify-closure: merge-group evidence is $EVIDENCE_STATE." >&2
-    exit 1
-  fi
+  case "$EVIDENCE_STATE" in
+    verified) ;;
+    pending)
+      # The queued head's own pull-request run is still going; it reports its
+      # Windows result itself (plan_ci-process-repair.md step 1.1, #2172).
+      echo 'verify-closure: merge-group evidence is pending; the pull-request run reports Windows when it finishes.' ;;
+    *)
+      echo "verify-closure: merge-group evidence is $EVIDENCE_STATE." >&2
+      exit 1 ;;
+  esac
   LINUX_STATE="$(classify_result "$LINUX_RESULT")"
   if [ "$LINUX_STATE" != success ]; then
     echo "verify-closure: merge-group Linux verification did not succeed (state=$LINUX_STATE)." >&2

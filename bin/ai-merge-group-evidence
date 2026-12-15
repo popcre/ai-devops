@@ -34,14 +34,17 @@
 # Missing jobs, failed jobs, unknown paths and code changes remain fail-closed.
 #
 # `--accept-pending` reports a pull-request run that has not finished as
-# "evidence pending" instead of a failure: the note goes to the job summary and
-# the command exits 0 only when no job was required. A failed run and a mismatched commit
+# "evidence pending" instead of a failure: the note goes to the job summary,
+# the state output is `pending` (never `verified`) and the command exits 0.
+# Required jobs are named as still pending; the pull-request run itself reports
+# their result when it finishes (plan_ci-process-repair.md step 1.1; Windows is
+# advisory under owner ruling #2172). A failed run and a mismatched commit
 # still fail with the flag set. Without the flag an unfinished run is never
 # evidence, so direct callers keep the fail-closed exit codes.
 #
 # Exit status:
 #   0  the queued commit carries matching, complete, successful evidence
-#      (or, with --accept-pending and no --require, matching evidence is pending)
+#      (or, with --accept-pending, matching evidence is pending: state=pending)
 #   1  evidence is missing, stale, mismatched, or unsuccessful
 #   2  usage or environment error (never treated as evidence)
 set -uo pipefail
@@ -307,7 +310,9 @@ if [ -z "$RUN_ID" ]; then
       printf '### ai-merge-group-evidence: evidence pending\n\n%s\n' "$PENDING_NOTE" >> "$GITHUB_STEP_SUMMARY"
     fi
     emit_state pending
-    [ "${#REQUIRED_JOBS[@]}" -eq 0 ] || reject "required job evidence is still pending: ${REQUIRED_JOBS[*]}"
+    if [ "${#REQUIRED_JOBS[@]}" -gt 0 ]; then
+      printf 'ai-merge-group-evidence: required job evidence is still pending: %s; the pull-request run reports it\n' "${REQUIRED_JOBS[*]}"
+    fi
     exit 0
   fi
   reject "no usable $WORKFLOW run for head commit $HEAD_SHA"
