@@ -3,12 +3,22 @@ from pathlib import Path
 import hmac
 import sys
 import unittest
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/ci"))
 import edge_wake as wake
 
 
 class DemandTests(unittest.TestCase):
+    def test_only_long_sleepers_reconnect(self):
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "runner.service"
+            self.assertFalse(wake.registration_due(marker, 0))
+            marker.touch()
+            start = marker.stat().st_mtime
+            self.assertFalse(wake.registration_due(marker, start + 6 * 86400))
+            self.assertTrue(wake.registration_due(marker, start + 10 * 86400))
+
     def test_inventory(self):
         pools = wake.inventory()
         self.assertEqual(len(pools), 26)

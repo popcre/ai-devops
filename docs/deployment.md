@@ -31,16 +31,24 @@ is no cloud release, container, or CI/CD. Canonical guide:
   together under /opt/edge-wake. Keep the existing runners enabled. Install
   edge-wake.service (system user edge-wake) and edge-wake-tunnel.service
   as system units and edge-wake-control.service as an ai user unit.
+  Put tools/ci/90-edge-wake.conf in each managed user unit's .service.d
+  directory and reload the user manager before starting the controller.
+  Without the override the old listener can leave a stale GitHub session.
   The dedicated tunnel forwards only /wake to localhost port 19837.
   Provision /etc/edge-wake/{key,tunnel} root-only from the runner wake
   signing key in 1Password and the dedicated Cloudflare tunnel respectively.
   Subscribe each managed repository to signed workflow_run and workflow_job
   events. Add lowercase repository names to /opt/edge-wake/enabled only
   after signed ping delivery. A missing signal keeps the pool online.
+  Install edge-wake-archive.service and its timer under the same user.
+  The archived HiClaw project cannot receive hooks. Check its archive
+  flag every 15 minutes and restore service if reopened or proof expires.
   The controller starts each repository's group on demand and waits five
-  idle minutes after activity. Keep the installed housekeeping script in
+  idle minutes after activity. After 7-10 continuous days asleep a group
+  reconnects briefly to avoid GitHub removing registrations at 14 days.
+  Keep the installed housekeeping script in
   sync. To roll back, disable and stop the user controller first (restores
-  all managed services), verify listeners, then retire hooks and transport.
+  all managed services), verify listeners, then retire timer, hooks and transport.
 
 For the dated edge-dev3 HTS continuation, see the
 [visible maintenance-route feasibility record](verification/hts-maintenance-route-feasibility-20261011.md).

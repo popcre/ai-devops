@@ -3,6 +3,7 @@
 
 import json
 import time
+from fnmatch import fnmatchcase
 import subprocess
 from collections import defaultdict
 from pathlib import Path
@@ -16,9 +17,11 @@ def systemctl(scope, *args):
 
 def services(scope):
     patterns = ("actions-runner-*.service", "actions.runner.*.service")
-    installed = systemctl(scope, "list-unit-files", *patterns)
+    # systemd 255 exits 1 on an empty filtered list (normal for system scope).
+    installed = systemctl(scope, "list-unit-files", "--type=service")
     loaded = systemctl(scope, "list-units", "--plain", "--all", *patterns)
-    units = sorted({line.split()[0] for line in (installed + loaded).splitlines() if line.strip()})
+    units = sorted({line.split()[0] for line in (installed + loaded).splitlines()
+                    if line.strip() and any(fnmatchcase(line.split()[0], p) for p in patterns)})
     if units:
         properties = "Id,LoadState,ActiveState,SubState,WorkingDirectory,NRestarts"
         output = systemctl(scope, "show", "--all", f"--property={properties}", *units)

@@ -14,6 +14,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parent
 SIGNALS = Path("/var/lib/edge-wake")
 STATE = Path.home() / ".cache/edge-wake"
+ARCHIVED = "u2giants/hiclaw"
 # Seven-day worker counts, 2026-12-14. Shared-db (four) and Oracle docker
 # are outside the route list and never controlled here.
 WARM = {"u2giants/popdam3", "popcre/designflow-backend", "popcre/designflow-frontend"}
@@ -85,7 +86,9 @@ def serve():
 
 
 def ctl(*args):
-    return subprocess.check_output(["systemctl", "--user", *args], text=True, timeout=15)
+    env = os.environ.copy()
+    env.pop("NOTIFY_SOCKET", None)
+    return subprocess.check_output(["systemctl", "--user", *args], text=True, timeout=15, env=env)
 
 
 def healthy():
@@ -113,8 +116,29 @@ def wanted(signal, enabled, now, busy, ok, last):
     return now - last < 300
 
 
+def registration_due(marker, now):
+    # GitHub removes persistent runners after 14 days offline. Spread brief
+    # reconnects over days 7-10, only for continuously sleeping registrations.
+    offset = int.from_bytes(hashlib.sha256(marker.name.encode()).digest()[:4], "big")
+    return marker.exists() and now - marker.stat().st_mtime >= 7 * 86400 + offset % (3 * 86400)
+
+
+def archive():
+    STATE.mkdir(parents=True, exist_ok=True)
+    flag = STATE / "archived"
+    result = subprocess.check_output(
+        ["/worksp/ai-devops/bin/ai-gh", "api", "repos/" + ARCHIVED, "--jq", ".archived"],
+        text=True, timeout=100)
+    if result.strip() == "true":
+        flag.touch()
+    else:
+        flag.unlink(missing_ok=True)
+
+
 def control():
     repos = inventory()
+    safe = {unit for units in repos.values() for unit in units
+            if (Path.home() / ".config/systemd/user" / (unit + ".d") / "90-edge-wake.conf").is_file()}
     STATE.mkdir(parents=True, exist_ok=True)
     last = {}
     previous = None
@@ -128,14 +152,18 @@ def control():
         start, stop = [], []
         for repo, units in repos.items():
             signal = SIGNALS / repo.replace("/", "_")
+            if repo == ARCHIVED:
+                signal = STATE / "archived"
             stamp = signal.stat().st_mtime if signal.exists() else None
-            if busy.intersection(units):
+            if busy.intersection(units) or any(registration_due(STATE / u, now) for u in units):
                 last[repo] = now
             run = wanted(stamp, repo in enabled, now, bool(busy.intersection(units)),
                          ok, last.setdefault(repo, now - 240))
+            if repo == ARCHIVED and stamp is not None and 0 <= now - stamp < 1800:
+                run = bool(busy.intersection(units)) or now - last[repo] < 300 or not ok
             for unit in units:
                 marker = STATE / unit
-                if run:
+                if run or unit not in safe:
                     marker.unlink(missing_ok=True)
                     if unit not in active:
                         start.append(unit)
@@ -165,4 +193,4 @@ def restore():
 
 
 if __name__ == "__main__":
-    {"serve": serve, "control": control, "restore": restore}[sys.argv[1]]()
+    {"serve": serve, "control": control, "restore": restore, "archive": archive}[sys.argv[1]]()
