@@ -261,5 +261,14 @@ wmi_block="$(sed -n '/No desktop session to run in/,/started=wmi/p' "$root/bin/a
 expect "elevated start uses admin-only folder" has "$wmi_block" "ProgramFiles"
 expect "elevated start rewrites the script path" has "$wmi_block" 'cmd = Join-Path ..p'
 
+# ---------- #3548: a symlinked launcher still finds the checkout's fleet config ----------
+mkdir -p "$work/linkbin"
+if ln -s "$(cd "$root" && pwd)/bin/ai-fleet-sync" "$work/linkbin/ai-fleet-sync" 2>/dev/null && [ -L "$work/linkbin/ai-fleet-sync" ]; then
+  out="$(AI_FLEET_SSH=false bash "$work/linkbin/ai-fleet-sync" --hosts nosuch --dry-run 2>&1)"
+  if has "$out" 'no hosts in|fleet-hosts.tsv: No such'; then bad "symlinked launcher finds fleet config: $out"; else ok "symlinked launcher finds fleet config"; fi
+else
+  skip "symlinks unavailable"
+fi
+
 echo "test-ai-fleet-sync: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
