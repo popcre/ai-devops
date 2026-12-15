@@ -599,10 +599,12 @@ another user's bus or the user-scoped private-memory hub. Gate state is
 universe and rewrites `/etc/ai-devops/install-manifest.tsv` owned by root.
 
 If the private memory seed refuses an oversized navigation index, the current
-toolkit's `ai-memory-sync compact-index <project>` can normalize the published
-index's link separators. The private hub transaction preserves link labels,
-targets, descriptions, and fact files, and runs the same secret and index
-health checks. Retry the pinned install after the private transaction succeeds.
+toolkit's `ai-memory-sync compact-index <project>` compacts the published
+index: it normalizes link separators, drops filler descriptions, trims
+cut-off descriptions, and folds machine-copy entries onto their plain entry.
+Every link target and fact file is kept, and the same secret and index health
+checks run. A normal sync does this automatically for any hub index over the
+cap before the health gate. Retry the pinned install after the private transaction succeeds.
 
 If the installed Linux manifest names an older source SHA than the live clean
 checkout, the independent exact-head report must explicitly name

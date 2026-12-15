@@ -124,16 +124,29 @@ compact_index() {
     fail "portable navigation index must be a regular file inside the hub"
   git -C "$HUB" ls-files --error-unmatch -- "memory/$project/MEMORY.md" >/dev/null ||
     fail "portable navigation index must be tracked"
-  candidate="$(mktemp "$index.compact.XXXXXX")" || fail "could not reserve index candidate"
-  # Retain every label, relative link and description. Only the Markdown
-  # separator between the link and its description becomes a colon and space.
-  if ! cp -p "$index" "$candidate" ||
-     ! sed -E 's/^(- \[[^]]+\]\([A-Za-z0-9_.-]+\.md\)) (-|—|–) ([^[:space:]])/\1: \3/' \
-       "$index" > "$candidate" ||
-     ! mv -f "$candidate" "$index"; then
-    rm -f "$candidate"
+  AI_MEMORY_HUB_ROOT="$HUB" bash "$SYNC" compact-index "$index" >/dev/null ||
     fail "could not compact portable navigation index"
-  fi
+}
+
+# An index over the health cap is compacted before the gate (filler, cut-off
+# descriptions, machine-copy lines folded onto their plain entry), keeping
+# every link target. Before this, one project crossing 12KB with filler
+# refused the whole upload for every project until someone shortened it by
+# hand (dflow-plm, 2026-12-15). The cap itself is unchanged: an index still
+# over it after compaction fails the gate exactly as before.
+INDEX_MAX_BYTES=12288
+INDEX_MAX_LINES=200
+compact_oversized_indexes() {
+  local index bytes lines
+  for index in "$HUB"/memory/*/MEMORY.md; do
+    [[ -f "$index" && ! -L "$index" ]] || continue
+    bytes="$(wc -c < "$index" | tr -d ' ')"
+    lines="$(wc -l < "$index" | tr -d ' ')"
+    (( bytes > INDEX_MAX_BYTES || lines > INDEX_MAX_LINES )) || continue
+    AI_MEMORY_HUB_ROOT="$HUB" bash "$SYNC" compact-index "$index" >/dev/null ||
+      fail "could not compact oversized index $index"
+    log "compacted oversized index ${index#"$HUB"/} from $bytes to $(wc -c < "$index" | tr -d ' ') bytes"
+  done
 }
 
 canonical_remote() {
@@ -331,6 +344,7 @@ if ((${#hits[@]})); then
   exit 1
 fi
 
+compact_oversized_indexes
 bash "$HEALTH" --repo-root "$HUB" --hub-only --coverage-only --ignore-sync-state >/dev/null ||
   fail "private hub health rejected the outgoing union"
 
