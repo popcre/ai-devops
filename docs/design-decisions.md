@@ -318,6 +318,13 @@ Matching by line text recreates the re-growth. The hub's wording must stay
 authoritative for any target it lists. Health-gate limits (12KB / 200 lines)
 and the secret-pattern and privacy checks stay as they are.
 
+An index over those limits is compacted in the hub before the health gate
+(filler and cut-off descriptions dropped, `name--host.md` entries folded onto
+the `name.md` entry as ` [+host](name--host.md)`), keeping every link target.
+The merge counts every target on a hub line as listed, so folded machine copies
+are never re-added as their own lines. Only an index still over the limits
+after that fails the gate (2026-12-15).
+
 ## Routine memory sync runs at most once a day
 
 Looks like:

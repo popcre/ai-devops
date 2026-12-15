@@ -166,6 +166,167 @@ prune_empty_sections() {
   mv -f "$tmp" "$index"
 }
 
+# Remove one memory target from an index. A line whose own (first) target is
+# the name is dropped; a fork link folded onto another entry (" [+host](name)")
+# is cut out of that line, so forgetting a machine copy never drops the plain
+# entry it was folded onto.
+drop_index_target() {
+  local index="$1" name="$2" tmp
+  [[ -f "$index" ]] || return 0
+  tmp="$index.tombstone.$$"
+  awk -v name="$name" '
+    {
+      line = $0; sub(/\r$/, "", line)
+      needle = "(" name ")"
+      if (index(line, needle) == 0) { print; next }
+      if (match(line, /\]\([^)]+\)/) && substr(line, RSTART + 2, RLENGTH - 3) == name) next
+      folded = " \\[\\+[^]]*\\]\\(" name "\\)"
+      gsub(/\./, "\\.", folded)
+      gsub(folded, "", line)
+      if (index(line, needle) == 0) print line
+    }
+  ' "$index" > "$tmp" || { rm -f "$tmp"; return 1; }
+  mv -f "$tmp" "$index"
+}
+
+# Shrink an index without losing a single link target. Used by
+# `ai-memory-sync compact-index` and automatically on any hub index over the
+# health cap before the gate runs, so filler from lossless syncs never blocks
+# every project's upload again (2026-12-15: dflow-plm blocked edge-dev4).
+#   - " - ", " — " and " – " separators become ": ".
+#   - Filler descriptions written by older coverage passes ("Portable fact."
+#     and "Portable fact preserved by lossless sync.") are dropped.
+#   - A description visibly cut off ("…", "...", a trailing comma or arrow,
+#     or a dangling little word) is trimmed back to its last complete clause,
+#     or to the words before the dangling tail.
+#   - A machine copy entry (name--host.md) is folded onto the plain entry for
+#     name.md as " [+host](name--host.md)" when that entry exists.
+#   - A repeated entry for the same target keeps only the first line.
+# Non-entry lines are kept as they are. Mode "fold" only folds machine copies
+# and drops repeats, leaving every description untouched (coverage pass).
+compact_memory_index() {
+  local index="$1" mode="${2:-full}" tmp
+  [[ -f "$index" ]] || return 0
+  [[ "$DRY_RUN" == "--dry-run" ]] && return 0
+  tmp="$index.merge.$$"
+  awk -v mode="$mode" '
+    function first_target(line) {
+      if (line !~ /^- \[.*\]\(/) return ""
+      if (!match(line, /\]\([^)]+\)/)) return ""
+      return substr(line, RSTART + 2, RLENGTH - 3)
+    }
+    function fork_base(t,  p) {
+      p = index(t, "--")
+      if (p <= 1 || t !~ /\.md$/) return ""
+      return substr(t, 1, p - 1) ".md"
+    }
+    function fork_label(t,  p) {
+      p = index(t, "--")
+      return substr(t, p + 2, length(t) - p - 4)
+    }
+    function rtrim(s) { sub(/[ \t]+$/, "", s); return s }
+    function is_dangling(w) {
+      w = tolower(w)
+      return w ~ /^(a|an|the|to|of|for|with|and|or|but|before|after|by|from|than|into|via|whose|which)$/
+    }
+    function trim_cut(d,  cut, n, i, best, words, k, out) {
+      d = rtrim(d)
+      cut = 0
+      if (d ~ /(…|\.\.\.)$/) { cut = 1; sub(/(…|\.\.\.)$/, "", d); d = rtrim(d) }
+      if (d ~ /(,|;|:|→|->|—|–| -)$/) cut = 1
+      n = split(d, words, " ")
+      if (n > 0 && is_dangling(words[n])) cut = 1
+      if (!cut) return d
+      # Last complete clause: up to the last "; " or ". ".
+      best = 0
+      for (i = length(d) - 1; i > 1; i--) {
+        if (substr(d, i, 2) == "; " || substr(d, i, 2) == ". ") { best = i; break }
+      }
+      if (best > 0) {
+        out = substr(d, 1, best - 1)
+        if (substr(d, best, 1) == ".") out = out "."
+        return rtrim(out)
+      }
+      # Otherwise drop the dangling tail: trailing marks and little words.
+      for (;;) {
+        sub(/[ \t]*(,|;|:|→|->|—|–|-)$/, "", d)
+        n = split(d, words, " ")
+        if (n > 0 && is_dangling(words[n])) {
+          out = ""
+          for (k = 1; k < n; k++) out = out (k > 1 ? " " : "") words[k]
+          d = out
+          continue
+        }
+        break
+      }
+      n = split(d, words, " ")
+      return (n >= 2 ? d : "")
+    }
+    function compact_line(line,  link, desc) {
+      if (!match(line, /^- \[[^]]+\]\([^)]+\)/)) return line
+      link = substr(line, 1, RLENGTH)
+      desc = substr(line, RLENGTH + 1)
+      if (desc == "" ) return link
+      # Keep folded fork links that follow the main link.
+      while (match(desc, /^ \[\+[^]]*\]\([^)]+\)/)) {
+        link = link substr(desc, 1, RLENGTH)
+        desc = substr(desc, RLENGTH + 1)
+      }
+      if (desc ~ /^ (-|—|–) / ) sub(/^ (-|—|–) /, ": ", desc)
+      if (desc !~ /^: /) return link desc
+      desc = substr(desc, 3)
+      if (desc ~ /^[ \t]*Portable fact( preserved by lossless sync)?\.?[ \t]*$/) desc = ""
+      desc = trim_cut(desc)
+      return (desc == "" ? link : link ": " desc)
+    }
+    FNR == NR {
+      value = $0; sub(/\r$/, "", value)
+      t = first_target(value)
+      if (t != "" && fork_base(t) == "") plain[t] = 1
+      next
+    }
+    {
+      value = $0; sub(/\r$/, "", value)
+      t = first_target(value)
+      if (t == "") { lines[++n] = value; owner[n] = ""; next }
+      if (t in listed) next
+      listed[t] = 1
+      b = fork_base(t)
+      if (b != "" && (b in plain)) {
+        fold[b] = fold[b] " [+" fork_label(t) "](" t ")"
+        next
+      }
+      lines[++n] = (mode == "fold" ? value : compact_line(value))
+      owner[n] = t
+    }
+    END {
+      for (i = 1; i <= n; i++) {
+        line = lines[i]
+        t = owner[i]
+        if (t != "" && (t in fold)) {
+          extra = ""
+          m = split(substr(fold[t], 2), parts, " ")
+          for (j = 1; j <= m; j++) {
+            if (!match(parts[j], /\]\([^)]+\)/)) continue
+            if (index(line, substr(parts[j], RSTART + 1)) == 0) extra = extra " " parts[j]
+          }
+          if (extra != "") {
+            if (match(line, /^- \[[^]]+\]\([^)]+\)( \[\+[^]]*\]\([^)]+\))*/)) {
+              line = substr(line, 1, RLENGTH) extra substr(line, RLENGTH + 1)
+            } else {
+              line = line extra
+            }
+          }
+        }
+        print line
+      }
+    }
+  ' "$index" "$index" > "$tmp" || { rm -f "$tmp"; return 1; }
+  if ! prune_empty_sections "$tmp"; then rm -f "$tmp"; return 1; fi
+  if same_text_ignoring_cr "$tmp" "$index"; then rm -f "$tmp"; return 0; fi
+  mv -f "$tmp" "$index"
+}
+
 # MEMORY.md is a recall index written independently by every machine. Entries
 # merge by TARGET FILE, not by line text: one index line per memory file. When
 # the hub already lists a target the hub's line wins, and a machine's differently
@@ -249,7 +410,13 @@ merge_memory_index() {
     FILENAME == ARGV[1] {
       value = $0; sub(/\r$/, "", value)
       target = entry_target(value)
-      if (target != "") seen[target] = 1
+      if (target == "") next
+      # A compacted entry also lists folded machine copies; each is covered.
+      rest = value
+      while (match(rest, /\]\([^)]+\)/)) {
+        seen[substr(rest, RSTART + 2, RLENGTH - 3)] = 1
+        rest = substr(rest, RSTART + RLENGTH)
+      }
       next
     }
     {
@@ -401,16 +568,19 @@ ensure_index_coverage() {
         if [[ "$added" -eq 0 ]] && ! section_header_present "$index" "## Recovered union entries"; then
           printf '\n## Recovered union entries\n\n' >> "$index"
         fi
-        printf -- '- [%s](%s): Portable fact preserved by lossless sync.\n' "${base%.md}" "$base" >> "$index"
+        printf -- '- [%s](%s)\n' "${base%.md}" "$base" >> "$index"
       fi
       added=$((added+1))
     fi
   done
+  # A machine copy (name--host.md) rides on the plain entry, not its own line.
+  [[ "$added" -eq 0 ]] || compact_memory_index "$index" fold
   prune_empty_sections "$index"
 }
 
 usage() {
   echo "usage: ai-sync-memory {push|pull} [--dry-run]" >&2
+  echo "       ai-sync-memory compact-index <MEMORY.md>" >&2
   echo "       ai-sync-memory forget <project> <file.md> \"<reason>\"" >&2
   echo "       ai-sync-memory replace <project> <name.md> <new-text-file> [--dry-run]" >&2
   exit 2
@@ -553,9 +723,7 @@ apply_tombstones() {
     fi
     index="$dir/MEMORY.md"
     if [[ -f "$index" && "$DRY_RUN" != "--dry-run" ]]; then
-      tmp="$index.tombstone.$$"
-      awk -v needle="($name)" 'index($0, needle) == 0' "$index" > "$tmp"
-      mv -f "$tmp" "$index"
+      drop_index_target "$index" "$name"
     fi
   done < <(tombstoned_names "$forget")
   prune_empty_sections "$dir/MEMORY.md"
@@ -787,17 +955,20 @@ case "$DIRECTION" in
     [[ -e "$dest/$file" ]] && rm -f "$dest/$file" && echo "  removed memory/$proj/$file from the hub"
     index="$dest/MEMORY.md"
     if [[ -f "$index" ]]; then
-      tmp="$index.tombstone.$$"
-      if ! awk -v needle="($file)" 'index($0, needle) == 0' "$index" > "$tmp"; then
-        rm -f "$tmp"
+      if ! drop_index_target "$index" "$file"; then
         echo "Could not remove $file from memory/$proj/MEMORY.md" >&2
         exit 1
       fi
-      mv -f "$tmp" "$index"
       prune_empty_sections "$index"
     fi
     echo "  tombstoned $file in memory/$proj — every machine drops it on its next pull."
     echo "  The ai-memory-sync parent commits and pushes this private-hub change; direct inner-tool use leaves it for explicit private-hub review."
+    ;;
+  compact-index)
+    # ai-sync-memory compact-index <index-file>
+    [[ -n "${2:-}" && -f "$2" ]] || { echo "usage: ai-sync-memory compact-index <MEMORY.md>" >&2; exit 2; }
+    DRY_RUN=""
+    compact_memory_index "$2" || { echo "Could not compact $2" >&2; exit 1; }
     ;;
   replace)
     # ai-sync-memory replace <project> <name.md> <new-text-file> [--dry-run]

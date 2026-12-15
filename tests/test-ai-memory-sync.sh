@@ -97,7 +97,7 @@ cat >> "$TMP/compact.expected" <<'EOF'
 ## Local entries preserved during migration
 
 - [local](local.md): local fact.
-- [orphan](orphan.md): Portable fact preserved by lossless sync.
+- [orphan](orphan.md)
 EOF
 compact_hub sync > "$TMP/compact.out"
 git --git-dir="$COMPACT_REMOTE" show main:memory/sample/MEMORY.md > "$TMP/compact.actual"
@@ -688,6 +688,95 @@ if git -C "$HUB_A" cat-file -e origin/main:memory/sample/leaky.md 2>/dev/null; t
   fail "the note with a bare token reached the remote hub"
 fi
 rm -f "$CLAUDE_A/projects/C--repos-sample/memory/leaky.md"
+
+# An index that crosses the 12KB cap only because of filler is compacted before
+# the health gate, so one project no longer refuses the whole upload
+# (dflow-plm, 2026-12-15). Every link target survives, machine copies fold onto
+# their plain entry, and a re-sync does not bring the filler or fork lines back.
+FILL_REMOTE="$TMP/fill-private.git"
+FILL_SEED="$TMP/fill-seed"
+FILL_CLAUDE="$TMP/fill-claude"
+FILL_HUB="$TMP/fill-hub"
+git init -q --bare "$FILL_REMOTE"
+git init -q "$FILL_SEED"
+git -C "$FILL_SEED" config user.name test
+git -C "$FILL_SEED" config user.email test@example.invalid
+fill_dir="$FILL_SEED/memory/filler"
+mkdir -p "$fill_dir"
+{
+  printf '# Memory index - filler\n\n'
+  for i in $(seq -w 1 150); do
+    printf -- '- [note-%s](note-%s.md): Portable fact preserved by lossless sync.\n' "$i" "$i"
+    printf 'fact %s\n' "$i" > "$fill_dir/note-$i.md"
+  done
+  printf -- '- [cut](cut.md) — a description that was cut off before the end of its…\n'
+  printf -- '- [keep](keep.md): owner ruling; never shortened\n'
+} > "$fill_dir/MEMORY.md"
+printf 'cut fact\n' > "$fill_dir/cut.md"
+printf 'keep fact\n' > "$fill_dir/keep.md"
+git -C "$FILL_SEED" add memory
+git -C "$FILL_SEED" commit -qm seed
+git -C "$FILL_SEED" branch -M main
+git -C "$FILL_SEED" remote add origin "$FILL_REMOTE"
+git -C "$FILL_SEED" push -q -u origin main
+git --git-dir="$FILL_REMOTE" symbolic-ref HEAD refs/heads/main
+fill_machine="$FILL_CLAUDE/projects/C--repos-filler/memory"
+mkdir -p "$fill_machine" "$FILL_CLAUDE/skills"
+cp "$fill_dir"/*.md "$fill_machine/"
+# A diverging note-001 and 25 new notes push the union past 12KB.
+printf 'fact 001 as this machine knows it\n' > "$fill_machine/note-001.md"
+for i in $(seq -w 1 25); do
+  printf -- '- [extra-%s](extra-%s.md): Portable fact preserved by lossless sync.\n' "$i" "$i" >> "$fill_machine/MEMORY.md"
+  printf 'extra %s\n' "$i" > "$fill_machine/extra-$i.md"
+done
+sync_fill() {
+  HOME="$HOME_A" CLAUDE_HOME="$FILL_CLAUDE" \
+  AI_MEMORY_TEST_MODE=1 AI_MEMORY_TEST_PRIVATE=1 \
+  AI_MEMORY_TOOL_ROOT="$ROOT" AI_MEMORY_REMOTE="$FILL_REMOTE" \
+  AI_MEMORY_HUB="$FILL_HUB" AI_MEMORY_LOG="$TMP/fill.log" \
+  AI_MEMORY_STAMP="$TMP/fill.stamp" \
+    bash "$ROOT/bin/ai-memory-sync" "$@"
+}
+# Without compaction this union is over the cap (the precondition of the bug).
+{ cat "$fill_dir/MEMORY.md"; printf '\n## Local entries preserved during migration\n\n'
+  for i in $(seq -w 1 25); do printf -- '- [extra-%s](extra-%s.md): Portable fact preserved by lossless sync.\n' "$i" "$i"; done
+  printf -- '- [note-001--machine](note-001--machine.md): Portable fact preserved by lossless sync.\n'
+} > "$TMP/fill-uncompacted.md"
+(( $(wc -c < "$TMP/fill-uncompacted.md") > 12288 )) ||
+  fail "filler fixture does not cross the 12KB cap"
+sync_fill sync > "$TMP/fill.out" 2>&1 ||
+  fail "a union over 12KB only because of filler still blocked the sync: $(tail -3 "$TMP/fill.out")"
+grep -Fq 'compacted oversized index memory/filler/MEMORY.md' "$TMP/fill.log" ||
+  fail "the oversized index was not compacted before the health gate"
+git --git-dir="$FILL_REMOTE" show main:memory/filler/MEMORY.md > "$TMP/fill.actual"
+(( $(wc -c < "$TMP/fill.actual") <= 12288 )) || fail "compacted index is still over the cap"
+! grep -Fq 'Portable fact' "$TMP/fill.actual" || fail "filler descriptions survived compaction"
+grep -Fxq -- '- [keep](keep.md): owner ruling; never shortened' "$TMP/fill.actual" ||
+  fail "compaction changed a complete description"
+grep -Fxq -- '- [cut](cut.md)' "$TMP/fill.actual" ||
+  fail "a cut-off description was not dropped: $(grep -F '(cut.md)' "$TMP/fill.actual")"
+git --git-dir="$FILL_REMOTE" ls-tree --name-only main memory/filler/ |
+  sed 's#^memory/filler/##' | grep -v '^MEMORY.md$' | sort > "$TMP/fill.files"
+for f in $(cat "$TMP/fill.files"); do
+  grep -Fq "($f)" "$TMP/fill.actual" || fail "compaction lost the index target $f"
+done
+fork="$(grep -E '^note-001--.+\.md$' "$TMP/fill.files" | head -1)"
+[[ -n "$fork" ]] || fail "fixture did not produce a machine copy of note-001"
+grep -Eq "^- \[note-001\]\(note-001\.md\) \[\+[^]]+\]\($fork\)$" "$TMP/fill.actual" ||
+  fail "machine copy was not folded onto the plain entry: $(grep -F 'note-001' "$TMP/fill.actual")"
+! grep -Eq "^- \[[^]]*\]\($fork\)" "$TMP/fill.actual" ||
+  fail "machine copy kept its own index line"
+fill_head="$(git --git-dir="$FILL_REMOTE" rev-parse main)"
+sync_fill sync > "$TMP/fill.out" 2>&1 || fail "second filler sync failed: $(tail -3 "$TMP/fill.out")"
+[[ "$(git --git-dir="$FILL_REMOTE" rev-parse main)" == "$fill_head" ]] ||
+  fail "filler or fork lines grew back on the next sync"
+grep -Fq "($fork)" "$fill_machine/MEMORY.md" || fail "machine index lost the folded machine copy"
+# Forgetting the machine copy removes only its folded link, never the plain entry.
+sync_fill forget filler "$fork" "test: twin reconciled" > "$TMP/fill.out" 2>&1 ||
+  fail "forgetting a folded machine copy failed: $(tail -3 "$TMP/fill.out")"
+git --git-dir="$FILL_REMOTE" show main:memory/filler/MEMORY.md > "$TMP/fill.actual"
+grep -Fxq -- '- [note-001](note-001.md)' "$TMP/fill.actual" ||
+  fail "forgetting a machine copy damaged the plain entry: $(grep -F 'note-001' "$TMP/fill.actual")"
 
 bash -n "$ROOT/bin/ai-memory-sync"
 bash -n "$ROOT/bin/ai-sync-memory"
