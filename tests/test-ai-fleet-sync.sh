@@ -152,8 +152,21 @@ expect "unrelated folder kept" [ -d "$repos/other-old" ]
 expect "fresh candidate removed after the run" [ -z "$(ls -d "$repos"/ai-devops-fleet-* 2>/dev/null)" ]
 expect "host log written" [ -s "$home/.ai-devops-fleet-sync"/*/"${B:0:8}.log" ]
 
-out="$(run_fleet --target "$B")"; rc=$?
+# Simulate a denied listing even when the test user can read every directory.
+mkdir "$work/deny"
+cat > "$work/deny/ls" <<'EOF'
+#!/usr/bin/env bash
+if [[ ${@: -1} == */ai-devops-rcand-wt/.git/worktrees ]]; then
+  touch "$HOME/list-denied"
+  exit 2
+fi
+exec /bin/ls "$@"
+EOF
+chmod +x "$work/deny/ls"
+out="$(PATH="$work/deny:$PATH" run_fleet --target "$B")"; rc=$?
 expect "rerun exits 0" [ "$rc" = 0 ]
+expect "linux listing failed" [ -f "$home/list-denied" ]
+expect "linux kept linked history after listing failure" git -C "$work/linked-wt" cat-file -e HEAD
 expect "rerun says already at target" has "$out" "testlinux +OK +${B:0:8} already at target"
 expect "reruns use separate results" [ "$(find "$home/.ai-devops-fleet-sync" -name '*.result' | wc -l)" -eq 2 ]
 mv "$work/manifest" "$work/saved"
@@ -181,6 +194,32 @@ git -C "$src" push -q origin side 2>/dev/null; git -C "$orch" fetch -q origin si
 out="$(run_fleet --target "$(git -C "$src" rev-parse HEAD)")"; rc=$?
 expect "unmerged target refused with exit 2" [ "$rc" = 2 ]
 expect "unmerged target refusal is explicit" has "$out" 'not merged into origin/main'
+
+# Exercise Windows cleanup under PowerShell on either OS.
+if command -v pwsh >/dev/null 2>&1; then
+  cat > "$work/deny-list.ps1" <<'EOF'
+param($HostScript, $Repo, $Target, $State)
+function Get-ChildItem {
+    [CmdletBinding()]
+    param($LiteralPath, [switch]$Directory, [switch]$Force)
+    if ($LiteralPath -like '*rcand-wt*worktrees') {
+        New-Item -ItemType File -Path (Join-Path $State 'list-denied') | Out-Null
+        Write-Error 'Access denied'
+        return
+    }
+    Microsoft.PowerShell.Management\Get-ChildItem @PSBoundParameters
+}
+$env:USERPROFILE = $PSScriptRoot
+& $HostScript -RepoPath $Repo -Target $Target -StateDir $State
+EOF
+  mkdir -p "$work/.local/bin"
+  printf '# source-sha=%s\n' "$B" > "$work/.local/bin/ai-task-gates"
+  pwsh -NoProfile -ExecutionPolicy Bypass -File "$work/deny-list.ps1" "$root/tools/fleet-sync/windows-host.ps1" \
+    "$R" "$B" "$work/deny-state" 2>"$work/deny-list.log"
+  expect "windows listing failed" [ -f "$work/deny-state/list-denied" ]
+  expect "windows kept linked history after listing failure" git -C "$work/linked-wt" cat-file -e HEAD
+  expect "windows continued after listing failure" grep -q '^status=ok' "$work/deny-state/${B:0:8}.result"
+fi
 
 # ---------- Windows host script (Windows + pwsh only) ----------
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) win=1 ;; *) win=0 ;; esac
