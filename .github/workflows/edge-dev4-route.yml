@@ -84,11 +84,19 @@ jobs:
               https://github.com/popcre/ai-devops.git refs/runner-status/edge-dev4 &&
             git -C "$d" show FETCH_HEAD:edge-dev4.tsv > "$HEARTBEAT_FILE"
           }
-          {
+          refresh_note() {
             GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader \
               GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$NOTE_TOKEN" | base64 -w0)" \
               fetch_note 2>/dev/null || fetch_note 2>/dev/null || rm -f "$HEARTBEAT_FILE"
-          } || true
+          }
+          refresh_note || true
+          # The queued event and this job race the host's signed wake request
+          # and availability publication. Refresh an offline answer once.
+          if grep -Fq -- "$REPOSITORY"$'\t'offline, "$HEARTBEAT_FILE" 2>/dev/null; then
+            echo "Checking availability again after runner startup"
+            sleep 12
+            refresh_note || true
+          fi
           out="$(bash .edge-dev4-route/tools/ci/edge-dev4-route.sh)" || out=""
           [ -n "$out" ] || out="$(jq -cn --arg l "$FALLBACK" '$l')"
           echo "runs-on: $out"
