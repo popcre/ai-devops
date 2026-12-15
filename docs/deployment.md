@@ -524,7 +524,7 @@ file, profile, task definition or repository path, a failed run, or
 `-RefreshAll` runs the stage again (`bin/windows-install-stage-cache.ps1`,
 `tests/test-windows-install-stage-cache.ps1`). The source gate, install
 authorization, skills, globals and the launcher receipt run on every install.
-A no-change rerun on edge-dev4 took 54 s before this and about 15 s after.
+A no-change rerun on edge-dev4 took 54-88 s before this and 18 s after.
 
 Both installers implement the same engine, and `tests/test-installer-parity.sh`
 proves it: same file set, byte-identical markers, and a refresh with one after

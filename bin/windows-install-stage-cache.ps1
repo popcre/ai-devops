@@ -10,6 +10,9 @@
 
 function Get-AiDevOpsStageStateRoot {
     if ($env:AI_DEVOPS_INSTALL_STAGE_STATE) { return $env:AI_DEVOPS_INSTALL_STAGE_STATE }
+    # A test-mode install never reads or writes this computer's stamps: with
+    # no state root every stage runs and nothing is recorded.
+    if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') { return $null }
     return (Join-Path $env:USERPROFILE '.local\state\ai-devops\install-stages')
 }
 
@@ -98,6 +101,7 @@ function Invoke-AiDevOpsCachedStage {
         [scriptblock]$Action
     )
 
+    if (-not (Get-AiDevOpsStageStateRoot)) { return $(if ([bool](& $Action | Select-Object -Last 1)) { 'ran' } else { 'failed' }) }
     $fingerprint = Get-AiDevOpsStageFingerprint -Files $Files -Texts (@($Texts) + @(& $TextProbe))
     if (-not $Force) {
         $when = Get-AiDevOpsCurrentStageStamp -Name $Name -Fingerprint $fingerprint -MaxAgeHours $MaxAgeHours

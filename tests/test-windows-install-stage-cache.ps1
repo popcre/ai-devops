@@ -90,12 +90,27 @@ try {
     Assert-True ((Run-Stage -Text 'D:\repo') -eq 'ran') 'damaged stamp skipped'
     Assert-True ((Run-Stage -Text 'D:\repo') -eq 'skipped') 'repaired stamp not current'
 
-    Write-Host '10 unsafe stage names are refused'
+    Write-Host '10 a test-mode install never touches stamps'
+    $oldMode = $env:AI_DEVOPS_INSTALL_TEST_MODE
+    $env:AI_DEVOPS_INSTALL_STAGE_STATE = $null
+    $env:AI_DEVOPS_INSTALL_TEST_MODE = '1'
+    try {
+        Assert-True ($null -eq (Get-AiDevOpsStageStateRoot)) 'test mode has a stamp folder'
+        $before = $script:runs
+        Assert-True ((Run-Stage -Text 'D:\repo') -eq 'ran') 'test-mode stage did not run'
+        Assert-True ((Run-Stage -Text 'D:\repo') -eq 'ran') 'test-mode stage was skipped'
+        Assert-True ($script:runs -eq $before + 2) 'test-mode stage action count wrong'
+    } finally {
+        $env:AI_DEVOPS_INSTALL_TEST_MODE = $oldMode
+        $env:AI_DEVOPS_INSTALL_STAGE_STATE = Join-Path $temp 'state'
+    }
+
+    Write-Host '11 unsafe stage names are refused'
     $refused = $false
     try { Get-AiDevOpsStageStampPath '..\evil' | Out-Null } catch { $refused = $true }
     Assert-True $refused 'unsafe stage name accepted'
 
-    Write-Host '11 the installer caches only optional stages'
+    Write-Host '12 the installer caches only optional stages'
     $installer = Get-Content -Raw -LiteralPath (Join-Path $RepoRoot 'bin\install-ai-devops-windows.ps1')
     $names = @([regex]::Matches($installer, "Invoke-AiDevOpsCachedStage -Name '([a-z0-9-]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
     Assert-True (($names -join ',') -ceq 'blocker-watch-task,github-login-check,github-ssh-login-copy,local-watch-task,worktree-reap-task') "unexpected cached stages: $($names -join ',')"
