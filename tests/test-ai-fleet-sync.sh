@@ -98,8 +98,10 @@ git clone -q "$up" "$repos/ai-devops-rev-keep" 2>/dev/null
 echo local > "$repos/ai-devops-rev-keep/l"; git -C "$repos/ai-devops-rev-keep" add l; git -C "$repos/ai-devops-rev-keep" commit -q -m local
 git clone -q "$up" "$repos/ai-devops-rcand" 2>/dev/null       # clean clone: removable
 git -C "$R" worktree add -q --detach "$repos/ai-devops-cand-reg" "$A"
+git clone -q "$up" "$repos/ai-devops-rcand-wt" 2>/dev/null    # clean clone with a linked worktree: kept
+git -C "$repos/ai-devops-rcand-wt" worktree add -q --detach "$work/linked-wt" 2>/dev/null
 mkdir -p "$repos/ai-devops-cand-new" "$repos/other-old"
-for d in ai-devops-cand-old ai-devops-rev-keep ai-devops-rcand ai-devops-cand-reg other-old; do
+for d in ai-devops-cand-old ai-devops-rev-keep ai-devops-rcand ai-devops-rcand-wt ai-devops-cand-reg other-old; do
   touch -d '10 days ago' "$repos/$d"
 done
 
@@ -135,7 +137,7 @@ expect "dry run changes nothing" [ "$(git -C "$R" rev-parse HEAD)" = "$A" ]
 
 out="$(run_fleet --target "$B")"; rc=$?
 expect "linux sync exits 0" [ "$rc" = 0 ]
-expect "linux sync reports OK at target" has "$out" "testlinux +OK +${B:0:8} installed; deepseek doctor ok; memory sync ok; removed 2 stale candidate\(s\), kept 4 with local work"
+expect "linux sync reports OK at target" has "$out" "testlinux +OK +${B:0:8} installed; deepseek doctor ok; memory sync ok; removed 2 stale candidate\(s\), kept 5 with local work"
 for kind in detached ignored broken; do
   expect "$kind clone kept" [ -d "$repos/ai-devops-cand-$kind" ]
 done
@@ -143,6 +145,7 @@ expect "installed checkout advanced to target" [ "$(git -C "$R" rev-parse HEAD)"
 expect "old plain candidate removed" [ ! -e "$repos/ai-devops-cand-old" ]
 expect "old clean clone candidate removed" [ ! -e "$repos/ai-devops-rcand" ]
 expect "clone with local commits kept" [ -d "$repos/ai-devops-rev-keep" ]
+expect "clean clone with linked worktree kept" [ -d "$repos/ai-devops-rcand-wt/.git" ]
 expect "registered worktree kept" [ -d "$repos/ai-devops-cand-reg" ]
 expect "recent candidate kept" [ -d "$repos/ai-devops-cand-new" ]
 expect "unrelated folder kept" [ -d "$repos/other-old" ]
@@ -185,6 +188,9 @@ if [ "$win" = 1 ] && command -v pwsh >/dev/null 2>&1; then
   wrepos="$work/wrepos"; mkdir -p "$wrepos"
   WR="$wrepos/ai-devops"; git clone -q "$up" "$WR" 2>/dev/null; git -C "$WR" reset -q --hard "$A"
   mkdir -p "$wrepos/ai-devops-cand-stale"; touch -d '10 days ago' "$wrepos/ai-devops-cand-stale"
+  git clone -q "$up" "$wrepos/ai-devops-rcand-wt" 2>/dev/null
+  git -C "$wrepos/ai-devops-rcand-wt" worktree add -q --detach "$work/wlinked-wt" 2>/dev/null
+  touch -d '10 days ago' "$wrepos/ai-devops-rcand-wt"
   wprof="$work/wprofile"; mkdir -p "$wprof/.local/bin"
   printf '# source-sha=%s\nexec "/x/bin/ai-task-gates" "$@"\n' "$A" > "$wprof/.local/bin/ai-task-gates"
   cat > "$work/fake-installer.ps1" <<'EOF'
@@ -205,6 +211,7 @@ EOF
   expect "windows host receipt matches" has "$res" "^receipt=$B$"
   expect "windows host doctor ran" has "$res" '^doctor=ok$'
   expect "windows host removed stale candidate" [ ! -e "$wrepos/ai-devops-cand-stale" ]
+  expect "windows host kept clone with linked worktree" [ -d "$wrepos/ai-devops-rcand-wt/.git" ]
   expect "windows host removed its own candidate" [ -z "$(ls -d "$wrepos"/ai-devops-fleet-* 2>/dev/null)" ]
 else
   skip "Windows host script needs Windows and pwsh"

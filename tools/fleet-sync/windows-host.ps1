@@ -106,6 +106,8 @@ function Remove-StaleCandidates {
             if ($LASTEXITCODE -ne 0 -or $dirty) { $kept++; continue }
             $commits = & git -C $d.FullName --git-dir=.git rev-list -1 HEAD --all --not --remotes
             if ($LASTEXITCODE -ne 0 -or $commits) { $kept++; continue }
+            # Linked worktrees keep their index and refs in this clone's .git.
+            if (Get-ChildItem -LiteralPath (Join-Path $dotGit 'worktrees') -Force -ErrorAction SilentlyContinue) { $kept++; continue }
         } else {
             try { [IO.Directory]::Delete($d.FullName); $removed++ } catch { $kept++ }
             continue
