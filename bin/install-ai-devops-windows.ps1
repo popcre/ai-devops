@@ -46,7 +46,10 @@ param(
     [string]$ExpectedHead = '',
     # Deprecated: retiring skills is now automatic and needs no flag.
     # Accepted so older docs and scripts keep working.
-    [switch]$MigrateObsolete
+    [switch]$MigrateObsolete,
+    # Run every optional stage even when its inputs match its last successful
+    # run (see bin/windows-install-stage-cache.ps1).
+    [switch]$RefreshAll
 )
 
 $ErrorActionPreference = "Stop"
@@ -73,6 +76,24 @@ function Write-Note {
 
 . (Join-Path $PSScriptRoot 'repo-identity.ps1')
 . (Join-Path $PSScriptRoot 'git-bash-candidates.ps1')
+. (Join-Path $PSScriptRoot 'windows-install-stage-cache.ps1')
+
+# The definition of one scheduled task as Task Scheduler holds it, or a marker
+# when it is absent: a stage input, so a deleted or edited task reschedules.
+function Get-ScheduledTaskDefinition([string]$TaskName) {
+    $prior = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $xml = @(& schtasks.exe /Query /XML /TN $TaskName 2>$null)
+        if ($LASTEXITCODE -ne 0) { return "task-missing`t$TaskName" }
+        return "task`t$TaskName`t" + ($xml -join "`n")
+    } catch {
+        return "task-unreadable`t$TaskName`t" + [guid]::NewGuid().ToString('N')
+    } finally {
+        $ErrorActionPreference = $prior
+        $global:LASTEXITCODE = 0
+    }
+}
 
 function Get-CanonicalRemote([string]$Url) { return (Get-AiDevOpsCanonicalRemote -Url $Url) }
 
@@ -1541,12 +1562,19 @@ if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
     Write-Note "Test mode: not touching this computer's scheduled tasks."
 } elseif ($bwBash) {
     $bwTool = (Join-Path $RepoPath 'bin\ai-blocker-watch') -replace '\\', '/'
-    $bwProbe = Invoke-NativeProbe -Command $bwBash.Source -Arguments @('-lc', "'$bwTool' schedule")
-    if ($bwProbe.ExitCode -eq 0) {
-        Write-Note "Blocker watch scheduled. Waiting sessions on this computer now get woken when their blocker closes."
-    } else {
-        Write-Note "Could not schedule the blocker watch: $($bwProbe.Output -join ' ')"
-    }
+    Invoke-AiDevOpsCachedStage -Name 'blocker-watch-task' -Label 'Blocker watch schedule' -Force:$RefreshAll `
+        -Files @((Join-Path $RepoPath 'bin\ai-blocker-watch'), (Join-Path $RepoPath 'tools\lib\blocker-watch-task.ps1'),
+            $(if ($env:AI_BLOCKER_WATCH_CONFIG) { $env:AI_BLOCKER_WATCH_CONFIG } else { Join-Path $RepoPath 'config\blocker-watch.json' })) `
+        -Texts @($RepoPath, $bwBash.Source, [string]$env:AI_BLOCKER_WATCH_CONFIG) `
+        -TextProbe { Get-ScheduledTaskDefinition 'ai-devops\blocker-watch' } -Action {
+        $bwProbe = Invoke-NativeProbe -Command $bwBash.Source -Arguments @('-lc', "'$bwTool' schedule")
+        if ($bwProbe.ExitCode -eq 0) {
+            Write-Note "Blocker watch scheduled. Waiting sessions on this computer now get woken when their blocker closes."
+        } else {
+            Write-Note "Could not schedule the blocker watch: $($bwProbe.Output -join ' ')"
+        }
+        $bwProbe.ExitCode -eq 0
+    } | Out-Null
 } else {
     Write-Note "Git Bash not found, so the blocker watch was not scheduled. Install Git for Windows and rerun this script."
 }
@@ -1591,12 +1619,17 @@ if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
     Write-Note "Test mode: not touching this computer's scheduled tasks (worktree reap)."
 } elseif ($bwBash) {
     $reapTool = (Join-Path $RepoPath 'bin\ai-reap-shared-db-worktrees') -replace '\\', '/'
-    $reapProbe = Invoke-NativeProbe -Command $bwBash.Source -Arguments @('-lc', "'$reapTool' schedule")
-    if ($reapProbe.ExitCode -eq 0) {
-        Write-Note "Worktree reap scheduled. Merged shared-db worktrees on this computer retire themselves daily."
-    } else {
-        Write-Note "Could not schedule the worktree reap: $($reapProbe.Output -join ' ')"
-    }
+    Invoke-AiDevOpsCachedStage -Name 'worktree-reap-task' -Label 'Worktree reap schedule' -Force:$RefreshAll `
+        -Files @((Join-Path $RepoPath 'bin\ai-reap-shared-db-worktrees')) -Texts @($RepoPath, $bwBash.Source) `
+        -TextProbe { Get-ScheduledTaskDefinition 'ai-devops\worktree-reap' } -Action {
+        $reapProbe = Invoke-NativeProbe -Command $bwBash.Source -Arguments @('-lc', "'$reapTool' schedule")
+        if ($reapProbe.ExitCode -eq 0) {
+            Write-Note "Worktree reap scheduled. Merged shared-db worktrees on this computer retire themselves daily."
+        } else {
+            Write-Note "Could not schedule the worktree reap: $($reapProbe.Output -join ' ')"
+        }
+        $reapProbe.ExitCode -eq 0
+    } | Out-Null
 } else {
     Write-Note "Git Bash not found, so the worktree reap was not scheduled. Install Git for Windows and rerun this script."
 }
@@ -1626,41 +1659,69 @@ if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
     Write-Note "This computer is not in the watchdog duty pool (watch_hosts); local-watch not scheduled."
 } elseif ($bwBash) {
     $lwTool = (Join-Path $RepoPath 'bin\ai-local-watch') -replace '\\', '/'
-    $lwProbe = Invoke-NativeProbe -Command $bwBash.Source -Arguments @('-lc', "'$lwTool' schedule")
-    if ($lwProbe.ExitCode -eq 0) {
-        Write-Note "Watchdog duty pool timer scheduled. CI alarms now run as local timed tasks with claim/lease failover."
-    } else {
-        Write-Note "Could not schedule local-watch: $($lwProbe.Output -join ' ')"
-    }
+    Invoke-AiDevOpsCachedStage -Name 'local-watch-task' -Label 'Watchdog duty pool schedule' -Force:$RefreshAll `
+        -Files @((Join-Path $RepoPath 'bin\ai-local-watch'), (Join-Path $RepoPath 'tools\lib\local-watch.sh'),
+            $(if ($env:AI_LOCAL_WATCH_CONFIG) { $env:AI_LOCAL_WATCH_CONFIG } else { Join-Path $RepoPath 'config\local-watch.json' })) `
+        -Texts @($RepoPath, $bwBash.Source, [string]$env:AI_LOCAL_WATCH_CONFIG, [string]$env:TASK_NAME) `
+        -TextProbe { Get-ScheduledTaskDefinition 'ai-devops\ai-local-watch' } -Action {
+        $lwProbe = Invoke-NativeProbe -Command $bwBash.Source -Arguments @('-lc', "'$lwTool' schedule")
+        if ($lwProbe.ExitCode -eq 0) {
+            Write-Note "Watchdog duty pool timer scheduled. CI alarms now run as local timed tasks with claim/lease failover."
+        } else {
+            Write-Note "Could not schedule local-watch: $($lwProbe.Output -join ' ')"
+        }
+        $lwProbe.ExitCode -eq 0
+    } | Out-Null
 } else {
     Write-Note "Git Bash not found, so local-watch was not scheduled. Install Git for Windows and rerun this script."
 }
 
 Write-Step "Checking optional logins"
-if (Get-Command gh -ErrorAction SilentlyContinue) {
+$ghCommand = Get-Command gh -ErrorAction SilentlyContinue
+if ($ghCommand) {
     $ghGate = (Join-Path $PSScriptRoot 'ai-gh') -replace '\\', '/'
-    if ($installBash -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'ai-gh'))) {
-        $ghProbe = Invoke-NativeProbe -Command $installBash.Source -Arguments @('--noprofile', '--norc', '-c', 'AI_GH_NO_WAIT=1 AI_GH_CALLER=ai-devops-installer "$1" auth status', 'bash', $ghGate)
-    } else {
-        $ghProbe = [pscustomobject]@{ ExitCode = 75 }
-    }
-    if ($ghProbe.ExitCode -eq 75) {
-        Write-Note "GitHub login check deferred because Git Bash or the shared GitHub gate is unavailable."
-    } elseif ($ghProbe.ExitCode -ne 0) {
-        Write-Note "GitHub CLI is installed but not logged in. Run: gh auth login"
-    }
+    # gh's own login file: a new `gh auth login` rewrites it, so a changed
+    # login reruns both GitHub stages below.
+    $ghConfigDir = if ($env:GH_CONFIG_DIR) { $env:GH_CONFIG_DIR } else { Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'GitHub CLI' }
+    $ghHosts = Join-Path $ghConfigDir 'hosts.yml'
+    Invoke-AiDevOpsCachedStage -Name 'github-login-check' -Label 'GitHub login check' -MaxAgeHours 24 -Force:$RefreshAll `
+        -Files @((Join-Path $PSScriptRoot 'ai-gh'), $ghHosts) -Texts @($ghCommand.Source) -Action {
+        if ($installBash -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'ai-gh'))) {
+            $ghProbe = Invoke-NativeProbe -Command $installBash.Source -Arguments @('--noprofile', '--norc', '-c', 'AI_GH_NO_WAIT=1 AI_GH_CALLER=ai-devops-installer "$1" auth status', 'bash', $ghGate)
+        } else {
+            $ghProbe = [pscustomobject]@{ ExitCode = 75 }
+        }
+        if ($ghProbe.ExitCode -eq 75) {
+            Write-Note "GitHub login check deferred because Git Bash or the shared GitHub gate is unavailable."
+        } elseif ($ghProbe.ExitCode -ne 0) {
+            Write-Note "GitHub CLI is installed but not logged in. Run: gh auth login"
+        }
+        $ghProbe.ExitCode -eq 0
+    } | Out-Null
     # SSH logons cannot read Credential Manager; share the login through gh's
     # own config store so remote sessions and Git work too.
     $sshCreds = Join-Path $PSScriptRoot 'ai-gh-ssh-credentials.ps1'
     if ((Test-Path -LiteralPath $sshCreds) -and -not $SkillsDryRun -and $env:AI_DEVOPS_INSTALL_TEST_MODE -ne '1') {
         # Git keeps this helper path after the install, so it must name the
         # installed checkout, never a temporary candidate copy running the install.
-        $sshProbe = Invoke-NativeProbe -Command 'powershell.exe' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $sshCreds, '-GhGate', (Join-Path $RepoPath 'bin\ai-gh'))
-        if ($sshProbe.ExitCode -eq 0 -or $sshProbe.ExitCode -eq 2) {
-            Write-Note "GitHub login for SSH sessions: $($sshProbe.Output -join ' ')"
-        } else {
-            Write-Warning "Sharing the GitHub login with SSH sessions FAILED (exit $($sshProbe.ExitCode)): $($sshProbe.Output -join ' ')"
-        }
+        # Its inputs are the login it copies and every file it writes; a week
+        # without a change still reruns it, so a rotated token is copied.
+        $myDocuments = [Environment]::GetFolderPath('MyDocuments')
+        $sshCopyDir = Join-Path $HOME '.ai-devops\gh-ssh'
+        Invoke-AiDevOpsCachedStage -Name 'github-ssh-login-copy' -Label 'GitHub login for SSH sessions' -MaxAgeHours 168 -Force:$RefreshAll `
+            -Files @($sshCreds, (Join-Path $PSScriptRoot 'ai-gh'), $ghHosts, (Join-Path $sshCopyDir 'hosts.yml'),
+                (Join-Path $sshCopyDir 'config.yml'), (Join-Path $HOME '.bashrc'), (Join-Path $HOME '.gitconfig'),
+                (Join-Path $myDocuments 'WindowsPowerShell\profile.ps1'), (Join-Path $myDocuments 'PowerShell\profile.ps1')) `
+            -Texts @((Join-Path $RepoPath 'bin\ai-gh'), $ghCommand.Source) -Action {
+            $sshProbe = Invoke-NativeProbe -Command 'powershell.exe' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $sshCreds, '-GhGate', (Join-Path $RepoPath 'bin\ai-gh'))
+            if ($sshProbe.ExitCode -eq 0 -or $sshProbe.ExitCode -eq 2) {
+                Write-Note "GitHub login for SSH sessions: $($sshProbe.Output -join ' ')"
+            } else {
+                Write-Warning "Sharing the GitHub login with SSH sessions FAILED (exit $($sshProbe.ExitCode)): $($sshProbe.Output -join ' ')"
+            }
+            # Exit 2 (no interactive login to copy) is not a success: rerun next time.
+            $sshProbe.ExitCode -eq 0
+        } | Out-Null
     }
 } else {
     Write-Note "GitHub CLI not found. Install when needed: winget install GitHub.cli"

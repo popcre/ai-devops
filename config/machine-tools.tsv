@@ -2,6 +2,7 @@
 ai-gemini-usage	bin/ai-gemini-usage	bash+cmd	yes	gemini	install-machine-tools.ps1
 ai-deepseek	bin/ai-deepseek	bash+cmd	yes	none	install-machine-tools.ps1
 ai-deepseek-agent	bin/ai-deepseek-agent	bash+cmd	yes	none	install-machine-tools.ps1
+ai-second-opinion	bin/ai-second-opinion	bash+cmd	yes	none	install-machine-tools.ps1
 ai-review-sandbox	bin/ai-review-sandbox	bash+cmd	yes	none	install-machine-tools.ps1
 ai-review-packet	bin/ai-review-packet	bash+cmd	yes	none	install-machine-tools.ps1
 ai-review-lifecycle	bin/ai-review-lifecycle	bash+cmd	yes	none	install-machine-tools.ps1
