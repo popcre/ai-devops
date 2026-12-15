@@ -36,6 +36,8 @@ has() { printf '%s' "$1" | grep -Eq -- "$2"; }
   has "$l" '^h2 +WARN +01234567 already at target; deepseek doctor fail' || { echo "warn: $l"; exit 1; }
   l="$(summary_line h3 'reason=no progress for 10 minutes')"
   has "$l" '^h3 +FAIL .*no progress for 10 minutes$' || { echo "fail: $l"; exit 1; }
+  l="$(summary_line h4 $'status=ok\ndoctor=ok\nmemsync=fail')"
+  has "$l" '^h4 +WARN ' || exit 1
   exit 0
 ) && ok "helper functions" || bad "helper functions"
 
@@ -43,6 +45,10 @@ out="$("$fleet" --hosts edge-alien 2>&1)"; rc=$?
 expect "edge-alien refused with exit 2" [ "$rc" = 2 ]
 expect "edge-alien refusal names networking-only" has "$out" 'networking-only'
 out="$("$fleet" --timeout 45 2>&1)"; expect "timeout over 30 minutes refused" [ $? = 2 ]
+for opt in --target --hosts --keep-days --timeout; do
+  timeout 3 "$fleet" "$opt" >/dev/null 2>&1
+  expect "missing $opt value refused" [ $? = 2 ]
+done
 
 # ---------- fixture: origin, installed checkout, orchestrator clone ----------
 up="$work/up.git"; git init -q --bare -b main "$up"
@@ -53,9 +59,17 @@ cat > "$src/update.sh" <<'EOF'
 # Fake protected updater: fast-forward the named installed checkout to the pin.
 while [ $# -gt 0 ]; do case "$1" in --installed-checkout) R="$2"; shift 2;; --expected-head) T="$2"; shift 2;; *) shift;; esac; done
 [ -f "$PWD/.fail-update" ] && { echo "STOP: fake refusal"; exit 3; }
-git -C "$R" fetch -q origin && git -C "$R" merge -q --ff-only "$T"
+git -C "$R" fetch -q origin && git -C "$R" merge -q --ff-only "$T" || exit 1
+printf 'meta\tsource_sha\t%s\t-\n' "$T" > "$AI_FLEET_MANIFEST"
 EOF
-printf '#!/usr/bin/env bash\necho "doctor: OK"\n' > "$src/bin/ai-second-opinion"
+cat > "$src/bin/ai-second-opinion" <<'EOF'
+#!/usr/bin/env bash
+if [ -n "${STALL_PID:-}" ]; then
+  echo $$ > "$STALL_PID"
+  exec sleep 15
+fi
+echo "doctor: OK"
+EOF
 printf '#!/usr/bin/env bash\necho "sync complete"\n' > "$src/bin/ai-memory-sync"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$src/bin/ai-task-gates"
 chmod +x "$src/update.sh" "$src"/bin/*
@@ -69,7 +83,17 @@ R="$repos/ai-devops"; git clone -q "$up" "$R" 2>/dev/null; git -C "$R" reset -q 
 orch="$work/orch"; git clone -q "$up" "$orch" 2>/dev/null
 
 # Stale candidate shapes next to the installed checkout.
-mkdir -p "$repos/ai-devops-cand-old/sub"; echo x > "$repos/ai-devops-cand-old/sub/f"
+mkdir -p "$repos/ai-devops-cand-old"
+for kind in detached ignored broken; do
+  d="$repos/ai-devops-cand-$kind"
+  git clone -q "$up" "$d"
+  case "$kind" in
+    detached) git -C "$d" checkout -q --detach && git -C "$d" commit -q --allow-empty -m local ;;
+    ignored) echo private >> "$d/.git/info/exclude"; touch "$d/private" ;;
+    broken) echo broken > "$d/.git/index" ;;
+  esac
+  touch -d '10 days ago' "$d"
+done
 git clone -q "$up" "$repos/ai-devops-rev-keep" 2>/dev/null
 echo local > "$repos/ai-devops-rev-keep/l"; git -C "$repos/ai-devops-rev-keep" add l; git -C "$repos/ai-devops-rev-keep" commit -q -m local
 git clone -q "$up" "$repos/ai-devops-rcand" 2>/dev/null       # clean clone: removable
@@ -86,6 +110,7 @@ printf '# source-sha=%s\nexec "%s/bin/ai-task-gates" "$@"\n' "$A" "$R" > "$home/
 cat > "$work/fake-ssh" <<EOF
 #!/usr/bin/env bash
 cmd="\${@: -1}"
+if [[ -n "\${STALL_PID:-}" && "\$cmd" == *SIZE=* ]]; then sleep 1; fi
 cd "$home" && HOME="$home" exec bash -c "\$cmd"
 EOF
 cat > "$work/fake-scp" <<EOF
@@ -99,7 +124,7 @@ printf 'testlinux\tlinux\tfakehost\t-\tnot-this-machine\n' > "$work/hosts.tsv"
 run_fleet() {
   AI_FLEET_SSH="$work/fake-ssh" AI_FLEET_SCP="$work/fake-scp" AI_FLEET_HOSTS_FILE="$work/hosts.tsv" \
   AI_FLEET_REPO="$orch" AI_FLEET_LOCAL_HOSTNAME=elsewhere AI_FLEET_POLL_SECONDS=1 \
-  AI_FLEET_LINUX_LAUNCHER=/nonexistent/ai-task-gates AI_FLEET_MANIFEST=/nonexistent/manifest \
+  AI_FLEET_LINUX_LAUNCHER=/nonexistent/ai-task-gates AI_FLEET_MANIFEST="$work/manifest" \
   "$fleet" "$@" 2>&1
 }
 
@@ -110,7 +135,10 @@ expect "dry run changes nothing" [ "$(git -C "$R" rev-parse HEAD)" = "$A" ]
 
 out="$(run_fleet --target "$B")"; rc=$?
 expect "linux sync exits 0" [ "$rc" = 0 ]
-expect "linux sync reports OK at target" has "$out" "testlinux +OK +${B:0:8} installed; deepseek doctor ok; memory sync ok; removed 2 stale candidate\(s\), kept 1 with local work"
+expect "linux sync reports OK at target" has "$out" "testlinux +OK +${B:0:8} installed; deepseek doctor ok; memory sync ok; removed 2 stale candidate\(s\), kept 4 with local work"
+for kind in detached ignored broken; do
+  expect "$kind clone kept" [ -d "$repos/ai-devops-cand-$kind" ]
+done
 expect "installed checkout advanced to target" [ "$(git -C "$R" rev-parse HEAD)" = "$B" ]
 expect "old plain candidate removed" [ ! -e "$repos/ai-devops-cand-old" ]
 expect "old clean clone candidate removed" [ ! -e "$repos/ai-devops-rcand" ]
@@ -119,11 +147,23 @@ expect "registered worktree kept" [ -d "$repos/ai-devops-cand-reg" ]
 expect "recent candidate kept" [ -d "$repos/ai-devops-cand-new" ]
 expect "unrelated folder kept" [ -d "$repos/other-old" ]
 expect "fresh candidate removed after the run" [ -z "$(ls -d "$repos"/ai-devops-fleet-* 2>/dev/null)" ]
-expect "host log written" [ -s "$home/.ai-devops-fleet-sync/${B:0:8}.log" ]
+expect "host log written" [ -s "$home/.ai-devops-fleet-sync"/*/"${B:0:8}.log" ]
 
 out="$(run_fleet --target "$B")"; rc=$?
 expect "rerun exits 0" [ "$rc" = 0 ]
 expect "rerun says already at target" has "$out" "testlinux +OK +${B:0:8} already at target"
+expect "reruns use separate results" [ "$(find "$home/.ai-devops-fleet-sync" -name '*.result' | wc -l)" -eq 2 ]
+mv "$work/manifest" "$work/saved"
+out="$(run_fleet --target "$B")"
+expect "missing receipt fails" [ $? = 1 ]
+mv "$work/saved" "$work/manifest"
+out="$(STALL_PID="$work/stalled" AI_FLEET_STALL_MINUTES=0 run_fleet --target "$B")"
+expect "stalled run fails" [ $? = 1 ]
+expect "stalled process started" [ -s "$work/stalled" ]
+if [ -s "$work/stalled" ]; then
+  state="$(ps -o stat= -p "$(cat "$work/stalled")" 2>/dev/null)"
+  expect "stalled process stopped" has "${state:-gone}" '^(Z|gone)'
+fi
 
 echo three > "$src/three"; touch "$src/.fail-update"; git -C "$src" add -f three .fail-update
 git -C "$src" commit -q -m C && git -C "$src" push -q origin main 2>/dev/null
