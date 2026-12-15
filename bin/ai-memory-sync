@@ -138,8 +138,9 @@ INDEX_MAX_BYTES=12288
 INDEX_MAX_LINES=200
 compact_oversized_indexes() {
   local index bytes lines
+  [[ ! -L "$HUB/memory" ]] || return 0
   for index in "$HUB"/memory/*/MEMORY.md; do
-    [[ -f "$index" && ! -L "$index" ]] || continue
+    [[ ! -L "${index%/*}" && -f "$index" && ! -L "$index" ]] || continue
     bytes="$(wc -c < "$index" | tr -d ' ')"
     lines="$(wc -l < "$index" | tr -d ' ')"
     (( bytes > INDEX_MAX_BYTES || lines > INDEX_MAX_LINES )) || continue
@@ -318,6 +319,7 @@ else
 fi
 [[ -n "$DRY" ]] && { log "dry run complete"; exit 0; }
 
+[[ "$MODE" == "compact-index" ]] || compact_oversized_indexes
 mapfile -d '' changed < <(git -C "$HUB" diff --name-only -z -- memory)
 mapfile -d '' untracked < <(git -C "$HUB" ls-files --others --exclude-standard -z -- memory)
 changed+=("${untracked[@]}")
@@ -344,7 +346,6 @@ if ((${#hits[@]})); then
   exit 1
 fi
 
-compact_oversized_indexes
 bash "$HEALTH" --repo-root "$HUB" --hub-only --coverage-only --ignore-sync-state >/dev/null ||
   fail "private hub health rejected the outgoing union"
 

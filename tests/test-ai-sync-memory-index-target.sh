@@ -23,7 +23,7 @@ mkdir -p "$TARGET_CLAUDE/projects/C--repos-target/memory" \
 cat > "$TARGET_HUB/memory/target/MEMORY.md" <<'EOF'
 # Memory index - target
 
-- [alpha](alpha.md) - consolidated alpha wording.
+- [alpha](alpha.md) - consolidated alpha wording. See [gamma](gamma.md).
 - [beta](beta.md) - consolidated beta wording.
 EOF
 printf 'alpha\n' > "$TARGET_HUB/memory/target/alpha.md"
@@ -71,7 +71,7 @@ grep -Fq 'genuinely new local memory' "$TINDEX" ||
 # Push publishes gamma without reviving stale wordings or rewriting the hub.
 target_push
 HINDEX="$TARGET_HUB/memory/target/MEMORY.md"
-grep -Fq '(gamma.md)' "$HINDEX" ||
+grep -Fq 'genuinely new local memory' "$HINDEX" ||
   fail "target merge did not publish a new local memory to the hub"
 grep -Fq 'consolidated alpha wording' "$HINDEX" ||
   fail "push overwrote the hub's consolidated alpha wording"
@@ -109,6 +109,16 @@ cmp -s "$TMP/target-machine.before" "$TINDEX" ||
   fail "second sync changed the machine index after convergence"
 cmp -s "$TMP/target-hub.before" "$HINDEX" ||
   fail "second sync changed the hub index after convergence"
+
+cat > "$HINDEX" <<'EOF'
+- [meeting](meeting notes.md): Decisions. See [next](next.md) for…
+- [copy](meeting notes--desk.md)
+EOF
+AI_MEMORY_HUB_ROOT="$TARGET_HUB" bash "$ROOT/bin/ai-sync-memory" compact-index "$HINDEX"
+grep -Fq '[meeting](meeting notes.md) [+desk](meeting notes--desk.md)' "$HINDEX" ||
+  fail "compaction lost a machine copy with spaces"
+grep -Fq '[next](next.md)' "$HINDEX" ||
+  fail "compaction lost a link in a cut-off description"
 
 bash -n "$ROOT/bin/ai-sync-memory"
 echo "PASS: MEMORY.md index entries merge by target file and converge"
