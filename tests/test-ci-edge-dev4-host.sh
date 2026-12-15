@@ -2,6 +2,7 @@
 # Exercise the host-side scripts with a temporary runner and no GitHub access.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+python3 -B "$ROOT/tests/test_edge_wake.py"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" CALLS="$tmp/calls" NOW=1800000000 EXTRA_BUSY=

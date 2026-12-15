@@ -1,0 +1,17 @@
+[Unit]
+Description=Transport for signed runner events
+After=network-online.target edge-wake.service
+
+[Service]
+DynamicUser=yes
+LoadCredential=tunnel:/etc/edge-wake/tunnel
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:19838 run --token-file %d/tunnel
+Restart=always
+RestartSec=5
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

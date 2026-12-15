@@ -1,0 +1,19 @@
+[Unit]
+Description=Authenticated runner demand receiver
+After=network.target
+
+[Service]
+User=edge-wake
+StateDirectory=edge-wake
+LoadCredential=key:/etc/edge-wake/key
+ExecStart=/usr/bin/python3 -I /opt/edge-wake/edge_wake.py serve
+Restart=always
+RestartSec=2
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+NoNewPrivileges=yes
+MemoryMax=96M
+
+[Install]
+WantedBy=multi-user.target

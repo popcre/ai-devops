@@ -2,6 +2,7 @@
 """Report edge-dev4 runner folder and service drift without changing state."""
 
 import json
+import time
 import subprocess
 from collections import defaultdict
 from pathlib import Path
@@ -49,7 +50,15 @@ def findings(home, units):
         if (unit.get("LoadState"), unit.get("ActiveState"), unit.get("SubState")) != (
             "loaded", "active", "running"
         ):
-            yield f"Service is unhealthy: {name} ({unit.get('ActiveState')}/{unit.get('SubState')})"
+            state = home / ".cache/edge-wake"
+            alive = state / "alive"
+            sleeping = (unit.get("ActiveState") == "inactive" and
+                        unit.get("SubState") == "dead" and
+                        unit.get("LoadState") == "loaded" and
+                        (state / name).is_file() and alive.is_file() and
+                        0 <= time.time() - alive.stat().st_mtime < 30)
+            if not sleeping:
+                yield f"Service is unhealthy: {name} ({unit.get('ActiveState')}/{unit.get('SubState')})"
         elif int(unit.get("NRestarts") or 0) >= 3:
             yield f"Service has restarted repeatedly: {name} ({unit['NRestarts']})"
 

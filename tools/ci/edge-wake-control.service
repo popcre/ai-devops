@@ -1,0 +1,14 @@
+[Unit]
+Description=Manage idle edge-dev4 runner services
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/edge-wake/edge_wake.py control
+ExecStopPost=/usr/bin/python3 -I /opt/edge-wake/edge_wake.py restore
+Restart=always
+RestartSec=5
+WatchdogSec=30
+NotifyAccess=main
+
+[Install]
+WantedBy=default.target
