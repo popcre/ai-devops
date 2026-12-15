@@ -760,23 +760,33 @@ git --git-dir="$FILL_REMOTE" ls-tree --name-only main memory/filler/ |
 for f in $(cat "$TMP/fill.files"); do
   grep -Fq "($f)" "$TMP/fill.actual" || fail "compaction lost the index target $f"
 done
-fork="$(grep -E '^note-001--.+\.md$' "$TMP/fill.files" | head -1)"
-[[ -n "$fork" ]] || fail "fixture did not produce a machine copy of note-001"
-grep -Eq "^- \[note-001\]\(note-001\.md\) \[\+[^]]+\]\($fork\)$" "$TMP/fill.actual" ||
-  fail "machine copy was not folded onto the plain entry: $(grep -F 'note-001' "$TMP/fill.actual")"
-! grep -Eq "^- \[[^]]*\]\($fork\)" "$TMP/fill.actual" ||
-  fail "machine copy kept its own index line"
+forks=($(grep -E '^note-001--.+\.md$' "$TMP/fill.files"))
+((${#forks[@]})) || fail "fixture did not produce a machine copy of note-001"
+plain_line="$(grep -E '^- \[note-001\]\(note-001\.md\)' "$TMP/fill.actual")"
+for fork in "${forks[@]}"; do
+  [[ "$plain_line" == *" [+"*"]($fork)"* ]] ||
+    fail "machine copy $fork was not folded onto the plain entry: $plain_line"
+  ! grep -Eq "^- \[[^]]*\]\($fork\)" "$TMP/fill.actual" ||
+    fail "machine copy $fork kept its own index line"
+done
 fill_head="$(git --git-dir="$FILL_REMOTE" rev-parse main)"
 sync_fill sync > "$TMP/fill.out" 2>&1 || fail "second filler sync failed: $(tail -3 "$TMP/fill.out")"
 [[ "$(git --git-dir="$FILL_REMOTE" rev-parse main)" == "$fill_head" ]] ||
   fail "filler or fork lines grew back on the next sync"
-grep -Fq "($fork)" "$fill_machine/MEMORY.md" || fail "machine index lost the folded machine copy"
-# Forgetting the machine copy removes only its folded link, never the plain entry.
-sync_fill forget filler "$fork" "test: twin reconciled" > "$TMP/fill.out" 2>&1 ||
-  fail "forgetting a folded machine copy failed: $(tail -3 "$TMP/fill.out")"
+for fork in "${forks[@]}"; do
+  grep -Fq "($fork)" "$fill_machine/MEMORY.md" || fail "machine index lost the folded machine copy $fork"
+done
+# Forgetting the machine copies removes only their folded links, never the plain entry.
+# The machine first takes the hub text, so the twins are truly reconciled.
+printf 'fact 001\n' > "$fill_machine/note-001.md"
+for fork in "${forks[@]}"; do
+  printf 'filler\t%s\ttest: twin reconciled\n' "$fork"
+done > "$TMP/fill-forget.tsv"
+sync_fill forget --batch "$TMP/fill-forget.tsv" > "$TMP/fill.out" 2>&1 ||
+  fail "forgetting folded machine copies failed: $(tail -3 "$TMP/fill.out")"
 git --git-dir="$FILL_REMOTE" show main:memory/filler/MEMORY.md > "$TMP/fill.actual"
 grep -Fxq -- '- [note-001](note-001.md)' "$TMP/fill.actual" ||
-  fail "forgetting a machine copy damaged the plain entry: $(grep -F 'note-001' "$TMP/fill.actual")"
+  fail "forgetting machine copies damaged the plain entry: $(grep -F 'note-001' "$TMP/fill.actual")"
 
 bash -n "$ROOT/bin/ai-memory-sync"
 bash -n "$ROOT/bin/ai-sync-memory"

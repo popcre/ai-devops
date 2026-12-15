@@ -197,8 +197,9 @@ drop_index_target() {
 #   - Filler descriptions written by older coverage passes ("Portable fact."
 #     and "Portable fact preserved by lossless sync.") are dropped.
 #   - A description visibly cut off ("…", "...", a trailing comma or arrow,
-#     or a dangling little word) is trimmed back to its last complete clause,
-#     or to the words before the dangling tail.
+#     or a dangling little word) is trimmed back to its last complete clause.
+#     Without one, a "…" fragment is dropped and any other loses only its
+#     dangling tail.
 #   - A machine copy entry (name--host.md) is folded onto the plain entry for
 #     name.md as " [+host](name--host.md)" when that entry exists.
 #   - A repeated entry for the same target keeps only the first line.
@@ -229,10 +230,10 @@ compact_memory_index() {
       w = tolower(w)
       return w ~ /^(a|an|the|to|of|for|with|and|or|but|before|after|by|from|than|into|via|whose|which)$/
     }
-    function trim_cut(d,  cut, n, i, best, words, k, out) {
+    function trim_cut(d,  cut, ellipsis, n, i, best, words, k, out) {
       d = rtrim(d)
       cut = 0
-      if (d ~ /(…|\.\.\.)$/) { cut = 1; sub(/(…|\.\.\.)$/, "", d); d = rtrim(d) }
+      if (d ~ /(…|\.\.\.)$/) { cut = 1; ellipsis = 1; sub(/(…|\.\.\.)$/, "", d); d = rtrim(d) }
       if (d ~ /(,|;|:|→|->|—|–| -)$/) cut = 1
       n = split(d, words, " ")
       if (n > 0 && is_dangling(words[n])) cut = 1
@@ -247,6 +248,8 @@ compact_memory_index() {
         if (substr(d, best, 1) == ".") out = out "."
         return rtrim(out)
       }
+      # An explicit "…" with no complete clause is only a fragment: drop it.
+      if (ellipsis) return ""
       # Otherwise drop the dangling tail: trailing marks and little words.
       for (;;) {
         sub(/[ \t]*(,|;|:|→|->|—|–|-)$/, "", d)
