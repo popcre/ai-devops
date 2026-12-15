@@ -26,6 +26,22 @@ is no cloud release, container, or CI/CD. Canonical guide:
   `chat_transcripts/edge-dev3/` in Dropbox is history and is never rewritten.
   Dated notes below that name edge-dev3 describe the old Ubuntu install.
 
+  On-demand listeners (#3523) are owned by the edge-dev4 host operator.
+  Install the merged tools/ci/edge_wake.py and config/edge-dev4-runners.tsv
+  together under /opt/edge-wake. Keep the existing runners enabled. Install
+  edge-wake.service (system user edge-wake) and edge-wake-tunnel.service
+  as system units and edge-wake-control.service as an ai user unit.
+  The dedicated tunnel forwards only /wake to localhost port 19837.
+  Provision /etc/edge-wake/{key,tunnel} root-only from the runner wake
+  signing key in 1Password and the dedicated Cloudflare tunnel respectively.
+  Subscribe each managed repository to signed workflow_run and workflow_job
+  events. Add lowercase repository names to /opt/edge-wake/enabled only
+  after signed ping delivery. A missing signal keeps the pool online.
+  The controller starts each repository's group on demand and waits five
+  idle minutes after activity. Keep the installed housekeeping script in
+  sync. To roll back, disable and stop the user controller first (restores
+  all managed services), verify listeners, then retire hooks and transport.
+
 For the dated edge-dev3 HTS continuation, see the
 [visible maintenance-route feasibility record](verification/hts-maintenance-route-feasibility-20261011.md).
 It distinguishes the supported visible installer from this session's unavailable
