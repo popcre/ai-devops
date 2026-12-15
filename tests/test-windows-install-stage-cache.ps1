@@ -120,6 +120,47 @@ try {
     Assert-True ($installer -match '\[switch\]\$RefreshAll') 'installer lost -RefreshAll'
     Assert-True (([regex]::Matches($installer, '-Force:\$RefreshAll')).Count -eq 5) 'a cached stage ignores -RefreshAll'
 
+    Write-Host '13 daily cleanup follows the default and overridden configuration'
+    $oldConfig = $env:AI_WORKTREE_REAP_CONFIG
+    try {
+        $env:AI_WORKTREE_REAP_CONFIG = $null
+        $tool = Join-Path $temp 'bin\ai-reap-shared-db-worktrees'
+        $config = Join-Path $temp 'config\worktree-reap.json'
+        New-Item -ItemType Directory -Path (Split-Path $config) | Out-Null
+        function Run-Reap {
+            Invoke-AiDevOpsCachedStage -Name 'worktree-reap-task' -Files @($tool) -Action { $true } 6>$null
+        }
+        foreach ($file in @($config, $input2)) {
+            if ($file -like '*config.json') { $env:AI_WORKTREE_REAP_CONFIG = $input2 }
+            '{"daily_at":"03:00"}' | Set-Content -LiteralPath $file
+            Assert-True ((Run-Reap) -eq 'ran') 'new schedule ignored'
+            Assert-True ((Run-Reap) -eq 'skipped') 'unchanged schedule reran'
+            '{"daily_at":"04:00"}' | Set-Content -LiteralPath $file
+            Assert-True ((Run-Reap) -eq 'ran') 'changed schedule ignored'
+        }
+    } finally { $env:AI_WORKTREE_REAP_CONFIG = $oldConfig }
+
+    Write-Host '14 permission changes rerun the SSH copy without changing file contents'
+    function Test-SshPermissions {
+        function Test-Path($LiteralPath, $PathType, $ErrorAction) {
+            if ($LiteralPath -match 'gh-ssh([\\/]|$)') { return $true }
+            Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath
+        }
+        function Get-Acl($LiteralPath, $ErrorAction) {
+            if ($LiteralPath -like '*hosts.yml') { return @{ Sddl = $script:permission } }
+            return @{ Sddl = 'private' }
+        }
+        function Run-Copy {
+            Invoke-AiDevOpsCachedStage -Name 'github-ssh-login-copy' -Action { $script:permission = 'private'; $true } 6>$null
+        }
+        $script:permission = 'private'
+        Assert-True ((Run-Copy) -eq 'ran') 'first copy skipped'
+        Assert-True ((Run-Copy) -eq 'skipped') 'unchanged permissions reran'
+        $script:permission = 'public'
+        Assert-True ((Run-Copy) -eq 'ran') 'widened permissions ignored'
+        Assert-True ((Run-Copy) -eq 'skipped') 'repaired permissions were not recorded'
+    }
+    Test-SshPermissions
     Write-Host 'PASS windows install stage cache'
 } finally {
     $env:AI_DEVOPS_INSTALL_STAGE_STATE = $oldState

@@ -17,9 +17,31 @@ function Get-AiDevOpsStageStateRoot {
 }
 
 function Get-AiDevOpsStageFingerprint {
-    param([string[]]$Files = @(), [string[]]$Texts = @())
+    param([string[]]$Files = @(), [string[]]$Texts = @(), [string]$Name)
 
     $lines = New-Object System.Collections.Generic.List[string]
+    if ($Name -eq 'worktree-reap-task') {
+        # The scheduled tool reads its own checkout's configuration.
+        if ($env:AI_WORKTREE_REAP_CONFIG) {
+            $Files += $env:AI_WORKTREE_REAP_CONFIG
+        } else {
+            $root = Split-Path -Parent (Split-Path -Parent $Files[0])
+            $Files += Join-Path $root 'config\worktree-reap.json'
+        }
+    }
+    if ($Name -eq 'github-ssh-login-copy') {
+        # Permission changes leave the token bytes unchanged. Recheck after repair too.
+        $dir = Join-Path $HOME '.ai-devops\gh-ssh'
+        foreach ($path in @($dir, (Join-Path $dir 'hosts.yml'), (Join-Path $dir 'config.yml'))) {
+            try {
+                if (Test-Path -LiteralPath $path -ErrorAction Stop) {
+                    $lines.Add("acl`t$path`t$((Get-Acl -LiteralPath $path -ErrorAction Stop).Sddl)")
+                }
+            } catch {
+                $lines.Add('unreadable-acl-' + [guid]::NewGuid().ToString('N'))
+            }
+        }
+    }
     foreach ($file in $Files) {
         if ([string]::IsNullOrEmpty($file)) { continue }
         $hash = 'missing'
@@ -102,7 +124,7 @@ function Invoke-AiDevOpsCachedStage {
     )
 
     if (-not (Get-AiDevOpsStageStateRoot)) { return $(if ([bool](& $Action | Select-Object -Last 1)) { 'ran' } else { 'failed' }) }
-    $fingerprint = Get-AiDevOpsStageFingerprint -Files $Files -Texts (@($Texts) + @(& $TextProbe))
+    $fingerprint = Get-AiDevOpsStageFingerprint -Name $Name -Files $Files -Texts (@($Texts) + @(& $TextProbe))
     if (-not $Force) {
         $when = Get-AiDevOpsCurrentStageStamp -Name $Name -Fingerprint $fingerprint -MaxAgeHours $MaxAgeHours
         if ($null -ne $when) {
@@ -117,7 +139,7 @@ function Invoke-AiDevOpsCachedStage {
         # Inputs are hashed again after the run: a stage that rewrites one of
         # its own inputs (a profile block, a task) must not miss its own stamp.
         if ($ok) {
-            Save-AiDevOpsStageStamp -Name $Name -Fingerprint (Get-AiDevOpsStageFingerprint -Files $Files -Texts (@($Texts) + @(& $TextProbe)))
+            Save-AiDevOpsStageStamp -Name $Name -Fingerprint (Get-AiDevOpsStageFingerprint -Name $Name -Files $Files -Texts (@($Texts) + @(& $TextProbe)))
         } else {
             Clear-AiDevOpsStageStamp $Name
         }
