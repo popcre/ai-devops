@@ -20,6 +20,8 @@ done
 [[ "$T" =~ ^[0-9a-f]{40}$ ]] && [ -n "$R" ] && [ -n "$S" ] || { echo "usage: linux-host.sh --target SHA --repo PATH --state DIR" >&2; exit 2; }
 T8="${T:0:8}"
 mkdir -p "$S"
+echo "$PPID" > "$S/timeout.pid"
+[ ! -e "$S/cancel" ] || exit 1
 LOG="$S/$T8.log" RES="$S/$T8.result"
 TMP="$RES.tmp"
 rm -f "$RES"; : > "$TMP"
@@ -40,28 +42,30 @@ fi
 # KEEP days and not a registered worktree. A standalone clone with local-only
 # commits or uncommitted files is kept, never deleted.
 cleanup_stale() {
-  local parent d real reg removed=0 kept=0 gitfile gitdir
+  local parent d real reg removed=0 kept=0 changes commits
   parent="$(dirname "$R")"
-  git -C "$R" worktree prune 2>/dev/null
+  git -C "$R" worktree prune 2>/dev/null || return
   reg="$(git -C "$R" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' |
-    while IFS= read -r p; do (cd "$p" 2>/dev/null && pwd -P); done)"
+    while IFS= read -r p; do (cd "$p" 2>/dev/null && pwd -P) || exit 1; done)" || return
   for d in "$parent"/ai-devops-cand* "$parent"/ai-devops-rcand* "$parent"/ai-devops-rev-* "$parent"/ai-devops-fleet-*; do
     [ -d "$d" ] || continue
-    real="$(cd "$d" && pwd -P)"
+    [ ! -L "$d" ] || continue
+    real="$(cd "$d" && pwd -P)" || continue
     [ "$real" = "$(cd "$R" && pwd -P)" ] && continue
     printf '%s\n' "$reg" | grep -Fxq "$real" && continue
     [ -n "$(find "$d" -maxdepth 0 -mtime +"$((KEEP - 1))" 2>/dev/null)" ] || continue
-    if [ -f "$d/.git" ]; then
-      gitfile="$(sed -n 's/^gitdir: //p' "$d/.git")"
-      gitdir="$gitfile"; case "$gitdir" in /*) ;; *) gitdir="$d/$gitdir" ;; esac
-      # Still registered with some other repository: not ours to remove.
-      if [ -n "$gitfile" ] && [ -d "$gitdir" ]; then kept=$((kept + 1)); continue; fi
-    elif [ -d "$d/.git" ]; then
-      if [ -n "$(git -C "$d" status --porcelain 2>/dev/null)" ] ||
-         [ -n "$(git -C "$d" log --branches --not --remotes --oneline 2>/dev/null | head -n1)" ] ||
-         [ -n "$(git -C "$d" stash list 2>/dev/null | head -n1)" ]; then
+    if [ -d "$d/.git" ] && [ ! -L "$d/.git" ]; then
+      if ! changes="$(git -C "$d" --git-dir=.git status --porcelain --ignored --untracked-files=all --ignore-submodules=none)" ||
+         [ -n "$changes" ] ||
+         ! commits="$(git -C "$d" --git-dir=.git rev-list -1 HEAD --all --not --remotes)" ||
+         [ -n "$commits" ]; then
         kept=$((kept + 1)); continue
       fi
+    elif ! rmdir -- "$d" 2>/dev/null; then
+      # Only empty folders are safe when there is no inspectable clone.
+      kept=$((kept + 1)); continue
+    else
+      removed=$((removed + 1)); continue
     fi
     if rm -rf -- "$d"; then removed=$((removed + 1)); echo "removed stale candidate $d"; else kept=$((kept + 1)); fi
   done
@@ -73,16 +77,17 @@ git -C "$R" merge-base --is-ancestor "$T" origin/main 2>/dev/null || finish fail
 cleanup_stale
 
 cur="$(git -C "$R" rev-parse HEAD)"
-manifest_sha() { sed -n 's/^meta\tsource_sha\t\([0-9a-f]*\).*/\1/p' "${AI_FLEET_MANIFEST:-/etc/ai-devops/install-manifest.tsv}" 2>/dev/null | head -n1; }
+manifest_sha() { awk -F '\t' '$1=="meta" && $2=="source_sha" {print $3}' "${AI_FLEET_MANIFEST:-/etc/ai-devops/install-manifest.tsv}" 2>/dev/null; }
 rc=0
 if [ "$cur" = "$T" ]; then
-  m="$(manifest_sha)"
-  if [ -n "$m" ] && [ "$m" != "$T" ]; then
+  m="$(manifest_sha)" || m=""
+  [ -n "$m" ] || finish fail "install manifest missing or unreadable at $T8"
+  if [ "$m" != "$T" ]; then
     finish fail "checkout is at $T8 but the install manifest names ${m:0:8}; retry install.sh (docs/deployment.md, Retry a half-done install)"
   fi
   note install already-at-target
 else
-  C="$(dirname "$R")/ai-devops-fleet-$T8-$(date -u +%Y%m%d%H%M%S)"
+  C="$(dirname "$R")/ai-devops-fleet-$T8-$$"
   git -C "$R" worktree add -q --detach "$C" "$T" || finish fail "could not add candidate worktree $C"
   ( cd "$C" && ./update.sh --installed-checkout "$R" --expected-head "$T" ); rc=$?
   note install_rc "$rc"
@@ -92,17 +97,19 @@ fi
 
 installed="$(git -C "$R" rev-parse HEAD)"
 note installed "$installed"
-note manifest "$(manifest_sha)"
+m="$(manifest_sha)" || m=""
+note manifest "$m"
 
-if timeout 600 "$R/bin/ai-second-opinion" deepseek doctor --route deepseek-openrouter --live; then
+if timeout --foreground 600 "$R/bin/ai-second-opinion" deepseek doctor --route deepseek-openrouter --live; then
   note doctor ok
 else
   note doctor fail
 fi
-if timeout 900 "$R/bin/ai-memory-sync" sync-if-stale; then note memsync ok; else note memsync fail; fi
+if timeout --foreground 900 "$R/bin/ai-memory-sync" sync-if-stale; then note memsync ok; else note memsync fail; fi
 
 if [ "$rc" -ne 0 ]; then
   finish fail "update.sh exited $rc: $(grep -E 'STOP|FAIL|ERROR|error' "$LOG" | tail -n1 | cut -c1-200)"
 fi
 [ "$installed" = "$T" ] || finish fail "installed checkout is at ${installed:0:8}, not $T8"
+[ "$m" = "$T" ] || finish fail "install manifest missing or does not match $T8"
 finish ok

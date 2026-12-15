@@ -14,6 +14,7 @@ param(
     [Parameter(Mandatory = $true)][string]$RepoPath,
     [Parameter(Mandatory = $true)][string]$StateDir,
     [int]$KeepDays = 7,
+    [int]$TimeoutMinutes = 0,
     # Tests only: run this script instead of the candidate's installer.
     [string]$InstallerOverride = ''
 )
@@ -24,6 +25,22 @@ New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
 $log = Join-Path $StateDir "$t8.log"
 $res = Join-Path $StateDir "$t8.result"
 $tmp = "$res.tmp"
+if ($TimeoutMinutes -gt 0) {
+    # Keep the deadline on the host even if the controller disconnects.
+    $worker = Start-Process pwsh -NoNewWindow -PassThru -ErrorAction Stop -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"",
+        '-Target', $Target, '-RepoPath', "`"$RepoPath`"", '-StateDir', "`"$StateDir`"", '-KeepDays', $KeepDays
+    )
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while (-not $worker.WaitForExit(1000)) {
+        if ($timer.Elapsed.TotalMinutes -ge $TimeoutMinutes -or (Test-Path -LiteralPath (Join-Path $StateDir 'cancel'))) {
+            $worker.Kill($true)
+            $worker.WaitForExit()
+            exit 1
+        }
+    }
+    exit $worker.ExitCode
+}
 Remove-Item -LiteralPath $res -ErrorAction SilentlyContinue
 Set-Content -LiteralPath $tmp -Value @() -Encoding utf8
 
@@ -64,9 +81,11 @@ function Get-ReceiptSha {
 # commits or uncommitted files is kept, never deleted.
 function Remove-StaleCandidates {
     $parent = Split-Path $RepoPath -Parent
-    Invoke-Git -C $RepoPath worktree prune | Out-Null
+    if ((Invoke-Git -C $RepoPath worktree prune) -ne 0) { return }
     $registered = @{}
-    foreach ($line in (& git -C $RepoPath worktree list --porcelain 2>$null)) {
+    $lines = & git -C $RepoPath worktree list --porcelain 2>$null
+    if ($LASTEXITCODE -ne 0) { return }
+    foreach ($line in $lines) {
         if ($line -like 'worktree *') { $registered[(Get-FullPathKey $line.Substring(9))] = $true }
     }
     $self = Get-FullPathKey $RepoPath
@@ -81,16 +100,15 @@ function Remove-StaleCandidates {
         if ($key -eq $self -or $registered.ContainsKey($key)) { continue }
         if ($d.LastWriteTime -gt $cutoff) { continue }
         $dotGit = Join-Path $d.FullName '.git'
-        if (Test-Path -LiteralPath $dotGit -PathType Leaf) {
-            $gitdir = ((Get-Content -LiteralPath $dotGit -TotalCount 1) -replace '^gitdir:\s*', '').Trim()
-            if ($gitdir -and -not [IO.Path]::IsPathRooted($gitdir)) { $gitdir = Join-Path $d.FullName $gitdir }
-            # Still registered with some other repository: not ours to remove.
-            if ($gitdir -and (Test-Path -LiteralPath $gitdir)) { $kept++; continue }
-        } elseif (Test-Path -LiteralPath $dotGit -PathType Container) {
-            $dirty = Get-GitText -C $d.FullName status --porcelain
-            $local = Get-GitText -C $d.FullName log --branches --not --remotes --oneline
-            $stash = Get-GitText -C $d.FullName stash list
-            if ($dirty -or $local -or $stash) { $kept++; continue }
+        if ($d.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if (Test-Path -LiteralPath $dotGit -PathType Container) {
+            $dirty = & git -C $d.FullName --git-dir=.git status --porcelain --ignored --untracked-files=all --ignore-submodules=none
+            if ($LASTEXITCODE -ne 0 -or $dirty) { $kept++; continue }
+            $commits = & git -C $d.FullName --git-dir=.git rev-list -1 HEAD --all --not --remotes
+            if ($LASTEXITCODE -ne 0 -or $commits) { $kept++; continue }
+        } else {
+            try { [IO.Directory]::Delete($d.FullName); $removed++ } catch { $kept++ }
+            continue
         }
         Remove-Item -LiteralPath $d.FullName -Recurse -Force -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $d.FullName) { $kept++ } else { $removed++; Write-Log "removed stale candidate $($d.FullName)" }
@@ -110,7 +128,7 @@ $current = Get-GitText -C $RepoPath rev-parse HEAD
 if ($current -eq $Target -and (Get-ReceiptSha) -eq $Target) {
     Add-Note 'install' 'already-at-target'
 } else {
-    $cand = Join-Path (Split-Path $RepoPath -Parent) ("ai-devops-fleet-$t8-" + (Get-Date).ToUniversalTime().ToString('yyyyMMddHHmmss'))
+    $cand = Join-Path (Split-Path $RepoPath -Parent) "ai-devops-fleet-$t8-$PID"
     if ((Invoke-Git -C $RepoPath worktree add -q --detach $cand $Target) -ne 0) { Complete-Run 'fail' "could not add candidate worktree $cand" }
     $installer = if ($InstallerOverride) { $InstallerOverride } else { Join-Path $cand 'bin\install-ai-devops-windows.ps1' }
     & pwsh -NoProfile -ExecutionPolicy Bypass -File $installer -RepoPath $RepoPath -ExpectedHead $Target *>> $log
