@@ -265,6 +265,16 @@ compact_memory_index() {
       n = split(d, words, " ")
       return (n >= 2 ? d : "")
     }
+    # Links after the first one on a dropped line move to the surviving entry.
+    function keep_refs(k, line,  rest, l) {
+      if (!match(line, /\]\([^)]+\)/)) return
+      rest = substr(line, RSTART + RLENGTH)
+      while (match(rest, /\[[^]]*\]\([^)]+\)/)) {
+        l = substr(rest, RSTART, RLENGTH)
+        rest = substr(rest, RSTART + RLENGTH)
+        if (l !~ /^\[\+/) refs[k] = refs[k] "\n" l
+      }
+    }
     function compact_line(line,  link, desc) {
       if (!match(line, /^- \[[^]]+\]\([^)]+\)/)) return line
       link = substr(line, 1, RLENGTH)
@@ -293,11 +303,14 @@ compact_memory_index() {
       value = $0; sub(/\r$/, "", value)
       t = first_target(value)
       if (t == "") { lines[++n] = value; owner[n] = ""; next }
-      if (t in listed) next
+      if (t in listed) { keep_refs(keyof[t], value); next }
       listed[t] = 1
+      keyof[t] = t
       b = fork_base(t)
       if (b != "" && (b in plain)) {
         fold[b] = fold[b] "\n[+" fork_label(t) "](" t ")"
+        keyof[t] = b
+        keep_refs(b, value)
         next
       }
       lines[++n] = (mode == "fold" ? value : compact_line(value))
@@ -319,6 +332,15 @@ compact_memory_index() {
               line = substr(line, 1, RLENGTH) extra substr(line, RLENGTH + 1)
             } else {
               line = line extra
+            }
+          }
+        }
+        if (t != "" && (t in refs)) {
+          m = split(substr(refs[t], 2), parts, "\n")
+          for (j = 1; j <= m; j++) {
+            match(parts[j], /\]\([^)]+\)/)
+            if (index(line, substr(parts[j], RSTART)) == 0) {
+              line = line (line ~ /\)$/ ? ": " : " ") "See " parts[j] "."
             }
           }
         }
