@@ -95,6 +95,13 @@ rem source-hash=$sourceHash
 set "HOME=$UserProfilePath"
 "$gitBash" "$sourceBash" %*
 "@
+  # bash.exe given a file argument runs it as a Bash script and ignores its
+  # #! line, so a Python tool's .cmd runs its sibling Bash launcher instead,
+  # whose exec honours the interpreter line.
+  $firstLine = [string](Get-Content -LiteralPath $sourcePath -TotalCount 1)
+  if ($firstLine.StartsWith('#!') -and $firstLine -match 'python') {
+    $cmdText = $cmdText.Replace("`"$gitBash`" `"$sourceBash`" %*", "`"$gitBash`" `"%~dp0$name`" %*")
+  }
   $items.Add([pscustomobject]@{ Name=$name; BashText=$bashText; CmdText=$cmdText })
 }
 if (-not $seen.ContainsKey('ai-task-gates') -or $items.Count -lt 2) {

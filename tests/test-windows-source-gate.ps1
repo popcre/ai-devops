@@ -546,12 +546,15 @@ try {
   Copy-Item -LiteralPath (Join-Path $root 'bin\install-machine-tools.ps1') -Destination (Join-Path $stamp.Repo 'bin\install-machine-tools.ps1')
   Copy-Item -LiteralPath (Join-Path $root 'bin\repo-identity.ps1') -Destination (Join-Path $stamp.Repo 'bin\repo-identity.ps1')
   Copy-Item -LiteralPath (Join-Path $root 'bin\git-bash-candidates.ps1') -Destination (Join-Path $stamp.Repo 'bin\git-bash-candidates.ps1')
+  Copy-Item -LiteralPath (Join-Path $root 'bin\windows-install-stage-cache.ps1') -Destination (Join-Path $stamp.Repo 'bin\windows-install-stage-cache.ps1')
   Copy-Item -LiteralPath (Join-Path $root 'bin\ai-review-lifecycle') -Destination (Join-Path $stamp.Repo 'bin\ai-review-lifecycle')
   Copy-Item -LiteralPath (Join-Path $root 'bin\ai-review-sandbox') -Destination (Join-Path $stamp.Repo 'bin\ai-review-sandbox')
   New-Item -ItemType Directory -Force -Path (Join-Path $stamp.Repo 'tools\lib') | Out-Null
   Copy-Item -LiteralPath (Join-Path $root 'tools\lib\task-gates.sh') -Destination (Join-Path $stamp.Repo 'tools\lib\task-gates.sh')
   Copy-Item -LiteralPath (Join-Path $root 'tools\lib\review-session-skip.sh') -Destination (Join-Path $stamp.Repo 'tools\lib\review-session-skip.sh')
-  'fixture helper' | Set-Content (Join-Path $stamp.Repo 'bin\ai-helper') -Encoding ASCII
+  # A Python tool: its .cmd must run the sibling Bash launcher, whose exec
+  # honours the #! line (bash.exe ignores it for a file argument).
+  @('#!/usr/bin/env python3', "print('fixture helper')") | Set-Content (Join-Path $stamp.Repo 'bin\ai-helper') -Encoding ASCII
   @("ai-task-gates`tbin/ai-task-gates`tbash+cmd", "ai-helper`tbin/ai-helper`tbash+cmd") |
     Set-Content (Join-Path $stamp.Repo 'config\machine-tools.tsv') -Encoding ASCII
   git -C $stamp.Repo add bin config/machine-tools.tsv tools/lib/task-gates.sh tools/lib/review-session-skip.sh
@@ -652,6 +655,10 @@ try {
       'disposable launcher fixture changed the real User PATH'
     Assert ((Get-Content -LiteralPath $stamp.Launcher)[2] -ceq "# source-sha=$stampTarget") `
       'locked direct launcher refresh did not stamp the approved source'
+    $helperCmd=Join-Path (Split-Path -Parent $stamp.Launcher) 'ai-helper.cmd'
+    Assert ((Get-Content -LiteralPath $helperCmd)[-1] -clike '*" "%~dp0ai-helper" %`*') 'Python tool .cmd does not run its Bash launcher'
+    Assert ((Get-Content -LiteralPath "$($stamp.Launcher).cmd")[-1] -cnotlike '*%~dp0*') 'Bash tool .cmd changed form'
+    Assert (((& cmd.exe /d /c "`"$helperCmd`"") -join '') -ceq 'fixture helper') 'Python tool .cmd did not run the tool'
     Assert (-not (Test-Path -LiteralPath $stampPending)) 'successful locked launcher refresh did not consume authority'
     Assert (-not (Test-Path -LiteralPath $stampTransaction)) `
       'successful retry left a pending launcher transaction'

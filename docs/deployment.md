@@ -515,6 +515,17 @@ reported and left alone. `--adopt-globals` (Bash) or `-AdoptGlobals`
 `<client>/globals-backup/` and prints the one-line restore command before
 replacing it.
 
+**Windows reruns skip optional stages whose inputs did not change.** The
+GitHub login check (re-checked daily), the SSH copy of the GitHub login and the
+blocker-watch, worktree-reap and local-watch scheduled tasks (re-checked weekly)
+each record what they read at their last successful run in
+`~\.local\state\ai-devops\install-stages\`. A changed script, config, login
+file, profile, task definition or repository path, a failed run, or
+`-RefreshAll` runs the stage again (`bin/windows-install-stage-cache.ps1`,
+`tests/test-windows-install-stage-cache.ps1`). The source gate, install
+authorization, skills, globals and the launcher receipt run on every install.
+A no-change rerun on edge-dev4 took 54 s before this and about 15 s after.
+
 Both installers implement the same engine, and `tests/test-installer-parity.sh`
 proves it: same file set, byte-identical markers, and a refresh with one after
 an install by the other reports "up to date" rather than inventing local edits.

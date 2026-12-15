@@ -181,8 +181,11 @@ skills,” run the full procedure below.
      service-account token file) exists.
    - Both launchers exist: `mcp-launch.cmd` + `mcp-remote-launch.cmd` (Windows) or
      `mcp-launch.sh` + `mcp-remote-launch.sh` (Ubuntu), in `~/.config/ai-devops/`.
-   - `~/.config/ai-devops/mcp.env` exists **and matches** `config/mcp.env.example`
-     in the repo (plain `diff`). A mismatch means this machine is on an older
+   - `~/.config/ai-devops/mcp.env` exists **and its variable lines match**
+     `config/mcp.env.example` in the repo. Compare only the `NAME=value` lines,
+     never comments or blank lines:
+     `diff <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' ~/.config/ai-devops/mcp.env | sort) <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' <repo>/config/mcp.env.example | sort)`.
+     A comment-only difference is not a mismatch. A mismatch means this machine is on an older
      reference set — the `TRIGGER_ACCESS_TOKEN` pointer changed 2026-07-26, so this
      is live, not theoretical.
    - **No real plaintext token** in `~/.claude/settings.json`, `~/.codex/config.toml`,
