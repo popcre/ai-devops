@@ -117,6 +117,7 @@ def control():
     repos = inventory()
     STATE.mkdir(parents=True, exist_ok=True)
     last = {}
+    paused = {}
     previous = None
     while True:
         now = time.time()
@@ -125,31 +126,46 @@ def control():
         active = set(ctl("list-units", "--state=active,activating", "--plain",
                          "--no-legend", "actions-runner-*.service").split())
         enabled = set((ROOT / "enabled").read_text().split())
-        start, stop = [], []
+        start, pause, resume = [], [], []
+        tick = time.monotonic()
         for repo, units in repos.items():
             signal = SIGNALS / repo.replace("/", "_")
             stamp = signal.stat().st_mtime if signal.exists() else None
             if busy.intersection(units):
                 last[repo] = now
+            # A healthy tunnel cannot prove delivery. Give every sleeping
+            # pool a listening window even if the queued event never arrived.
+            if any(unit in paused and tick >= paused[unit] for unit in units):
+                last[repo] = max(last[repo], now - 270)  # listen for at least 30 seconds
             run = wanted(stamp, repo in enabled, now, bool(busy.intersection(units)),
                          ok, last.setdefault(repo, now - 240))
             for unit in units:
-                marker = STATE / unit
-                if run:
-                    marker.unlink(missing_ok=True)
-                    if unit not in active:
-                        start.append(unit)
-                elif unit in active:
-                    stop.append((unit, signal, stamp))
+                if unit not in active:
+                    paused.pop(unit, None)
+                    start.append(unit)
+                elif run and unit in paused:
+                    resume.append(unit)
+                elif not run and unit not in paused:
+                    pause.append((unit, signal, stamp))
+        if resume:
+            ctl("thaw", *resume)
+            for unit in resume:
+                del paused[unit]
         if start:
             ctl("--no-block", "start", *start)
-        if stop:
+        if pause:
+            # A stop can kill a newly assigned job. Freeze reversibly before
+            # checking again so no listener can spawn a worker during the check.
+            ctl("freeze", *(unit for unit, _, _ in pause))
             live = workers()
-            idle = [u for u, s, t in stop if u not in live and s.stat().st_mtime == t]
-            for unit in idle:
-                (STATE / unit).touch()
-            if idle:
-                ctl("--no-block", "stop", *idle)
+            raced = []
+            for unit, signal, stamp in pause:
+                if unit in live or signal.stat().st_mtime != stamp:
+                    raced.append(unit)
+                else:
+                    paused[unit] = tick + 30
+            if raced:
+                ctl("thaw", *raced)
         if active != previous:
             ctl("--no-block", "start", "edge-dev4-heartbeat.service")
             previous = active
@@ -161,7 +177,11 @@ def control():
 
 
 def restore():
-    ctl("--no-block", "start", *(u for units in inventory().values() for u in units))
+    units = [u for group in inventory().values() for u in group]
+    try:
+        ctl("thaw", *units)
+    finally:
+        ctl("--no-block", "start", *units)
 
 
 if __name__ == "__main__":
