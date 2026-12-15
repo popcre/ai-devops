@@ -29,7 +29,8 @@
 # Test hooks: AI_FLEET_SSH, AI_FLEET_SCP, AI_FLEET_HOSTS_FILE, AI_FLEET_REPO,
 # AI_FLEET_LOCAL_HOSTNAME, AI_FLEET_POLL_SECONDS, AI_FLEET_STALL_MINUTES.
 set -uo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SELF="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf %s "${BASH_SOURCE[0]}")"   # installed launcher is a symlink (#3548)
+ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
 HOSTS_FILE="${AI_FLEET_HOSTS_FILE:-$ROOT/config/fleet-hosts.tsv}"
 REPO="${AI_FLEET_REPO:-$ROOT}"
 SSH_BIN="${AI_FLEET_SSH:-ssh}"
