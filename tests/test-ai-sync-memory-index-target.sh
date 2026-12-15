@@ -120,5 +120,19 @@ grep -Fq '[meeting](meeting notes.md) [+desk](meeting notes--desk.md)' "$HINDEX"
 grep -Fq '[next](next.md)' "$HINDEX" ||
   fail "compaction lost a link in a cut-off description"
 
+# A link found only on a repeated or folded line moves to the kept entry (#3547).
+cat > "$HINDEX" <<'EOF'
+- [one](one.md): First wording.
+- [one-again](one.md): Repeat. See [two](two.md).
+- [one-desk](one--desk.md): Machine copy. See [three](three.md).
+EOF
+AI_MEMORY_HUB_ROOT="$TARGET_HUB" bash "$ROOT/bin/ai-sync-memory" compact-index "$HINDEX"
+[[ "$(grep -c '(one.md)' "$HINDEX")" == 1 ]] || fail "repeat entry was not merged"
+grep -Fq '[two](two.md)' "$HINDEX" || fail "compaction lost a link on a repeated entry"
+grep -Fq '[three](three.md)' "$HINDEX" || fail "compaction lost a link on a folded entry"
+cp -a "$HINDEX" "$TMP/refs.once"
+AI_MEMORY_HUB_ROOT="$TARGET_HUB" bash "$ROOT/bin/ai-sync-memory" compact-index "$HINDEX"
+cmp -s "$TMP/refs.once" "$HINDEX" || fail "carried links do not converge"
+
 bash -n "$ROOT/bin/ai-sync-memory"
 echo "PASS: MEMORY.md index entries merge by target file and converge"
