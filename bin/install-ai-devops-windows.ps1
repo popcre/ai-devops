@@ -1682,8 +1682,10 @@ if ($ghCommand) {
     $ghGate = (Join-Path $PSScriptRoot 'ai-gh') -replace '\\', '/'
     # gh's own login file: a new `gh auth login` rewrites it, so a changed
     # login reruns both GitHub stages below.
-    $ghConfigDir = if ($env:GH_CONFIG_DIR) { $env:GH_CONFIG_DIR } else { Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'GitHub CLI' }
-    $ghHosts = Join-Path $ghConfigDir 'hosts.yml'
+    # ApplicationData is empty where no profile folder exists (test homes); hash nothing then.
+    $appData = [Environment]::GetFolderPath('ApplicationData')
+    $ghConfigDir = if ($env:GH_CONFIG_DIR) { $env:GH_CONFIG_DIR } elseif ($appData) { Join-Path $appData 'GitHub CLI' } else { $null }
+    $ghHosts = if ($ghConfigDir) { Join-Path $ghConfigDir 'hosts.yml' } else { $null }
     Invoke-AiDevOpsCachedStage -Name 'github-login-check' -Label 'GitHub login check' -MaxAgeHours 24 -Force:$RefreshAll `
         -Files @((Join-Path $PSScriptRoot 'ai-gh'), $ghHosts) -Texts @($ghCommand.Source) -Action {
         if ($installBash -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'ai-gh'))) {
