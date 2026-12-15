@@ -50,8 +50,12 @@ $ClaudeDesktopMcpNames = @("1password", "trigger")
   Assert-True (($out -join "`n") -match "declared but not installed: scaledown-migration-agent") "the drift report names the missing ScaleDown helper"
 
   Write-Json $code @{ mcpServers = @{ "1password" = @{ command = "x" }; "scaledown-migration-agent" = @{ command = "x" }; "teams" = @{ command = "x" } } }
-  $null = & $shell -NoProfile -File $drift -SetupScript $realSetup -DesktopConfigPaths (Join-Path $testRoot "absent.json") -ClaudeCodeConfigPath $code -SkipProjectScope
-  Assert-True ($LASTEXITCODE -eq 0) "declared lists parse from the real setup-machine.ps1"
+  # Keep the report: when setup-machine.ps1 gains a server this fixture lacks,
+  # the failure must name it (#3522 hid it and was misread as a runner fault).
+  $out = & $shell -NoProfile -File $drift -SetupScript $realSetup -DesktopConfigPaths (Join-Path $testRoot "absent.json") -ClaudeCodeConfigPath $code -SkipProjectScope
+  $parsed = $LASTEXITCODE -eq 0
+  if (-not $parsed) { $out | ForEach-Object { Write-Host "       $_" } }
+  Assert-True $parsed "declared lists parse from the real setup-machine.ps1"
 
   # ------------------------------------------- project-scoped MCP drift (#705)
   $scanRoot = Join-Path $testRoot "scan"
