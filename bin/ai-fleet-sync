@@ -165,7 +165,8 @@ start_linux() {
   local script="$STATE_NAME/linux-host-$T8.sh"
   lx "mkdir -p ~/$STATE_NAME" >/dev/null
   put_file "$ROOT/tools/fleet-sync/linux-host.sh" "linux-host-$T8.sh" || return 1
-  lx "cd ~ && { nohup setsid timeout -k 5s ${TIMEOUT_MIN}m bash $script --target $TARGET --repo '$PROBE_REPO' --state \"\$HOME/$STATE_NAME\" --keep-days $KEEP_DAYS >/dev/null 2>&1 </dev/null & echo started; }" | grep -q started
+  # setsid is absent on some shells (Git Bash on Windows); start without it there.
+  lx "cd ~ && { S=; command -v setsid >/dev/null && S=setsid; nohup \$S timeout -k 5s ${TIMEOUT_MIN}m bash $script --target $TARGET --repo '$PROBE_REPO' --state \"\$HOME/$STATE_NAME\" --keep-days $KEEP_DAYS >/dev/null 2>&1 </dev/null & echo started; }" | grep -q started
 }
 
 start_windows() {
