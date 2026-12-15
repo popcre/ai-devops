@@ -270,28 +270,38 @@ while IFS="$(printf '\t')" read -r id status conclusion; do
   [ -n "$id" ] || continue
   if [ "$status:$conclusion" != completed:success ]; then
     # A failed run or assertion is never overridden.
-    case "$status:$conclusion" in queued:*|in_progress:*|completed:cancelled)
-      candidate_jobs="$(read_jobs "$id")"
+    if [ "$status" != completed ] || [ "$conclusion" = cancelled ]; then
+      candidate_jobs="$(read_jobs "$id")" || reject "cannot read jobs for run $id"
       if [ "$status:$conclusion" = completed:cancelled ] && cancelled_advisory_proven "$id"; then
         CANCELLED_ADVISORY_RUNS="$CANCELLED_ADVISORY_RUNS$id "
         RUN_ID="$id"
         printf 'ai-merge-group-evidence: run %s has complete original required coverage and exact GitHub non-required cancellations\n' "$id"
         continue
       fi
-      if [ "$status" != completed ] && advisory_only_pending "$candidate_jobs"; then
+      if { [ "$status" = queued ] || [ "$status" = in_progress ]; } && advisory_only_pending "$candidate_jobs"; then
         [ "$(read_queue_state)" = "$QUEUE_STATE" ] || reject 'the queued source or base changed during advisory-lane verification'
         printf 'ai-merge-group-evidence: run %s complete except advisory %s job\n' "$id" "$ADVISORY_JOB"
         ADVISORY_RUNS="$ADVISORY_RUNS$id "
         RUN_ID="$id"
         continue
-      fi ;;
-    esac
+      fi
+    fi
   fi
   if [ "$status" != 'completed' ]; then
     # An unfinished run is not evidence on its own. With --accept-pending it is
     # also not a failure: record the note and look at the remaining runs first,
     # because an older run on this same head commit may already be complete.
     if [ "$ACCEPT_PENDING" = true ]; then
+      # Another job can keep the run open after a required job has failed.
+      for job in "${REQUIRED_JOBS[@]}"; do
+        line="$(printf '%s\n' "$candidate_jobs" | awk -F'\t' -v want="$job" '$1 == want && $2 != "pending" && $2 != "success" { print $2; exit }')"
+        [ -n "$line" ] || continue
+        if [ "$job:$line" = windows-offline:skipped ]; then
+          classify_queued_change
+          [ "$PROSE_ONLY" = true ] && continue
+        fi
+        reject "the required job $job concluded $line in run $id"
+      done
       PENDING_NOTE="the $WORKFLOW run $id for head commit $HEAD_SHA has not finished ($status); evidence pending"
       continue
     fi
