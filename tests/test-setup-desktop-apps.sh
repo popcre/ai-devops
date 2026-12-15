@@ -34,6 +34,9 @@ approval_mode = "approve"
 [mcp_servers.recall-ai]
 command = "old"
 
+[mcp_servers."scaledown-migration-agent"]
+command = "old"
+
 [mcp_servers.trigger]
 command = "old"
 EOF
@@ -41,6 +44,7 @@ cat > "$T/cfg/state/mcp-catalog.json" <<'EOF'
 {"1password":{"command":"/l/mcp-launch.sh","args":["npx","-y","@u2giants/1password-mcp"]},
  "playwright":{"command":"npx","args":["-y","@playwright/mcp"]},
  "railway":{"command":"npx","args":["-y","mcp-remote","https://mcp.railway.com"]},
+ "scaledown-migration-agent":{"command":"retired"},
  "trigger":{"command":"/l/mcp-launch.sh","args":["npx","-y","trigger.dev","mcp"]},
  "codex-cli":{"command":"/usr/bin/codex","args":["mcp-server"],"env":{"MCP_TOOL_TIMEOUT":"1"}}}
 EOF
@@ -143,9 +147,13 @@ r = m.clone_roots("popdam3"); assert [os.path.basename(x) for x in r] == ["popda
 mkdir -p "$clones/dflow_plm/designflow-frontend"
 git -C "$clones/dflow_plm/designflow-frontend" init -q
 git -C "$clones/dflow_plm/designflow-frontend" remote add origin https://github.com/popcre/designflow-frontend.git
+backend="$clones/dflow_plm/designflow-backend"
+git init -q "$backend"
+git -C "$backend" remote add origin https://github.com/popcre/designflow-backend.git
 cat > "$T/cfg/state/mcp-catalog.json" <<'EOF'
 {"1password":{"command":"/l/mcp-launch.sh","args":["npx","-y","@u2giants/1password-mcp"]},
  "ag-grid":{"command":"/usr/bin/node","args":["/l/guard.mjs","npx","-y","ag-mcp"]},
+ "supabase":{"command":"db"},
  "trigger":{"command":"/l/mcp-launch.sh","args":["npx","-y","trigger.dev","mcp"]}}
 EOF
 AI_REPO_CLONE_ROOTS="$clone_roots" "$PY3" "$ROOT/bin/mcp_policy.py" deliver --catalog "$T/cfg/state/mcp-catalog.json" --claude-json "$T/claude.json" >/dev/null
@@ -154,8 +162,9 @@ import json, os, sys, tomllib
 parent, child = sys.argv[1], sys.argv[2]
 assert json.load(open(os.path.join(parent, ".mcp.json")))["mcpServers"]["ag-grid"]["command"] == "/usr/bin/node"
 assert not os.path.exists(os.path.join(child, ".mcp.json"))
-for d in (parent, child):
+for d, needs_db in ((parent, True), (child, False)):
     t = tomllib.load(open(os.path.join(d, ".codex", "config.toml"), "rb"))
+    assert ("supabase" in t["mcp_servers"]) == needs_db, t
     assert t["mcp_servers"]["ag-grid"]["args"] == ["/l/guard.mjs", "npx", "-y", "ag-mcp"], t
     p = json.load(open(os.path.join(d, ".agents", "plugins", "ai-devops-project-mcp", "plugin.json")))
     m = json.load(open(os.path.join(d, ".agents", "plugins", "ai-devops-project-mcp", "mcp_config.json")))
@@ -165,6 +174,15 @@ for d in (parent, child):
     mm = json.load(open(os.path.join(d, ".mimocode", "mimocode.json")))
     assert mm["mcp"]["ag-grid"]["type"] == "local" and mm["mcp"]["ag-grid"]["command"] == ["/usr/bin/node", "/l/guard.mjs", "npx", "-y", "ag-mcp"]
 PY
+# Keep existing access when a tracked project config cannot be managed.
+printf '\n[mcp_servers.supabase]\ncommand = "existing"\n' >> "$CODEX_CONFIG"
+echo 'hand = 1' > "$backend/.codex/config.toml"
+git -C "$backend" add -f .codex/config.toml
+AI_REPO_CLONE_ROOTS="$clone_roots" "$ROOT/bin/setup-desktop-apps.sh" --codex-only >/dev/null
+grep -qx 'command = "existing"' "$CODEX_CONFIG" && ok "existing global Supabase survives incomplete delivery" || bad "lost Supabase"
+printf '[mcp_servers.supabase]\ncommand = "local"\n' >> "$backend/.codex/config.toml"
+AI_REPO_CLONE_ROOTS="$clone_roots" "$ROOT/bin/setup-desktop-apps.sh" --codex-only >/dev/null
+if grep -q supabase "$CODEX_CONFIG"; then bad "global Supabase left after delivery"; else ok "fully delivered Supabase is scoped"; fi
 # #2918: rewriting a parent .mcp.json keeps its other top-level settings
 "$PY3" - "$clone_roots/dflow_plm/.mcp.json" <<'PY'
 import json, sys

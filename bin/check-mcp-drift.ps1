@@ -126,45 +126,43 @@ if (-not $SkipProjectScope -and $scope.Count -gt 0) {
   if (Test-Path -LiteralPath $ClaudeCodeConfigPath) {
     $codeJson = Get-Content -Raw -LiteralPath $ClaudeCodeConfigPath | ConvertFrom-Json -AsHashtable
   }
-  foreach ($key in $projectRoots.Keys) {
-    $desired = @($scope[$key])
-    foreach ($root in @($projectRoots[$key])) {
-      $rootPath = [IO.Path]::GetFullPath($root)
-      $mcpJson = Join-Path $rootPath ".mcp.json"
-      $fileNames = @()
-      if (Test-Path -LiteralPath $mcpJson) { $fileNames = @(Get-InstalledNames $mcpJson) }
-      $tracked = $false
-      if (Test-Path -LiteralPath (Join-Path $rootPath ".git")) {
-        git -C $rootPath ls-files --error-unmatch .mcp.json 2>$null | Out-Null
-        $tracked = ($LASTEXITCODE -eq 0)
+  $byRoot = Get-AiDevOpsProjectScopeByRoot $scope $projectRoots
+  foreach ($rootPath in $byRoot.Keys) {
+    $desired = $byRoot[$rootPath]
+    $mcpJson = Join-Path $rootPath ".mcp.json"
+    $fileNames = @()
+    if (Test-Path -LiteralPath $mcpJson) { $fileNames = @(Get-InstalledNames $mcpJson) }
+    $tracked = $false
+    if (Test-Path -LiteralPath (Join-Path $rootPath ".git")) {
+      git -C $rootPath ls-files --error-unmatch .mcp.json 2>$null | Out-Null
+      $tracked = ($LASTEXITCODE -eq 0)
+    }
+    $label = "project root $rootPath"
+    if (-not $tracked) {
+      # Our file: its managed names must be exactly the scoped set; foreign
+      # entries are not ours and are ignored (the writer preserves them).
+      $managed = @($fileNames | Where-Object { $catalogNames -contains $_ })
+      Compare-Set "$label (untracked .mcp.json, managed names)" $desired $managed
+    } else {
+      $entryNames = @()
+      # Claude Code reads only the forward-slash project key (C:/repos/x).
+      $entryKey = $rootPath.Replace([string][char]92, '/')
+      if ($codeJson -and $codeJson.ContainsKey("projects") -and $codeJson["projects"] -and
+          $codeJson["projects"].ContainsKey($entryKey) -and $codeJson["projects"][$entryKey] -and
+          $codeJson["projects"][$entryKey].ContainsKey("mcpServers") -and $codeJson["projects"][$entryKey]["mcpServers"]) {
+        $entryNames = @($codeJson["projects"][$entryKey]["mcpServers"].Keys)
       }
-      $label = "project $key root $rootPath"
-      if (-not $tracked) {
-        # Our file: its managed names must be exactly the scoped set; foreign
-        # entries are not ours and are ignored (the writer preserves them).
-        $managed = @($fileNames | Where-Object { $catalogNames -contains $_ })
-        Compare-Set "$label (untracked .mcp.json, managed names)" $desired $managed
+      $delivered = @(@($fileNames) + @($entryNames) | Sort-Object -Unique)
+      $missing = @($desired | Where-Object { $delivered -notcontains $_ })
+      $stale = @($entryNames | Where-Object {
+        $catalogNames -contains $_ -and $desired -notcontains $_ -and $fileNames -notcontains $_ })
+      if ($missing.Count -or $stale.Count) {
+        $drift++
+        Write-Host "DRIFT $label (tracked .mcp.json + project entry)"
+        if ($missing.Count) { Write-Host "  scoped but not delivered: $($missing -join ', ')" }
+        if ($stale.Count) { Write-Host "  stale managed names in the project entry: $($stale -join ', ')" }
       } else {
-        $entryNames = @()
-        # Claude Code reads only the forward-slash project key (C:/repos/x).
-        $entryKey = $rootPath.Replace([string][char]92, '/')
-        if ($codeJson -and $codeJson.ContainsKey("projects") -and $codeJson["projects"] -and
-            $codeJson["projects"].ContainsKey($entryKey) -and $codeJson["projects"][$entryKey] -and
-            $codeJson["projects"][$entryKey].ContainsKey("mcpServers") -and $codeJson["projects"][$entryKey]["mcpServers"]) {
-          $entryNames = @($codeJson["projects"][$entryKey]["mcpServers"].Keys)
-        }
-        $delivered = @(@($fileNames) + @($entryNames) | Sort-Object -Unique)
-        $missing = @($desired | Where-Object { $delivered -notcontains $_ })
-        $stale = @($entryNames | Where-Object {
-          $catalogNames -contains $_ -and $desired -notcontains $_ -and $fileNames -notcontains $_ })
-        if ($missing.Count -or $stale.Count) {
-          $drift++
-          Write-Host "DRIFT $label (tracked .mcp.json + project entry)"
-          if ($missing.Count) { Write-Host "  scoped but not delivered: $($missing -join ', ')" }
-          if ($stale.Count) { Write-Host "  stale managed names in the project entry: $($stale -join ', ')" }
-        } else {
-          Write-Host "ok    $label (delivers $($desired -join ', '))"
-        }
+        Write-Host "ok    $label (delivers $($desired -join ', '))"
       }
     }
   }
