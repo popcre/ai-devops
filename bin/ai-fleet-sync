@@ -186,6 +186,13 @@ if (\$sessions -match ('(?im)^\s*>?' + [regex]::Escape(\$env:USERNAME) + '\s+.*\
   if (\$LASTEXITCODE -eq 0) { 'started=task' } else { 'started=none' }
 } else {
   # No desktop session to run in: fall back to a detached process (runs elevated).
+  # Run copies from an admin-only folder so a non-elevated process cannot swap them (#3546).
+  \$p = Join-Path \$env:ProgramFiles 'ai-devops-fleet-sync'
+  New-Item -ItemType Directory -Force -Path \$p | Out-Null
+  \$ps = Join-Path \$p 'windows-host-$T8.ps1'
+  Copy-Item -LiteralPath (Join-Path \$s 'windows-host-$T8.ps1') -Destination \$ps -Force
+  \$cmd = Join-Path \$p 'run-$T8.cmd'
+  Set-Content -LiteralPath \$cmd -Value @('@echo off', \$line.Replace((Join-Path \$s 'windows-host-$T8.ps1'), \$ps)) -Encoding ascii
   \$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ('cmd.exe /c \"' + \$cmd + '\"') }
   if (\$r.ReturnValue -eq 0) { 'started=wmi' } else { 'started=none' }
 }")"
@@ -215,7 +222,7 @@ poll_result() {  # prints the result text, or returns 1 on stall/timeout
 }
 
 cleanup_windows_task() {
-  wps "schtasks.exe /Delete /F /TN 'ai-devops-fleet-sync-$RUN_ID' 2>&1 | Out-Null; \$s = Join-Path \$env:USERPROFILE '$STATE_NAME'; Remove-Item -LiteralPath (Join-Path \$s 'run-$T8.cmd'), (Join-Path \$s 'windows-host-$T8.ps1') -ErrorAction SilentlyContinue" >/dev/null
+  wps "schtasks.exe /Delete /F /TN 'ai-devops-fleet-sync-$RUN_ID' 2>&1 | Out-Null; \$s = Join-Path \$env:USERPROFILE '$STATE_NAME'; \$p = Join-Path \$env:ProgramFiles 'ai-devops-fleet-sync'; Remove-Item -LiteralPath (Join-Path \$s 'run-$T8.cmd'), (Join-Path \$s 'windows-host-$T8.ps1'), (Join-Path \$p 'run-$T8.cmd'), (Join-Path \$p 'windows-host-$T8.ps1') -ErrorAction SilentlyContinue" >/dev/null
 }
 
 sync_host() {  # $1 = host line; writes the summary line to $2
