@@ -58,7 +58,8 @@ cleanup_stale() {
       if ! changes="$(git -C "$d" --git-dir=.git status --porcelain --ignored --untracked-files=all --ignore-submodules=none)" ||
          [ -n "$changes" ] ||
          ! commits="$(git -C "$d" --git-dir=.git rev-list -1 HEAD --all --not --remotes)" ||
-         [ -n "$commits" ]; then
+         [ -n "$commits" ] ||
+         [ -n "$(ls -A "$d/.git/worktrees" 2>/dev/null)" ]; then  # linked worktrees need this clone's Git data
         kept=$((kept + 1)); continue
       fi
     elif ! rmdir -- "$d" 2>/dev/null; then
