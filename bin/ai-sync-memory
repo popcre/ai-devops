@@ -197,6 +197,41 @@ drop_index_target() {
   mv -f "$tmp" "$index"
 }
 
+# Last resort when an index is still over the health cap after compaction
+# (2026-12-16: ai-devops stayed at 12.4KB on edge-dev4 and blocked every
+# upload). Drops index descriptions, longest first, only until the index fits,
+# and only for an entry whose memory file exists beside the index: the fact
+# and its own frontmatter description stay in that file, and every link
+# target stays listed. A description holding a link is never dropped.
+INDEX_CAP_BYTES="${AI_MEMORY_INDEX_CAP_BYTES:-12288}"
+shed_index_descriptions() {
+  local file="$1" dir="$2" bytes out
+  bytes="$(wc -c < "$file" | tr -d ' ')"
+  (( bytes > INDEX_CAP_BYTES )) || return 0
+  out="$file.shed.$$"
+  ( cd "$dir" 2>/dev/null && ls -1 -- *.md 2>/dev/null ) | LC_ALL=C awk -v cap="$INDEX_CAP_BYTES" -v total="$bytes" '
+    FNR == NR { exists[$0] = 1; next }
+    {
+      line[++n] = $0
+      if (match($0, /^- \[[^]]+\]\([^)]+\)( \[\+[^]]*\]\([^)]+\))*: /)) {
+        head = substr($0, 1, RLENGTH - 2); desc = substr($0, RLENGTH + 1)
+        match($0, /\]\([^)]+\)/); t = substr($0, RSTART + 2, RLENGTH - 3)
+        if ((t in exists) && desc !~ /\]\([^)]+\)/) { keep[n] = head; save[n] = length($0) - length(head) }
+      }
+    }
+    END {
+      while (total > cap) {
+        best = 0
+        for (i = 1; i <= n; i++) if ((i in save) && (best == 0 || save[i] > save[best])) best = i
+        if (best == 0) break
+        total -= save[best]; line[best] = keep[best]; delete save[best]
+      }
+      for (i = 1; i <= n; i++) print line[i]
+    }
+  ' - "$file" > "$out" || { rm -f "$out"; return 1; }
+  mv -f "$out" "$file"
+}
+
 # Shrink an index without losing a single link target. Used by
 # `ai-memory-sync compact-index` and automatically on any hub index over the
 # health cap before the gate runs, so filler from lossless syncs never blocks
@@ -358,6 +393,9 @@ compact_memory_index() {
     }
   ' "$index" "$index" > "$tmp" || { rm -f "$tmp"; return 1; }
   if ! prune_empty_sections "$tmp"; then rm -f "$tmp"; return 1; fi
+  if [[ "$mode" == "full" ]] && ! shed_index_descriptions "$tmp" "$(dirname -- "$index")"; then
+    rm -f "$tmp"; return 1
+  fi
   if same_text_ignoring_cr "$tmp" "$index"; then rm -f "$tmp"; return 0; fi
   mv -f "$tmp" "$index"
 }
