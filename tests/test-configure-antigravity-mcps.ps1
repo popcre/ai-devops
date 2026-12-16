@@ -35,31 +35,36 @@ try {
       args    = @("guard.mjs", "codex.exe", "mcp-server")
       env     = [ordered]@{ MCP_TOOL_TIMEOUT = "3600000" }
     }
+    "teams" = [ordered]@{
+      command = "cmd"
+      args    = @("/c", "C:\Users\test\.config\ai-devops\mcp-remote-launch.cmd", "https://teams-mcp.designflow.app/mcp", "op://vibe_coding/xjus4hqvbqrrqfrko55r5jjrla/password")
+    }
     "remote-demo" = [ordered]@{
       url     = "https://mcp.example.invalid/mcp"
       headers = [ordered]@{ Authorization = "Bearer test" }
     }
   }
-  & $Script -Servers $servers -ManagedNames @("1password", "codex-cli", "remote-demo", "retired") -ConfigPath $cfgPath | Out-Null
+  & $Script -Servers $servers -ManagedNames @("1password", "codex-cli", "teams", "remote-demo", "retired") -ConfigPath $cfgPath | Out-Null
   $cfg = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
   Assert-True ($null -ne $cfg.mcpServers.foreign) "preserves foreign server"
   Assert-True ($cfg.mcpServers.'1password'.command -eq "C:\Users\test\.config\ai-devops\mcp-launch.cmd") "writes managed 1password command"
   Assert-True ($cfg.mcpServers.'1password'.args[0] -eq "1password-mcp.cmd") "writes managed 1password args"
   Assert-True ($cfg.mcpServers.'codex-cli'.env.MCP_TOOL_TIMEOUT -eq "3600000") "preserves env map on stdio server"
+  Assert-True ($cfg.mcpServers.teams.command -eq "cmd" -and $cfg.mcpServers.teams.args[2] -eq "https://teams-mcp.designflow.app/mcp") "writes managed teams remote-launcher entry"
   Assert-True ($cfg.mcpServers.'remote-demo'.url -eq "https://mcp.example.invalid/mcp" -and $cfg.mcpServers.'remote-demo'.headers.Authorization -eq "Bearer test") "writes remote url and headers"
 
   # 3. Idempotent re-run writes nothing
   $before = (Get-Item -LiteralPath $cfgPath).LastWriteTimeUtc
   Start-Sleep -Milliseconds 50
-  & $Script -Servers $servers -ManagedNames @("1password", "codex-cli", "remote-demo", "retired") -ConfigPath $cfgPath | Out-Null
+  & $Script -Servers $servers -ManagedNames @("1password", "codex-cli", "teams", "remote-demo", "retired") -ConfigPath $cfgPath | Out-Null
   $after = (Get-Item -LiteralPath $cfgPath).LastWriteTimeUtc
   Assert-True ($before -eq $after) "idempotent re-run does not rewrite file"
 
   # 4. Removing a managed server retires it while keeping foreign
-  & $Script -Servers ([ordered]@{}) -ManagedNames @("1password", "codex-cli", "remote-demo") -ConfigPath $cfgPath | Out-Null
+  & $Script -Servers ([ordered]@{}) -ManagedNames @("1password", "codex-cli", "teams", "remote-demo") -ConfigPath $cfgPath | Out-Null
   $cfg2 = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
   Assert-True ($null -ne $cfg2.mcpServers.foreign) "foreign server survives retirement"
-  Assert-True ($null -eq $cfg2.mcpServers.'1password' -and $null -eq $cfg2.mcpServers.'codex-cli' -and $null -eq $cfg2.mcpServers.'remote-demo') "deselected managed servers are removed"
+  Assert-True ($null -eq $cfg2.mcpServers.'1password' -and $null -eq $cfg2.mcpServers.'codex-cli' -and $null -eq $cfg2.mcpServers.teams -and $null -eq $cfg2.mcpServers.'remote-demo') "deselected managed servers are removed"
 
   # 5. Rejects unknown schema keys and non-dictionary env/headers
   $threw = $false
@@ -86,6 +91,7 @@ try {
   $setupText = Get-Content -LiteralPath $setupPath -Raw
   $agyStageMatch = [regex]::Match($setupText, '(?s)foreach \(\$name in \$AntigravityMcpNames\)(.*?)& \$agyMcpSetup')
   Assert-True ($agyStageMatch.Success -and $agyStageMatch.Groups[1].Value.Contains('$McpServerCatalog[$name].Keys')) "setup-machine.ps1 forwards full catalog entry keys for Antigravity"
+  Assert-True ($setupText.Contains('$AntigravityMcpNames = @("1password", "teams")')) "setup-machine.ps1 includes teams in Antigravity global MCP set"
 
   Write-Host "`nSummary: $pass passed, $fail failed"
   if ($fail -gt 0) { exit 1 }
