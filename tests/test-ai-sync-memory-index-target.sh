@@ -123,16 +123,28 @@ grep -Fq '[next](next.md)' "$HINDEX" ||
 # A link found only on a repeated or folded line moves to the kept entry (#3547).
 cat > "$HINDEX" <<'EOF'
 - [one](one.md): First wording.
-- [one-again](one.md): Repeat. See [two](two.md).
-- [one-desk](one--desk.md): Machine copy. See [three](three.md).
+- [one-again](one.md) [+desk](one--desk.md): Repeat. See [two](two.md).
+- [one-laptop](one--laptop.md): Machine copy. See [three](three.md).
 EOF
 AI_MEMORY_HUB_ROOT="$TARGET_HUB" bash "$ROOT/bin/ai-sync-memory" compact-index "$HINDEX"
 [[ "$(grep -c '(one.md)' "$HINDEX")" == 1 ]] || fail "repeat entry was not merged"
+grep -Fq '[one](one.md) [+desk](one--desk.md)' "$HINDEX" ||
+  fail "compaction lost the only machine link on a repeated entry"
 grep -Fq '[two](two.md)' "$HINDEX" || fail "compaction lost a link on a repeated entry"
 grep -Fq '[three](three.md)' "$HINDEX" || fail "compaction lost a link on a folded entry"
 cp -a "$HINDEX" "$TMP/refs.once"
 AI_MEMORY_HUB_ROOT="$TARGET_HUB" bash "$ROOT/bin/ai-sync-memory" compact-index "$HINDEX"
 cmp -s "$TMP/refs.once" "$HINDEX" || fail "carried links do not converge"
+
+printf '%s\n' '- [guide](guide.md): Read [chapter two](two.md) first.' >> "$HINDEX"
+AI_MEMORY_HUB_ROOT="$TARGET_HUB" bash "$ROOT/bin/ai-sync-memory" forget target two.md test >/dev/null
+grep -Fxq -- '- [guide](guide.md): Read chapter two first.' "$HINDEX" ||
+  fail "forgetting an inline reference damaged the surrounding sentence"
+grep -Fxq -- '- [one](one.md) [+desk](one--desk.md) [+laptop](one--laptop.md): First wording. See [three](three.md).' "$HINDEX" ||
+  fail "forgetting a carried reference changed its owner or the other links"
+AI_MEMORY_HUB_ROOT="$TARGET_HUB" bash "$ROOT/bin/ai-sync-memory" forget target one--desk.md test >/dev/null
+grep -Fxq -- '- [one](one.md) [+laptop](one--laptop.md): First wording. See [three](three.md).' "$HINDEX" ||
+  fail "forgetting a folded copy damaged the surviving entry"
 
 bash -n "$ROOT/bin/ai-sync-memory"
 echo "PASS: MEMORY.md index entries merge by target file and converge"
