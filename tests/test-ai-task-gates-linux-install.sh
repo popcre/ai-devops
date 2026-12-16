@@ -419,6 +419,9 @@ drift_evidence="$(. "$ROOT/tools/lib/review-operation.sh" && review_operation_ev
 drift_request="$(. "$ROOT/tools/lib/review-operation.sh" && review_operation_request stale-linux-manifest-recovery "$drift_evidence")"
 grep -Fqx 'Approved stale-linux-manifest-recovery.' <<<"$drift_request" && grep -Fqx "| live gate hash | \`$live_hash\` |" <<<"$drift_request" &&
   echo 'PASS: stale request carries host evidence and the approval line' || { echo 'FAIL: stale request'; exit 1; }
+first_request="$(. "$ROOT/tools/lib/review-operation.sh" && review_operation_request first-managed-install "")"
+grep -Fq 'First-install scope:' <<<"$first_request" && ! grep -Fq 'First-install scope:' <<<"$drift_request" &&
+  echo 'PASS: only first-install review limits Blocking findings to install-relevant code (#3358)' || { echo 'FAIL: first-install scope'; exit 1; }
 drift_key="$("$TMP/drift-reviewed/bin/ai-review-lifecycle" identity "$TMP/drift-reviewed" | jq -r .repository_key)"
 mkdir -p "$AI_REVIEW_LIFECYCLE_DIR/runs/$drift_key/codex/codex"
 write_drift_report(){ # $1 = header rows, $2 = body rows
