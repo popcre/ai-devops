@@ -23,8 +23,8 @@ console (**Access controls**). Never edit the console copy alone.
 | 1 Shared servers | Everyone may reach them | edgesynology1, edgesynology2 | `tag:nas` |
 | | | seafile-br | `tag:seafile` |
 | 2 Employees (POP Remote) | Staff laptops and desktops | every device signed in with the POP Remote login | `autogroup:member` (untagged user devices) |
-| 3 Dev machines | Albert's working machines | 4837, 916 (916-alien), t16, edge-dev, edge-dev4, hetz | `tag:dev` |
-| 4 Infra servers | Servers the dev machines manage | edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien, compshop, restore-wizard | `tag:infra` |
+| 3 Dev machines | Albert's working machines | 4837, 916 (916-alien), t16, edge-dev, edge-dev4, hetz, Authentik on Alibaba Cloud (owner decision 2026-12-16) | `tag:dev` (hetz also `tag:hetz`) |
+| 4 Infra servers | Servers the dev machines manage | edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien, compshop, restore-wizard | `tag:infra` (restore-wizard also `tag:backupwiz`) |
 
 ## Who may start connections
 
@@ -39,10 +39,14 @@ Employee ports:
 
 - Synology units (`tag:nas`): SMB `tcp:445`, DSM web `tcp:5000` and
   `tcp:5001`, Synology Drive client `tcp:6690`, and ping.
-- Seafile (`tag:seafile`): `tcp:80` and `tcp:443` and ping. Albert asked for
-  "everyone can access" group 1 and named port limits only for Synology. Seafile
-  is limited to web and app access by the same reasoning (no SSH for staff).
-  Open more ports only if staff use something else on it.
+- Seafile (`tag:seafile`): `tcp:443` (web and the SeaDrive client), `tcp:80`
+  (redirect only), and ping. Owner confirmed 2026-12-16 that staff use only the
+  web and SeaDrive; a port probe the same day found Seafile listens only on 80,
+  443 and SSH.
+
+Groups are enforced as whole groups: one rule covers every member. The tests
+in the policy check groups too (for example "`tag:nas` cannot reach
+`tag:dev`"), not individual devices.
 
 Deliberate consequences:
 
@@ -57,11 +61,28 @@ Deliberate consequences:
   treated as an employee. An untagged device signed in under any login gets
   employee access; a tagged device outside the four tags reaches nothing.
 
+## Exceptions (needed by systems running today)
+
+Found by checking code and past sessions on 2026-12-16. Without these, the
+group rules would break them:
+
+| From | To | Ports | Why |
+|---|---|---|---|
+| `tag:backupwiz` (restore-wizard, group 4) | `tag:hetz` | SSH 22, Backrest 9898 | Restore Wizard (`u2giants/backrest-wiz`) reads Backrest and runs approved backup actions on hetz over the tailnet |
+| `tag:ci` (GitHub runners joining the tailnet) | `tag:hetz` | SSH 22 | `u2giants/ansible` check, drift and apply workflows manage hetz |
+
+Checked and not affected: the synology-monitor web app and relay on hetz call
+the NAS API (dev to shared server, allowed); the PopDAM Windows agent on
+edge-dev reads the NAS over SMB (allowed); Oracle's Coolify deploy step on hetz
+is run from dev machines (allowed); Restore Wizard reaches Authentik and
+compshop by public address, not the tailnet; CI deploys reach Coolify by its
+public address; the NAS units sync with each other and with Seafile (group 1
+internal, allowed).
+
 ## Devices outside the four groups
 
 | Device | State 2026-12-16 | Treatment |
 |---|---|---|
-| izbp… Alibaba host (`tag:abAuthentik`, Authentik on Alibaba Cloud) | online | Unassigned; owner to place it |
 | authentik (`tag:server`) | offline 202 days | Unassigned; candidate for removal |
 | edge-dev3 | offline; machine retired (now edge-dev4) | Remove from the tailnet |
 
@@ -97,12 +118,15 @@ device is tagged; until a device is tagged it simply falls in the wrong group.
    for rollback.
 4. Assign and verify in **Machines** that edgesynology1 and edgesynology2
    have `tag:nas`, seafile-br has `tag:seafile`, and the six dev and six infra
-   machines have `tag:dev` and `tag:infra` respectively. Keep existing tags.
+   machines have `tag:dev` and `tag:infra` respectively. The Authentik host
+   also gets `tag:dev`; hetz also gets `tag:hetz`; restore-wizard also gets
+   `tag:backupwiz`. Keep existing tags.
    Confirm employee access to both NAS units and Seafile before proceeding.
 5. Only after those checks pass, save the full replacement policy from step 1
    in **Access controls** with all tests passing.
 6. Prove it live: from 916, `tailscale ping edgesynology1` and SSH to
-   edge-alien succeed; from an employee laptop, open `\\edgesynology1` and DSM
+   edge-alien succeed; Restore Wizard's dashboard still shows hetz backups;
+   the Ansible drift workflow still passes; from an employee laptop, open `\\edgesynology1` and DSM
    on 5001, and confirm SSH to edgesynology1 times out; from edgesynology1,
    connecting to 4837 times out.
 

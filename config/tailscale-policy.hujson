@@ -7,7 +7,8 @@
 //   Group 2  employees       autogroup:member (any signed-in user device that is NOT tagged;
 //                            in practice the POP Remote login's devices, because every
 //                            device of Albert's carries a group tag)
-//   Group 3  dev machines    tag:dev  (4837, 916, t16, edge-dev, edge-dev4, hetz)
+//   Group 3  dev machines    tag:dev  (4837, 916, t16, edge-dev, edge-dev4, hetz,
+//                                     Authentik on Alibaba Cloud)
 //   Group 4  infra servers   tag:infra (edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien,
 //                                       compshop, restore-wizard)
 //
@@ -15,6 +16,12 @@
 // connection, and replies flow back automatically. Anything not granted
 // below cannot be started. So "group 1 cannot initiate to group 3" needs no
 // deny rule; it is simply never granted.
+//
+// Narrow exceptions (each needed by something running today):
+//   tag:backupwiz -> tag:hetz  SSH and Backrest API: Restore Wizard (restore-wizard,
+//                              group 4) runs approved backup actions on hetz.
+//   tag:ci        -> tag:hetz  SSH: the Ansible GitHub workflows join the tailnet
+//                              as tag:ci and manage hetz.
 {
 	"tagOwners": {
 		// Segmentation tags (this policy).
@@ -51,8 +58,15 @@
 		//   SMB (445), DSM web (5000 http, 5001 https), Synology Drive client (6690), and ping.
 		{"src": ["autogroup:member"], "dst": ["tag:nas"], "ip": ["tcp:445", "tcp:5000", "tcp:5001", "tcp:6690", "icmp:*"]},
 
-		// Group 2: employees reach Seafile only through its web/app port (https, plus http for redirect).
+		// Group 2: employees reach Seafile through the web and the SeaDrive client, which both
+		//   use https (443); http (80) only redirects. These are the only ports Seafile listens on.
 		{"src": ["autogroup:member"], "dst": ["tag:seafile"], "ip": ["tcp:80", "tcp:443", "icmp:*"]},
+
+		// Exception: Restore Wizard -> hetz (SSH and Backrest API on 9898).
+		{"src": ["tag:backupwiz"], "dst": ["tag:hetz"], "ip": ["tcp:22", "tcp:9898"]},
+
+		// Exception: Ansible GitHub workflows -> hetz (SSH).
+		{"src": ["tag:ci"], "dst": ["tag:hetz"], "ip": ["tcp:22"]},
 	],
 
 	// Tailscale SSH (only used where a host runs Tailscale's own SSH server;
@@ -102,6 +116,17 @@
 			"src":    "tag:infra",
 			"accept": ["tag:nas:22", "tag:seafile:22", "tag:infra:443"],
 			"deny":   ["tag:dev:22", "tag:dev:445", "tag:dev:3389"],
+		},
+		// Exceptions reach hetz only, and only on their ports.
+		{
+			"src":    "tag:backupwiz",
+			"accept": ["tag:hetz:22", "tag:hetz:9898"],
+			"deny":   ["tag:hetz:8000", "tag:dev:3389"],
+		},
+		{
+			"src":    "tag:ci",
+			"accept": ["tag:hetz:22"],
+			"deny":   ["tag:hetz:9898", "tag:dev:3389", "tag:nas:22", "tag:infra:22"],
 		},
 	],
 }
