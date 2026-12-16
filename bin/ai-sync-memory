@@ -200,23 +200,34 @@ drop_index_target() {
 # Last resort when an index is still over the health cap after compaction
 # (2026-12-16: ai-devops stayed at 12.4KB on edge-dev4 and blocked every
 # upload). Drops index descriptions, longest first, only until the index fits,
-# and only for an entry whose memory file exists beside the index: the fact
-# and its own frontmatter description stay in that file, and every link
-# target stays listed. A description holding a link is never dropped.
+# and only when the adjacent note contains the description verbatim.
+# Keep bracketed text, including wiki links and Markdown references.
 INDEX_CAP_BYTES="${AI_MEMORY_INDEX_CAP_BYTES:-12288}"
 shed_index_descriptions() {
   local file="$1" dir="$2" bytes out
   bytes="$(wc -c < "$file" | tr -d ' ')"
   (( bytes > INDEX_CAP_BYTES )) || return 0
   out="$file.shed.$$"
-  ( cd "$dir" 2>/dev/null && ls -1 -- *.md 2>/dev/null ) | LC_ALL=C awk -v cap="$INDEX_CAP_BYTES" -v total="$bytes" '
-    FNR == NR { exists[$0] = 1; next }
+  ( cd "$dir" || exit 1
+    for note in *.md; do
+      [[ -f "$note" && ! -L "$note" && "${note,,}" != memory.md ]] || continue
+      printf '%s\n' "$note"
+    done
+  ) | NOTE_DIR="$dir" LC_ALL=C awk -v cap="$INDEX_CAP_BYTES" -v total="$bytes" '
+    function preserved(name, desc, path, body, found) {
+      path = ENVIRON["NOTE_DIR"] "/" name
+      while ((getline body < path) > 0)
+        if (index(body, desc)) { found = 1; break }
+      close(path)
+      return found
+    }
+    FILENAME == "-" { exists[$0] = 1; next }
     {
       line[++n] = $0
       if (match($0, /^- \[[^]]+\]\([^)]+\)( \[\+[^]]*\]\([^)]+\))*: /)) {
         head = substr($0, 1, RLENGTH - 2); desc = substr($0, RLENGTH + 1)
         match($0, /\]\([^)]+\)/); t = substr($0, RSTART + 2, RLENGTH - 3)
-        if ((t in exists) && desc !~ /\]\([^)]+\)/) { keep[n] = head; save[n] = length($0) - length(head) }
+        if ((t in exists) && !index(desc, "[") && preserved(t, desc)) { keep[n] = head; save[n] = length($0) - length(head) }
       }
     }
     END {
@@ -334,7 +345,7 @@ compact_memory_index() {
       desc = substr(desc, 3)
       if (desc ~ /^[ \t]*Portable fact( preserved by lossless sync)?\.?[ \t]*$/) desc = ""
       # A cross-reference may be the only link to another fact.
-      if (desc !~ /\]\([^)]+\)/) desc = trim_cut(desc)
+      if (!index(desc, "[")) desc = trim_cut(desc)
       return (desc == "" ? link : link ": " desc)
     }
     FNR == NR {
@@ -396,7 +407,11 @@ compact_memory_index() {
   if [[ "$mode" == "full" ]] && ! shed_index_descriptions "$tmp" "$(dirname -- "$index")"; then
     rm -f "$tmp"; return 1
   fi
-  if same_text_ignoring_cr "$tmp" "$index"; then rm -f "$tmp"; return 0; fi
+  # Keep Windows line endings unless normalization alone brings us under the cap.
+  if same_text_ignoring_cr "$tmp" "$index" &&
+     { [[ "$mode" != full ]] || (( $(wc -c < "$index") <= INDEX_CAP_BYTES || $(wc -c < "$tmp") > INDEX_CAP_BYTES )); }; then
+    rm -f "$tmp"; return 0
+  fi
   mv -f "$tmp" "$index"
 }
 
