@@ -147,11 +147,14 @@ grep -Fxq -- '- [one](one.md) [+laptop](one--laptop.md): First wording. See [thr
   fail "forgetting a folded copy damaged the surviving entry"
 
 # An index still over the cap after compaction sheds descriptions, longest
-# first, only for entries whose file exists, and keeps every link (2026-12-16).
+# first, only when the note repeats the description, and keeps every link.
 SHED="$TMP/shed"; mkdir -p "$SHED"
-: > "$SHED/a.md"; : > "$SHED/b.md"; : > "$SHED/c.md"
+echo 'short note' > "$SHED/a.md"
+long="$(printf 'x%.0s' $(seq 1 200))"
+printf '%s\n' '---' "description: $long" '---' > "$SHED/b.md"
+echo "See [b](b.md) $(printf 'z%.0s' $(seq 1 100))" > "$SHED/c.md"
 { echo '- [a](a.md): short note'
-  echo "- [b](b.md): $(printf 'x%.0s' $(seq 1 200))"
+  echo "- [b](b.md): $long"
   echo "- [gone](gone.md): $(printf 'y%.0s' $(seq 1 300))"
   echo "- [c](c.md): See [b](b.md) $(printf 'z%.0s' $(seq 1 100))"; } > "$SHED/MEMORY.md"
 AI_MEMORY_INDEX_CAP_BYTES=500 AI_MEMORY_HUB_ROOT="$TARGET_HUB" \
@@ -160,6 +163,27 @@ grep -Fxq -- '- [b](b.md)' "$SHED/MEMORY.md" || fail "longest existing-file desc
 grep -Fxq -- '- [a](a.md): short note' "$SHED/MEMORY.md" || fail "shedding went past the cap"
 grep -q 'gone.md): yyy' "$SHED/MEMORY.md" || fail "description of a missing file was shed"
 grep -q "c.md): See \[b\](b.md) zzz" "$SHED/MEMORY.md" || fail "a description holding a link was shed"
+
+# Even with no room left, keep unique wording and all reference forms.
+: > "$SHED/b.md"
+echo 'different wording' > "$SHED/a.md"
+echo 'See [[other-note]]' > "$SHED/wiki.md"
+echo 'See [other][id]' > "$SHED/ref.md"
+cat > "$TMP/keep" <<'EOF'
+- [a](a.md): unique wording
+- [b](b.md): only description
+- [wiki](wiki.md): See [[other-note]]
+- [ref](ref.md): See [other][id]
+EOF
+cp "$TMP/keep" "$SHED/MEMORY.md"
+AI_MEMORY_INDEX_CAP_BYTES=1 AI_MEMORY_HUB_ROOT="$TARGET_HUB" \
+  bash "$ROOT/bin/ai-sync-memory" compact-index "$SHED/MEMORY.md"
+cmp "$TMP/keep" "$SHED/MEMORY.md" || fail "lost unique wording or a reference"
+
+printf '# Index\r\n' > "$SHED/MEMORY.md"
+AI_MEMORY_INDEX_CAP_BYTES=8 AI_MEMORY_HUB_ROOT="$TARGET_HUB" \
+  bash "$ROOT/bin/ai-sync-memory" compact-index "$SHED/MEMORY.md"
+printf '# Index\n' | cmp - "$SHED/MEMORY.md" || fail "oversized CRLF index survived"
 
 bash -n "$ROOT/bin/ai-sync-memory"
 echo "PASS: MEMORY.md index entries merge by target file and converge"
