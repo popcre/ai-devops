@@ -1,0 +1,107 @@
+// POP Creations tailnet policy.
+// Source of truth for the policy pasted into the Tailscale admin console
+// (Access controls). Design and device lists: docs/tailscale-network-segmentation.md
+//
+// Four groups:
+//   Group 1  shared servers  tag:nas (edgesynology1, edgesynology2), tag:seafile (seafile-br)
+//   Group 2  employees       autogroup:member (any signed-in user device that is NOT tagged;
+//                            in practice the POP Remote login's devices, because every
+//                            device of Albert's carries a group tag)
+//   Group 3  dev machines    tag:dev  (4837, 916, t16, edge-dev, edge-dev4, hetz)
+//   Group 4  infra servers   tag:infra (edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien,
+//                                       compshop, restore-wizard)
+//
+// Tailscale connections are stateful: a grant lets the source START a
+// connection, and replies flow back automatically. Anything not granted
+// below cannot be started. So "group 1 cannot initiate to group 3" needs no
+// deny rule; it is simply never granted.
+{
+	"tagOwners": {
+		// Segmentation tags (this policy).
+		"tag:nas":     ["autogroup:admin"],
+		"tag:seafile": ["autogroup:admin"],
+		"tag:dev":     ["autogroup:admin"],
+		"tag:infra":   ["autogroup:admin"],
+
+		// Pre-existing tags, kept so devices and OAuth clients that carry them stay valid.
+		// PopDAM
+		"tag:DAMAgent":  ["tag:server", "autogroup:admin"],
+		"tag:codex":     ["u2giants@gmail.com"],
+		"tag:hetz":      ["autogroup:admin"],
+		"tag:backupwiz": ["autogroup:admin"],
+		"tag:hostdare":  ["autogroup:admin"],
+		"tag:server":    ["autogroup:admin"],
+		// authentik on alibaba cloud
+		"tag:abAuthentik": ["autogroup:admin"],
+		// for claude to be able to use tailscale MCP
+		"tag:ci": ["autogroup:admin"],
+	},
+
+	"grants": [
+		// Group 3: dev machines start anything, to anyone, on any port.
+		{"src": ["tag:dev"], "dst": ["*"], "ip": ["*"]},
+
+		// Group 4: talk freely among themselves and to the shared servers (SSH included).
+		{"src": ["tag:infra"], "dst": ["tag:infra", "tag:nas", "tag:seafile"], "ip": ["*"]},
+
+		// Group 1: shared servers may reach each other (Synology ShareSync between the two NAS units).
+		{"src": ["tag:nas", "tag:seafile"], "dst": ["tag:nas", "tag:seafile"], "ip": ["*"]},
+
+		// Group 2: employees reach the Synology units only by
+		//   SMB (445), DSM web (5000 http, 5001 https), Synology Drive client (6690), and ping.
+		{"src": ["autogroup:member"], "dst": ["tag:nas"], "ip": ["tcp:445", "tcp:5000", "tcp:5001", "tcp:6690", "icmp:*"]},
+
+		// Group 2: employees reach Seafile only through its web/app port (https, plus http for redirect).
+		{"src": ["autogroup:member"], "dst": ["tag:seafile"], "ip": ["tcp:80", "tcp:443", "icmp:*"]},
+	],
+
+	// Tailscale SSH (only used where a host runs Tailscale's own SSH server;
+	// ordinary OpenSSH over the tailnet is governed by the grants above).
+	"ssh": [
+		{
+			"action": "accept",
+			"src":    ["tag:dev"],
+			"dst":    ["tag:dev", "tag:infra", "tag:nas", "tag:seafile"],
+			"users":  ["autogroup:nonroot", "root"],
+		},
+		{
+			"action": "accept",
+			"src":    ["tag:infra"],
+			"dst":    ["tag:infra", "tag:nas", "tag:seafile"],
+			"users":  ["autogroup:nonroot", "root"],
+		},
+	],
+
+	// Tailscale refuses to save the policy if any of these fail.
+	"tests": [
+		// Employees: file access yes, SSH and dev/infra machines no.
+		// POP_REMOTE_LOGIN is a placeholder (this repository is public): replace it
+		// with the POP Remote login from the admin console Users page when pasting.
+		{
+			"src":    "POP_REMOTE_LOGIN",
+			"accept": ["tag:nas:445", "tag:nas:5001", "tag:nas:6690", "tag:seafile:443"],
+			"deny":   ["tag:nas:22", "tag:seafile:22", "tag:dev:22", "tag:dev:445", "tag:dev:3389", "tag:infra:22", "tag:infra:443"],
+		},
+		// Shared servers cannot start connections to dev or infra machines.
+		{
+			"src":    "tag:nas",
+			"accept": ["tag:nas:6690", "tag:seafile:443"],
+			"deny":   ["tag:dev:22", "tag:dev:445", "tag:infra:22", "tag:infra:443"],
+		},
+		{
+			"src":  "tag:seafile",
+			"deny": ["tag:dev:22", "tag:dev:445", "tag:infra:22"],
+		},
+		// Dev machines reach everything, SSH included.
+		{
+			"src":    "tag:dev",
+			"accept": ["tag:nas:22", "tag:seafile:22", "tag:infra:22", "tag:infra:443", "tag:dev:22", "tag:dev:3389"],
+		},
+		// Infra servers reach each other and the shared servers, never the dev machines.
+		{
+			"src":    "tag:infra",
+			"accept": ["tag:nas:22", "tag:seafile:22", "tag:infra:443"],
+			"deny":   ["tag:dev:22", "tag:dev:445", "tag:dev:3389"],
+		},
+	],
+}
