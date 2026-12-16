@@ -58,7 +58,7 @@ review_operation_request() {
     # #3358: a first install's base is an old partial install, so the diff is
     # every PR merged since. Each already passed CI and its own review; only
     # what the install itself depends on may block it.
-    printf '%s\n' "First-install scope: every commit in this diff already merged to main after passing CI and its own review. Make a finding Blocking only if it makes installing this head unsafe for this host: the installer and update path (update.sh, install scripts), the installed launchers and bin/ai-task-gates, the install manifest, and the tests this review ran. Report every other problem as a Note; Notes do not change an APPROVE."
+    printf '%s\n' "First-install scope: every commit in this diff already merged to main after passing CI and its own review. Make any finding that makes installing this head unsafe for this host Blocking, regardless of which component it affects. Report every other problem as a Note; Notes do not change an APPROVE."
   fi
   printf '%s\n' "If, and only if, your verdict is APPROVE and you approve that operation, write this exact line on a line by itself before the Verdict heading:" "Approved $op." "If you do not approve that operation, do not write that line."
 }
