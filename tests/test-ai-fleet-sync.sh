@@ -112,7 +112,10 @@ printf '# source-sha=%s\nexec "%s/bin/ai-task-gates" "$@"\n' "$A" "$R" > "$home/
 cat > "$work/fake-ssh" <<EOF
 #!/usr/bin/env bash
 cmd="\${@: -1}"
-if [[ -n "\${STALL_PID:-}" && "\$cmd" == *SIZE=* ]]; then sleep 1; fi
+if [[ -n "\${STALL_PID:-}" && "\$cmd" == *SIZE=* ]]; then
+  # Windows spawns slowly: hold the poll until the stalled doctor is running.
+  for _ in \$(seq 60); do [ -s "\$STALL_PID" ] && break; sleep 0.5; done
+fi
 cd "$home" && HOME="$home" exec bash -c "\$cmd"
 EOF
 cat > "$work/fake-scp" <<EOF
