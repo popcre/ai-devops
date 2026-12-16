@@ -146,5 +146,20 @@ AI_MEMORY_HUB_ROOT="$TARGET_HUB" bash "$ROOT/bin/ai-sync-memory" forget target o
 grep -Fxq -- '- [one](one.md) [+laptop](one--laptop.md): First wording. See [three](three.md).' "$HINDEX" ||
   fail "forgetting a folded copy damaged the surviving entry"
 
+# An index still over the cap after compaction sheds descriptions, longest
+# first, only for entries whose file exists, and keeps every link (2026-12-16).
+SHED="$TMP/shed"; mkdir -p "$SHED"
+: > "$SHED/a.md"; : > "$SHED/b.md"; : > "$SHED/c.md"
+{ echo '- [a](a.md): short note'
+  echo "- [b](b.md): $(printf 'x%.0s' $(seq 1 200))"
+  echo "- [gone](gone.md): $(printf 'y%.0s' $(seq 1 300))"
+  echo "- [c](c.md): See [b](b.md) $(printf 'z%.0s' $(seq 1 100))"; } > "$SHED/MEMORY.md"
+AI_MEMORY_INDEX_CAP_BYTES=500 AI_MEMORY_HUB_ROOT="$TARGET_HUB" \
+  bash "$ROOT/bin/ai-sync-memory" compact-index "$SHED/MEMORY.md"
+grep -Fxq -- '- [b](b.md)' "$SHED/MEMORY.md" || fail "longest existing-file description was not shed"
+grep -Fxq -- '- [a](a.md): short note' "$SHED/MEMORY.md" || fail "shedding went past the cap"
+grep -q 'gone.md): yyy' "$SHED/MEMORY.md" || fail "description of a missing file was shed"
+grep -q "c.md): See \[b\](b.md) zzz" "$SHED/MEMORY.md" || fail "a description holding a link was shed"
+
 bash -n "$ROOT/bin/ai-sync-memory"
 echo "PASS: MEMORY.md index entries merge by target file and converge"
