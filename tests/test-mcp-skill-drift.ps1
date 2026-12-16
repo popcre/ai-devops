@@ -66,6 +66,7 @@ fixtureproj	github.com/example/fixtureproj
 trackedproj	github.com/example/trackedproj
 absentproj	github.com/example/absentproj
 designflow-frontend	github.com/popcre/designflow-frontend
+renamedproj	github.com/example/renamedproj
 '@ | Set-Content -LiteralPath $identityFile -Encoding utf8
 
   foreach ($name in @("fixtureproj", "trackedproj")) {
@@ -155,6 +156,13 @@ $McpServerCatalog["trigger"] = @{ command = "x" }
     Assert-True ($normDelivery -contains ([IO.Path]::GetFullPath($wtDir))) "delivery roots include linked worktree"
     Assert-True ($normDelivery -notcontains ([IO.Path]::GetFullPath($wtContainer))) "delivery roots exclude worktrees container"
     Assert-True ($normDelivery -notcontains ([IO.Path]::GetFullPath($scanRoot))) "delivery roots exclude scan root"
+    # A clone whose folder is not named after its repository is found by origin.
+    $renamed = Join-Path $scanRoot "shortname"
+    New-Item -ItemType Directory -Force -Path $renamed | Out-Null
+    git -C $renamed init -q 2>$null
+    git -C $renamed remote add origin https://github.com/example/renamedproj.git 2>$null
+    $renamedRoots = @(Get-AiDevOpsCloneRoots -Key "renamedproj" | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\', '/') })
+    Assert-True ($renamedRoots -contains ([IO.Path]::GetFullPath($renamed))) "a clone in a differently named folder is found by its origin"
   } finally {
     if ($null -ne $oldIdFile) { $env:AI_REPO_IDENTITY_FILE = $oldIdFile } else { Remove-Item Env:\AI_REPO_IDENTITY_FILE -ErrorAction SilentlyContinue }
     if ($null -ne $oldCloneRoots) { $env:AI_REPO_CLONE_ROOTS = $oldCloneRoots } else { Remove-Item Env:\AI_REPO_CLONE_ROOTS -ErrorAction SilentlyContinue }

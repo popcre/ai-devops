@@ -127,6 +127,9 @@ function Get-AiDevOpsCloneRoots {
         Get-ChildItem -LiteralPath $scanRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object {
             $nested = Join-Path $_.FullName $Key
             if (Test-Path -LiteralPath $nested) { $candidates += $nested }
+            # A clone in a folder not named after its repository (D:\repos\popcrm
+            # holding popcrm-web) is still that repository: its origin decides.
+            if (Test-Path -LiteralPath (Join-Path $_.FullName '.git') -PathType Container) { $candidates += $_.FullName }
         }
         foreach ($clone in ($candidates | Sort-Object -Unique)) {
             if (-not (Test-Path -LiteralPath (Join-Path $clone '.git'))) { continue }
