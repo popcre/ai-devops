@@ -167,9 +167,7 @@ prune_empty_sections() {
 }
 
 # Remove one memory target from an index. A line whose own (first) target is
-# the name is dropped; a fork link folded onto another entry (" [+host](name)")
-# is cut out of that line, so forgetting a machine copy never drops the plain
-# entry it was folded onto.
+# the name is dropped. Remove secondary links without losing their owner.
 drop_index_target() {
   local index="$1" name="$2" tmp
   [[ -f "$index" ]] || return 0
@@ -180,10 +178,20 @@ drop_index_target() {
       needle = "(" name ")"
       if (index(line, needle) == 0) { print; next }
       if (match(line, /\]\([^)]+\)/) && substr(line, RSTART + 2, RLENGTH - 3) == name) next
-      folded = " \\[\\+[^]]*\\]\\(" name "\\)"
-      gsub(/\./, "\\.", folded)
-      gsub(folded, "", line)
-      if (index(line, needle) == 0) print line
+      while ((pos = index(line, "]" needle)) != 0) {
+        before = substr(line, 1, pos - 1)
+        after = substr(line, pos + 1 + length(needle))
+        if (after ~ /^\./ && sub(/ See \[[^]]*$/, "", before)) {
+          after = substr(after, 2)
+          if (after == "") sub(/\):$/, ")", before)
+        } else if (!sub(/ \[\+[^]]*$/, "", before)) {
+          # Keep the label as plain text in a hand-written sentence.
+          if (match(before, /\[[^][]*$/))
+            before = substr(before, 1, RSTART - 1) substr(before, RSTART + 1)
+        }
+        line = before after
+      }
+      print line
     }
   ' "$index" > "$tmp" || { rm -f "$tmp"; return 1; }
   mv -f "$tmp" "$index"
@@ -272,7 +280,8 @@ compact_memory_index() {
       while (match(rest, /\[[^]]*\]\([^)]+\)/)) {
         l = substr(rest, RSTART, RLENGTH)
         rest = substr(rest, RSTART + RLENGTH)
-        if (l !~ /^\[\+/) refs[k] = refs[k] "\n" l
+        if (l ~ /^\[\+/) fold[k] = fold[k] "\n" l
+        else refs[k] = refs[k] "\n" l
       }
     }
     function compact_line(line,  link, desc) {
@@ -325,7 +334,7 @@ compact_memory_index() {
           m = split(substr(fold[t], 2), parts, "\n")
           for (j = 1; j <= m; j++) {
             if (!match(parts[j], /\]\([^)]+\)/)) continue
-            if (index(line, substr(parts[j], RSTART + 1)) == 0) extra = extra " " parts[j]
+            if (index(line extra, substr(parts[j], RSTART)) == 0) extra = extra " " parts[j]
           }
           if (extra != "") {
             if (match(line, /^- \[[^]]+\]\([^)]+\)( \[\+[^]]*\]\([^)]+\))*/)) {
