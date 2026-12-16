@@ -8,23 +8,23 @@
     },
     "codex": {
       "registry_state": "registered",
-      "reason": "The only five reviewers, in fallback order codex, glm, muse, antigravity, deepseek (owner ruling 2026-12-08, docs/owner-rulings.md). 1st: Codex CLI on Albert's subscription (gpt-6.2-astra, medium effort; owner ruling 2026-12-07)."
+      "reason": "Fallback order codex, glm, antigravity, deepseek (owner ruling 2026-12-08; Muse mothballed by owner ruling 2026-12-12, docs/owner-rulings.md). 1st: Codex CLI on Albert's subscription (gpt-6.2-astra, medium effort; owner ruling 2026-12-07)."
     },
     "glm": {
       "registry_state": "registered",
-      "reason": "The only five reviewers, in fallback order codex, glm, muse, antigravity, deepseek (owner ruling 2026-12-08, docs/owner-rulings.md). 2nd: GLM 5.4 (high) on Albert's z.ai coding-plan subscription. The 2026-09-17 independence ruling still binds: GLM never reviews GLM-orchestrated (ZCode) work."
+      "reason": "Fallback order codex, glm, antigravity, deepseek (owner ruling 2026-12-08; Muse mothballed by owner ruling 2026-12-12, docs/owner-rulings.md). 2nd: GLM 5.4 (high) on Albert's z.ai coding-plan subscription. The 2026-09-17 independence ruling still binds: GLM never reviews GLM-orchestrated (ZCode) work."
     },
     "muse": {
       "registry_state": "registered",
-      "reason": "The only five reviewers, in fallback order codex, glm, muse, antigravity, deepseek (owner ruling 2026-12-08, docs/owner-rulings.md). 3rd: Muse Spark 1.3 Contributor, direct Meta API first (route muse-meta), then OpenRouter (route muse-openrouter)."
+      "reason": "Fallback order codex, glm, antigravity, deepseek (owner ruling 2026-12-08; Muse mothballed by owner ruling 2026-12-12, docs/owner-rulings.md). Mothballed, kept registered but out of the fallback order: Muse Spark 1.3 Contributor, direct Meta API first (route muse-meta), then OpenRouter (route muse-openrouter)."
     },
     "antigravity": {
       "registry_state": "registered",
-      "reason": "The only five reviewers, in fallback order codex, glm, muse, antigravity, deepseek (owner ruling 2026-12-08, docs/owner-rulings.md). 4th: Antigravity (Gemini, gemini-4-neon-medium) via ai-antigravity on Albert's subscription."
+      "reason": "Fallback order codex, glm, antigravity, deepseek (owner ruling 2026-12-08; Muse mothballed by owner ruling 2026-12-12, docs/owner-rulings.md). 3rd: Antigravity (Gemini, gemini-4-neon-medium) via ai-antigravity on Albert's subscription."
     },
     "deepseek": {
       "registry_state": "registered",
-      "reason": "The only five reviewers, in fallback order codex, glm, muse, antigravity, deepseek (owner ruling 2026-12-08, docs/owner-rulings.md). 5th: DeepSeek V4.1 Flash 1214 on OpenRouter, cheapest provider chosen live per request (route deepseek-openrouter, model deepseek/deepseek-v4.1-flash-1214:floor)."
+      "reason": "Fallback order codex, glm, antigravity, deepseek (owner ruling 2026-12-08; Muse mothballed by owner ruling 2026-12-12, docs/owner-rulings.md). 4th: DeepSeek V4.1 Flash 1214 on OpenRouter, cheapest provider chosen live per request (route deepseek-openrouter, model deepseek/deepseek-v4.1-flash-1214:floor)."
     }
   }
 }
