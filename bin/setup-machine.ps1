@@ -574,8 +574,8 @@ $McpServerCatalog["synology-monitor"] = @{
            "op://vibe_coding/f335s4oy3m6n74jmwj74hunrtu/nas_token")
 }
 # teams (remote/HTTP, u2giants/teams-mcp#1): Microsoft Teams as the dedicated
-# account claude@popcre.com, so every Claude Code session can message coworkers
-# and be woken by their replies. Same bearer-from-1Password launcher.
+# account claude@popcre.com, so every Claude Code and Antigravity session can
+# message coworkers and be woken by their replies. Same bearer-from-1Password launcher.
 $McpServerCatalog["teams"] = @{
   command = "cmd"
   args = @("/c", $RemoteLauncher, "https://teams-mcp.designflow.app/mcp",
@@ -712,7 +712,7 @@ $ZCodeMcpNames = @("1password")
 # and ZCode: 1password through the shared launcher, plus the ScaleDown helper
 # (#2791). Expanding later is a one-line membership change here.
 $MimoMcpNames = @("1password")
-$AntigravityMcpNames = @("1password")
+$AntigravityMcpNames = @("1password", "teams")
 
 # Phase 3 (#705): single-project servers start only in sessions opened in the
 # owning repository. Keys are repository identities from

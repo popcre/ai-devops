@@ -258,7 +258,7 @@ if grep -Fq "\$CodexProjectMcpServers['railway']" bin/setup-machine.ps1 &&
    grep -Fq '@railway/cli@5.43.1' bin/reconcile-windows-package-exceptions.ps1; then
   ok "Windows setup installs Railway CLI and configures Railway MCP for Codex"
 else bad "Windows setup does not fully manage Railway"; fi
-for server in ag-grid playwright codex-cli synology-monitor devops-mcp railway trigger 1password supabase scaledown-migration-agent; do
+for server in ag-grid playwright codex-cli synology-monitor devops-mcp teams railway trigger 1password supabase scaledown-migration-agent; do
   if grep -Fq "\$McpServerCatalog[\"$server\"]" bin/setup-machine.ps1; then
     ok "MCP catalog includes $server"
   else
@@ -266,11 +266,14 @@ for server in ag-grid playwright codex-cli synology-monitor devops-mcp railway t
   fi
 done
 # ScaleDown helper withdrawn from every client by owner request (2026-12-15).
-for list in ZCode Mimo Antigravity; do
+for list in ZCode Mimo; do
   if grep -Fq "\$${list}McpNames = @(\"1password\")" bin/setup-machine.ps1; then
     ok "$list no longer registers the ScaleDown helper"
   else bad "$list still registers the ScaleDown helper"; fi
 done
+if grep -Fq '$AntigravityMcpNames = @("1password", "teams")' bin/setup-machine.ps1; then
+  ok "Antigravity registers 1password and teams without the ScaleDown helper"
+else bad "Antigravity MCP membership does not match @(\"1password\", \"teams\")"; fi
 if grep -Fq 'scaledown = Join-Path $mcpBinRoot "scaledown-agent.cmd"' bin/setup-machine.ps1 &&
    grep -A3 -F '$McpServerCatalog["scaledown-migration-agent"]' bin/setup-machine.ps1 | grep -Fq '$McpCommands.scaledown' &&
    grep -Fq '@scaledown/migration-agent@0.1.9' bin/setup-secrets.sh; then
