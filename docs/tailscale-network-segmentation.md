@@ -90,18 +90,31 @@ device is tagged; until a device is tagged it simply falls in the wrong group.
 1. Replace `POP_REMOTE_LOGIN` in the tests block with the POP Remote login
    (admin console **Users** page). The repository copy keeps the placeholder
    because the repository is public.
-2. Save the policy in **Access controls**. Untagged devices of Albert's would
-   now be treated as employees, so do step 3 straight away.
-3. Tag the devices: `tag:nas` on edgesynology1 and edgesynology2;
-   `tag:seafile` on seafile-br; `tag:dev` on the six dev machines;
-   `tag:infra` on the six infra servers.
-4. Prove it live: from 916, `tailscale ping edgesynology1` and SSH to
+2. Privately save the complete current policy and record each affected
+   device's owner and tags. Confirm access outside Tailscale for reauthentication.
+3. In **Access controls**, add only the four new `tagOwners` entries to the
+   current policy. Keep existing access rules and tests. Save this version
+   for rollback.
+4. Assign and verify in **Machines** that edgesynology1 and edgesynology2
+   have `tag:nas`, seafile-br has `tag:seafile`, and the six dev and six infra
+   machines have `tag:dev` and `tag:infra` respectively. Keep existing tags.
+   Confirm employee access to both NAS units and Seafile before proceeding.
+5. Only after those checks pass, save the full replacement policy from step 1
+   in **Access controls** with all tests passing.
+6. Prove it live: from 916, `tailscale ping edgesynology1` and SSH to
    edge-alien succeed; from an employee laptop, open `\\edgesynology1` and DSM
    on 5001, and confirm SSH to edgesynology1 times out; from edgesynology1,
    connecting to 4837 times out.
 
-Rollback: paste the previous policy (the console keeps history) or restore the
-single "allow all" grant `{"src": ["*"], "dst": ["*"], "ip": ["*"]}`.
+## Rollback
+
+1. Restore the entire step 3 policy, including its original tests, in one
+   save. This removes the new denial tests while keeping the tags valid.
+2. Restore the exact previous tag sets on previously tagged devices. For
+   each formerly user-owned device, reauthenticate without tags as its
+   original user. Verify owners and tags against the step 2 record.
+3. Restore the complete step 2 policy and verify employee access to both
+   NAS units and Seafile and administrative access from 916.
 
 ## Adding a device
 
