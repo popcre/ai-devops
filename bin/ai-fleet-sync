@@ -152,9 +152,16 @@ probe_host() {  # prints the installed checkout (host-native path) and HEAD
     text="$(lx 'for f in "${AI_FLEET_LINUX_LAUNCHER:-/usr/local/bin/ai-task-gates}" "$HOME/.local/bin/ai-task-gates"; do [ -e "$f" ] || continue; if [ -L "$f" ]; then echo "link $(readlink -f "$f")"; else grep -m1 "^exec " "$f"; fi; break; done')"
   fi
   repo="$(launcher_repo "$text")" || return 1
-  [ "$H_OS" = windows ] && repo="$(win_path "$repo")"
   if [ "$H_OS" = windows ]; then
-    head="$(wps "git -C '$repo' rev-parse HEAD")"
+    # SSH probes can already be elevated. Trust the fleet layout, never a
+    # path supplied by the per-user launcher, even for the first git call.
+    local drive=C
+    [ "$H_NAME" = 916 ] && drive=D
+    local expected="^$drive:"'[/\\]REPOS[/\\]AI-DEVOPS$'
+    repo="$(win_path "$repo")"
+    [[ "${repo^^}" =~ $expected ]] || return 1
+    repo="$drive:\\repos\\ai-devops"
+    head="$(wps "git -C '$repo' rev-parse HEAD")" || return 1
   else
     head="$(lx "git -C '$repo' rev-parse HEAD")"
   fi
@@ -171,10 +178,13 @@ start_linux() {
 }
 
 start_windows() {
-  wps "New-Item -ItemType Directory -Force -Path (Join-Path \$env:USERPROFILE '$STATE_NAME') | Out-Null" >/dev/null
+  local out digest
+  digest="$(sha256sum < "$ROOT/tools/fleet-sync/windows-host.ps1")" || return 1
+  digest="${digest%% *}"
+  wps "New-Item -ItemType Directory -Force -Path (Join-Path \$env:USERPROFILE '$STATE_NAME') -ErrorAction Stop | Out-Null" >/dev/null || return 1
   put_file "$ROOT/tools/fleet-sync/windows-host.ps1" "windows-host-$T8.ps1" || return 1
-  local out
   out="$(wps "
+\$ErrorActionPreference = 'Stop'
 \$s = Join-Path \$env:USERPROFILE '$STATE_NAME'
 Remove-Item -LiteralPath (Join-Path \$s '$T8.result') -ErrorAction SilentlyContinue
 \$cmd = Join-Path \$s 'run-$T8.cmd'
@@ -190,13 +200,14 @@ if (\$sessions -match ('(?im)^\s*>?' + [regex]::Escape(\$env:USERNAME) + '\s+.*\
   # Run copies from an admin-only folder so a non-elevated process cannot swap them (#3546).
   \$p = Join-Path \$env:ProgramFiles 'ai-devops-fleet-sync'
   New-Item -ItemType Directory -Force -Path \$p | Out-Null
-  \$ps = Join-Path \$p 'windows-host-$T8.ps1'
+  \$ps = Join-Path \$p 'windows-host-$RUN_ID.ps1'
   Copy-Item -LiteralPath (Join-Path \$s 'windows-host-$T8.ps1') -Destination \$ps -Force
-  \$cmd = Join-Path \$p 'run-$T8.cmd'
+  if ((Get-FileHash -LiteralPath \$ps -Algorithm SHA256).Hash -ne '$digest') { throw 'Fleet script hash mismatch' }
+  \$cmd = Join-Path \$p 'run-$RUN_ID.cmd'
   Set-Content -LiteralPath \$cmd -Value @('@echo off', \$line.Replace((Join-Path \$s 'windows-host-$T8.ps1'), \$ps)) -Encoding ascii
   \$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ('cmd.exe /c \"' + \$cmd + '\"') }
   if (\$r.ReturnValue -eq 0) { 'started=wmi' } else { 'started=none' }
-}")"
+}")" || return 1
   START_MODE="$(sed -n 's/^started=//p' <<< "$out" | tail -n1)"
   [ "$START_MODE" = task ] || [ "$START_MODE" = wmi ]
 }
@@ -223,7 +234,7 @@ poll_result() {  # prints the result text, or returns 1 on stall/timeout
 }
 
 cleanup_windows_task() {
-  wps "schtasks.exe /Delete /F /TN 'ai-devops-fleet-sync-$RUN_ID' 2>&1 | Out-Null; \$s = Join-Path \$env:USERPROFILE '$STATE_NAME'; \$p = Join-Path \$env:ProgramFiles 'ai-devops-fleet-sync'; Remove-Item -LiteralPath (Join-Path \$s 'run-$T8.cmd'), (Join-Path \$s 'windows-host-$T8.ps1'), (Join-Path \$p 'run-$T8.cmd'), (Join-Path \$p 'windows-host-$T8.ps1') -ErrorAction SilentlyContinue" >/dev/null
+  wps "schtasks.exe /Delete /F /TN 'ai-devops-fleet-sync-$RUN_ID' 2>&1 | Out-Null; \$s = Join-Path \$env:USERPROFILE '$STATE_NAME'; \$p = Join-Path \$env:ProgramFiles 'ai-devops-fleet-sync'; Remove-Item -LiteralPath (Join-Path \$s 'run-$T8.cmd'), (Join-Path \$s 'windows-host-$T8.ps1'), (Join-Path \$p 'run-$RUN_ID.cmd'), (Join-Path \$p 'windows-host-$RUN_ID.ps1') -ErrorAction SilentlyContinue" >/dev/null
 }
 
 sync_host() {  # $1 = host line; writes the summary line to $2
