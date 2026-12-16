@@ -156,6 +156,30 @@ test('runGhostSweep fails closed when discovery remains incomplete after one ret
   assert.deepEqual(mutations, [])
 })
 
+test('runGhostSweep rejects a complete retry that finishes after the budget', () => {
+  const mutations = []
+  let listingCalls = 0
+  const times = [0, 1000, 31000]
+  const io = {
+    readJson: () => {
+      listingCalls += 1
+      return listingCalls === 1
+        ? { total_count: 2, workflow_runs: [ghost({})] }
+        : { total_count: 1, workflow_runs: [ghost({})] }
+    },
+    recordMissing: () => true,
+    cancelRun: (...args) => mutations.push(['cancel', ...args]),
+    deleteRun: (...args) => mutations.push(['delete', ...args]),
+    sleep: () => {},
+    clock: () => times.shift() ?? 31000,
+    log: () => {},
+  }
+
+  assert.throws(() => runGhostSweep({ repo: 'acme/widgets', io, nowMs: GHOST_NOW }), /retry finished after its/)
+  assert.equal(listingCalls, 2)
+  assert.deepEqual(mutations, [])
+})
+
 test('runGhostSweep does not retry when the listing retry budget would be exceeded', () => {
   const sleeps = []
   const mutations = []

@@ -151,8 +151,11 @@ export function runGhostSweep({
         for (const run of answer.workflow_runs) runs.set(run.id, run)
         if (answer.workflow_runs.length < 100 || runs.size === expected) break
       }
-      if (expected === undefined || runs.size === expected) return [...runs.values()]
       const elapsedMs = Math.max(0, clock() - startedAt)
+      if (expected === undefined || runs.size === expected) {
+        if (attempt > 1 && elapsedMs > listingRetryBudgetMs) throw new Error(`queued run listing retry finished after its ${listingRetryBudgetMs}ms budget`)
+        return [...runs.values()]
+      }
       if (attempt <= listingMaxRetries && elapsedMs + listingRetryDelayMs <= listingRetryBudgetMs) {
         log(`ghost sweep: incomplete queued run listing (expected ${expected}, got ${runs.size}); retrying in ${listingRetryDelayMs}ms (attempt ${attempt + 1}/${listingMaxRetries + 1})`)
         sleep(listingRetryDelayMs)
