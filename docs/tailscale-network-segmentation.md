@@ -1,0 +1,117 @@
+---
+summary: Owner-defined four-group segmentation of the POP tailnet (who may start connections to whom, and on which ports), with the policy file and rollout steps.
+kind: ops
+status: current
+read-when: Adding a device to Tailscale, changing who can reach a server, or debugging a blocked tailnet connection
+---
+
+# Tailscale network segmentation
+
+Owner decision (Albert, 2026-12-16): the POP tailnet is split
+into four groups. Rules control who may **start** a connection. Tailscale is
+stateful, so replies to an allowed connection always flow back. A device that
+is not allowed to start a connection can still answer one.
+
+The policy itself is [`config/tailscale-policy.hujson`](../config/tailscale-policy.hujson).
+It is the source of truth: change it here by PR, then paste it into the admin
+console (**Access controls**). Never edit the console copy alone.
+
+## The four groups
+
+| Group | Who | Members (2026-12-16) | Tag / identity |
+|---|---|---|---|
+| 1 Shared servers | Everyone may reach them | edgesynology1, edgesynology2 | `tag:nas` |
+| | | seafile-br | `tag:seafile` |
+| 2 Employees (POP Remote) | Staff laptops and desktops | every device signed in with the POP Remote login | `autogroup:member` (untagged user devices) |
+| 3 Dev machines | Albert's working machines | 4837, 916 (916-alien), t16, edge-dev, edge-dev4, hetz | `tag:dev` |
+| 4 Infra servers | Servers the dev machines manage | edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien, compshop, restore-wizard | `tag:infra` |
+
+## Who may start connections
+
+| From ↓ / To → | 1 Shared servers | 2 Employees | 3 Dev | 4 Infra |
+|---|---|---|---|---|
+| 1 Shared servers | yes, any port (NAS-to-NAS sync) | no | no | no |
+| 2 Employees | limited ports, see below; never SSH | no | no | no |
+| 3 Dev | yes, any port incl. SSH | yes, any port | yes, any port | yes, any port |
+| 4 Infra | yes, any port incl. SSH | no | no | yes, any port |
+
+Employee ports:
+
+- Synology units (`tag:nas`): SMB `tcp:445`, DSM web `tcp:5000` and
+  `tcp:5001`, Synology Drive client `tcp:6690`, and ping.
+- Seafile (`tag:seafile`): `tcp:80` and `tcp:443` and ping. Albert asked for
+  "everyone can access" group 1 and named port limits only for Synology. Seafile
+  is limited to web and app access by the same reasoning (no SSH for staff).
+  Open more ports only if staff use something else on it.
+
+Deliberate consequences:
+
+- Employees cannot reach each other's computers.
+- Infra servers (group 4) cannot start connections to dev machines (group 3),
+  including hetz. Anything on an infra server that pushes to hetz over the
+  tailnet stops working. Traffic over the public internet (for example the
+  PopDAM agent calling a public hetz web address) is not affected.
+- Employees are matched as "any signed-in user device without a tag"
+  (`autogroup:member`), which keeps the employee login out of this public
+  repository. Every device of Albert's carries a group tag, so it is never
+  treated as an employee. An untagged device signed in under any login gets
+  employee access; a tagged device outside the four tags reaches nothing.
+
+## Devices outside the four groups
+
+| Device | State 2026-12-16 | Treatment |
+|---|---|---|
+| izbp… Alibaba host (`tag:abAuthentik`, Authentik on Alibaba Cloud) | online | Unassigned; owner to place it |
+| authentik (`tag:server`) | offline 202 days | Unassigned; candidate for removal |
+| edge-dev3 | offline; machine retired (now edge-dev4) | Remove from the tailnet |
+
+## How it is enforced
+
+- **Tags, not owners.** Albert's own devices all sit under one login, so
+  owner-based rules cannot tell dev machines from infra servers. Each group-1,
+  group-3 and group-4 device gets a tag. Tagging a personal device detaches it
+  from the user; that is expected. Existing tags (`tag:server` and others) may
+  stay on a device; the rules ignore them.
+- **Grants only allow.** There are no deny rules. Anything not granted is
+  dropped.
+- **Built-in tests.** The `tests` block in the policy encodes the matrix
+  above (employee tests need the real login in place of `POP_REMOTE_LOGIN`). Tailscale refuses to save a policy whose tests fail, so a later edit
+  cannot quietly let employees SSH to the NAS or let the NAS reach 4837.
+- **Tailscale SSH.** The `ssh` block mirrors the grants (dev to everything
+  except employees; infra to infra and shared servers). Ordinary OpenSSH over
+  the tailnet, used by the Windows machines, is governed by the grants.
+
+## Rollout order
+
+Validated against the Tailscale API on 2026-12-16 (`/acl/validate`): syntax
+and every test pass. Tests are written against tags, so they pass before any
+device is tagged; until a device is tagged it simply falls in the wrong group.
+
+1. Replace `POP_REMOTE_LOGIN` in the tests block with the POP Remote login
+   (admin console **Users** page). The repository copy keeps the placeholder
+   because the repository is public.
+2. Save the policy in **Access controls**. Untagged devices of Albert's would
+   now be treated as employees, so do step 3 straight away.
+3. Tag the devices: `tag:nas` on edgesynology1 and edgesynology2;
+   `tag:seafile` on seafile-br; `tag:dev` on the six dev machines;
+   `tag:infra` on the six infra servers.
+4. Prove it live: from 916, `tailscale ping edgesynology1` and SSH to
+   edge-alien succeed; from an employee laptop, open `\\edgesynology1` and DSM
+   on 5001, and confirm SSH to edgesynology1 times out; from edgesynology1,
+   connecting to 4837 times out.
+
+Rollback: paste the previous policy (the console keeps history) or restore the
+single "allow all" grant `{"src": ["*"], "dst": ["*"], "ip": ["*"]}`.
+
+## Adding a device
+
+- Employee device: sign it in with the POP Remote login. Nothing else.
+- Any other device: decide its group, add the matching tag in the admin
+  console, and update the member list in this document by PR.
+
+## API access
+
+The `vibe_coding` 1Password item "tailscale Trust credentials for MCP server"
+is an OAuth client with read-only policy access (`policy_file:read`,
+`devices:core:read`). It can read and validate the policy
+(`POST /api/v2/tailnet/-/acl/validate`) but cannot save it or change tags.
