@@ -54,5 +54,11 @@ review_operation_request() {
       "Approve this operation only if moving this host from the live installed SHA (whose installed manifest still names the stale manifest SHA) to this reviewed head is safe."
   fi
   printf '%s\n' "Scope: judge the change from the installed commit to this head (the diff below) and the operation itself, reading any other file you need to judge them. Code this change does not touch was already reviewed when it merged: report a problem there as a Note, and make it Blocking only if it makes this installation unsafe for this host."
+  if [ "$op" = first-managed-install ]; then
+    # #3358: a first install's base is an old partial install, so the diff is
+    # every PR merged since. Each already passed CI and its own review; only
+    # what the install itself depends on may block it.
+    printf '%s\n' "First-install scope: every commit in this diff already merged to main after passing CI and its own review. Make a finding Blocking only if it makes installing this head unsafe for this host: the installer and update path (update.sh, install scripts), the installed launchers and bin/ai-task-gates, the install manifest, and the tests this review ran. Report every other problem as a Note; Notes do not change an APPROVE."
+  fi
   printf '%s\n' "If, and only if, your verdict is APPROVE and you approve that operation, write this exact line on a line by itself before the Verdict heading:" "Approved $op." "If you do not approve that operation, do not write that line."
 }
