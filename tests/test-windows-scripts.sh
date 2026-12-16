@@ -265,9 +265,6 @@ for server in ag-grid playwright codex-cli synology-monitor devops-mcp railway t
     bad "MCP catalog is missing $server"
   fi
 done
-# ScaleDown's slm-agent skills are shared skills, so every coding client needs
-# their helper (#2791). Claude Code's list is checked above, and Codex takes
-# the whole catalog.
 # ScaleDown helper withdrawn from every client by owner request (2026-12-15).
 for list in ZCode Mimo Antigravity; do
   if grep -Fq "\$${list}McpNames = @(\"1password\")" bin/setup-machine.ps1; then
@@ -280,7 +277,7 @@ if grep -Fq 'scaledown = Join-Path $mcpBinRoot "scaledown-agent.cmd"' bin/setup-
   ok "ScaleDown helper is a pinned local server on Windows and Ubuntu"
 else bad "ScaleDown helper wiring is incomplete"; fi
 if ! grep -Fq '$McpServerCatalog["recall-ai"]' bin/setup-machine.ps1 &&
-   grep -Fq '$RetiredMcpServerNames = @("recall-ai")' bin/setup-machine.ps1 &&
+   grep -Fq '$RetiredMcpServerNames = @("recall-ai", "scaledown-migration-agent")' bin/setup-machine.ps1 &&
    ! grep -Fq 'recall' config/mcp.env.example &&
    # Owner ruling 2026-11-03: Oracle's tracked .mcp.json keeps one recall-ai reference.
    [ "$(grep -Fc 'recall' bin/setup-secrets.sh)" -le 2 ] && ! grep -F 'recall' bin/setup-secrets.sh | grep -vqF -e 'recall-ai MCP/password' -e 'keeps recall-ai'; then
@@ -289,7 +286,8 @@ else bad "Recall.ai is still installed somewhere"; fi
 if grep -Fq '"oracle"              = @("trigger", "vercel")' bin/setup-machine.ps1 &&
    grep -A3 -F '$McpServerCatalog["vercel"]' bin/setup-machine.ps1 | grep -Fq 'type = "http"' &&
    ! grep -A3 -F '$McpServerCatalog["vercel"]' bin/setup-machine.ps1 | grep -Fq 'mcp-remote' &&
-   grep -Fq -- '-RemoveNames @($McpScopedAll + $RetiredMcpServerNames)' bin/setup-machine.ps1; then
+   grep -Fq '$removeGlobal = @($McpScopedAll + $RetiredMcpServerNames)' bin/setup-machine.ps1 &&
+   grep -Fq '& $codexMcpSetup -Servers $CodexMcpServers -RemoveNames $removeGlobal' bin/setup-machine.ps1; then
   ok "Vercel is Oracle-scoped, native HTTP, and never behind the mcp-remote bridge"
 else
   bad "Vercel must be Oracle-scoped native HTTP for Claude Code and Codex"
