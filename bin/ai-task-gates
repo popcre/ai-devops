@@ -1500,7 +1500,7 @@ business_preflight(){
       test_text="$(git -C "$TOPLEVEL" show ":$test_path")" &&
       [[ "$test_text" == *"$include"* && "$test_text" == *"$exclude"* ]] ||
       blocked 'Stage or commit a repository test containing both examples before shipping.'
-    rule="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/popcre/shared-db/contents/docs/business-rules/$topic?ref=main")" &&
+    rule="$(AI_GH_CALLER=ai-task-gates "$SCRIPT_DIR/ai-gh" api -H 'Accept: application/vnd.github.raw+json' "repos/popcre/shared-db/contents/docs/business-rules/$topic?ref=main")" &&
       [[ "$rule" == *"$quote"* ]] || blocked 'Cannot confirm quote in the current canonical business topic. Check the source and retry.'
   fi
   if [ "$application_release_ready" -eq 1 ]; then
