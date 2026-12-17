@@ -152,6 +152,21 @@ bashok() { sev "$1" "$(jq -nc --arg c "$2" '{hook_event_name:"PostToolUse",tool_
 bashfail() { sev "$1" "$(jq -nc --arg c "$2" '{hook_event_name:"PostToolUseFailure",tool_name:"Bash",tool_input:{command:$c},error:"Exit code 1"}')"; }
 rc() { cat "$TMP/rc"; }
 
+# A cooperating receiver accepts exactly one serialized message. The shell
+# must neither drop trailing newlines nor skip attachment-only submissions.
+mkdir -p "$TMP/receiver"
+printf '#!/usr/bin/env bash\n[[ "$1" == verify-stop ]] && cmp -s - "$EXPECTED_KB_TEXT"\n' >"$TMP/receiver/ai-kb"
+chmod +x "$TMP/receiver/ai-kb"
+printf 'sample' >"$TMP/expected"
+kb_stop() {
+  jq -nc --arg text "$1" '{hook_event_name:"Stop",session_id:"kb1",last_assistant_message:$text}' |
+    AI_KB_ACTIONABLE=1 EXPECTED_KB_TEXT="$TMP/expected" PATH="$TMP/receiver:$PATH" bash "$HOOK" >/dev/null 2>&1
+}
+check "delivery: exact final message" 'kb_stop sample'
+kb_changed=$'sample\n'
+check "delivery: trailing newline invalidates receipt" 'kb_stop "$kb_changed"; [ $? = 2 ]'
+check "delivery: attachment-only still needs a receipt" 'kb_stop ""; [ $? = 2 ]'
+
 newturn v1; edit v1; bashok v1 'bash tests/test-x.sh'
 out="$(sstop v1 q1 'Fixed it.\n\nThe task is complete.')"
 check "sensors: verification ok after mutation then claim -> silent" "[ -z \"\$out\" ] && [ \"\$(rc)\" = 0 ]"
