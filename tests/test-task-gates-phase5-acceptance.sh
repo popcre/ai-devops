@@ -61,7 +61,28 @@ start "$TMP/code" code
 printf 'code\n' > "$TMP/code/app.js"
 code_json="$(explain "$TMP/code" app.js)"
 check 'ordinary code retains local tests' "jq -e '.observed_class==\"code\" and ((.required_gates + .unchecked_gates)|index(\"local-tests\")!=null)' <<<\"\$code_json\""
-check 'ordinary code keeps the normal ship path' "rc '$TMP/code' 0 check --before ship"
+check 'missing business scope stops source shipment' "rc '$TMP/code' 3 check --before ship"
+check 'technical work needs a specific reason' "rc '$TMP/code' 3 check --before ship --technical-only skip"
+check 'technical work can ship with an audited reason' "rc '$TMP/code' 0 check --before ship --technical-only 'Resize layout without changing records'"
+mkdir "$TMP/mock"
+cat > "$TMP/mock/gh" <<'MOCK'
+#!/usr/bin/env bash
+[[ "$*" == *"repos/popcre/shared-db/contents/docs/business-rules/example.md?ref=main" ]] || exit 1
+echo 'Fixture rule permits eligible examples only.'
+MOCK
+chmod +x "$TMP/mock/gh"
+printf 'include_customer\n' > "$TMP/code/app.test.js"
+git -C "$TMP/code" add app.test.js
+printf '%s\n' '{"topic":"example.md","quote":"Fixture rule permits eligible examples only.","test":"app.test.js","include":"include_customer","exclude":"exclude_other"}' > "$TMP/proof.json"
+with_proof(){ PATH="$TMP/mock:$PATH" rc "$TMP/code" "$1" check --before ship --business-evidence "$TMP/proof.json"; }
+check 'one-sided evidence fails' 'with_proof 3'
+printf 'exclude_other\n' >> "$TMP/code/app.test.js"
+check 'unstaged exclusions do not count' 'with_proof 3'
+git -C "$TMP/code" add app.test.js
+check 'both examples and current quote pass' 'with_proof 0'
+sed 's/permits/forbids/' "$TMP/proof.json" > "$TMP/stale"
+mv "$TMP/stale" "$TMP/proof.json"
+check 'stale quote fails on same task' 'with_proof 3'
 
 # 4. Reviewer code is ordinary code; no reviewer verdict is required (#2041).
 new_repo "$TMP/reviewer" popcre/ai-devops

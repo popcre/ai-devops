@@ -962,6 +962,7 @@ application_release_finish(){ # EFFECTIVE_CLASS
     reason="$reason repository=$IDENTITY target=$APP_RELEASE_EXPECTED_TARGET proof=$APP_RELEASE_PROOF"
     [ -z "$MODEL_ONLY_EVIDENCE" ] || reason="$reason model_only_develop=$MODEL_ONLY_EVIDENCE"
   fi
+  [ -z "$release_business_scope" ] || reason="$reason business_scope=$release_business_scope"
   state_record_override application-source-release deploy "$reason" "$effective" \
     && state="$(state_path)" \
     && jq -e --arg r "$reason" --arg c "$effective" \
@@ -1074,6 +1075,7 @@ cmd_start(){
     '{schema_version:($v|tonumber),identity:$identity,worktree:$worktree,declared_class:$class,reason:$reason,base:$base,start_head:$start_head,started_at:$at,overrides:[]}')"
   printf 'task class "%s" recorded for %s (%s)\n' "$class" "$IDENTITY" "$TOPLEVEL"
   [ -n "$BASE_REF" ] && printf 'base: %s\n' "${BASE_REF:0:12}"
+  case "$IDENTITY" in popcre/*|u2giants/*) printf "%s\n" "Source changes need --business-evidence FILE at ship/deploy (canonical topic, quote, test, include, exclude) or a recorded --technical-only reason. Use pop-business-rules before selecting records." ;; esac
   # A repository that ships reviewer tooling states its platform obligations
   # at task start, before any edit (#1783): fixes on one OS kept breaking the other.
   if [ -f "$TOPLEVEL/config/reviewer-platform-brief.txt" ]; then
@@ -1467,7 +1469,51 @@ windows_source_only_receipt(){
   done <<< "$classes"
 }
 
+# Local preflight, never a merge check. The same rule applies to new POP repos.
+# No private test contents, paths or examples are sent to the library.
+business_preflight(){
+  local action="$1" proof="$2" reason="$3" topic quote test_path include exclude rule test_text record
+  case "$IDENTITY" in popcre/*|u2giants/*) ;; *) return 0 ;; esac
+  case "$action" in ship|deploy) ;; *) return 0 ;; esac
+  grep -Ei '\.(js|jsx|tsx?|[cm]js|vue|svelte|py|rb|go|rs|sql|cs|java|php|kt|swift|dart|scala|exs?|r|graphql)$' <<<"$CHANGED_PATHS" >/dev/null || return 0
+  [ -f "$(state_path)" ] || blocked 'Start a task before recording business evidence.'
+  if [ -n "$reason" ]; then
+    [ -z "$proof" ] && [[ "$reason" =~ [[:alnum:]] ]] && [ "${#reason}" -ge 20 ] ||
+      blocked 'Give one specific technical-only reason, without a business proof.'
+    record="$(jq -nc --arg reason "$reason" '{technical_only:$reason}')" || fail_closed 'Invalid technical scope.'
+  else
+    [ -n "$proof" ] && [ -f "$proof" ] || blocked 'Business evidence missing. Use pop-business-rules. Pass --business-evidence FILE (JSON: topic filename, quote from current rule, test path, include and exclude strings present in that test). For purely technical work use --technical-only with a specific reason. See docs/ai-tools-cheat-sheet.md.'
+    record="$(jq -sce 'if length == 1 then .[0] else error("one object required") end |
+      {topic,quote,test,include,exclude} |
+      select(all(.[]; type=="string" and test("\\S") and (test("[[:cntrl:]]")|not))) |
+      select((.topic|test("^[a-z0-9][a-z0-9-]*[.]md$")) and .topic!="application-map.md" and
+        (.quote|length)>=30 and (.include|length)>=3 and (.exclude|length)>=3 and .include!=.exclude)' "$proof")" ||
+      blocked 'Invalid business evidence. Supply a topic, rule quote, test and distinct inclusion and exclusion examples.'
+    topic="$(jqr .topic <<<"$record")"
+    quote="$(jqr .quote <<<"$record")"
+    test_path="$(jqr .test <<<"$record")"
+    include="$(jqr .include <<<"$record")"
+    exclude="$(jqr .exclude <<<"$record")"
+    [[ "$test_path" =~ (^|[./_-])(tests?|specs?|__tests__)([./_-]|$) ]] &&
+      [[ "$test_path" != /* && "$test_path" != *..* && "$test_path" != *:* && "$test_path" != *\\* ]] &&
+      git -C "$TOPLEVEL" --literal-pathspecs ls-files --error-unmatch -- "$test_path" >/dev/null 2>&1 &&
+      test_text="$(git -C "$TOPLEVEL" show ":$test_path")" &&
+      [[ "$test_text" == *"$include"* && "$test_text" == *"$exclude"* ]] ||
+      blocked 'Stage or commit a repository test containing both examples before shipping.'
+    rule="$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/popcre/shared-db/contents/docs/business-rules/$topic?ref=main")" &&
+      [[ "$rule" == *"$quote"* ]] || blocked 'Cannot confirm quote in the current canonical business topic. Check the source and retry.'
+  fi
+  if [ "$application_release_ready" -eq 1 ]; then
+    release_business_scope="$record"
+    return 0
+  fi
+  state_record_override business-scope "$action" "$record" "$OBSERVED_CLASS" ||
+    fail_closed 'Cannot record business scope.'
+  printf 'Business scope recorded for %s. Verify authority, relevance and passing behavior separately.\n' "$IDENTITY"
+}
+
 cmd_check(){
+  local business_evidence="" technical_only="" release_business_scope=""
   local scoped_skills_plan=""
   local action="" acknowledge="" reviewer_approval="" approval_summary="" base="" start_head="" source_changed_count=0
   local target_head="" installed_checkout="" installed_launcher="" first_install=0
@@ -1477,6 +1523,8 @@ cmd_check(){
   local published_refresh=0 refresh_head=""
   while [ $# -gt 0 ]; do
     case "$1" in
+      --business-evidence) need_value "$@"; business_evidence="$2"; shift 2 ;;
+      --technical-only) need_value "$@"; technical_only="$2"; shift 2 ;;
       --scoped-skills-plan) need_value "$@"; scoped_skills_plan="$2"; shift 2 ;;
       --action-stage) need_value "$@"; action_stage="$2"; shift 2 ;;
       --action-manifest-stdin) action_manifest_stdin=1; shift ;;
@@ -1847,6 +1895,7 @@ sys.stdout.buffer.write(("\n".join(names) + "\n").encode("utf-8", "surrogateesca
   # this function's gate sections: the closed offline-native route below calls
   # reviewer_approval_summary and must not skip the evidence check.
   decide_local_tests_required "$action" "$required_full"
+  business_preflight "$action" "$business_evidence" "$technical_only"
   if [ "$action" = offline-private-capture-transform ]; then
     # Descriptor-only admission (#2041; owner rulings 2026-10-29 "reviews
     # advisory" and "reviewers preferred, never required"). The profile tool
