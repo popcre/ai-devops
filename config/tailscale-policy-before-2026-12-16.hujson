@@ -96,7 +96,7 @@
 	//   {
 	//       "src": "alice@example.com",
 	//       "accept": ["tag:example"],
-	//       "deny": ["100.101.102.103:443"],
+	//       "deny": ["tag:example:443"],
 	//   },
 	// ],
 }
