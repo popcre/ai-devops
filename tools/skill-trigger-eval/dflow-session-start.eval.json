@@ -1,0 +1,4 @@
+[
+  {"query":"In DesignFlow, prepare the missing merchandise-group requests for the ERP administrator.","should_trigger":true},
+  {"query":"Prepare a design flow diagram for an unrelated weather app.","should_trigger":false}
+]

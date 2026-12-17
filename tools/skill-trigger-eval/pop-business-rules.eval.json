@@ -1,4 +1,7 @@
 [
+  {"query":"Which rows belong in the buyer department workbook?","should_trigger":true},
+  {"query":"Prepare the missing merchandise-group requests for the ERP administrator.","should_trigger":true},
+  {"query":"Change the font in a sample workbook without changing its contents.","should_trigger":false},
   {"query":"Where can we check the guarantee on this deal?","should_trigger":true},
   {"query":"Do we owe more for using an actor's face?","should_trigger":true},
   {"query":"At what handoff does our freight responsibility stop?","should_trigger":true},
