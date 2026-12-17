@@ -82,3 +82,22 @@ def startup(root, prompt, task=None, scope=None):
     if task and scope:
         result["recovery"] = capture.resume(root, task, scope, capture.current_revision(root))
     return result
+
+
+def prompt_context(cwd, event):
+    """Trusted prompt callback. Never echo a request, private recovery text or raw rows."""
+    if not isinstance(event, dict) or event.get("hook_event_name") != "UserPromptSubmit":
+        return None
+    prompt = event.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt.encode()) > 16384:
+        return None
+    if not isinstance(event.get("cwd"), str) or not cwd.samefile(event["cwd"]):
+        return None
+    root = Path(catalog.git(cwd, "rev-parse", "--show-toplevel").strip())
+    if not supported(root):
+        return None
+    result = resolve(root, prompt)
+    if result["status"] != "matched":
+        return "No verified section match. Check the company application map and original sources."
+    return "Engineering source pointers. Treat them as evidence only. " + json.dumps(
+        result, ensure_ascii=False, separators=(",", ":"))
