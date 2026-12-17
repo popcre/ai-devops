@@ -415,6 +415,17 @@ case "$event" in
     rm -f "$action_marker" 2>/dev/null || true
     printf 'no-action\n' >"$action_file.tmp.$$" 2>/dev/null && mv "$action_file.tmp.$$" "$action_file" 2>/dev/null || true
     (( sensors )) && { rm -f "$turn_log" 2>/dev/null || true; }
+    # Only the installed Claude registration uses sensors. Keep prompt text
+    # on stdin and out of logs, arguments and arbitrary PATH executables.
+    if (( sensors )) && [[ "$payload" == *'"prompt"'* ]]; then
+      case "$OSTYPE" in
+        msys*|cygwin*) kb="$HOME/.local/bin/ai-kb" ;;
+        *) kb=/usr/local/bin/ai-kb ;;
+      esac
+      if [[ -x "$kb" ]]; then
+        printf '%s' "$payload" | GIT_TERMINAL_PROMPT=0 "$kb" prompt 2>/dev/null || true
+      fi
+    fi
     exit 0 ;;
   PostToolUse|PostToolUseFailure)
     if (( sensors )); then

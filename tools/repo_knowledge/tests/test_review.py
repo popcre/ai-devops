@@ -10,6 +10,23 @@ from tools.repo_knowledge.tests.test_catalog import RULE
 
 
 class IndependentReview(unittest.TestCase):
+    def test_prompt_context_is_scoped_and_does_not_echo_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            event = dict(hook_event_name="UserPromptSubmit", prompt="private buyer example", cwd=directory)
+            with patch.object(catalog, "git", return_value=directory), \
+                    patch.object(context, "supported", return_value=True), \
+                    patch.object(context, "resolve", return_value=dict(status="matched", decisions=[])) as lookup:
+                self.assertIsNone(context.prompt_context(root, dict(event, cwd=str(root.parent))))
+                self.assertIsNone(context.prompt_context(root, dict(event, hook_event_name="Stop")))
+                self.assertIsNone(context.prompt_context(root, dict(event, prompt="a"*16385)))
+                with patch.object(context, "supported", return_value=False):
+                    self.assertIsNone(context.prompt_context(root, event))
+                lookup.assert_not_called()
+                result = context.prompt_context(root, event)
+                lookup.assert_called_once_with(root, event["prompt"])
+                self.assertNotIn("private buyer example", result)
+
     def test_independent_discovery(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -13,6 +13,14 @@ from tools.repo_knowledge import catalog, capture, context, retrieve
 
 
 def main():
+    if sys.argv[1:] == ["prompt"]:
+        raw = sys.stdin.buffer.read(65537)
+        if len(raw) <= 65536:
+            event = json.loads(raw, object_pairs_hook=catalog.unique)
+            result = context.prompt_context(Path.cwd(), event)
+            if result:
+                sys.stdout.buffer.write((result + "\n").encode())
+        return
     if sys.argv[1:] == ["supported"]:
         sys.exit(0 if context.supported(Path.cwd()) else 1)
     if sys.argv[1:] == ["verify-stop"]:
