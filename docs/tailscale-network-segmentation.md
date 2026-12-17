@@ -135,8 +135,8 @@ device is tagged; until a device is tagged it simply falls in the wrong group.
 
 Applied 2026-12-16 at 8:55 PM EST (owner instruction): the 16 devices were
 tagged and the policy in `config/tailscale-policy.hujson` was saved with every
-test passing. The previous policy and tag set are kept privately on 916 for
-rollback (`Documents/tailscale-rollback-2026-12-16`).
+test passing. The previous policy and tag set are in
+`config/tailscale-policy-before-2026-12-16.hujson` for rollback.
 
 Live proof the same evening:
 
@@ -157,12 +157,13 @@ office LAN. Their group rules matter only if that changes.
 
 ## Rollback
 
-1. Restore the entire step 3 policy, including its original tests, in one
-   save. This removes the new denial tests while keeping the tags valid.
+1. Restore the entire step 3 policy (the previous policy in
+   `config/tailscale-policy-before-2026-12-16.hujson` plus the three new
+   `tagOwners`), including its original tests, in one save. This removes the new denial tests while keeping the tags valid.
 2. Restore the exact previous tag sets on previously tagged devices. For
    each formerly user-owned device, reauthenticate without tags as its
-   original user. Verify owners and tags against the step 2 record.
-3. Restore the complete step 2 policy and verify employee access to both
+   original user. Verify owners and tags against the record at the top of that file.
+3. Restore that previous policy unchanged and verify employee access to both
    NAS units and Seafile and administrative access from 916.
 
 ## Adding a device
