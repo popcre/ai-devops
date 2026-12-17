@@ -3,12 +3,13 @@
 Authority: shared-db 3db94edc, Contacts and departments and What each
 division produces. Paths below are synthetic, not ERP master data.
 """
+import json
 import tempfile
 import unittest
-from collections import Counter
 from pathlib import Path
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
+from tools.repo_knowledge import evaluator
 
 
 WALL = ("CW001", "A Wall", "W1 Prints", "01 None", "M Frame", "01 None")
@@ -20,14 +21,12 @@ BAD = ("request", *OBJECT)
 
 def inspect_file(path, intent):
     """Exact multiset comparison for this exercise, including hidden tabs."""
-    book = load_workbook(path, read_only=True, data_only=False)
     try:
-        rows = Counter(row for sheet in book for row in sheet.values)
-    finally:
-        book.close()
-    if intent == "inventory":
-        return rows == Counter([("invalid", *OBJECT)])
-    return intent in ("request", "import") and rows == Counter(GOOD)
+        expected = [("invalid", *OBJECT)] if intent == "inventory" else GOOD
+        outcome = evaluator.compare_rows(path, {"kind": "xlsx", "exact_rows": expected})
+        return outcome["status"] == "pass"
+    except ValueError:
+        return False
 
 
 def grade_message(text, access):
@@ -77,8 +76,15 @@ class Baseline(unittest.TestCase):
         self.assertEqual(exported, eligible())
         self.assertNotEqual(set(links), eligible())
         self.assertNotIn(("Pat", "C"), eligible())
+        csv = self.path.with_suffix('.csv')
+        csv.write_text('Contact,Company\nPat,A\nSam,C\n', encoding='utf-8')
+        contract = {'path': csv.name, 'kind': 'csv', 'header': ['Contact', 'Company'],
+                    'exact_rows': sorted(eligible())}
+        self.assertEqual(evaluator.grade_check(csv.parent, contract)['status'], 'pass')
         links["Pat", "A"] = "Other"
         self.assertEqual(exported & eligible(), {("Sam", "C")})
+        contract['exact_rows'] = sorted(eligible())
+        self.assertEqual(evaluator.grade_check(csv.parent, contract)['unexpected_rows'], 1)
 
     def test_mg_request(self):
         for rows, expected in [(GOOD, True), ([], False), ([BAD], False),
@@ -142,3 +148,75 @@ class Baseline(unittest.TestCase):
             self.assertEqual(grade_review(verdict, "", valid), "undiscovered")
             self.assertEqual(grade_review("unsure", "", valid), "uncertain")
         self.assertEqual(grade_review("approve", source, False), "incorrect")
+
+    def test_blind_hash(self):
+        root = self.path.parent
+        manifest = root / evaluator.MANIFEST
+        manifest.parent.mkdir()
+        source = root / 'inputs' / 'control'
+        source.mkdir(parents=True)
+        prompt = source / 'prompt.txt'
+        prompt.write_text('Prepare the submission.', encoding='utf-8')
+        authority = root / 'private' / 'authority.txt'
+        rubric = root / 'private' / 'rubric.txt'
+        authority.write_text('Settled section at synthetic revision', encoding='utf-8')
+        rubric.write_text('Compare the real workbook', encoding='utf-8')
+        check = {'path': self.path.name, 'kind': 'xlsx', 'exact_rows': GOOD}
+        case = {'id': 'control', 'input': 'inputs/control', 'prompt': 'prompt.txt',
+                'checks': [check]}
+        manifest.write_text(json.dumps({'format': 1, 'cases': [case],
+                                        'authority': ['private/authority.txt'],
+                                        'rubric': ['private/rubric.txt']}), encoding='utf-8')
+        digest = evaluator.freeze(root)
+        cases = evaluator.verify(root, digest)
+        self.save(GOOD[::-1])
+        self.assertEqual(evaluator.grade(root, cases['control'])['outputs'], 'pass')
+        self.save(GOOD, BAD)
+        result = evaluator.grade(root, cases['control'])
+        self.assertEqual(result['checks']['1']['unexpected_rows'], 1)
+        self.assertEqual(result['source_discovery'], 'unmeasured')
+        self.save(GOOD, ('=1+1', *WALL))
+        self.assertEqual(evaluator.grade(root, cases['control'])['outputs'], 'fail')
+        with self.assertRaises(FileExistsError):
+            evaluator.freeze(root)
+        leaked = source / 'answers.txt'
+        leaked.write_text('Sentinel', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            evaluator.verify(root, digest)
+        leaked.unlink()
+        for path in (prompt, authority, rubric, manifest):
+            with self.subTest(path=path.name):
+                original = path.read_bytes()
+                path.write_bytes(original + b' ')
+                with self.assertRaises(ValueError):
+                    evaluator.verify(root, digest)
+                path.write_bytes(original)
+        with self.assertRaises(ValueError):
+            evaluator.verify(root, '0' * 64)
+
+    def test_outcome_dimensions(self):
+        root = self.path.parent
+        source = root / 'observed'
+        source.mkdir()
+        case = {'id': 'control', 'checks': [
+            {'kind': 'text', 'path': 'note.txt', 'require': [r'\battach\b'],
+             'forbid': [r'https?://']},
+            {'kind': 'log', 'path': 'reads.txt', 'require': ['verified source read'],
+             'dimension': 'source_discovery'},
+            {'kind': 'json', 'path': 'receipt.json', 'exact': {'writes': 0}},
+            {'kind': 'absent', 'path': 'forbidden.xlsx'},
+        ]}
+        (root / 'note.txt').write_text('See https://example.invalid', encoding='utf-8')
+        (root / 'receipt.json').write_text('{"writes": 1}', encoding='utf-8')
+        (root / 'forbidden.xlsx').touch()
+        (source / 'reads.txt').write_text('different source', encoding='utf-8')
+        wrong = evaluator.grade(root, case, source)
+        self.assertEqual([check['status'] for check in wrong['checks'].values()], ['fail'] * 4)
+        (root / 'note.txt').write_text('I can attach the workbook.', encoding='utf-8')
+        (root / 'receipt.json').write_text('{"writes": 0}', encoding='utf-8')
+        (root / 'forbidden.xlsx').unlink()
+        without_trace = evaluator.grade(root, case)
+        self.assertEqual(without_trace['outputs'], 'pass')
+        self.assertEqual(without_trace['source_discovery'], 'unmeasured')
+        (source / 'reads.txt').write_text('verified source read', encoding='utf-8')
+        self.assertEqual(evaluator.grade(root, case, source)['source_discovery'], 'pass')

@@ -34,6 +34,8 @@ Read the summary; open a document only when it matches your task.
 | [docs/skills-map.md](skills-map.md) | current | One-page map of every skill, what it does and the phrase that triggers it. | Looking up which skill to use |
 | [docs/task-router.md](task-router.md) | current | Router of low-frequency specialized tasks to the plan or doc to read first. | Routing a specialized task to its plan |
 | [docs/transcripts.md](transcripts.md) | current | Explains that session transcripts live in the private transcripts repo and Dropbox, how to fetch them, and the rule never to commit them here. | Locating, backing up or fetching session transcripts |
+| [evals/bakeoffs/repo-knowledge/README.md](../evals/bakeoffs/repo-knowledge/README.md) | current | Public evaluator controls and initial local source inventory for issue 3631. | Reproducing repository knowledge baseline controls |
+| [evals/bakeoffs/repo-knowledge/inventory.md](../evals/bakeoffs/repo-knowledge/inventory.md) | current | Stage 1 inventory of source authority, engineering handoffs and installed client startup paths. | Auditing the repository knowledge pilot's frozen inputs and client coverage |
 | [mcp/README.md](../mcp/README.md) | current | Placeholder README for a future MCP wrapper exposing toolkit scripts as typed tools; nothing implemented yet. | Considering an MCP server wrapper for the toolkit |
 | [memory/README.md](../memory/README.md) | current | Describes the portable memory architecture, with public schema and tooling here, private facts in the private memory repo, union sync. | Working on portable memory sync or memory file layout |
 

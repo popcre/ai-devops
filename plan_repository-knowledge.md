@@ -11,14 +11,14 @@ Help a new agent make the same correct business decision as an experienced colle
 
 ## STATUS
 
-Stage 1 in progress (#3631). Seven public evaluator controls passed on Windows and WSL. Ordinary sessions could reach grading material. No blind baseline frozen, no client performance credited. See [inventory](evals/bakeoffs/repo-knowledge/README.md). All six gates remain open.
+Stage 1 independent replay and first blind baseline verified (#3631). Seven public regressions preceded the 15-case private freeze. First Linux run excluded for missing global instructions. Independent grading found 11/15 correct in the corrected Codex run. Additional client measurements remain separate. Stage 2 evidence recovery started (#3632). See [evidence](evals/bakeoffs/repo-knowledge/README.md).
 
-[Parent #3625](https://github.com/popcre/ai-devops/issues/3625) · [Session handoff](HANDOFF.d/2026-12-17T1734Z-edge-dev4-codex-repo-knowledge.md). Start with the first open row whose prerequisites have passed. Initially start at stage 1. Re-read downstream stages before each cut. The original design review is complete. Include the Stage 1 MG regression before freezing the baseline. Interim guards are [shared-db #7788](https://github.com/popcre/shared-db/pull/7788) and [toolkit #3624](https://github.com/popcre/ai-devops/pull/3624). Keep startup reminders until stage 5 proves equivalent coverage. No stage below is claimed as implemented.
+[Parent #3625](https://github.com/popcre/ai-devops/issues/3625) · [Session handoff](HANDOFF.d/2026-12-17T1734Z-edge-dev4-codex-repo-knowledge.md). Start with the first open row whose prerequisites have passed. Re-read downstream stages before each cut. The original design review is complete. Include the Stage 1 MG regression before freezing the baseline. Interim guards are [shared-db #7788](https://github.com/popcre/shared-db/pull/7788) and [toolkit #3624](https://github.com/popcre/ai-devops/pull/3624). Keep startup reminders until stage 5 proves equivalent coverage.
 
 | Stage | Issue | Depends on | State on 2026-12-17 EST | Proof required |
 |---|---|---|---|---|
-| [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | ⬜ open | §10 baseline suite and §9 acceptance record |
-| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | ⬜ open | §10 catalog suite and §9 acceptance record |
+| [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | Baseline measured, client coverage partial | §10 baseline suite and §9 acceptance record |
+| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | In progress | §10 catalog suite and §9 acceptance record |
 | [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | ⬜ open | §10 capture suite and §9 acceptance record |
 | [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | ⬜ open | §10 retrieve suite and §9 acceptance record |
 | [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | ⬜ open | §10 review suite and §9 acceptance record |
