@@ -1216,11 +1216,12 @@ def main(argv):
                 except RR.RouteError as error:
                     die(str(error), 2)
             knowledge = None
-            if cmd != "implement" and os.path.isfile(os.path.join(args.repo, "docs", "knowledge-map.md")):
+            if cmd != "implement" and os.path.isfile(os.path.join(os.path.dirname(HERE), "tools", "repo_knowledge", "reviewer.py")):
                 sys.path.insert(0, os.path.dirname(HERE))
                 from tools.repo_knowledge import reviewer
-                knowledge = reviewer.prepare(args.repo, prompt)
-                prompt += reviewer.NOTICE if knowledge else "\nVerify authority separately. Flag missing access.\n"
+                if reviewer.context.supported(args.repo) or os.path.isfile(os.path.join(args.repo, "docs", "knowledge-map.md")):
+                    knowledge = reviewer.prepare(args.repo, prompt)
+                    prompt += reviewer.NOTICE if knowledge else "\nVerify authority separately. Flag missing access.\n"
             sdir, meta = start(p, name, args.repo, cmd == "implement", args.base,
                                route=route,
                                billing_id=billing_id, **({"knowledge": knowledge} if knowledge else {}))

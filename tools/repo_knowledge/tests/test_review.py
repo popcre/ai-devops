@@ -25,6 +25,12 @@ class IndependentReview(unittest.TestCase):
                 packet = reviewer.prepare(root, "check the buyer export")
                 self.assertEqual(json.loads(packet)["decisions"][0]["excludes"], ["Other"])
                 self.assertNotIn(b"Author says", packet)
+                (root / "docs/knowledge-map.md").unlink()
+                self.assertTrue(context.supported(root))
+                self.assertEqual(reviewer.prepare(root, "check the buyer export"), packet)
+                with patch.object(catalog, "identity", return_value=("other", "")):
+                    self.assertFalse(context.supported(root))
+                    self.assertIsNone(reviewer.prepare(root, "buyer"))
                 reviewer.install(work, packet)
                 self.assertTrue(reviewer.current(work, packet))
                 self.assertFalse(reviewer.current(work, packet+b" "))

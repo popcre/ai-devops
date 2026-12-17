@@ -110,3 +110,38 @@ exposure moved from 2/3 to 3/3. The sealed Linux packet denied writes and
 seven private paths. This tests the isolated functions. Simulated receiving
 checks intercepted invalid final artifacts even when the author skipped
 validation. Other routes remain cooperative until separately verified.
+
+## Deployment and independent checks, December 17, 2026 EST
+
+The pilot (#3665) and Windows command registration (#3675) reached
+edge-dev4 and hetz at ed18d021. The installed command retrieved both
+CRM records against the current company sources after shared-db #7832.
+Both reviewer workspace builders included the governing company record
+without the source remote on both machines. This checks preparation only.
+Three application guides landed. Item Master's guide and workbook checker
+remain local pending safe integration with the shared sandbox.
+
+On both hosts a synthetic correction preceded forced context compaction.
+After acknowledged capture, the session was killed and its checkout moved.
+A fresh Sol medium session selected the two permitted examples and omitted
+the third. Windows sandbox lookup alone could not verify the record.
+Only the host-assisted Windows result passed. Automatic recovery is open.
+
+The deployed CRM interface was exercised with synthetic data at 7c8897c8.
+One permitted write was attempted and none after revocation during
+confirmation. No live contact was modified. The atomic write gap and
+authenticated round trip remain tracked on the application's issue 91.
+
+Independent reinspection of the first 114 additional completed outputs
+found 11 submissions missing expected rows and nine with unexpected rows.
+These categories may overlap. Seven clean reviews withheld approval.
+All 11 defective review controls inspected so far identified the bad row.
+Prose matching disagreed with reviewer semantics in ten cases. Scores
+based on keywords alone cannot qualify an outcome. Preserve all existing
+checks and restrict the pilot to advisory use while trials continue.
+
+For Codex, 33/45 baseline trials opened a relevant primary section,
+compared with 24/45 using structured guidance. Return ordinary startup
+to direct primary-section links. Preserve structured evidence for
+independent isolated reviews and explicit comparison only. The repeat
+batch uses the original wording. It cannot qualify new paraphrases.

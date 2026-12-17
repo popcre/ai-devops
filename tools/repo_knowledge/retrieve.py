@@ -106,6 +106,26 @@ def select(rows, query, hints=(), engine="direct", budget=6144):
     return result
 
 
+def source_lookup(rows, query, hints=(), budget=6144):
+    """Navigate to live authority without substituting a generated rule summary."""
+    result = select(rows, query, hints, "direct", budget=2_000_000)
+    if result["status"] != "matched":
+        return result
+    records = {row["id"]: row for row in rows}
+    links = []
+    for match in result["decisions"]:
+        row = records[match["id"]]
+        links.append(dict(id=row["id"], section=row["source"], revision=row["revision"],
+                          link=row["link"], authority=row["authority"]))
+    result.update(decisions=links, mode="primary-sources",
+                  required="Open the linked sections. Verify inclusions, exclusions and exceptions "
+                           "against every final row. Check missing valid rows separately. "
+                           "Distinguish policy violations from missing evidence.")
+    if len(json.dumps(result, ensure_ascii=False).encode()) > budget:
+        return incomplete("Split the task and read the primary sections.")
+    return result
+
+
 def brief(root, query, hints=(), shared=None, engine="direct", reviewer=False):
     try:
         current = Path(catalog.git(Path.cwd(), "rev-parse", "--show-toplevel").strip())

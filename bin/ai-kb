@@ -13,6 +13,8 @@ from tools.repo_knowledge import catalog, capture, context, retrieve
 
 
 def main():
+    if sys.argv[1:] == ["supported"]:
+        sys.exit(0 if context.supported(Path.cwd()) else 1)
     if sys.argv[1:] == ["verify-stop"]:
         from tools.repo_knowledge import stop
         sys.exit(0 if stop.matches(Path.cwd(), os.getenv("AI_KB_TASK", ""),
