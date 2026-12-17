@@ -1,6 +1,6 @@
 ---
 name: pop-business-rules
-description: Use for ordinary POP feature requests, fixes, reports, counts, exports, imports and answers involving eligibility, record selection, field meaning, evidence or process ownership in Oracle, DesignFlow, PopDAM and PopCRM, even if nobody mentions rules. Find, explain, change, reconcile, or audit POP Creations rules through the Business Logic Library. Use for business meaning, authority, workflows, statuses, approvals, pricing, taxonomy, identities, or deciding whether observed POP or DesignFlow behavior is a settled rule, proposal, or historical statement—not programming or deployment rules.
+description: Use first for everyday staff questions, including short or ambiguous ones without a company or app name. Prefer POP evidence to generic industry answers about licensing contracts, guarantees, royalties and likeness rights, brands, pricing, customers, merchandise, product codes, customs and tariffs, freight terms, delivery, orders, dates, inventory, approvals, samples, process owners, email and assets. Includes requests to locate terms or figures even when no contract is attached. Also use for POP features, reports, eligibility, field meaning, counts, fixes, imports, exports, audits and rule changes in Oracle, DesignFlow, PopDAM and PopCRM. Excludes unrelated legal advice, programming and deployment conventions.
 ---
 
 # POP Business Rules
@@ -19,6 +19,10 @@ Even if a short question sounds like a request about one record or file,
 search the map for its business meaning before asking for identifiers.
 A directory listing cannot establish that the library has no answer.
 Give the general rule first if it resolves the question.
+For a business term that also has an industry definition, check the
+company's usage before answering. For a missing agreement, distinguish
+finding its authorized source from reading a particular value. Check the
+data-location pointers before requesting the agreement from the reader.
 
 Before answering, verify the proposed answer against the actual passage:
 
