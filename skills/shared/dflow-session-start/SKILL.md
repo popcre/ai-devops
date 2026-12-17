@@ -35,6 +35,15 @@ designflow-bff, designflow-item-master, designflow-tracking, designflow-data-syn
 
 ## Standing rules (in force for the whole session)
 
+- **MG codes: strict tree, division-first (owner rulings 2026-08-19, 2026-12-17).**
+  MG01 > MG02 > MG03 and MG05 > MG06 form a strict parent > child tree per
+  division; no code is ever shared, so always name a code by division + full
+  parent path. A division uses only its own categories: CW001 = wall,
+  tabletop, clock; SP001 = storage, workspace, floor, garden, stationery;
+  EH001 = all. ColdLion rows outside these (e.g. Object under SP001) exist but
+  are invalid: never propose, request, map or code them. Check every MG
+  proposal against both rules before showing it to anyone. Rule source:
+  `popcre/shared-db` `docs/business-rules/merchandise-and-product-taxonomy.md`.
 - Work ONLY on the user branch. Pull from `develop`. Never commit directly to
   `main` or `develop`.
 - **Merging (owner ruling 2026-11-22):** AI may merge its own PRs into
