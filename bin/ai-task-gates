@@ -1055,10 +1055,10 @@ small_owner_entry_summary(){
 # --------------------------------------------------------------------------
 knowledge_context(){
   local task="$1" python=""
-  [ -f "$TOPLEVEL/docs/knowledge-map.md" ] || return 0
   [ -f "$ROOT/bin/ai-kb" ] || return 0
   python="$(command -v python3 || command -v python || true)"
   [ -n "$python" ] || { printf '%s\n' 'Knowledge unavailable. Read the linked authority.' >&2; return 0; }
+  [ -f "$TOPLEVEL/docs/knowledge-map.md" ] || "$python" "$ROOT/bin/ai-kb" supported 2>/dev/null || return 0
   if [ -n "$task" ]; then
     printf '%s' "$task" | "$python" "$ROOT/bin/ai-kb" brief --repo "$TOPLEVEL" >&2 ||
       printf '%s\n' 'Knowledge incomplete. Inspect the governing section.' >&2

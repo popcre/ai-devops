@@ -1331,15 +1331,18 @@ def review(args):
     work_root = None
     try:
         knowledge = None
-        if os.path.isfile(os.path.join(args.repo, "docs", "knowledge-map.md")):
+        supported = False
+        if os.path.isfile(os.path.join(ROOT, "tools", "repo_knowledge", "reviewer.py")):
             sys.path.insert(0, ROOT)
             from tools.repo_knowledge import reviewer
+            supported = reviewer.context.supported(args.repo)
+        if supported:
             hints = git(args.repo, "diff", "--name-only", f"{base}...{head}").splitlines()
             knowledge = reviewer.prepare(args.repo, os.environ.get("AI_KB_QUERY", " ".join(hints)), hints)
         prompt = build_prompt(args.repo, base, head, variant)
         if knowledge is not None:
             prompt += reviewer.NOTICE
-        elif os.path.isfile(os.path.join(args.repo, "docs", "knowledge-map.md")):
+        elif supported or os.path.isfile(os.path.join(args.repo, "docs", "knowledge-map.md")):
             prompt += "\nNo verified rule packet. Check the authoritative sources and flag gaps.\n"
         appendix = getattr(args, "prompt_appendix", None)
         if appendix:  # bin/ai-review-install: the installation operation request

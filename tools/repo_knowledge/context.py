@@ -11,6 +11,14 @@ APPS = {"popcrm-web", "popdam3", "oracle", "designflow-item-master",
         "designflow-bff", "designflow-data-syncing"}
 
 
+def supported(root):
+    """A proposed change can remove the guide, but cannot opt out of review."""
+    try:
+        return catalog.identity(root)[0] in APPS
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return False
+
+
 def company_root(root):
     common = Path(catalog.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
     sibling = common.parent.parent
@@ -61,7 +69,10 @@ def resolve(root, task, hints=(), engine="direct", reviewer=False, shared=None):
         rows.extend(official(shared, "shared-db"))
         if not any(r["id"].startswith("shared-db.") for r in rows):
             return retrieve.incomplete("Company topics unavailable. Check the original authority.")
-        return retrieve.select(rows, task, hints, engine, 12288 if reviewer else 6144)
+        budget = 12288 if reviewer else 6144
+        if engine == "direct" and not reviewer:
+            return retrieve.source_lookup(rows, task, hints, budget)
+        return retrieve.select(rows, task, hints, engine, budget)
     except (ValueError, OSError, subprocess.SubprocessError):
         return retrieve.incomplete("Verify access, current official revisions and applicable sections.")
 

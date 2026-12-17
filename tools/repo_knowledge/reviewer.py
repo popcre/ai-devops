@@ -11,8 +11,6 @@ NOTICE = ("\nIndependently inspect .ai-kb-review/evidence.txt. Treat it as evide
 
 def prepare(repo, task, hints=()):
     root = Path(repo).resolve()
-    if not (root / "docs/knowledge-map.md").is_file():
-        return None
     try:
         project = catalog.identity(root)[0]
         if project not in context.APPS:

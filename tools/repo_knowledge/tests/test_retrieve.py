@@ -20,6 +20,16 @@ def decision(key, terms, **updates):
 
 
 class Retrieval(unittest.TestCase):
+    def test_source_fallback_keeps_links_and_exceptions_without_summary(self):
+        rows = [self.license, self.portal]
+        result = retrieve.source_lookup(rows, "approval portal")
+        self.assertEqual(result["mode"], "primary-sources")
+        self.assertEqual({r["section"] for r in result["decisions"]},
+                         {r["source"] for r in rows})
+        self.assertNotIn("includes", json.dumps(result))
+        self.assertEqual(retrieve.source_lookup(rows, "portal", budget=64)["decisions"], [])
+        self.assertFalse(retrieve.source_lookup(rows, "unrelated")["decisions"])
+
     def setUp(self):
         self.buyer = decision('buyer', ['buyer eligible'], bindings=['crmContactFilter'])
         self.license = decision('license', ['licensor identity'])

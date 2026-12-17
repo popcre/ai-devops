@@ -18,11 +18,11 @@ Independent grading found 11/15 correct Linux Codex outputs and 4/15 Antigravity
 | Stage | Issue | Depends on | State on 2026-12-17 EST | Proof required |
 |---|---|---|---|---|
 | [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | Baseline measured, client coverage partial | §10 baseline suite and §9 acceptance record |
-| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | 14 records, five guides verified locally, rollout partial | §10 catalog suite and §9 acceptance record |
-| [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | Windows recovery verified, further clients open | §10 capture suite and §9 acceptance record |
-| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | Direct selected, scope misses open | §10 retrieve suite and §9 acceptance record |
-| [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | Isolated reviewer and receiver controls passed, real coverage open | §10 review suite and §9 acceptance record |
-| [6. Run cross-application trials and verify rollout and rollback](#stage-6) | [#3636](https://github.com/popcre/ai-devops/issues/3636) | 5 | Repeated trials in progress | §10 pilot suite and §9 acceptance record |
+| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | Company records and three application guides merged, Item Master pending | §10 catalog suite and §9 acceptance record |
+| [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | Two hosts recovered after forced compaction and termination, automatic coverage open | §10 capture suite and §9 acceptance record |
+| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | Current shared decisions retrieved across four applications, misses under review | §10 retrieve suite and §9 acceptance record |
+| [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | Both installed reviewer paths verified on two hosts, false stops and delivery gaps open | §10 review suite and §9 acceptance record |
+| [6. Run cross-application trials and verify rollout and rollback](#stage-6) | [#3636](https://github.com/popcre/ai-devops/issues/3636) | 5 | Repeated trials found incorrect rows and false stops, expansion withheld | §10 pilot suite and §9 acceptance record |
 
 ## 1. Ultimate goal
 
