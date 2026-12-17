@@ -1,0 +1,17 @@
+[
+  {"query": "carlos wants three new MG03 codes for greyboard boxes in spruce. add them to jamielynn's sheet", "should_trigger": true},
+  {"query": "go through jamielynn's coldlion workbook and tell me whats already done", "should_trigger": true},
+  {"query": "should we switch off the duplicate MG02 codes in EH001 storage?", "should_trigger": true},
+  {"query": "carlos says the lettered codes A1-M1 should only be in CW001. is he right?", "should_trigger": true},
+  {"query": "these 30 toy chests have the wrong MG03 in coldlion, prep the change for jamielynn", "should_trigger": true},
+  {"query": "rubber w/ plain print was switched off in coldlion but one door mat still uses it. what should we do", "should_trigger": true},
+  {"query": "why does designflow show merch group G5 when coldlion has G for greyboard book?", "should_trigger": true},
+  {"query": "build a re-coding sheet for CW001 wall items so their MG01-MG03 match the product", "should_trigger": true},
+
+  {"query": "update the HTS code on item VDR83DCBM01", "should_trigger": false},
+  {"query": "add a new licensor property for Wicked to the MG06 dropdown in the frontend code", "should_trigger": false},
+  {"query": "the coldlion item sync job failed last night, check the logs", "should_trigger": false},
+  {"query": "send carlos a teams message asking about the frozen hamper review", "should_trigger": false},
+  {"query": "rename the 'Description' column in the item library grid", "should_trigger": false},
+  {"query": "what's jamielynn's email address?", "should_trigger": false}
+]
