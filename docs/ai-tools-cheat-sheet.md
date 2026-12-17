@@ -16,7 +16,7 @@ its help and update this page in the same pull request.
 `bin/ai-review` was deleted in #2131. A reviewer is now asked by name:
 
 ```text
-ai-second-opinion PROVIDER review [--repo DIR] [--base REF] [--prompt-file F | TEXT...]
+ai-second-opinion PROVIDER review [--repo DIR] [--base REF] (--prompt-file F | TEXT...)
 ai-second-opinion PROVIDER ask [NAME] [--repo DIR] (--prompt-file F | TEXT...)
 ai-second-opinion PROVIDER doctor [--live]
 ```
@@ -26,6 +26,11 @@ reviewers, in their fixed fallback order (owner ruling 2026-12-08); `ai-glm`
 and `ai-muse` are shortcuts. Review is advice only; CI's reviewer is
 `bin/ai-review-simple`. The review that authorizes an
 installation operation is `ai-review-install` below.
+
+Every first turn (and `ai-deepseek-agent send`) is refused with exit 2 unless
+its brief fills every section of the
+[second-opinion brief template](../templates/delegation/second-opinion-brief.md),
+including the source problem's quoted evidence behind your decision.
 
 ## Autonomous Codex execution (`bin/ai-codex-exec`)
 
