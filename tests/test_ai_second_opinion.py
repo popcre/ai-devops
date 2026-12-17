@@ -19,6 +19,16 @@ use_opencode_engines()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "bin", "ai-second-opinion")
 
+# Every first turn needs a complete brief (tools/brief_check.py). The question
+# is both the first and the last line; the fake engines echo one of them.
+BRIEF_BODY = "".join(f"\n\n## {h}\n{h} for the test: enough real words to count as content."
+                     for h in ("Background", "Evidence", "Material", "Question",
+                               "Constraints", "Required output"))
+
+
+def B(question):
+    return question + BRIEF_BODY + "\n\n" + question
+
 FAKE = textwrap.dedent("""\
     #!/usr/bin/env python3
     import json, os, sys, time
@@ -125,7 +135,7 @@ class SecondOpinion(unittest.TestCase):
             return [json.loads(x) for x in fh]
 
     def test_one_shot_ask_is_read_only_copy(self):
-        r = self.run_tool("glm", "ask", "is this bounded?")
+        r = self.run_tool("glm", "ask", B("is this bounded?"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("ANSWER for: is this bounded?", r.stdout)
         call = self.calls()[0]
@@ -158,17 +168,17 @@ class SecondOpinion(unittest.TestCase):
     def test_fresh_tree_gets_current_model_catalogue(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("need-models")
-        r = self.run_tool("glm", "ask", "first run?")
+        r = self.run_tool("glm", "ask", B("first run?"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(os.path.isfile(self.env["AI_OPENCODE_MODELS_CACHE"]))
         # Offline afterwards: the shared copy still seeds the next fresh tree.
         os.remove(os.path.join(self.tmp, "catalogue.json"))
         os.utime(self.env["AI_OPENCODE_MODELS_CACHE"], (0, 0))
-        r = self.run_tool("glm", "ask", "offline run?")
+        r = self.run_tool("glm", "ask", B("offline run?"))
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_named_session_continues(self):
-        self.assertEqual(self.run_tool("muse", "new", "s1", "first").returncode, 0)
+        self.assertEqual(self.run_tool("muse", "new", "s1", B("first")).returncode, 0)
         r = self.run_tool("muse", "ask", "s1", "second")
         self.assertEqual(r.returncode, 0, r.stderr)
         c = self.calls()
@@ -181,20 +191,41 @@ class SecondOpinion(unittest.TestCase):
         self.assertEqual(self.run_tool("muse", "list").stdout, "")
 
     def test_review_without_verdict_is_incomplete(self):
-        r = self.run_tool("glm", "review", "--base", "HEAD")
+        r = self.run_tool("glm", "review", "--base", "HEAD", B("Is this change correct?"))
         # #2853: the provider answered, so this is not exit 3 "unavailable".
         self.assertEqual(r.returncode, 4)
         self.assertIn("without a VERDICT", r.stderr)
 
+    def test_incomplete_first_turn_is_refused_before_any_model_call(self):
+        thin = "is this bounded?\n\n## Background\nWe changed the retry loop last week after an outage."
+        template = open(os.path.join(ROOT, "templates", "delegation", "second-opinion-brief.md"),
+                        encoding="utf-8").read()
+        for args in (("glm", "ask", "is this bounded?"),
+                     ("glm", "new", "thin", thin),
+                     ("glm", "implement", "thin2", thin),
+                     ("glm", "review", "--base", "HEAD"),
+                     ("glm", "review", "--base", "HEAD", "Review this change."),
+                     ("glm", "new", "blank", template)):  # bracket guidance is not content
+            r = self.run_tool(*args)
+            self.assertEqual(r.returncode, 2, (args, r.stderr))
+            self.assertIn("brief is incomplete", r.stderr)
+            self.assertIn("Evidence", r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.state, "calls.jsonl")))
+
+    def test_continuation_turn_needs_no_full_brief(self):
+        self.assertEqual(self.run_tool("glm", "new", "c1", B("first")).returncode, 0)
+        r = self.run_tool("glm", "ask", "c1", "Your claim X is wrong because log line Y says Z.")
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_session_mode_mismatch_is_refused(self):
-        self.assertEqual(self.run_tool("muse", "new", "ro", "q").returncode, 0)
-        r = self.run_tool("muse", "implement", "ro", "change it")
+        self.assertEqual(self.run_tool("muse", "new", "ro", B("q")).returncode, 0)
+        r = self.run_tool("muse", "implement", "ro", B("change it"))
         self.assertEqual(r.returncode, 2)
 
     def test_review_includes_diff(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("verdict")
-        r = self.run_tool("glm", "review", "--base", "HEAD")
+        r = self.run_tool("glm", "review", "--base", "HEAD", B("Is this change correct?"))
         self.assertEqual(r.returncode, 0, r.stderr)
         prompt = self.calls()[0]["prompt"]
         self.assertIn("+two", prompt)
@@ -203,7 +234,7 @@ class SecondOpinion(unittest.TestCase):
     def test_implement_returns_diff_and_leaves_checkout(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("write")
-        r = self.run_tool("glm", "implement", "i1", "add a file")
+        r = self.run_tool("glm", "implement", "i1", B("add a file"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("implement", self.calls()[0]["args"])
         self.assertIn("+made by fake", r.stdout)
@@ -218,11 +249,11 @@ class SecondOpinion(unittest.TestCase):
         answer = "ANSWER → ✓ \U0001F600".encode("utf-8")
         diff = "+made → by fake".encode("utf-8")
         for args, expected in (
-                (("muse", "new", "u1", "first"), answer),
+                (("muse", "new", "u1", B("first")), answer),
                 (("muse", "ask", "u1", "second"), answer),
                 (("muse", "transcript", "u1"), answer),
-                (("glm", "review", "--base", "HEAD"), answer),
-                (("glm", "implement", "u2", "add a file"), diff),
+                (("glm", "review", "--base", "HEAD", B("Is this change correct?")), answer),
+                (("glm", "implement", "u2", B("add a file")), diff),
                 (("glm", "diff", "u2"), diff)):
             r = subprocess.run([sys.executable, TOOL, *args], cwd=self.repo, env=self.env,
                                input=b"", capture_output=True)
@@ -234,7 +265,7 @@ class SecondOpinion(unittest.TestCase):
         self.env.update(PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
         prompt = "check \u2192 \u0101 \u00e9 \U0001F600"
         r = subprocess.run([sys.executable, TOOL, "muse", "ask"], cwd=self.repo, env=self.env,
-                           input=prompt.encode("utf-8-sig"), capture_output=True, timeout=120)
+                           input=B(prompt).encode("utf-8-sig"), capture_output=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(prompt, self.calls()[0]["prompt"])
         self.assertNotIn("\ufeff", self.calls()[0]["prompt"])
@@ -242,14 +273,14 @@ class SecondOpinion(unittest.TestCase):
     def test_unavailable_is_exit_3(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("credit")
-        r = self.run_tool("glm", "ask", "hello there")
+        r = self.run_tool("glm", "ask", B("hello there"))
         self.assertEqual(r.returncode, 3)
         self.assertIn("out of credit", r.stderr)
         self.assertNotIn("k-123456789", r.stderr)
 
     def test_missing_key_is_exit_3(self):
         os.remove(os.path.join(self.env["AI_REVIEW_SIMPLE_SECRETS_DIR"], "muse-api-key"))
-        self.assertEqual(self.run_tool("muse", "ask", "hello there").returncode, 3)
+        self.assertEqual(self.run_tool("muse", "ask", B("hello there")).returncode, 3)
         self.assertEqual(self.run_tool("muse", "doctor").returncode, 3)
 
     def test_store_key_if_missing_and_stdin(self):
@@ -300,7 +331,10 @@ class SecondOpinion(unittest.TestCase):
 
     def test_shims_route_to_provider(self):
         for prov in ("glm", "muse"):
-            r = self.run_tool("ask", f"hi from {prov}", tool=os.path.join(ROOT, "bin", f"ai-{prov}" + (".cmd" if os.name == "nt" else "")))
+            bf = os.path.join(self.tmp, f"brief-{prov}.md")  # .cmd shims cannot pass newlines
+            with open(bf, "w", encoding="utf-8") as fh:
+                fh.write(B(f"hi from {prov}"))
+            r = self.run_tool("ask", "--prompt-file", bf, tool=os.path.join(ROOT, "bin", f"ai-{prov}" + (".cmd" if os.name == "nt" else "")))
             self.assertEqual(r.returncode, 0, r.stderr)
         models = [c["args"][c["args"].index("--model") + 1] for c in self.calls()]
         self.assertEqual(models, ["zai-coding-plan/glm-5.4", "meta-model-api/muse-spark-1.3-contributor"])
@@ -405,7 +439,7 @@ sys.exit(ns['main'](['glm', 'doctor', '--live']))
                      "time.sleep(60)\n")
         os.chmod(fake, 0o755)
         env = dict(self.env, AI_REVIEW_SIMPLE_OPENCODE=fake)
-        tool = subprocess.Popen([sys.executable, TOOL, "glm", "new", "ab", "q"], cwd=self.repo,
+        tool = subprocess.Popen([sys.executable, TOOL, "glm", "new", "ab", B("q")], cwd=self.repo,
                                 env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         import threading
         threading.Thread(target=tool.wait, daemon=True).start()  # reap like a shell would
@@ -507,7 +541,7 @@ class AntigravitySecondOpinion(unittest.TestCase):
             return [json.loads(x) for x in fh]
 
     def test_named_session_resumes_conversation(self):
-        r1 = self.run_tool("antigravity", "new", "s1", "first question")
+        r1 = self.run_tool("antigravity", "new", "s1", B("first question"))
         self.assertEqual(r1.returncode, 0, r1.stderr)
         self.assertIn("AGY_ANSWER: first question", r1.stdout)
         r2 = self.run_tool("antigravity", "ask", "s1", "follow up")
@@ -531,7 +565,7 @@ class AntigravitySecondOpinion(unittest.TestCase):
 
     def test_no_sandbox_disables_shell_never_falls_back(self):
         self.env["AI_AGY_SANDBOX"] = "0"
-        r = self.run_tool("antigravity", "new", "ns", "q")
+        r = self.run_tool("antigravity", "new", "ns", B("q"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("sandbox unavailable", r.stderr)
         with open(os.path.join(self.state, "agy-calls.jsonl")) as fh:
@@ -543,7 +577,7 @@ class AntigravitySecondOpinion(unittest.TestCase):
     def test_implement_uses_accept_edits_and_returns_diff(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("write")
-        r = self.run_tool("antigravity", "implement", "imp1", "add file")
+        r = self.run_tool("antigravity", "implement", "imp1", B("add file"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("AGY_NEW.txt", r.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.repo, "AGY_NEW.txt")))
@@ -561,7 +595,7 @@ class AntigravitySecondOpinion(unittest.TestCase):
         self.assertIn("doctor: OK", r.stdout)
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("auth")
-        r = self.run_tool("antigravity", "ask", "hello")
+        r = self.run_tool("antigravity", "ask", B("hello"))
         self.assertEqual(r.returncode, 3)
 
 
@@ -609,7 +643,7 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
             return [json.loads(x) for x in fh]
 
     def test_named_session_resumes_conversation(self):
-        r1 = self.run_tool("codex", "new", "s1", "first question")
+        r1 = self.run_tool("codex", "new", "s1", B("first question"))
         self.assertEqual(r1.returncode, 0, r1.stderr)
         self.assertIn("CODEX: first question", r1.stdout)
         r2 = self.run_tool("codex", "ask", "s1", "follow up")
@@ -628,7 +662,7 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
     def test_implement_uses_private_writable_copy(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("write")
-        r = self.run_tool("codex", "implement", "imp1", "add file")
+        r = self.run_tool("codex", "implement", "imp1", B("add file"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("CODEX_NEW.txt", r.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.repo, "CODEX_NEW.txt")))
@@ -639,10 +673,10 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.assertEqual(len(self.calls()), 1)
 
     def test_effort_defaults_medium_and_refuses_high(self):
-        self.assertEqual(self.run_tool("codex", "ask", "hello").returncode, 0)
+        self.assertEqual(self.run_tool("codex", "ask", B("hello")).returncode, 0)
         self.assertIn('model_reasoning_effort="medium"', self.calls()[0]["args"])
         self.env["AI_CODEX_EFFORT"] = "high"
-        self.assertEqual(self.run_tool("codex", "ask", "hello again").returncode, 2)
+        self.assertEqual(self.run_tool("codex", "ask", B("hello again")).returncode, 2)
 
     def test_luna_and_terra_allow_high_xhigh_max(self):
         for model in ("gpt-6-luna", "gpt-6.1-terra"):
@@ -650,7 +684,7 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
                 with self.subTest(model=model, effort=effort):
                     self.env["AI_CODEX_MODEL"] = model
                     self.env["AI_CODEX_EFFORT"] = effort
-                    r = self.run_tool("codex", "ask", f"check {model} {effort}")
+                    r = self.run_tool("codex", "ask", B(f"check {model} {effort}"))
                     self.assertEqual(r.returncode, 0, r.stderr)
                     args = self.calls()[-1]["args"]
                     self.assertIn(model, args)
@@ -659,11 +693,11 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         for bad in ("ultra", "none"):
             self.env["AI_CODEX_MODEL"] = "gpt-6-luna"
             self.env["AI_CODEX_EFFORT"] = bad
-            self.assertEqual(self.run_tool("codex", "ask", "bad").returncode, 2)
+            self.assertEqual(self.run_tool("codex", "ask", B("bad")).returncode, 2)
 
         self.env["AI_CODEX_MODEL"] = "gpt-6.2-sol"
         self.env["AI_CODEX_EFFORT"] = "high"
-        self.assertEqual(self.run_tool("codex", "ask", "bad sol").returncode, 2)
+        self.assertEqual(self.run_tool("codex", "ask", B("bad sol")).returncode, 2)
 
     def test_implement_blocks_astra_and_defaults_to_sol(self):
         # The default check must not inherit a machine's configured model.
@@ -671,7 +705,7 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.env.pop("AI_CODEX_EFFORT", None)
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("write")
-        r = self.run_tool("codex", "implement", "imp_default", "add file")
+        r = self.run_tool("codex", "implement", "imp_default", B("add file"))
         self.assertEqual(r.returncode, 0, r.stderr)
         args = self.calls()[-1]["args"]
         self.assertIn("gpt-6.2-sol", args)
@@ -682,21 +716,21 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
                 self.env["AI_CODEX_MODEL"] = "gpt-6.2-astra"
                 self.env["AI_CODEX_EFFORT"] = effort
                 name = f"imp_astra_{effort}"
-                bad = self.run_tool("codex", "implement", name, "add file")
+                bad = self.run_tool("codex", "implement", name, B("add file"))
                 self.assertEqual(bad.returncode, 2)
                 self.assertIn("blocked", bad.stderr)
                 self.assertFalse((pathlib.Path(self.env["AI_SECOND_OPINION_HOME"]) / "codex" / name).exists())
 
         self.env.pop("AI_CODEX_MODEL", None)
         self.env["AI_CODEX_EFFORT"] = "medium"
-        ask_ok = self.run_tool("codex", "ask", "review question")
+        ask_ok = self.run_tool("codex", "ask", B("review question"))
         self.assertEqual(ask_ok.returncode, 0, ask_ok.stderr)
         self.assertIn("gpt-6.2-astra", self.calls()[-1]["args"])
 
     def test_failed_turn_is_unavailable(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("fail")
-        r = self.run_tool("codex", "ask", "hello")
+        r = self.run_tool("codex", "ask", B("hello"))
         self.assertEqual(r.returncode, 3)
 
     def test_completion_with_provider_failure_is_unavailable(self):
@@ -704,7 +738,7 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
             with self.subTest(mode=mode):
                 with open(os.path.join(self.state, "mode"), "w") as fh:
                     fh.write(mode)
-                r = self.run_tool("codex", "ask", "hello")
+                r = self.run_tool("codex", "ask", B("hello"))
                 self.assertEqual(r.returncode, 3)
                 self.assertNotIn("CODEX: hello", r.stdout)
                 self.assertIn("provider diagnostic", r.stderr)
@@ -713,7 +747,7 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
 
     def running_session(self, **ids):
         """A codex session recorded as running with the given process numbers."""
-        self.assertEqual(self.run_tool("codex", "new", "ab", "q").returncode, 0)
+        self.assertEqual(self.run_tool("codex", "new", "ab", B("q")).returncode, 0)
         path = os.path.join(self.env["AI_SECOND_OPINION_HOME"], "codex", "ab", "meta.json")
         with open(path, encoding="utf-8") as fh:
             meta = json.load(fh)
@@ -797,7 +831,7 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
     @unittest.skipUnless(hasattr(os, "killpg"), "survivor detection uses POSIX process groups")
     def test_abort_keeps_running_state_when_engine_survives(self):
         import signal as _s
-        self.assertEqual(self.run_tool("codex", "new", "ab", "q").returncode, 0)
+        self.assertEqual(self.run_tool("codex", "new", "ab", B("q")).returncode, 0)
         sdir = os.path.join(self.env["AI_SECOND_OPINION_HOME"], "codex", "ab")
         child = subprocess.Popen(["sleep", "30"], start_new_session=True)
         try:
@@ -816,7 +850,7 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
     @unittest.skipUnless(hasattr(os, "killpg"), "survivor detection uses POSIX process groups")
     def test_abort_counts_permission_denied_probe_as_survivor(self):
         """#2853: a process we may not signal is still running, not stopped."""
-        self.assertEqual(self.run_tool("codex", "new", "ab", "q").returncode, 0)
+        self.assertEqual(self.run_tool("codex", "new", "ab", B("q")).returncode, 0)
         sdir = os.path.join(self.env["AI_SECOND_OPINION_HOME"], "codex", "ab")
         meta = json.load(open(os.path.join(sdir, "meta.json")))
         meta.update(state="running", child_pid=999999, pid=None)
@@ -956,7 +990,7 @@ class ProductionEngines(unittest.TestCase):
         self.assertNotIn("base_url", routes["muse-meta"])
 
     def test_glm_ask_runs_zcode_read_only_and_resumes(self):
-        r = self.run_tool("glm", "new", "g1", "is this bounded?")
+        r = self.run_tool("glm", "new", "g1", B("is this bounded?"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("ZCODE ANSWER", r.stdout)
         r = self.run_tool("glm", "ask", "g1", "and now?")
@@ -972,7 +1006,7 @@ class ProductionEngines(unittest.TestCase):
         self.assertEqual(second["args"][second["args"].index("--resume") + 1], "sess_fake1")
 
     def test_glm_implement_edits_private_copy_without_shell(self):
-        r = self.run_tool("glm", "implement", "gi", "add a file")
+        r = self.run_tool("glm", "implement", "gi", B("add a file"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("+made by zcode", r.stdout)
         args = self.calls("zcode-calls.jsonl")[0]["args"]
@@ -1018,7 +1052,7 @@ sys.exit(ns['main'](['glm', 'doctor']))
         self.assertIn("--attach", self.calls("zcode-calls.jsonl")[0]["args"])
 
     def test_muse_default_runs_muse_code_direct_read_only_and_resumes(self):
-        r = self.run_tool("muse", "new", "m1", "first question")
+        r = self.run_tool("muse", "new", "m1", B("first question"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("MUSE ANSWER", r.stdout)
         r = self.run_tool("muse", "ask", "m1", "follow up")
@@ -1039,7 +1073,7 @@ sys.exit(ns['main'](['glm', 'doctor']))
     def test_muse_fails_over_to_openrouter_in_muse_code(self):
         with open(os.path.join(self.state, "muse-mode"), "w") as fh:
             fh.write("fail-meta")
-        r = self.run_tool("muse", "new", "f1", "question")
+        r = self.run_tool("muse", "new", "f1", B("question"))
         self.assertEqual(r.returncode, 0, r.stderr)
         direct, routed = self.calls("muse-calls.jsonl")
         self.assertEqual(direct["key"], "meta-key-1")
@@ -1070,7 +1104,7 @@ sys.exit(ns['main'](['glm', 'doctor']))
         return meta
 
     def test_legacy_opencode_glm_session_is_seeded_once_in_zcode(self):
-        self.assertEqual(self.run_tool("glm", "new", "lg", "first question").returncode, 0)
+        self.assertEqual(self.run_tool("glm", "new", "lg", B("first question")).returncode, 0)
         # A session saved before #3269: OpenCode id, no engine recorded.
         self.edit_meta("glm", "lg", session="ses_oldopencode")
         r = self.run_tool("glm", "ask", "lg", "second question")
@@ -1087,7 +1121,7 @@ sys.exit(ns['main'](['glm', 'doctor']))
         self.assertEqual((meta["engine"], meta["session"]), ("zcode", "sess_fake1"))
 
     def test_legacy_opencode_muse_session_replays_visible_turns_once(self):
-        self.assertEqual(self.run_tool("muse", "new", "lm", "first question").returncode, 0)
+        self.assertEqual(self.run_tool("muse", "new", "lm", B("first question")).returncode, 0)
         self.edit_meta("muse", "lm", session="ses_oldopencode")
         self.assertEqual(self.run_tool("muse", "ask", "lm", "second question").returncode, 0)
         self.assertEqual(self.run_tool("muse", "ask", "lm", "third question").returncode, 0)
@@ -1103,7 +1137,7 @@ sys.exit(ns['main'](['glm', 'doctor']))
 
     def test_muse_without_meta_key_fails_over_and_doctor_accepts_the_fallback(self):
         os.remove(os.path.join(self.tmp, "secrets", "muse-api-key"))
-        r = self.run_tool("muse", "new", "nk", "question")
+        r = self.run_tool("muse", "new", "nk", B("question"))
         self.assertEqual(r.returncode, 0, r.stderr)
         (routed,) = self.calls("muse-calls.jsonl")
         self.assertEqual(routed["key"], "or-key-2")
@@ -1119,7 +1153,7 @@ sys.exit(ns['main'](['glm', 'doctor']))
         with open(os.path.join(self.state, "muse-mode"), "w") as fh:
             fh.write("hang-meta")
         self.env["AI_SECOND_OPINION_TIMEOUT"] = "5"
-        r = self.run_tool("muse", "new", "to", "question")
+        r = self.run_tool("muse", "new", "to", B("question"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("MUSE ANSWER", r.stdout)
         direct, routed = self.calls("muse-calls.jsonl")

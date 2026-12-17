@@ -140,6 +140,7 @@ tests/test_ai_second_opinion.py
 bin/ai-antigravity*
 bin/ai-codex*
 tools/reviewer_routes.py
+tools/brief_check.py
 tools/deepseek_harness_chat.py
 config/reviewer-routes.json
 config/deepseek-harness/version

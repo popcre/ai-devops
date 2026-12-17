@@ -3,10 +3,16 @@
 
   ai-second-opinion PROVIDER new NAME [--repo DIR] (--prompt-file F | TEXT...)
   ai-second-opinion PROVIDER ask [NAME] [--repo DIR] (--prompt-file F | TEXT...)
-  ai-second-opinion PROVIDER review [--repo DIR] [--base REF] [--prompt-file F | TEXT...]
+  ai-second-opinion PROVIDER review [--repo DIR] [--base REF] (--prompt-file F | TEXT...)
   ai-second-opinion PROVIDER implement [NAME] [--repo DIR] [--base REF] (--prompt-file F | TEXT...)
   ai-second-opinion PROVIDER list | show NAME | transcript NAME | diff NAME
   ai-second-opinion PROVIDER abort NAME | delete NAME | doctor [--live] | store-key
+
+Every first turn (new, one-shot ask, review, a new implement) must carry a
+complete brief: Background, Evidence, Material, Question (or Task),
+Constraints and Required output, each a Markdown heading with real content
+(tools/brief_check.py; template templates/delegation/second-opinion-brief.md).
+An incomplete brief is refused with exit 2 before any model is called.
 
 PROVIDER is codex, glm, muse, antigravity or deepseek (owner ruling
 2026-12-08; the candidate openrouter provider muse-openrouter works too). Provider
@@ -56,6 +62,7 @@ ars = importlib.util.module_from_spec(_spec)
 _loader.exec_module(ars)
 sys.path.insert(0, os.path.join(ars.ROOT, "tools"))
 import reviewer_routes as RR  # shared candidate routes (#2549/#2550)
+import brief_check  # every first turn carries a complete brief
 
 STATE = os.environ.get("AI_SECOND_OPINION_HOME") or os.path.expanduser(
     "~/.local/state/ai-devops/second-opinion")
@@ -1174,6 +1181,10 @@ def main(argv):
         prompt = read_prompt(args)
         if not prompt.strip():
             die("nothing to ask: give --prompt-file or text.")
+        if not existing:
+            issues = brief_check.problems(prompt)
+            if issues:
+                die(brief_check.message(issues), 2)
         if p == "codex" and cmd == "implement":
             model = os.environ.get("AI_CODEX_MODEL") or ""
             if ASTRA_MODEL_RE.search(model.strip()):
@@ -1227,7 +1238,10 @@ def main(argv):
             diff = diff[:ars.MAX_DIFF] + "\n[diff truncated; read the files directly]\n"
         runs = [len(m) for m in __import__("re").findall(r"`{3,}", diff)]
         fence = "`" * max([3] + [n + 1 for n in runs])
-        brief = read_prompt(args) if (args.prompt_file or args.text) else "Review this change."
+        brief = read_prompt(args) if (args.prompt_file or args.prompt or args.text) else ""
+        issues = brief_check.problems(brief)
+        if issues:
+            die(brief_check.message(issues), 2)
         prompt = (ars.review_rules() + brief
                   + REVIEW_SUFFIX.format(base=base, fence=fence, diff=diff)
                   + ars.prior_findings_section(None))

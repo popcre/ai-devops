@@ -1692,6 +1692,8 @@ ${REVIEW_RULES:+$REVIEW_RULES
     if [ -n "$ROUTE" ]; then
       harness_ready
       harness_refuse_combinations $([ "$REVIEW" = 1 ] && printf %s --review) $([ -n "$GOVERNED_HEAD" ] && printf %s --governed-verdict) $([ -n "$SYSTEM" ] && printf %s --system) $([ -n "$OPT_BASE" ] && printf %s --base) $([ -n "$OPT_ASSERT_HEAD" ] && printf %s --assert-head) $([ "$REPO_TOOLS" = 1 ] && printf %s --repo-tools)
+      # A new conversation needs a complete brief (tools/brief_check.py); replies do not.
+      printf '%s\n' "$MSG" | "$PYTHON" "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../tools/brief_check.py" - || exit 2
       ID="$(new_id)"; F="$(session_path "$ID")" || exit 1
       while [ -e "$F" ]; do ID="$(new_id)-$RANDOM"; F="$(session_path "$ID")" || exit 1; done
       acquire_lock "$F" || exit 1
