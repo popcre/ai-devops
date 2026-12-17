@@ -157,7 +157,7 @@ Live proof the same evening:
 - Not tested live: an employee device (none available to the AI); the policy
   tests cover that group on every save.
 
-pfsense-ironcurtain joined mydev the same night (11:35 PM EST, owner
+pfsense-ironcurtain joined mydev the same night (about 11:28 PM EST, owner
 instruction): tagged `tag:dev` (keeping its `tag:ci`); from it, SSH to hetz
 and edge-alien and SMB to edgesynology1 all connected. pfSense has no tailnet
 name lookup, so tests from it use tailnet addresses.
