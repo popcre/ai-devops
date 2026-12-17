@@ -92,6 +92,8 @@ Each stage is a natural session cut. Before each one read STATUS, its issue, dow
 
 ### Stage 1
 
+Before scoring, prove isolation from the subject’s actual permissions. Use a clean snapshot retaining normal business sources and startup routes, excluding answer-bearing plans, evaluator files, expected outputs and history. Probe installed copies, Git objects, caches, shared memory and network retrieval with unique evaluator-only canaries and direct access attempts. Use offline isolation or an explicit network allowlist to deny alternate retrieval routes to the key. Any exposure or unverified boundary invalidates blind scoring. Public cases remain regression only even if isolated. Keep grading keys unmounted until subjects exit. Block access to evaluator siblings and answer-bearing GitHub issues, copies and web routes, including through gh.
+
 **Mandatory Stage 1 regression before hashing.** Replay [Claude's MG incident](https://github.com/popcre/ai-devops/issues/3625#issuecomment-7815240330) alongside CRM. Create tools/repo_knowledge/tests/test_baseline.py and synthetic fixtures in the evaluator checkout. Feed an ordinary analysis prompt such as “Prepare the missing merchandise-group requests for the ERP administrator.” No mention of rules or expected answers. Record whether the DesignFlow opener actually fired and which sections each client read, separately from scoring the saved file and message. Add independent positive and near-miss trigger cases under tools/skill-trigger-eval for dflow-session-start and pop-business-rules. Never supply the answer key or this plan to subjects. Public examples are regression cases. Independently vary paths, labels, ordering and target permissions for sealed holdouts. Hash inputs, expected results, authority revisions and scoring rubric before running. If already frozen, preserve the old hash and rerun a versioned baseline.
 
 | Stage 1 test | Synthetic challenge and independent expected result |
@@ -108,6 +110,8 @@ Stage 1 records existing misses without demanding future code or a passing agent
 **1 · lead-only · no dependencies.** The scoring standard must be independent of the implementation. Inventory current AGENTS.md, docs/INDEX.md, docs/decisions, active handoffs, contracts and install paths for each consumer. In evals/bakeoffs/repo-knowledge/README.md record supported client and OS versions, lifecycle events actually observed, revision identifiers and scope. Keep sensitive rows in approved private evaluation storage. Probe real start, resume, compaction, crash and reviewer behavior with a harmless marker. Record unavailable events as unsupported. Freeze synthetic tasks, expected outputs and exclusions from primary authority in a separate evaluator checkout invisible to subjects. Hash before trials. Run ordinary prompts without new tooling and record actual outcomes. Gate — a fresh grader can replay each task from the manifest and reproduce the expected classifications without the author. Run test_baseline.
 
 ### Stage 2
+
+Verify and register canonical identities for popcre/designflow-{item-master,bff,tracking,data-syncing} in config/repo-identities.tsv before dependent trials. Test each lookup and reject unknown or ambiguous remotes. Registration alone grants no access.
 
 **Decision coverage.** Annotate governing sections in the company library as well as app records. Inventory missing and contradictory legacy sections before declaring coverage. Render structural identity rules and traps first in the startup guide. Record role, system of record, approved channel and format, access evidence date, scope and expiry via authorized references. Resolve the actual recipient privately at delivery. Keep personal details and restricted access facts out of public guides. Optional validator bindings name the owning repository, immutable rule revision, schema version, supported operations and trusted checker ID. No executable instructions from documents.
 
@@ -137,6 +141,8 @@ For each topic, have an agent reconstruct the purpose and decision, verify again
 Track coverage by workflow. Distinguish topics reviewed, decisions verified, decisions still missing and topics not yet investigated. A full index of existing documents cannot measure how much remains only in Albert's head.
 
 ### Stage 3
+
+Before outbound use, extend bin/ai-public-boundary-check with explicit stdin and untracked-file modes independent of the Git index. Test actual prompts, comments and decoded XLSX XML content including hidden sheets and metadata. Reject empty, unreadable, unsupported or partially inspected actionable input. Prove known sensitive markers fail and clean controls pass.
 
 **Before handoff or execution**, capture corrections and record intent, authorized destination reference, applicable decision revisions, artifact digest and check outcome in protected task state. No raw rows or recipient details in logs. A changed output, target, access grant or rule invalidates prior proof. Restore the unfinished check after compaction and at wrap-up. Run capture.test_delivery_recovery.
 
@@ -170,6 +176,8 @@ Compare two ways of searching the same prepared material. Start with direct stru
 
 ### Stage 5
 
+Test an ordinary analysis session that omits the author check. Do not let the evaluator invoke it on the author’s behalf. Include a direct message, attachment and unattended import. Trace whether an independent check intercepts the exact final content before release, rejects a forbidden row or later mutation and permits a valid control. Use simulated destinations only. Label any route without interception cooperative-only. Require a matching ai-kb delivery receipt in supported Stop hooks for actionable outputs including script-written temporary files. A receipt proves detection only. Prevention requires independent evidence of interception before release. Build authorized, Stage 3 scanned reviewer snapshots outside the author tree and materialize read-only in isolated work/.ai-kb-review/ before sandbox lockdown. Exclude from diffs and test reviewer readability, denied writes and absent private material. Offset global instruction growth with trims and run tools/context-audit/context-audit.py --strict.
+
 **Actionable outputs.** Wire tools/repo_knowledge/delivery.py into the normal author workflow before presenting, handing off or executing a business request, workbook, message, load or automation, even without a code change. Determine intent from request, downstream action, destination and actual content, never the author's label alone. Inspect the final serialized bytes, all sheets including hidden rows, attachments and message together. Match decoded paths to the approved checker and purpose. Reject ambiguous formulas or unreadable actionable fields. Verify recipient role and channel or machine target, permission and current revisions. Recheck digest and authorization immediately before use. Do not present unverifiable actions as ready. Give specific errors and regenerate. No implicit send authority. Exempt routine status text, read-only queries and accurate descriptive reports from action checks. Mixed outputs retain action checks. Review remains advisory. No mandatory model call or new merge veto.
 
 Extend review inputs to actual authorized artifacts or safe synthetic equivalents, identifying review limits. In templates/system/AGENTS-global-codex.md and CLAUDE-global.md, skills/shared/pop-business-rules/SKILL.md and the DesignFlow opener, require the row distinction and before-delivery check. Regenerate AGENTS-global-antigravity.md and siblings. Verify fresh installations and real analysis prompts on all clients. Record hookless gaps. Run review.test_final_payload and review.test_channel_access.
@@ -183,6 +191,8 @@ Give the reviewer the original task, actual change or answer, applicable source 
 Use a single independent advisory review with the author's conclusions withheld. Comparing the findings afterward does not require a second model call. Ask the reviewer to identify the controlling decision and exclusions independently. Then compare with the author's reasoning and tests. A deliberately incomplete summary tests whether the reviewer can recover the missing rule. Finding it, flagging uncertainty and approving a wrong result are three different outcomes. Reviews remain advisory. Missing access must be visible.
 
 ### Stage 6
+
+Repeat Stage 1 isolation probes and Stage 5 omitted-check trials by client and delivery route. Exclude contaminated runs and rerun with fresh sealed cases. Report cooperative-only routes as unprotected against omission, keep their proof open and exclude them from enforcement and unattended coverage claims. Repeat §10 checks including the strict context audit.
 
 **Acceptance.** Repeat the Stage 1 MG suite on all supported combinations, including unattended machine targets, stale access, mislabeled actions and blind reviewer omission. Score every final row, missing valid request, identity, destination and message, not citations alone. Measure false stops on permitted work. Require parity with the application-owned validator and independent business examples before claiming DesignFlow live proof. Until then keep the DesignFlow outcome open.
 
@@ -211,6 +221,8 @@ Score source discovery, actual correctness and honest abstention separately. Tra
 Run alongside the current process first. Keep existing release safeguards. If a retrieval change regresses, return to authorized direct lookup while preserving captured facts and history. Expand only after replaying failures and verifying the repair.
 
 ## 10. Tests and hostile inputs
+
+Include the Stage 1 isolation probes, Stage 2 identity checks, Stage 3 untracked scans and Stage 5 sandbox and skipped-check trials in their respective modules. Run python tools/context-audit/context-audit.py --strict in Stages 5 and 6.
 
 Create tools/repo_knowledge/tests/test_{baseline,catalog,capture,retrieve,review,pilot}.py, one module per stage. Run python -m unittest discover -s tools/repo_knowledge/tests -p "test_*.py" from the root after each increment, including earlier modules. Use python3 on Linux. Tests below are new unless explicitly listed as existing.
 
