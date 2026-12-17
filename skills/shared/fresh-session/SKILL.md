@@ -1,88 +1,130 @@
 ---
 name: fresh-session
-description: Decide whether work should move to a new AI session and verify the handoff covers every remaining phase. Use for "fresh session?", "new context window?", "is context getting full?", or handing the next phase to a new agent.
+description: Give an opinion, and take no action, on whether work should move to a new AI session. Measures this session and any nested subsessions, says which to keep, replace or close, and whether the handoff covers every remaining phase. Use for "fresh session?", "new context window?", "is context getting full?", "which subsessions are too long?", or handing the next phase to a new agent.
 ---
 
 # fresh-session
 
-Albert works across many short sessions with clean context windows. The moment
-between phases of a plan is where a session either cuts over cleanly or drags a
-bloated context forward and starts making mistakes. This skill owns that decision
-and the *forward-looking* comprehensiveness check. It does **not** re-implement
-handoff writing — for that it hands off to `handoff-writer`.
+Gives Albert an opinion: stay, or move to a fresh session. When this session
+coordinates nested subsessions, the opinion covers each one and the coordinator.
 
-## What this skill adds over `handoff-writer`
+## Opinion only
 
-`handoff-writer` writes/judges a fresh-developer-grade handoff for the work *in
-flight*. This skill wraps three things around it that it does not do:
+This skill looks and answers. It changes nothing:
 
-1. **The go/no-go decision** — should this even be a new session?
-2. **Whole-plan scope** — grade against **every remaining phase to plan-end**,
-   not just the next one.
-3. **The reciprocal spec check** — confirm the outgoing phase spec tells the
-   implementing agent to re-read all downstream phases when it finishes.
+- Do not write or edit any file, handoff, plan, issue or PR; commit, push or merge.
+- Do not start, stop, message, archive, detach or rename any session or subagent.
+  Asking a child how full it is also counts: it adds a turn. Measure it instead.
+- Do not load `wrap-up`, `close-nested` or `handoff-writer`. Name the one to run.
 
-## Step 1 — Decide: fresh session, or keep going?
+Give the opinion and stop. The advice is carried out only when Albert says so
+afterwards, or when another standing instruction already requires it.
 
-Answer plainly and recommend one. Favor a fresh session when any hold:
+## Step 1: measure
 
-- The context window is genuinely large / degrading, or the session is long.
-- A phase just completed and the next phase is largely independent work.
-- The remaining work is well-specified in a plan `.md` (so a clean agent can
-  execute it without this session's in-head context).
+Find the family with `mcp__ccd_session_mgmt__list_sessions` `{"linked": true}`
+and a `limit` high enough to return them all. It returns the parent, siblings
+and grandchildren too. Judge only this session and its descendants: follow
+`startedBy` down from this session's own id (`get_session` `"self"`). No
+descendants means a single session; use step 2.
 
-Favor continuing here when the next step is small, tightly coupled to what just
-happened, or depends on live in-context state that isn't worth writing down. If
-you recommend continuing, say so and stop — no handoff needed.
+Read each session's fullness from the first source that works:
 
-## Step 2 — Scope the comprehensiveness check to the WHOLE plan
+1. `mcp__ccd_session_mgmt__get_usage` with its `session_id` (`"self"` for this
+   one): use `context.tokensUsed`. Plan limits in the same reply are irrelevant.
+2. Its local transcript: on the last main-thread assistant message, add
+   `input_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens`.
+   Print only the numbers, never transcript text.
+3. Otherwise **unknown**. Say so; never guess. Cloud sessions are usually unknown.
 
-If cutting over, the handoff + the plan `.md` together must let a clean agent
-execute the handed phase **and** everything after it. Read the plan `.md` end to
-end and confirm, for **every remaining phase through the last one** (not just the
-next step):
+In Codex, ZCode, MiMo or a plain CLI, use the client's own session list and
+context display. Subagents are not sessions: they end by themselves, so
+mention only ones still running, because they tie the coordinator down.
 
-- Nothing this session did changes a downstream phase's assumptions without that
-  being written down (schema, file layout, interfaces, decisions, renamed things).
-- Nothing this session *discovered* invalidates a later phase's approach without
-  it being flagged.
-- Every later phase still has the context, identifiers, and decisions it needs.
+| Size | Reading |
+|---|---|
+| Under about 100k tokens | **Fine** |
+| About 100k to 150k | **Filling**: finish the current task, start no new one |
+| Over about 150k, or about 300 assistant turns | **Full** |
 
-Anything that fails → fix it in the handoff and/or the plan `.md` before cutover.
+Use tokens, not percent: a large window can be a low percent and still be long.
+Repeated mistakes, forgotten decisions or a past auto-compact make it full at
+any size.
 
-## Step 3 — Verify the reciprocal end-of-phase instruction
+Then sort each child by the work it has left, from its state, PR and issue, plus
+a short `list_events` read if that is unclear:
 
-The outgoing phase spec MUST instruct the implementing agent to, **at the end of
-its phase, re-read all downstream phases (to plan-end) and report any drift** —
-anything it did or learned that affects a later phase. If that instruction is
-missing from the spec, add it. (Authoring of this rule lives in the plan step;
-here you verify it survived into the spec being handed over.)
+- **Done**: its work is merged or finished. Size no longer matters.
+- **Nearly done**: one small step remains, such as a merge or a check.
+- **Work left**: substantial work remains.
 
-## Step 4 — Delegate the document to the handoff standard
+## Step 2: judge one session
 
-Do NOT re-implement the handoff structure or checklist here —
-delegate to the canonical standard and pass it the widened scope from Steps 2–3
-(whole-plan, plus the reciprocal-instruction requirement):
+Favor a fresh session when it is full, or when a phase just finished and the
+next is independent and well specified in a plan. Favor staying when the next
+step is small, tightly coupled to what just happened, or relies on live context
+not worth writing down.
 
-- **In Claude or Codex:** invoke the `handoff-writer` skill.
-- **If `handoff-writer` isn't installed:** apply the canonical cross-tool
-  standard at `templates/system/handoff-standard.md` in the `ai-devops` repo —
-  the same 9 sections + checklist the skill wraps.
+## Step 3: judge a coordinator and its subsessions
 
-Either way, the answer to "is it comprehensive?" must be a truthful **Yes**
-before cutover.
+Judge each child on its own. One full child is never a reason to close the
+others.
+
+| Child | Fine or filling | Full |
+|---|---|---|
+| **Done** | Close it | Close it |
+| **Nearly done** | Keep it | Let it finish, then close it |
+| **Work left** | Keep it (filling: no new task after this one) | Replace it: it wraps up, then a fresh subsession continues from its handoff |
+
+An unknown child is kept if it is progressing; flag it as unmeasured.
+
+Then judge the coordinator, counting only children that are not done:
+
+| Coordinator | Children | Opinion |
+|---|---|---|
+| Fine | All fine | Carry on |
+| Fine | Some or all full | Keep the coordinator. Replace only the full children with work left, each at its next stopping point |
+| Filling | Any | As for fine, but plan to replace the coordinator when the current children finish |
+| Full | None left | Close the done children, then `wrap-up` the coordinator |
+| Full | All or nearly all full | Replace the whole tree: `close-nested` |
+| Full | The fine ones will finish soon | Start nothing new, let them finish, then `close-nested` |
+| Full | The fine ones have long work left | Replace the coordinator and any full children; keep the fine ones running (below) |
+
+**Keeping children when the coordinator is replaced.** A child stays linked to
+the coordinator that started it, so its finish notices go to the old one, not
+the new one. The old coordinator's handoff must therefore list every kept
+child's session id, task, branch and PR, and the new coordinator must check on
+and message them by id. `close-nested` is the wrong tool here: it closes every
+child. If that overhead outweighs the context the children would lose, say so
+and recommend `close-nested` instead.
+
+## Step 4: would the handoff hold up?
+
+Only when recommending a replacement. Read the plan and any existing handoff and
+report gaps; do not fix them:
+
+- Does anything this session did or learned change a later phase, through to the
+  end of the plan, without being written down?
+- Does the plan tell the next agent to re-read all later phases when it finishes
+  its own, and report drift?
+- For a tree: does every child with work left have its remaining work recorded?
+
+No handoff yet is a normal gap: "a handoff must be written first."
 
 ## Output
 
-State the decision (fresh session / continue) with the one-line reason. If fresh:
-confirm the whole-plan scope passed, the reciprocal instruction is present, and
-`handoff-writer`'s checklist passes — then give Albert the exact next-session
-starting prompt.
+Plain words, inside Albert's normal reply limits:
+
+1. The opinion in one sentence, with the reason.
+2. For a tree: the coordinator's verdict, then children grouped as keep,
+   replace, let finish, or close, named by title with rough size. If there are
+   many, name only those needing a change and count the rest.
+3. Gaps that must be closed before moving, if any.
+4. One short sentence Albert can reply with to have it carried out.
 
 ## Related
 
-- `handoff-writer` — produces/judges the actual handoff document this skill
-  delegates to (Step 4).
-- `close-old-session` — the backward-looking counterpart: when *resuming* a
-  stale session, it reconciles pending work against ground truth before acting.
-  This skill is the forward-looking half (cutting over cleanly).
+- `wrap-up`: closes one session and writes its handoff.
+- `close-nested`: closes a coordinator and every subsession.
+- `handoff-writer`: writes or audits the handoff document.
+- `close-old-session`: the backward-looking counterpart, for resuming a stale session.
