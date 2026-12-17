@@ -23,8 +23,8 @@ console (**Access controls**). Never edit the console copy alone.
 | 1 Shared servers | Everyone may reach them | edgesynology1, edgesynology2 | `tag:nas` |
 | | | seafile-br | `tag:seafile` |
 | 2 Employees (POP Remote) | Staff laptops and desktops | every device signed in with the POP Remote login | `autogroup:member` (untagged user devices) |
-| 3 Dev machines | Albert's working machines | 4837, 916 (916-alien), t16, edge-dev, edge-dev4, hetz, Authentik on Alibaba Cloud (owner decision 2026-12-16) | `tag:dev` (hetz also `tag:hetz`) |
-| 4 Infra servers | Servers the dev machines manage | edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien, compshop, restore-wizard | `tag:infra` (restore-wizard also `tag:backupwiz`) |
+| 3 Dev machines | Albert's working machines | 4837, 916 (916-alien), t16, edge-dev, edge-dev4, hetz | `tag:dev` (hetz also `tag:hetz`) |
+| 4 Infra servers | Servers the dev machines manage | edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien, compshop, restore-wizard, Authentik on Alibaba Cloud (owner decision 2026-12-16: it only answers sign-ins) | `tag:infra` (restore-wizard also `tag:backupwiz`) |
 
 ## Who may start connections
 
@@ -119,7 +119,7 @@ device is tagged; until a device is tagged it simply falls in the wrong group.
 4. Assign and verify in **Machines** that edgesynology1 and edgesynology2
    have `tag:nas`, seafile-br has `tag:seafile`, and the six dev and six infra
    machines have `tag:dev` and `tag:infra` respectively. The Authentik host
-   also gets `tag:dev`; hetz also gets `tag:hetz`; restore-wizard also gets
+   also gets `tag:infra`; hetz also gets `tag:hetz`; restore-wizard also gets
    `tag:backupwiz`. Keep existing tags.
    Confirm employee access to both NAS units and Seafile before proceeding.
 5. Only after those checks pass, save the full replacement policy from step 1

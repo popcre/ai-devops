@@ -7,10 +7,9 @@
 //   Group 2  employees       autogroup:member (any signed-in user device that is NOT tagged;
 //                            in practice the POP Remote login's devices, because every
 //                            device of Albert's carries a group tag)
-//   Group 3  dev machines    tag:dev  (4837, 916, t16, edge-dev, edge-dev4, hetz,
-//                                     Authentik on Alibaba Cloud)
+//   Group 3  dev machines    tag:dev  (4837, 916, t16, edge-dev, edge-dev4, hetz)
 //   Group 4  infra servers   tag:infra (edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien,
-//                                       compshop, restore-wizard)
+//                                       compshop, restore-wizard, Authentik on Alibaba Cloud)
 //
 // Tailscale connections are stateful: a grant lets the source START a
 // connection, and replies flow back automatically. Anything not granted
