@@ -74,7 +74,7 @@ chmod +x "$TMP/mock/gh"
 printf 'include_customer\n' > "$TMP/code/app.test.js"
 git -C "$TMP/code" add app.test.js
 printf '%s\n' '{"topic":"example.md","quote":"Fixture rule permits eligible examples only.","test":"app.test.js","include":"include_customer","exclude":"exclude_other"}' > "$TMP/proof.json"
-with_proof(){ PATH="$TMP/mock:$PATH" rc "$TMP/code" "$1" check --before ship --business-evidence "$TMP/proof.json"; }
+with_proof(){ AI_GH_STATE_DIR="$TMP/gh-state" AI_GH_REAL_GH="$TMP/mock/gh" PATH="$TMP/mock:$PATH" rc "$TMP/code" "$1" check --before ship --business-evidence "$TMP/proof.json"; }
 check 'one-sided evidence fails' 'with_proof 3'
 printf 'exclude_other\n' >> "$TMP/code/app.test.js"
 check 'unstaged exclusions do not count' 'with_proof 3'
