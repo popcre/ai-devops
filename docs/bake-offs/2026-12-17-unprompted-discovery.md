@@ -82,6 +82,17 @@ project spot checks (five per client and six additional Codex sessions)
 reached the source in 16/16. They are excluded from the installed results
 because the selected skill copy could vary.
 
+### Completing the sample after the passage check
+
+Run the other 21 questions once per client on the same installation
+(d1a19d55). Combine with the first nine above, never the better of two.
+Claude retrieved 30/30 with 22 skill uses, 27.1 / 46.1 seconds and $6.57
+per 1,000. Codex retrieved 29/30 with 28 skill uses, 34.8 / 47.2 seconds
+and cost unreported. No process errors. Codex found the correct invoice
+heading in the map but its file read failed. Keep this miss in the score.
+Require a second, simple read relative to the map when the first fails.
+Do not conclude that an accessible rule is absent from one command failure.
+
 This is source discovery on a known sample. It does not establish answer
 accuracy or safe decisions. For example, a session could find the right
 rule and omit a category or overgeneralize an exception. Retain separate
@@ -95,3 +106,6 @@ SHA-256 prefix `18f329dd77aa2d1f`.
 Includes the exact questions, expected sections, procedure variants,
 runners, final replies, normalized tool traces, judgments and scores.
 The copied archive passed a byte comparison and ZIP integrity check.
+The expanded copy `pop-discovery-1217-01a2853d-full.zip` includes the
+remaining questions and combined scorer, 592 files, SHA-256 prefix
+`cc867479e5e6a1af`, verified the same way.

@@ -15,6 +15,11 @@ library. With file tools, use Grep on that file alone, then Grep for the
 exact linked heading and its neighbors and Read just the relevant line range.
 The map locates the passage. Before citing it or requesting more information,
 read the linked topic itself and verify the sentence supporting your answer.
+If that read fails or returns nothing, resolve the filename beside the map
+and retry with a simple text search in that file before declaring it missing.
+For example, in PowerShell use `Select-String -LiteralPath $topic -SimpleMatch
+-Pattern $heading -Context 2,12` on one line with the actual path and heading.
+Respect access restrictions. Do not infer a rule from a failed command.
 For a location question, report the most specific authorized file or table
 the passage names, even when the record or value is unknown.
 Include the parent status, corrections and exceptions. Avoid broad searches
