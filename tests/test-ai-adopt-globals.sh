@@ -187,6 +187,17 @@ output="$(AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 HOME="$home" USERPROFILE= \
   bash "$fixture/bin/ai-install-skills" 2>&1)" || fail "second install failed: $output"
 grep -Fq 'First-sync bridge:' <<<"$output" && fail "one-time bridge ran again"
 
+# Refresh an existing Antigravity home, including an older managed guide.
+agy="$home/.gemini/config"
+mkdir -p "$agy"
+for revision in first updated; do
+  echo "$revision" >> "$fixture/skills/shared/shared-one/SKILL.md"
+  output="$(AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 HOME="$home" USERPROFILE= \
+    CLAUDE_HOME="$claude" CODEX_HOME="$codex" ANTIGRAVITY_HOME="$agy" \
+    bash "$fixture/bin/ai-install-skills" 2>&1)" || fail "Antigravity refresh failed: $output"
+  cmp "$fixture/skills/shared/shared-one/SKILL.md" "$agy/skills/shared-one/SKILL.md" || fail "stale Antigravity skill"
+done
+
 echo "9/13 an existing ZCode global is refreshed from a changed template, machine section kept"
 # 4837's shape: the file exists with a STALE body plus a machine section, and
 # the repo template has moved on. Refreshing must replace the body, keep the

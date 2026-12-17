@@ -536,7 +536,7 @@ skill_names() {
 check_shared_collisions() {
   local shared_root="$REPO_ROOT/skills/shared" client_root label name
   [[ -d "$shared_root" ]] || return 0
-  for label in claude codex; do
+  for label in claude codex antigravity; do
     client_root="$REPO_ROOT/skills/$label"
     while IFS= read -r name; do
       if [[ -f "$client_root/$name/SKILL.md" ]]; then
@@ -1001,6 +1001,10 @@ else
 fi
 
 if [[ -d "$ANTIGRAVITY_HOME" ]]; then
+  # Match the Windows installer. A refreshed guide must not point to stale skills.
+  run mkdir -p "$ANTIGRAVITY_HOME/skills"
+  install_skill_tree "$REPO_ROOT/skills/antigravity" "$ANTIGRAVITY_HOME/skills" "Antigravity" "$ANTIGRAVITY_HOME"
+  install_skill_tree "$REPO_ROOT/skills/shared" "$ANTIGRAVITY_HOME/skills" "shared" "$ANTIGRAVITY_HOME"
   install_global "$REPO_ROOT/templates/system/AGENTS-global-antigravity.md" \
                  "$ANTIGRAVITY_HOME/AGENTS.md" "Antigravity global instructions"
 else
