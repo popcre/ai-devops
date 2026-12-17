@@ -558,4 +558,4 @@ Ok "OpenCode GLM server is up on 127.0.0.1:$Port (pinned $Version)"
 Write-Host ""
 Write-Host "Open a NEW PowerShell window, then from inside a repository:" -ForegroundColor Cyan
 Write-Host "  ai-glm doctor"
-Write-Host "  ai-glm new my-review --prompt 'your question'"
+Write-Host "  ai-glm new my-review --prompt-file brief.md   # headings: templates/delegation/second-opinion-brief.md"

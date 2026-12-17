@@ -176,6 +176,13 @@ def write_fake(directory, name, body):
     return fake
 
 
+def brief(question):
+    """A complete first-turn brief (tools/brief_check.py) that starts with the question."""
+    return question + "".join(
+        f"\n\n## {h}\n{h} for the test: enough real words to count as content."
+        for h in ("Background", "Evidence", "Material", "Question", "Constraints", "Required output"))
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -943,7 +950,7 @@ class DeepseekAgentHarnessTests(Base):
         self.protect_or_store()
         identifier = "bill-" + "f" * 32
         self.agent_env.update(AI_REVIEW_USAGE="1", AI_REVIEW_BILLING_ID=identifier)
-        r = self.agent("send", "--route", "deepseek-openrouter", "hello there")
+        r = self.agent("send", "--route", "deepseek-openrouter", brief("hello there"))
         self.assertEqual(r.returncode, 0, r.stderr)
         sid_line = [ln for ln in r.stdout.splitlines() if ln.startswith("SESSION_ID:")]
         self.assertTrue(sid_line, r.stdout + r.stderr)
@@ -981,7 +988,7 @@ class DeepseekAgentHarnessTests(Base):
 
     def test_harness_is_default_and_resumes_without_route_flag(self):
         self.protect_or_store()
-        result = self.agent("send", "hello there")
+        result = self.agent("send", brief("hello there"))
         self.assertEqual(result.returncode, 0, result.stderr)
         session_id = next(line.split(":", 1)[1].strip() for line in result.stdout.splitlines()
                           if line.startswith("SESSION_ID:"))
@@ -1011,7 +1018,7 @@ class DeepseekAgentHarnessTests(Base):
 
     def test_older_harness_conversation_replays_visible_history_once(self):
         self.protect_or_store()
-        first = self.agent("send", "remember the public fixture marker")
+        first = self.agent("send", brief("remember the public fixture marker"))
         self.assertEqual(first.returncode, 0, first.stderr)
         session_id = next(line.split(":", 1)[1].strip() for line in first.stdout.splitlines()
                           if line.startswith("SESSION_ID:"))
@@ -1029,6 +1036,14 @@ class DeepseekAgentHarnessTests(Base):
         migrated = json.loads(path.read_text())
         self.assertEqual(migrated["workspace_mode"], "stable-per-session")
         self.assertEqual(len(migrated["turns"]), 4)
+
+    def test_send_refuses_incomplete_brief_before_any_model_call(self):
+        self.protect_or_store()
+        r = self.agent("send", "is this retry loop bounded?")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("brief is incomplete", r.stderr)
+        self.assertIn("missing section: Evidence", r.stderr)
+        self.assertEqual(self.dsh_log_rows(), [])
 
     def test_route_refuses_review_combination(self):
         self.protect_or_store()

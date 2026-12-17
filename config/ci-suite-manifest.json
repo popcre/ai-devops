@@ -270,6 +270,13 @@
       "tools/reviewer_routes.py": [
         "test-reviewer-routes.sh"
       ],
+      "tools/brief_check.py": [
+        "test-ai-review-simple.sh",
+        "test-reviewer-routes.sh"
+      ],
+      "templates/delegation/second-opinion-brief.md": [
+        "test-ai-review-simple.sh"
+      ],
       "tools/deepseek_harness_chat.py": [
         "test-reviewer-routes.sh"
       ],

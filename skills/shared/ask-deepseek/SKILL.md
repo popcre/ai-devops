@@ -87,22 +87,46 @@ Never read DeepSeek's answer before writing your position, fold because it
 sounds confident, soften its disagreement, run a debate with write access, or
 report "we agree" when you are still split.
 
-## Brief content
+## Brief content — the other model gets nothing but this
 
-DeepSeek starts with **zero knowledge of this session**. Standard: **a
-stranger who walked in this morning could make the right call from the brief
-alone.** Never write "as discussed" or "the usual setup". Every brief carries:
+DeepSeek starts with **zero knowledge of this session**: no chat history, no
+memory, no prior turns, and no files unless you point at them. Anything you
+leave out of the brief, it does not know. A thin brief produces a confident
+answer to a question you did not ask.
 
-- **Background** — what the work is, why, and every prior decision, owner
-  ruling, constraint, or incident that bears on it.
-- **The material** — exact paths, functions, SHAs, error text; `--file` for
-  anything long or unreachable.
-- **The question** (or the task and what "done" means, with how to test).
-- **Constraints** — scope limits and what must not change.
-- **Required output** — verdict or artifact, evidence, confidence, and what is
-  unassessable.
+Standard: **a stranger who walked in this morning could make the right call
+from the brief alone.** If a fact or an example shaped your own thinking, it
+belongs in the brief. Never write "as discussed", "the usual setup", or "you
+know the context".
 
-Never put a secret, token, connection string, or `.env` value in a brief.
+Write every first turn — debate, one-shot question, review, or delegated
+change — with the headings in `templates/delegation/second-opinion-brief.md`:
+
+- **Background** — what the work is, why it is happening, what led to this
+  question, and every prior decision, owner ruling, constraint, or incident
+  that bears on the answer.
+- **Evidence** — the source problem's own proof behind your decision, quoted,
+  not summarized: exact failing output, error text, log lines, data rows, test
+  results, reproduction steps, user reports, and the concrete examples you
+  looked at, each with where it came from. If your position rests on it,
+  DeepSeek sees it. Include the evidence against your position too.
+- **Material** — the plan, design, diff, diagnosis, or config being judged,
+  with exact paths, functions, and commits; attach anything long or unreachable with `--file`.
+- **Question** (or **Task**, with what "done" means and how to test it) — the
+  one thing to judge, decide, or build, stated sharply.
+- **My position** — debates only (see above); "None" otherwise.
+- **Constraints** — scope limits, what must not change, and the compatibility
+  or safety rules that govern the answer.
+- **Required output** — the verdict or artifact, the evidence to return,
+  confidence, and anything unassessable from what was supplied.
+
+The tool refuses a first turn missing any required section or leaving one
+empty, before any model is called (exit 2). Fill it; never pad it to pass.
+Rebuttals use `templates/delegation/debate-turn.md` instead, with the new
+evidence quoted the same way.
+
+Never put a secret, token, connection string, credential, or `.env` value in a
+brief. Point at facts, not credentials.
 
 Run every opinion as the debate above; it is the only reporting rule. Never
 start a new session for a rebuttal.
