@@ -25,13 +25,18 @@ SHA-256, for comparing without revealing it).
 |---|---|---|
 | Device | pfSense CE 2.9.2, hostname `ironcurtain`, domain `iml.isaacmorris.com` | Office firewall (not inspected) |
 | Public address | WAN `igc0` by DHCP, dynamic | Fixed: 1Password `PEER` |
-| Networks | LAN `igc1` 10.0.5.0/24 (firewall 10.0.5.1) | 192.168.0.0/22 (192.168.0.0–192.168.3.255) |
+| Networks | LAN `igc1`: `HOME_LAN` | `OFFICE_NETS` (one /22) |
 | Admin access | SSH as `root` to Tailscale name `pfsense-ironcurtain`, key `916-alien` | — |
 
 Because the home address changes, two dynamic-DNS clients on ironcurtain keep
 this side's name current: Cloudflare (`916` in the home domain) and
 DNS Made Easy ("916 Home"). That name is the identity this side presents
 (1Password `LOCAL_ID`).
+
+The repository's public-safety check forbids internal addresses, so the
+networks are named here and their values sit in the same 1Password item:
+`HOME_LAN` (home LAN), `OFFICE_NETS` (office networks), `KEEPALIVE_HOST`
+(office machine pinged to keep the tunnel up), `TAILSCALE_ADDRESS`.
 
 ## Phase 1 (IKE) — "IML site-to-site"
 
@@ -61,19 +66,19 @@ DNS Made Easy ("916 Home"). That name is the identity this side presents
 | Setting | Value |
 |---|---|
 | Mode | Tunnel IPv4 |
-| Local network | 10.0.5.0/24 |
-| Remote network | 192.168.0.0/22 |
+| Local network | `HOME_LAN` |
+| Remote network | `OFFICE_NETS` |
 | NAT/BINAT | None |
 | Protocol | ESP |
 | Encryption | AES, 256-bit |
 | Hash | SHA256 (hmac_sha256) |
 | PFS group | 14 |
 | Lifetime | 28800 s |
-| Keep-alive ping host | 192.168.3.102 (an office machine), keep-alive enabled |
+| Keep-alive ping host | `KEEPALIVE_HOST` (an office machine), keep-alive enabled |
 
 The generated strongSwan proposals are
 `aes256-sha256-modp2048` for both IKE and ESP. strongSwan runs with
-`install_routes = no` (pfSense default), so there is no 192.168.0.0/22 route in
+`install_routes = no` (pfSense default), so there is no `OFFICE_NETS` route in
 the routing table; traffic matches the IPsec policy instead. That is normal.
 
 ## Firewall and NAT settings the tunnel depends on
@@ -85,13 +90,13 @@ the routing table; traffic matches the IPsec policy instead. That is normal.
   Firewall & NAT). Live pf rules clamp both directions to/from
   `<vpn_networks>` at 1350.
 - **IPsec tab rules (enc0), all pass, any protocol:**
-  192.168.0.0/22 → any; 10.0.5.0/24 → 192.168.0.0/22;
-  192.168.0.0/22 → 10.0.5.0/24.
-- **LAN rules:** "LAN address" (the firewall's own 10.0.5.1) →
-  192.168.0.0/22, above the default allow-LAN-to-any rules.
+  `OFFICE_NETS` → any; `HOME_LAN` → `OFFICE_NETS`;
+  `OFFICE_NETS` → `HOME_LAN`.
+- **LAN rules:** "LAN address" (the firewall's own LAN address) →
+  `OFFICE_NETS`, above the default allow-LAN-to-any rules.
 - **WAN rules:** ICMP to the firewall ("Allow pings"); TCP from the WAN
   address to the office public address.
-- A LAN-to-LAN bypass (10.0.5.0/24 ↔ 10.0.5.0/24, pass) is generated
+- A LAN-to-LAN bypass (`HOME_LAN` ↔ `HOME_LAN`, pass) is generated
   automatically so local traffic never enters the tunnel.
 - Tailscale is not part of this path: ironcurtain advertises no subnet routes
   and is not an exit node. A Tailscale-interface rule allows SSH (TCP 22) to
@@ -101,7 +106,7 @@ the routing table; traffic matches the IPsec policy instead. That is normal.
 
 `swanctl --list-sas` on 2026-12-16 at 11:36 PM EST: IKE SA `con1`
 ESTABLISHED (IKEv2, AES_CBC-256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048);
-child SA INSTALLED, tunnel 10.0.5.0/24 ↔ 192.168.0.0/22, about 12.6 MB in and
+child SA INSTALLED, tunnel `HOME_LAN` ↔ `OFFICE_NETS`, about 12.6 MB in and
 2.8 MB out in its first 32 minutes.
 
 Note: a ping run from the firewall's own shell toward the office returns
@@ -115,8 +120,8 @@ machine instead.
 3. Recreate the enc0 outbound NAT rule (Hybrid mode), the MSS clamp, and the
    firewall rules listed above.
 4. Confirm both dynamic-DNS entries update, then check **Status › IPsec** for
-   an established tunnel and ping 192.168.3.102 from a LAN machine.
+   an established tunnel and ping `KEEPALIVE_HOST` from a LAN machine.
 
 The office firewall must mirror these values (same algorithms, lifetimes and
-key; its local network 192.168.0.0/22, remote 10.0.5.0/24; it identifies this
+key; its local network `OFFICE_NETS`, remote `HOME_LAN`; it identifies this
 side by the 916 name).
