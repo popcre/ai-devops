@@ -49,15 +49,12 @@ run_adopt() {
     bash "$fixture/bin/ai-adopt-globals" "$@" 2>&1
 }
 
-# The script derives the machine name from `hostname`. Put a stub first on PATH
-# so the fixture headings are recognisable on any real machine.
+# A hostname executable on PATH can recursively start Git Bash during
+# startup on Windows. Limit the fixture override to Bash functions.
 BASE_BACKUP_HOME="$TMP_ROOT/fakehome"
 mkdir -p "$BASE_BACKUP_HOME"
-STUB_BIN="$TMP_ROOT/stub-bin"
-mkdir -p "$STUB_BIN"
-printf '%s\n' '#!/usr/bin/env bash' 'echo testbox' > "$STUB_BIN/hostname"
-chmod +x "$STUB_BIN/hostname"
-export PATH="$STUB_BIN:$PATH"
+hostname() { printf '%s\n' testbox; }
+export -f hostname
 
 echo "1/13 machine section is detected, saved and restored byte-identically"
 fixture="$TMP_ROOT/keep/repo"; claude="$TMP_ROOT/keep/claude"; codex="$TMP_ROOT/keep/codex"; zcode="$TMP_ROOT/keep/zcode"; mimo="$TMP_ROOT/keep/mimo"
@@ -186,6 +183,17 @@ output="$(AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 HOME="$home" USERPROFILE= \
   CLAUDE_HOME="$claude" CODEX_HOME="$codex" \
   bash "$fixture/bin/ai-install-skills" 2>&1)" || fail "second install failed: $output"
 grep -Fq 'First-sync bridge:' <<<"$output" && fail "one-time bridge ran again"
+
+# Refresh an existing Antigravity home, including an older managed guide.
+agy="$home/.gemini/config"
+mkdir -p "$agy"
+for revision in first updated; do
+  echo "$revision" >> "$fixture/skills/shared/shared-one/SKILL.md"
+  output="$(AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE=1 HOME="$home" USERPROFILE= \
+    CLAUDE_HOME="$claude" CODEX_HOME="$codex" ANTIGRAVITY_HOME="$agy" \
+    bash "$fixture/bin/ai-install-skills" 2>&1)" || fail "Antigravity refresh failed: $output"
+  cmp "$fixture/skills/shared/shared-one/SKILL.md" "$agy/skills/shared-one/SKILL.md" || fail "stale Antigravity skill"
+done
 
 echo "9/13 an existing ZCode global is refreshed from a changed template, machine section kept"
 # 4837's shape: the file exists with a STALE body plus a machine section, and
