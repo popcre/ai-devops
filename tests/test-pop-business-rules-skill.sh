@@ -31,4 +31,14 @@ if grep -Eq 'C:\\repos|mgCategory.*Wall|royalty.*[0-9]+%' "$SKILL"; then
   fail "Skill embeds a machine path or copied business-rule value"
 fi
 
+for client in CLAUDE-global AGENTS-global-{codex,antigravity,mimo,zcode}; do
+  guide="$ROOT/templates/system/$client.md"
+  for term in pop-business-rules docs/business-rules/application-map.md 'Verify both cases'; do
+    grep -Fq "$term" "$guide" || fail "$client missing $term"
+  done
+done
+for app in Oracle DesignFlow PopDAM PopCRM; do
+  grep -F "$app" "$ROOT/tools/skill-trigger-eval/pop-business-rules.eval.json" |
+    grep -F '"should_trigger":true' | grep -Fv 'rule' >/dev/null || fail "missing plain $app request"
+done
 echo "PASS: pop-business-rules shared routing and authority contract"

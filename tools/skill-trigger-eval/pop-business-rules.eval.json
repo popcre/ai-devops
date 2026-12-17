@@ -1,4 +1,8 @@
 [
+  {"query":"Make an Excel template for sales to map PopCRM buyers to departments and import it back.","should_trigger":true},
+  {"query":"Have Oracle tell me whether the customer received the full order from the invoice.","should_trigger":true},
+  {"query":"Show a count of DesignFlow items missing a licensor by division.","should_trigger":true},
+  {"query":"Group Disney, Marvel and Star Wars under the right licensors in PopDAM.","should_trigger":true},
   {"query":"Use the pop-business-rules Skill. What are our rules for creating and activating Properties?","should_trigger":true},
   {"query":"Use our Business Logic Library and explain how mgCategory relates to Product Types.","should_trigger":true},
   {"query":"Add this POP business rule and mark conflicting old statements historical.","should_trigger":true},

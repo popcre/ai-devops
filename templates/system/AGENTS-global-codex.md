@@ -67,6 +67,17 @@ Project facts live in each repository's `AGENTS.md`, machine facts in
 `docs/standing-rules-details.md` — load those only when needed. Dated owner
 rulings, verbatim: `docs/owner-rulings.md`.
 
+## Business meaning before implementation
+
+For POP application work (including Oracle, DesignFlow, PopDAM and PopCRM),
+when deciding who counts, what a field means, who does a step, or what
+evidence proves an outcome, use pop-business-rules even for ordinary feature
+requests, fixes, reports and imports. If unavailable, open popcre/shared-db
+on main at docs/business-rules/application-map.md and follow the task links.
+Check the specific section's authority and the application's process docs.
+Record the source, inclusion and exclusion in the existing work record or
+test. Verify both cases. Never infer company policy from code names.
+
 ## Owner and execution
 
 - Albert Hazan owns POP Creations. GitHub: one login, `u2giants`. `popcre` is POP's
