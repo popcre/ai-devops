@@ -38,6 +38,12 @@ has() { printf '%s' "$1" | grep -Eq -- "$2"; }
   has "$l" '^h3 +FAIL .*no progress for 10 minutes$' || { echo "fail: $l"; exit 1; }
   l="$(summary_line h4 $'status=ok\ndoctor=ok\nmemsync=fail')"
   has "$l" '^h4 +WARN ' || exit 1
+  # Windows checkout drive comes from the host table (edge-dev4 installs on D:).
+  [ "$(select_hosts edge-dev4 | cut -f6)" = D ] || { echo "edge-dev4 drive column"; exit 1; }
+  wps() { case "$1" in Get-Content*) printf '# source-sha=%s\nexec "/%s/repos/ai-devops/bin/ai-task-gates" "$@"\n' "$(printf 'a%.0s' {1..40})" "$LAUNCH_DRIVE";; git*) echo 0123abc;; esac; }
+  H_OS=windows H_NAME=x LAUNCH_DRIVE=D H_DRIVE=D; probe_host && [ "$PROBE_REPO" = 'D:\repos\ai-devops' ] || { echo "D drive probe: $PROBE_REPO"; exit 1; }
+  H_DRIVE=; LAUNCH_DRIVE=C; probe_host && [ "$PROBE_REPO" = 'C:\repos\ai-devops' ] || { echo "default C probe"; exit 1; }
+  LAUNCH_DRIVE=D; probe_host && { echo "launcher off the table's drive accepted"; exit 1; }
   exit 0
 ) && ok "helper functions" || bad "helper functions"
 
