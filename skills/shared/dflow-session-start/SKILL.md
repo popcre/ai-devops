@@ -44,6 +44,13 @@ designflow-bff, designflow-item-master, designflow-tracking, designflow-data-syn
   are invalid: never propose, request, map or code them. Check every MG
   proposal against both rules before showing it to anyone. Rule source:
   `popcre/shared-db` `docs/business-rules/merchandise-and-product-taxonomy.md`.
+- Distinguish an existing assignment from a request to create or change
+  one. Verify the actual rows, division, active ancestry and permitted
+  category against current authority. Require a genuinely missing child
+  for creation. Before presenting, handing off or executing a business
+  request, run the `pop-business-rules` delivery check on the final message
+  and attachment bytes and the authorized recipient or unattended target.
+  Recheck before use. The check grants no send authority.
 - Work ONLY on the user branch. Pull from `develop`. Never commit directly to
   `main` or `develop`.
 - **Merging (owner ruling 2026-11-22):** AI may merge its own PRs into
@@ -66,7 +73,8 @@ designflow-bff, designflow-item-master, designflow-tracking, designflow-data-syn
   your issue points you to (each file = one open workstream). `HANDOFF.md`
   itself is just a pointer in migrated repos, but read it as a full handoff if
   it is still the legacy form (line 1 lacks `handoff-pointer: v1`). Do not
-  bulk-load every .md file, and search `shared-db/` only for database tasks.
+  bulk-load Markdown files. Read the canonical company library for business
+  rules and use the repository's `shared-db/` mirror only for database tasks.
 - dflow runs on Supabase (production `dflow_prod` since 17 Oct 2026; the
   sandbox DB is Supabase too, pooler port 6543). It is NOT on GCP Cloud SQL —
   don't assume. Architecture stays Angular→BFF→Express→Sequelize.

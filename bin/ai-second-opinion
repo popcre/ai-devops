@@ -224,7 +224,7 @@ def save_meta(sdir, meta):
     os.replace(tmp, os.path.join(sdir, "meta.json"))
 
 
-def copy_repo(repo, work, writable):
+def copy_repo(repo, work, writable, knowledge=None):
     """Private copy: HEAD, plus tracked edits and untracked files, no remote."""
     top = git(repo, "rev-parse", "--show-toplevel").strip()
     subprocess.run(["git", "clone", "--quiet", "--no-hardlinks", top, work],
@@ -242,6 +242,9 @@ def copy_repo(repo, work, writable):
         if os.path.isfile(src) and not os.path.islink(src):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             shutil.copy2(src, dst)
+    if knowledge is not None:
+        from tools.repo_knowledge import reviewer
+        reviewer.install(work, knowledge)
     if writable:
         subprocess.run(["git", "-C", work, "add", "-A"], capture_output=True)
         subprocess.run(["git", "-C", work, "-c", "user.name=second-opinion",
@@ -1080,7 +1083,7 @@ def read_prompt(args):
     return text
 
 
-def start(provider, name, repo, writable, base=None, route=None, billing_id=None):
+def start(provider, name, repo, writable, base=None, route=None, billing_id=None, knowledge=None):
     if name is None:
         name = f"oneshot-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
     sdir = session_dir(provider, name)
@@ -1089,7 +1092,7 @@ def start(provider, name, repo, writable, base=None, route=None, billing_id=None
     os.makedirs(sdir)
     work = os.path.join(sdir, "work")
     try:
-        top = copy_repo(repo, work, writable)
+        top = copy_repo(repo, work, writable, **({"knowledge": knowledge} if knowledge else {}))
     except subprocess.CalledProcessError as exc:
         shutil.rmtree(sdir, ignore_errors=True)
         detail = exc.stderr or ""
@@ -1212,9 +1215,20 @@ def main(argv):
                     route = RR.second_opinion_default(p)
                 except RR.RouteError as error:
                     die(str(error), 2)
+            knowledge = None
+            if cmd != "implement" and os.path.isfile(os.path.join(args.repo, "docs", "knowledge-map.md")):
+                sys.path.insert(0, os.path.dirname(HERE))
+                from tools.repo_knowledge import reviewer
+                knowledge = reviewer.prepare(args.repo, prompt)
+                prompt += reviewer.NOTICE if knowledge else "\nVerify authority separately. Flag missing access.\n"
             sdir, meta = start(p, name, args.repo, cmd == "implement", args.base,
                                route=route,
-                               billing_id=billing_id)
+                               billing_id=billing_id, **({"knowledge": knowledge} if knowledge else {}))
+        if existing and os.path.lexists(os.path.join(meta["work"], ".ai-kb-review")):
+            sys.path.insert(0, os.path.dirname(HERE))
+            from tools.repo_knowledge import reviewer
+            if not reviewer.current(meta["work"], reviewer.prepare(meta["repo"], prompt)):
+                die("The review sources changed or are unavailable. Start a fresh isolated review.")
         print(run_opencode(p, sdir, meta, prompt, route=route))
         if meta["mode"] == "implement":
             git(meta["work"], "add", "-A", check=False)

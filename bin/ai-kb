@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Repository engineering knowledge entry point."""
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.repo_knowledge import catalog, capture, context, retrieve
+
+
+def main():
+    if sys.argv[1:] == ["verify-stop"]:
+        from tools.repo_knowledge import stop
+        sys.exit(0 if stop.matches(Path.cwd(), os.getenv("AI_KB_TASK", ""),
+                                    os.getenv("AI_KB_SESSION", ""), sys.stdin.buffer.read()) else 1)
+    if sys.argv[1:2] == ["delivery"]:
+        from tools.repo_knowledge import delivery
+        sys.exit(delivery.main(sys.argv[2:]))
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="action", required=True)
+    command = commands.add_parser("catalog")
+    command.add_argument("--repo", type=Path, default=Path.cwd())
+    command.add_argument("--write", action="store_true")
+    brief = commands.add_parser("brief")
+    brief.add_argument("--repo", type=Path, default=Path.cwd())
+    brief.add_argument("--shared", type=Path)
+    brief.add_argument("--engine", choices=["direct", "sqlite"], default="direct")
+    brief.add_argument("--path", action="append", default=[])
+    brief.add_argument("--symbol", action="append", default=[])
+    brief.add_argument("--reviewer", action="store_true")
+    for action in ("note", "resume", "reconcile"):
+        sub = commands.add_parser(action)
+        sub.add_argument("--repo", type=Path, default=Path.cwd())
+        sub.add_argument("--task", required=action != "note")
+        sub.add_argument("--scope", required=True)
+        if action != "resume":
+            sub.add_argument("--session", required=True)
+    args = parser.parse_args()
+    root = args.repo.resolve(strict=True)
+    if args.action == "brief":
+        try:
+            task = sys.stdin.buffer.read(16385).decode("utf-8")
+        except UnicodeError:
+            task = ""
+        current = Path(catalog.git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
+        if not root.samefile(current):
+            raise ValueError("Use the current application checkout")
+        result = context.resolve(root, task, args.path + args.symbol, args.engine,
+                                 args.reviewer, args.shared)
+        print(json.dumps(result, ensure_ascii=False))
+        return
+    if args.action in ("note", "reconcile", "resume"):
+        if args.action == "resume":
+            revision = capture.current_revision(root)
+            result = capture.resume(root, args.task, args.scope, revision)
+        else:
+            payload = json.load(sys.stdin, object_pairs_hook=catalog.unique)
+            closing = payload.get("disposition") in ("transferred", "withdrawn")
+            if closing != (args.action == "reconcile"):
+                raise ValueError("wrong recovery action")
+            if closing and (not payload.get("resolves") or payload.get("revision") != capture.current_revision(root)):
+                raise ValueError("unverified resolution")
+            result = capture.save(root, args.task, args.scope, args.session, payload)
+        print(json.dumps(result))
+        return
+    rows = catalog.load(root)
+    if args.write:
+        target = root / "docs/knowledge-map.md"
+        if target.is_symlink() or not rows:
+            raise ValueError("invalid destination or empty catalog")
+        data = catalog.guide(rows).encode()
+        if not target.exists() or data != target.read_bytes():
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as f:
+                f.write(data)
+            os.replace(f.name, target)
+    print(json.dumps(rows, ensure_ascii=True))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError) as error:
+        sys.exit(str(error))

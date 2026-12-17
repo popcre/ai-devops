@@ -1,0 +1,73 @@
+"""Trusted routing for application startup and independent review."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+from tools.repo_knowledge import capture, catalog, retrieve
+
+APPS = {"popcrm-web", "popdam3", "oracle", "designflow-item-master",
+        "designflow-backend", "designflow-frontend", "designflow-tracking",
+        "designflow-bff", "designflow-data-syncing"}
+
+
+def company_root(root):
+    common = Path(catalog.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    sibling = common.parent.parent
+    if sibling.name == "dflow_plm":
+        sibling = sibling.parent
+    return sibling / "shared-db"
+
+
+def official(root, project):
+    """Read default-branch blobs, never the diff under review or arbitrary working files."""
+    actual, name = catalog.identity(root)
+    if actual != project or project not in APPS | {"shared-db"}:
+        raise PermissionError("unregistered source")
+    ref = catalog.git(root, "ls-remote", "origin", "HEAD").split()
+    if len(ref) != 2 or ref[1] != "HEAD":
+        raise ValueError("no canonical head")
+    head = ref[0]
+    paths = subprocess.run(["git", "-C", str(root), "grep", "-lz", "-F", "<!-- kb-decision ",
+                            head, "--", "docs/*.md"], capture_output=True, timeout=30)
+    if paths.returncode not in (0, 1):
+        raise ValueError("unavailable revision")
+    rows = []
+    with tempfile.TemporaryDirectory() as directory:
+        stage = Path(directory)
+        for entry in paths.stdout.decode().split("\0"):
+            if not entry:
+                continue
+            rel = entry.removeprefix(head + ":")
+            if not rel.startswith("docs/") or ".." in rel or "\\" in rel or ":" in rel:
+                raise ValueError("invalid source")
+            topic = stage / rel
+            topic.parent.mkdir(parents=True, exist_ok=True)
+            topic.write_bytes(subprocess.check_output(["git", "-C", str(root), "show", entry],
+                                                       timeout=15, stderr=subprocess.PIPE))
+            for record in catalog.source_records(stage, topic, project):
+                record.update(revision=head, link=f"https://{name}/blob/{head}/{record['source']}")
+                rows.append(record)
+    return catalog.validate(rows)
+
+
+def resolve(root, task, hints=(), engine="direct", reviewer=False, shared=None):
+    try:
+        project = catalog.identity(root)[0]
+        if project not in APPS:
+            return retrieve.incomplete("No supported application.")
+        rows = official(root, project)
+        shared = shared or company_root(root)
+        rows.extend(official(shared, "shared-db"))
+        if not any(r["id"].startswith("shared-db.") for r in rows):
+            return retrieve.incomplete("Company topics unavailable. Check the original authority.")
+        return retrieve.select(rows, task, hints, engine, 12288 if reviewer else 6144)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return retrieve.incomplete("Verify access, current official revisions and applicable sections.")
+
+
+def startup(root, prompt, task=None, scope=None):
+    result = resolve(root, prompt)
+    if task and scope:
+        result["recovery"] = capture.resume(root, task, scope, capture.current_revision(root))
+    return result

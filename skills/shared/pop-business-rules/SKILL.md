@@ -149,6 +149,25 @@ plans. Those can reveal behavior, evidence, conflict, or an unanswered question.
 - Report material contradictions instead of silently choosing one statement.
 - Follow links to implementation evidence only when the question needs it.
 
+## Check actionable business output
+
+Determine from the request, actual content and destination whether a row
+describes the current state, changes an assignment, or requests a new
+record. A valid existing row may be described even when no action is needed.
+For a change or creation, apply the rule and exclusions to the proposed
+action and prove each row is in scope. Check descriptive and actionable
+parts separately when they appear together.
+
+Before presenting, handing off or executing an actionable business message,
+workbook, load or automation, run `ai-kb delivery` on the exact final
+payload and authorized destination. Check message and attachments together,
+including all workbook sheets and hidden rows. Verify the current rule,
+recipient's authorized role and channel or unattended target. Recheck the
+digest and permission immediately before use, and repeat after any mutation.
+Withhold an action when its contents or scope cannot be verified. A pass
+grants no permission to send or execute. Routine status and read-only
+results do not need this action check.
+
 ## Add or change a rule
 
 1. Capture the exact business question, answer, authority, and effective date.

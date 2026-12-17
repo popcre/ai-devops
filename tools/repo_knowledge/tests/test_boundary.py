@@ -1,0 +1,117 @@
+import io
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from boundary import SCANNER, bash_path, scan_payload
+
+
+def workbook(parts=None, *, compression=zipfile.ZIP_DEFLATED, comment=b""):
+    entries = {
+        "[Content_Types].xml": "<Types/>",
+        "_rels/.rels": "<Relationships/>",
+        "xl/workbook.xml": "<workbook><sheet state='veryHidden'/></workbook>",
+        "xl/worksheets/sheet1.xml": "<worksheet><row><c><v>42</v></c></row></worksheet>",
+    }
+    entries.update(parts or {})
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=compression) as archive:
+        archive.comment = comment
+        for name, value in entries.items():
+            archive.writestr(name, value)
+    return output.getvalue()
+
+
+def secret():
+    return "gh" + "p_" + "A" * 32
+
+
+def explicit(*args, payload=None, cwd=None, env=None):
+    return subprocess.run(
+        [bash_path(), str(SCANNER), *map(str, args)], input=payload, cwd=cwd, env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45)
+
+
+class TestBoundary(unittest.TestCase):
+    def test_stdin_prompt_and_comment(self):
+        safe = explicit("--stdin", payload=b"Which qualifying contact belongs in the book?")
+        self.assertEqual(safe.returncode, 0, safe.stderr)
+        line = f"Synthetic review comment {secret()}".encode()
+        dirty = explicit("--stdin", payload=line)
+        self.assertEqual(dirty.returncode, 1)
+        self.assertNotIn(secret().encode(), dirty.stdout + dirty.stderr)
+
+    def test_untracked_bytes_and_source_index(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "--quiet", directory], check=True)
+            (root / "tracked.txt").write_text("staged", encoding="utf-8")
+            subprocess.run(["git", "-C", directory, "add", "tracked.txt"], check=True)
+            index = root / ".git" / "index"
+            original = index.read_bytes()
+            source = root / "comments and prompt.md"
+            source.write_text("Public note", encoding="utf-8")
+            self.assertEqual(explicit("--untracked", source, cwd=root).returncode, 0)
+            project = "a" * 20
+            source.write_text(project, encoding="utf-8")
+            result = explicit("--untracked", source, cwd=root)
+            self.assertEqual(result.returncode, 1)
+            self.assertNotIn(project.encode(), result.stdout + result.stderr)
+            self.assertNotIn(source.name.encode(), result.stdout + result.stderr)
+            hidden = root / ".ai" / "output.txt"
+            hidden.parent.mkdir()
+            hidden.write_text("Clean words in a protected path", encoding="utf-8")
+            self.assertEqual(explicit("--untracked", hidden, cwd=root).returncode, 1)
+            self.assertEqual(index.read_bytes(), original)
+
+    def test_workbook_hidden_sheet_rich_text_and_metadata(self):
+        self.assertTrue(scan_payload(workbook(), "clean.xlsx"))
+        dirty_sheets = (
+            {"xl/worksheets/sheet1.xml": f"<worksheet><c><v>{secret()}</v></c></worksheet>"},
+            {"xl/sharedStrings.xml": "<sst><si><r><t>&#103;hp_</t></r>"
+             f"<r><t>{'A' * 32}</t></r></si></sst>"},
+            {"xl/sharedStrings.xml": f"<sst><si><t>_x0067_{secret()[1:]}</t></si></sst>"},
+            {"docProps/custom.xml": f"<Properties><property title='{secret()}'/></Properties>"},
+        )
+        for parts in dirty_sheets:
+            with self.subTest(part=next(iter(parts))):
+                self.assertFalse(scan_payload(workbook(parts), "dirty.xlsx"))
+        self.assertFalse(scan_payload(workbook(comment=secret().encode()), "comment.xlsx"))
+
+    def test_uninspectable_never_passes(self):
+        cases = [
+            (b"", None), (b" \t\n", None), (b"\xff", None), (b"x", "x.pdf"),
+            (b"x", "../x.txt"), (b"x", "CON.txt"), (b"PK", "broken.xlsx"),
+            (workbook({"xl/opaque.bin": b"opaque"}), "opaque.xlsx"),
+            (workbook({"docProps/core.xml": "<broken>"}), "xml.xlsx"),
+            (workbook({"docProps/core.xml": "<!DOCTYPE x><x/>"}), "doctype.xlsx"),
+            (workbook({"xl/worksheets/sheet1.xml": "<worksheet><c><f>1+1</f></c></worksheet>"}),
+             "formula.xlsx"),
+            (workbook() + b"unparsed trailer", "trailer.xlsx"),
+        ]
+        for payload, name in cases:
+            with self.subTest(name=name):
+                self.assertFalse(scan_payload(payload, name))
+        self.assertFalse(scan_payload(b"public", scanner=Path("nonexistent-scanner")))
+        with tempfile.TemporaryDirectory() as directory:
+            result = explicit("--untracked", Path(directory) / "absent.txt")
+            self.assertEqual(result.returncode, 1)
+
+    @unittest.skipIf(os.name == "nt", "Symlink creation may require Windows privileges")
+    def test_explicit_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            plain = root / "plain.txt"
+            plain.write_text("safe", encoding="utf-8")
+            link = root / "alias.txt"
+            link.symlink_to(plain)
+            self.assertEqual(explicit("--untracked", link).returncode, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

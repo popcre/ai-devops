@@ -11,16 +11,18 @@ Help a new agent make the same correct business decision as an experienced colle
 
 ## STATUS
 
-[Parent #3625](https://github.com/popcre/ai-devops/issues/3625) · [Session handoff](HANDOFF.d/2026-12-17T1734Z-edge-dev4-codex-repo-knowledge.md). Start with the first open row whose prerequisites have passed. Initially start at stage 1. Re-read downstream stages before each cut. The original design review is complete. Include the Stage 1 MG regression before freezing the baseline. Interim guards are [shared-db #7788](https://github.com/popcre/shared-db/pull/7788) and [toolkit #3624](https://github.com/popcre/ai-devops/pull/3624). Keep startup reminders until stage 5 proves equivalent coverage. No stage below is claimed as implemented.
+Independent grading found 11/15 correct Linux Codex outputs and 4/15 Antigravity outputs. Seven public regressions preceded the private freeze. The first Codex group lacked global instructions and is excluded. All six stages have implementation work, with the verification gaps below. See [measured evidence](evals/bakeoffs/repo-knowledge/README.md). No replacement for existing safeguards has qualified.
+
+[Parent #3625](https://github.com/popcre/ai-devops/issues/3625) · [Session handoff](HANDOFF.d/2026-12-17T1734Z-edge-dev4-codex-repo-knowledge.md). Start with the first open row whose prerequisites have passed. Re-read downstream stages before each cut. The original design review is complete. Include the Stage 1 MG regression before freezing the baseline. Interim guards are [shared-db #7788](https://github.com/popcre/shared-db/pull/7788) and [toolkit #3624](https://github.com/popcre/ai-devops/pull/3624). Keep startup reminders until stage 5 proves equivalent coverage.
 
 | Stage | Issue | Depends on | State on 2026-12-17 EST | Proof required |
 |---|---|---|---|---|
-| [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | ⬜ open | §10 baseline suite and §9 acceptance record |
-| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | ⬜ open | §10 catalog suite and §9 acceptance record |
-| [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | ⬜ open | §10 capture suite and §9 acceptance record |
-| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | ⬜ open | §10 retrieve suite and §9 acceptance record |
-| [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | ⬜ open | §10 review suite and §9 acceptance record |
-| [6. Run cross-application trials and verify rollout and rollback](#stage-6) | [#3636](https://github.com/popcre/ai-devops/issues/3636) | 5 | ⬜ open | §10 pilot suite and §9 acceptance record |
+| [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | Baseline measured, client coverage partial | §10 baseline suite and §9 acceptance record |
+| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | 14 records, five guides verified locally, rollout partial | §10 catalog suite and §9 acceptance record |
+| [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | Windows recovery verified, further clients open | §10 capture suite and §9 acceptance record |
+| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | Direct selected, scope misses open | §10 retrieve suite and §9 acceptance record |
+| [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | Isolated reviewer and receiver controls passed, real coverage open | §10 review suite and §9 acceptance record |
+| [6. Run cross-application trials and verify rollout and rollback](#stage-6) | [#3636](https://github.com/popcre/ai-devops/issues/3636) | 5 | Repeated trials in progress | §10 pilot suite and §9 acceptance record |
 
 ## 1. Ultimate goal
 
@@ -53,6 +55,15 @@ Build and evaluate a small per-repository guide, authoritative links, early lear
 **NOT in this plan** — modifying Oracle's employee-facing knowledge product, copying its data, creating a centralized private store, changing production tables, rewriting every historical document, bulk transcript mining, introducing an approval gate or assuming a new provider. No automated private memory sync. No blanket authority to publish business facts.
 
 ## 5. Starting state and evidence
+
+Implementation evidence, 2026-12-17 EST. The [pilot register](evals/bakeoffs/repo-knowledge/README.md)
+records the independent baseline, retrieval comparison, actual reviewer outcomes and current exclusions.
+Ten company annotations and four app annotations produced stable guides. CRM c3c745c6,
+PopDAM e3e9d462 and Oracle d68ce64c reached main. Company rules are tracked by
+[shared-db #7832](https://github.com/popcre/shared-db/pull/7832). The DesignFlow
+validator and map belong to [Item Master #446](https://github.com/popcre/designflow-item-master/issues/446).
+The licensed property evidence gap and concurrent sandbox cutover are still open.
+CRM [#91](https://github.com/u2giants/popcrm-web/issues/91) covers write timing and atomicity.
 
 Pin these observations to [toolkit aff553f7](https://github.com/popcre/ai-devops/tree/aff553f7). Verify current line locations by symbol before editing. Existing changes were merged and installed on the originating Windows setup. Verify other installations independently.
 

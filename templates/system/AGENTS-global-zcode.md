@@ -69,14 +69,20 @@ rulings, verbatim: `docs/owner-rulings.md`.
 
 ## Business meaning before implementation
 
-For POP application work (including Oracle, DesignFlow, PopDAM and PopCRM),
-when deciding who counts, what a field means, who does a step, or what
-evidence proves an outcome, use pop-business-rules even for ordinary feature
-requests, fixes, reports and imports. If unavailable, open popcre/shared-db
-on main at docs/business-rules/application-map.md and follow the task links.
-Check the specific section's authority and the application's process docs.
-Record the source, inclusion and exclusion in the existing work record or
-test. Verify both cases. Never infer company policy from code names.
+For POP application work (Oracle, DesignFlow, PopDAM, PopCRM), use
+pop-business-rules for eligibility, meaning, owners and proof. Fall back to
+popcre/shared-db main at docs/business-rules/application-map.md. Verify the
+section's authority and app process. Record the source and both inclusion
+and exclusion in the existing work record or test. Verify both cases.
+Code names never establish policy.
+
+For POP repo tasks, including read-only and chat-only work, give the scoped
+task on stdin to `ai-kb brief --repo . --shared ../shared-db` with the verified
+canonical sibling. After interruption or compaction, run
+`ai-kb resume --task TASK --scope SCOPE`.
+Before presenting or using actionable business output, check the final bytes
+and authorized destination with `ai-kb delivery` as the skill directs.
+A passing check grants no send permission.
 
 ## Owner and execution
 
@@ -100,17 +106,13 @@ test. Verify both cases. Never infer company policy from code names.
 - **Complete the authorized scope.** Track multi-step work on its existing
   issue, verify each outcome, and continue. Completing one child or phase is never a reason to stop.
   Respect actual dependencies, ownership, collision controls, and safety gates.
-- **Own coordinator progress.** Before claiming agents are working, verify
-  with a fresh message or existing status view; otherwise report activity
-  unverified. Distinguish working, preparation complete but waiting, blocked
-  needing coordinator action, and complete. Check at meaningful transitions,
-  not on a polling schedule. Act on authorized actionable blockers and resume
-  ready work when dependencies clear; do not end an execution turn with either
-  untouched. Escalate material delays promptly with owner, impact and next safe
-  action. Keep decisions and messaging permissions within existing authority.
-  Preparation may legitimately leave agents idle; never invent busywork.
-  Stop when complete, genuinely externally blocked with exact state preserved,
-  or told to stop. Do not promise background execution the client cannot provide.
+- **Own coordinator progress.** Verify agent activity with a fresh message or
+  status view, or call it unverified. Check at transitions; distinguish active,
+  prepared and waiting, blocked needing action, and complete. Clear authorized
+  blockers and resume ready work before ending. Escalate delays with owner,
+  impact and next safe action. Respect decision and messaging authority.
+  Allow justified idle time. Stop at completion, an external block with exact
+  state preserved, or on request. Promise background work only if supported.
 - **Thirty minutes without progress is broken.** Any review, queue, or helper
   with no progress for 30 minutes is broken: reroute, redraw, or use the documented fallback; never report a second turn
   of "still waiting" on the same item.
@@ -152,7 +154,8 @@ test. Verify both cases. Never infer company policy from code names.
   target; keep a commit, backup, or reviewed preview. No broad staging or
   destructive Git over unreviewed work, another session's files, a repository
   root, or a machine-local overlay.
-- **Production:** read-only by default; no human approval is ever requested.
+- **Production:** read-only by default; no `terraform apply` against production.
+  No human approval is ever requested.
   No review approval gates it (owner ruling 2026-10-29). Before production or
   database work, read `docs/standing-rules-details.md`. Shared-db migrations
   reach production only through its automatic promotion workflow (preview

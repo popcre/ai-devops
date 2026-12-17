@@ -2,6 +2,8 @@
 # Fail if tracked public-repository paths or content cross the privacy boundary.
 set -uo pipefail
 # Usage: ai-public-boundary-check [root] [-- path...]
+#        ai-public-boundary-check --stdin
+#        ai-public-boundary-check --untracked PATH
 # With "-- path...", only those tracked paths are checked (a PR's changed
 # files); without it, every tracked file is (u2giants/theoracle#345).
 #
@@ -14,6 +16,18 @@ set -uo pipefail
 # -- exactly the .ai/reviewer-issues/ carve-out below, but repository-chosen.
 # Secret-bearing file names and types and every content-level check
 # (credentials, topology, project IDs) still apply to every tracked file.
+tool_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")" && pwd)"
+case "${1:-}" in
+  --stdin|--untracked)
+    for python_runner in python3 python; do
+      command -v "$python_runner" >/dev/null 2>&1 || continue
+      "$python_runner" -I -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null || continue
+      exec "$python_runner" -I "$tool_dir/../tools/repo_knowledge/boundary.py" --bash "$BASH" "$@"
+    done
+    echo 'BOUNDARY FAIL: explicit input scanner unavailable' >&2
+    exit 1 ;;
+esac
+
 root=.
 if [ "$#" -gt 0 ] && [ "$1" != '--' ]; then root="$1"; shift; fi
 root="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" || { echo 'BOUNDARY FAIL: not a git repo' >&2; exit 1; }
@@ -26,6 +40,15 @@ if [ "${1:-}" = '--' ]; then
     exit 0
   fi
 fi
+boundary_git() {
+  local status
+  git -C "$root" "$@" 2>/dev/null
+  status=$?
+  if [ "${AI_PUBLIC_BOUNDARY_STRICT:-0}" = 1 ] && [ "$status" -gt 1 ]; then
+    echo 'BOUNDARY FAIL: explicit input could not be inspected' >&2
+  fi
+  return "$status"
+}
 failed=0
 # Repository-declared intentional evidence publishes (see header comment).
 path_exemptions=()
@@ -87,10 +110,10 @@ while IFS= read -r -d '' path; do
     .env|*.env|.env.*|*.pem|*.key)
       echo "BOUNDARY FAIL: secret-bearing file type tracked at $path" >&2; failed=1 ;;
   esac
-done < <(git -C "$root" ls-files -z -- ${scope[@]+"${scope[@]}"})
+done < <(boundary_git ls-files -z -- ${scope[@]+"${scope[@]}"})
 
 pattern='(ops_[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|xox[baprs]-[A-Za-z0-9-]{20,}|sk-[A-Za-z0-9]{24,})'
-cred_hits="$(git -C "$root" grep -alE "$pattern" -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-build-private-memory-hub.ps1' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' 2>/dev/null || true)"
+cred_hits="$(boundary_git grep -alE "$pattern" -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-build-private-memory-hub.ps1' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' || true)"
 if [ -n "$cred_hits" ]; then
   echo 'BOUNDARY FAIL: credential-shaped tracked content found' >&2; failed=1
 fi
@@ -102,8 +125,7 @@ fi
 topology_ip_pattern='(100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})'
 # Dependency versions and complete standard networks are not host topology.
 # Remove only proven semantic spans; all other same-line hits remain protected.
-tool_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")" && pwd)"
-topology_matches="$(git -C "$root" grep -anE "$topology_ip_pattern" -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' 2>/dev/null | grep -vE '100\.64\.0\.0/(10|255\.192\.0\.0)' || true)"
+topology_matches="$(boundary_git grep -anE "$topology_ip_pattern" -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' | grep -vE '100\.64\.0\.0/(10|255\.192\.0\.0)' || true)"
 if [ -n "$topology_matches" ]; then
   # Parser failure cannot discard evidence: keep the original hits unless the
   # filter completed successfully. Python is already required by doc safety.
@@ -125,7 +147,7 @@ tailnet_host_pattern='([A-Za-z0-9-]+\.){2}ts\.net'
 # The unanchored repetition backtracks quadratically on long lines (minified
 # or binary blobs ran 10+ minutes, #2324), so a fixed-string pass picks the
 # few candidate lines first and the regex only sees those.
-tailnet_host_matches="$(git -C "$root" grep -ah --no-line-number -F '.ts.net' -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' 2>/dev/null | grep -aE "$tailnet_host_pattern" || true)"
+tailnet_host_matches="$(boundary_git grep -ah --no-line-number -F '.ts.net' -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' | grep -aE "$tailnet_host_pattern" || true)"
 if [ -n "$tailnet_host_matches" ]; then
   echo 'BOUNDARY FAIL: protected tailnet hostname found' >&2; failed=1
 fi
@@ -134,7 +156,7 @@ fi
 # assignment. Domain-based product endpoints remain allowed — only the URL
 # authority (host) counts as an endpoint, never a version number in the path.
 public_ip_context='(HostName|public IP|Tailscale IP|PROXY_URL=)[^[:space:]]*([0-9]{1,3}\.){3}[0-9]{1,3}|https?://(([0-9]{1,3}\.){3}[0-9]{1,3})([^0-9.]|$)'
-public_ip_matches="$(git -C "$root" grep -anE "$public_ip_context" -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' 2>/dev/null | grep -vF '127.0.0.1' || true)"
+public_ip_matches="$(boundary_git grep -anE "$public_ip_context" -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' | grep -vF '127.0.0.1' || true)"
 if [ -n "$public_ip_matches" ]; then
   echo 'BOUNDARY FAIL: protected endpoint address found' >&2; failed=1
 fi
@@ -157,7 +179,7 @@ fi
 # 20-letter chunks (grep -oE '[a-z]{20}' behavior), and fail the line on the
 # first chunk the allowlist does not carry as an exact whole line.
 allowlist="$root/tools/public-boundary-allowlist.txt"
-project_matches="$(git -C "$root" grep -anE '(^|[^a-z])[a-z]{20}([^a-z]|$)' -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' ':!tools/public-boundary-allowlist.txt' 2>/dev/null | awk -v allow="$allowlist" '
+project_matches="$(boundary_git grep -anE '(^|[^a-z])[a-z]{20}([^a-z]|$)' -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' ':!tools/public-boundary-allowlist.txt' | awk -v allow="$allowlist" '
   BEGIN {
     if (allow != "") {
       while ((getline aline < allow) > 0) {
@@ -185,7 +207,9 @@ if [ -n "$project_matches" ]; then
   # Name the file and line. The old message named neither, which cost one
   # session twenty minutes of bisecting a documentation-only change.
   echo 'BOUNDARY FAIL: protected project-shaped identifier found' >&2
+  if [ "${AI_PUBLIC_BOUNDARY_STRICT:-0}" != 1 ]; then
   printf '%s' "$project_matches" | sed 's/^/  /' >&2
+  fi
   echo '  If that is an ordinary English word, add it to tools/public-boundary-allowlist.txt with a justification, or reword the prose. Do not widen the pattern.' >&2
   failed=1
 fi

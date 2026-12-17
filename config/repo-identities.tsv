@@ -35,3 +35,7 @@ shared-db	github.com/u2giants/shared-db
 popcrm-web	github.com/u2giants/popcrm-web
 poppim-web	github.com/u2giants/poppim-web
 designflow-backend	github.com/popcre/designflow-backend
+designflow-item-master	github.com/popcre/designflow-item-master
+designflow-bff	github.com/popcre/designflow-bff
+designflow-tracking	github.com/popcre/designflow-tracking
+designflow-data-syncing	github.com/popcre/designflow-data-syncing

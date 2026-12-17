@@ -30,10 +30,13 @@ Read the summary; open a document only when it matches your task.
 | [docs/implementation-plan-index.md](implementation-plan-index.md) | current | Ownership index of every root plan file, split into active, completed and superseded plans. | Choosing which implementation plan to work on |
 | [docs/locks.md](locks.md) | current | Inventory of every lock used by bin scripts with recovery policy, from issue 1002. | Adding or debugging a lock in a bin script |
 | [docs/pending-work.md](pending-work.md) | current | Index of active plan pointers and issue implementation plans, moved out of AGENTS.md. | Finding which plan covers an open issue |
+| [docs/repository-knowledge.md](repository-knowledge.md) | current | Authoring, validating and recovering scoped engineering decisions in POP repositories. | Adding a decision, regenerating an application guide or investigating missing context |
 | [docs/repository-reference.md](repository-reference.md) | current | Repository structure table and reference sections moved from AGENTS.md. | Finding where a repository path or tool lives |
 | [docs/skills-map.md](skills-map.md) | current | One-page map of every skill, what it does and the phrase that triggers it. | Looking up which skill to use |
 | [docs/task-router.md](task-router.md) | current | Router of low-frequency specialized tasks to the plan or doc to read first. | Routing a specialized task to its plan |
 | [docs/transcripts.md](transcripts.md) | current | Explains that session transcripts live in the private transcripts repo and Dropbox, how to fetch them, and the rule never to commit them here. | Locating, backing up or fetching session transcripts |
+| [evals/bakeoffs/repo-knowledge/README.md](../evals/bakeoffs/repo-knowledge/README.md) | current | Public evaluator controls and initial local source inventory for issue 3631. | Reproducing repository knowledge baseline controls |
+| [evals/bakeoffs/repo-knowledge/inventory.md](../evals/bakeoffs/repo-knowledge/inventory.md) | current | Stage 1 inventory of source authority, engineering handoffs and installed client startup paths. | Auditing the repository knowledge pilot's frozen inputs and client coverage |
 | [mcp/README.md](../mcp/README.md) | current | Placeholder README for a future MCP wrapper exposing toolkit scripts as typed tools; nothing implemented yet. | Considering an MCP server wrapper for the toolkit |
 | [memory/README.md](../memory/README.md) | current | Describes the portable memory architecture, with public schema and tooling here, private facts in the private memory repo, union sync. | Working on portable memory sync or memory file layout |
 

@@ -20,6 +20,20 @@ For repository knowledge capture, recovery or retrieval work, read the [pilot ST
 
 ## Procedure
 
+For an in-scope correction or unfinished decision, send a minimal JSON event
+on stdin to `ai-kb note --repo . --task TASK --scope SCOPE --session SESSION`
+and check its saved receipt. If no stable task ID exists, omit `--task`
+on the first note and preserve the returned ID. Use
+`ai-kb resume --repo . --task TASK --scope SCOPE` after an interruption or
+compaction. Keep credentials, raw transcripts and restricted row data out of
+events. Check current authority and permission before using the recovered
+material. A recovery note never promotes itself to a documented decision.
+
+After verifying transfer to the authorized destination or withdrawal, use
+`ai-kb reconcile --repo . --task TASK --scope SCOPE --session SESSION` with
+the JSON resolution on stdin. See the [repository knowledge guide](https://github.com/popcre/ai-devops/blob/main/docs/repository-knowledge.md)
+for event fields and references. Preserve pending or conflicting events.
+
 Follow the full spec in [DOC-SPEC.md](DOC-SPEC.md) (Albert's canonical prompt,
 recovered verbatim from his transcripts). Summary of the file-role table:
 

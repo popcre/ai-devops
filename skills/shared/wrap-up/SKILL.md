@@ -127,6 +127,11 @@ confirms that execution is still needed; no unattended timer renews an idle chat
    this session learned or changed in the right .md files (AGENTS.md / docs/ /
    your own `HANDOFF.d/` file), and route any shared-backend change through its
    governed repository. If nothing durable changed, state that explicitly.
+   For private engineering recovery, run `ai-kb resume` for the same task
+   and scope before close. Use the docs skill's `ai-kb reconcile` only after
+   verifying transfer or withdrawal. Keep pending notes protected with no
+   automatic publication. Resume any unfinished delivery check on the
+   exact payload before handing it off as ready.
    When the session changed no files and learned no durable fact, report
    "docs: n/a" and move on without running the skill (#498).
 3. **Secrets** — run the `secrets-to-1password` skill: sweep the session for

@@ -7,6 +7,23 @@ read-when: Looking up which ai-* command to run and its flags
 
 # In-house tool cheat sheet
 
+## ai-kb
+
+Use the [engineering knowledge guide](repository-knowledge.md) for scope and recovery.
+
+```text
+ai-kb catalog --repo REPOSITORY [--write]
+ai-kb brief [--repo REPOSITORY] [--shared SHARED] [--path PATH] [--symbol SYMBOL] [--engine direct|sqlite] [--reviewer]
+ai-kb note [--task ID] --scope SCOPE --session SESSION
+ai-kb resume --task ID --scope SCOPE
+ai-kb reconcile --task ID --scope SCOPE --session SESSION
+ai-kb delivery
+```
+
+Brief reads a UTF-8 task from stdin. Note and reconcile read a JSON event.
+Delivery requires an application-supplied checker and current authority.
+The standalone command with no trusted authority refuses release.
+
 Exact usage lines, copied from each tool's own usage text on 2026-10-21. Read
 this instead of running `--help`. If a line here fails, the tool changed: rerun
 its help and update this page in the same pull request.
