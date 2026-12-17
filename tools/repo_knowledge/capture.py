@@ -126,6 +126,8 @@ def save(root, task, scope, session, payload):
 
 def resume(root, task, scope, revision, delivery=None):
     project = catalog.identity(root)[0]
+    if not isinstance(revision, str) or not re.fullmatch("[a-f0-9]{40}", revision):
+        return {"status": "incomplete", "problems": ["unverified access or revision"], "pending": []}
     folder = private_dir(project, task)
     rows = [read(p) for p in folder.glob("*.json")]
     rows = [r for r in rows if r["scope"] == scope]
@@ -146,5 +148,9 @@ def resume(root, task, scope, revision, delivery=None):
         problems.add("conflict")
     if any(folder.glob("*.pending")):
         problems.add("interrupted write")
+    # Preserve stale events for reconciliation, without disclosing their old
+    # instructions or delivery evidence as usable session context.
+    pending = [r if r["revision"] == revision else
+               {key: r[key] for key in ("id", "decision", "revision")} for r in pending]
     return {"status": "incomplete" if problems else "local", "problems": sorted(problems),
             "pending": sorted(pending, key=lambda r: r["id"])}

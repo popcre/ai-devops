@@ -24,11 +24,15 @@ $inheritedBashEnv = $env:BASH_ENV
 $startup = @"
 export AI_GH_SIGNATURE="Posted by Claude chat `${CLAUDE_CODE_SESSION_ID:-unknown} on `$(hostname 2>/dev/null || echo unknown)"
 if [ -n "`${MIMO_SESSION_ID:-}`${CLAUDE_CODE_SESSION_ID:-}`${CODEX_THREAD_ID:-}`${CODEX_SESSION_ID:-}`${ZCODE_SESSION_ID:-}`${ANTIGRAVITY_CONVERSATION_ID:-}`${AGY_CONVERSATION_ID:-}" ] && [ -f '$sig' ]; then
-  if { _ai_sig="`$(BASH_ENV= python3 '$sig' 2>/dev/null)" && [ -n "`$_ai_sig" ]; } ||
-     { _ai_sig="`$(BASH_ENV= python '$sig' 2>/dev/null)" && [ -n "`$_ai_sig" ]; }; then
-    export AI_GH_SIGNATURE="`$_ai_sig"
-  fi
-  unset _ai_sig
+  for _ai_name in python3 python; do
+    _ai_python="`$(type -P "`$_ai_name" 2>/dev/null)" || continue
+    case "`${_ai_python,,}" in */windowsapps/*) continue ;; esac
+    if _ai_sig="`$(BASH_ENV= "`$_ai_python" '$sig' 2>/dev/null)" && [ -n "`$_ai_sig" ]; then
+      export AI_GH_SIGNATURE="`$_ai_sig"
+      break
+    fi
+  done
+  unset _ai_sig _ai_name _ai_python
 fi
 "@ -replace "`r`n", "`n"
 if (!(Test-Path -LiteralPath $startupFile) -or [IO.File]::ReadAllText($startupFile) -cne ($startup + "`n")) {

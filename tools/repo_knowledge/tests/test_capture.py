@@ -56,6 +56,16 @@ class Recovery(unittest.TestCase):
         self.save(disposition="transferred", resolves=[old["event"]])
         self.assertFalse(self.load()["pending"])
 
+    def test_revoked_or_stale_resume_never_replays_private_content(self):
+        saved = self.save()
+        with patch.object(c, "private_dir", side_effect=AssertionError("access revoked")):
+            self.assertEqual(self.load(None)["pending"], [])
+        stale = self.load("b" * 40)
+        self.assertEqual(stale["status"], "incomplete")
+        self.assertEqual(stale["pending"][0]["id"], saved["event"])
+        self.assertNotIn(NOTE["consequence"], json.dumps(stale))
+        self.assertEqual(self.load()["pending"][0]["consequence"], NOTE["consequence"])
+
     def test_delivery_recovery(self):
         d = dict(destination="staff", intent="action", artifact="a"*64,
                  grant="grant1", rules="rev1", outcome="passed")

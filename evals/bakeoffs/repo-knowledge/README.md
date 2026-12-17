@@ -145,3 +145,24 @@ compared with 24/45 using structured guidance. Return ordinary startup
 to direct primary-section links. Preserve structured evidence for
 independent isolated reviews and explicit comparison only. The repeat
 batch uses the original wording. It cannot qualify new paraphrases.
+
+The source fallback (#3677, 36b788b1) was installed on Windows edge-dev4
+and Ubuntu hetz. Both returned two verified primary section pointers on
+the buyer lookup. Isolated reviewer controls remain separate from this
+startup result. The fresh paraphrase cohort uses independently rewritten
+prompts, unchanged input fixtures and a separate evaluator. Direct and
+indexed selection matched for all 15 requests, including two incomplete
+lookups. The sealed fixture paths resolved for all 43 company pointers.
+
+Local application controls on December 17, 2026 EST used synthetic inputs.
+PopDAM at e3e9d462 selected each of two distinct licensor identities alone
+despite a common portal. Oracle at d68ce64c left the uninvoiced line
+unknown, did not credit a reversal, and did not infer full receipt for
+25 or 100 shipped of 100. These exercise candidate selection and order
+line evidence only. No operations knowledge was changed.
+
+The local Item Master checker and toolkit receiver agreed on five serialized
+workbooks with simulated authority. The permitted control passed. A wrong
+path, hidden duplicate, formula and outdated revision failed. Replacing the
+accepted attachment or target invalidated its receipt. No delivery or
+unattended production coverage is claimed.

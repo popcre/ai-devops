@@ -65,6 +65,13 @@ exec "$AI_SIG_TEST_PYTHON" "$@"
     $env:CODEX_SESSION_ID = '01a011c9-7fb6-7213-a61e-06cee388789d'
     $out = & $Bash -c 'printenv AI_GH_SIGNATURE'
     if ($out -notlike 'Posted by Codex chat (01a011c9) on *') { throw "FAIL: Codex signature was '$out'" }
+    $aliases = Join-Path $tmp 'WindowsApps'
+    New-Item -ItemType Directory -Path $aliases | Out-Null
+    [IO.File]::WriteAllText((Join-Path $aliases 'python3'), "#!/bin/bash`necho invalid-store-alias`n")
+    & $Bash -c "chmod +x '$tmpPosix/WindowsApps/python3'"
+    $env:PATH = "$aliases$([IO.Path]::PathSeparator)$env:PATH"
+    $out = & $Bash -c 'printenv AI_GH_SIGNATURE'
+    if ($out -notlike 'Posted by Codex chat (01a011c9) on *') { throw 'FAIL: WindowsApps alias displaced real Python' }
     Remove-Item Env:CODEX_SESSION_ID
     foreach ($id in @('ANTIGRAVITY_CONVERSATION_ID', 'AGY_CONVERSATION_ID')) {
         Set-Item "Env:$id" '924f9fa3-bca1-45f6-9d16-bca73a6defca'
