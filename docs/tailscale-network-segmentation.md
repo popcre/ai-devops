@@ -18,22 +18,28 @@ console (**Access controls**). Never edit the console copy alone.
 
 ## The four groups
 
+Owner names (2026-12-16): group 1 **fileservers**, group 2 **employees**,
+group 3 **mydev**, group 4 **devinfra**. The owner may use either the name or
+the number. The tags keep their original short names (`tag:nas`,
+`tag:seafile`, `tag:dev`, `tag:infra`); renaming them would mean retagging
+every device for no change in access.
+
 | Group | Who | Members (2026-12-16) | Tag / identity |
 |---|---|---|---|
-| 1 Shared servers | Everyone may reach them | edgesynology1, edgesynology2 | `tag:nas` |
+| 1 fileservers | Everyone may reach them | edgesynology1, edgesynology2 | `tag:nas` |
 | | | seafile-br | `tag:seafile` |
-| 2 Employees (POP Remote) | Staff laptops and desktops | every device signed in with the POP Remote login | `autogroup:member` (untagged user devices) |
-| 3 Dev machines | Albert's working machines | 4837, 916 (916-alien), t16, edge-dev, edge-dev4, hetz | `tag:dev` (hetz also `tag:hetz`) |
-| 4 Infra servers | Servers the dev machines manage | edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien, compshop, restore-wizard, Authentik on Alibaba Cloud (owner decision 2026-12-16: it only answers sign-ins) | `tag:infra` (restore-wizard also `tag:backupwiz`) |
+| 2 employees (POP Remote) | Staff laptops and desktops | every device signed in with the POP Remote login | `autogroup:member` (untagged user devices) |
+| 3 mydev | Albert's working machines | 4837, 916 (916-alien), t16, edge-dev, edge-dev4, hetz, pfsense-ironcurtain (added 2026-12-16; also keeps `tag:ci`) | `tag:dev` (hetz also `tag:hetz`) |
+| 4 devinfra | Servers the dev machines manage | edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien, compshop, restore-wizard, Authentik on Alibaba Cloud (owner decision 2026-12-16: it only answers sign-ins) | `tag:infra` (restore-wizard also `tag:backupwiz`) |
 
 ## Who may start connections
 
-| From ↓ / To → | 1 Shared servers | 2 Employees | 3 Dev | 4 Infra |
+| From ↓ / To → | 1 fileservers | 2 employees | 3 mydev | 4 devinfra |
 |---|---|---|---|---|
-| 1 Shared servers | yes, any port (NAS-to-NAS sync) | no | no | no |
-| 2 Employees | limited ports, see below; never SSH | no | no | no |
-| 3 Dev | yes, any port incl. SSH | yes, any port | yes, any port | yes, any port |
-| 4 Infra | yes, any port incl. SSH | no | no | yes, any port |
+| 1 fileservers | yes, any port (NAS-to-NAS sync) | no | no | no |
+| 2 employees | limited ports, see below; never SSH | no | no | no |
+| 3 mydev | yes, any port incl. SSH | yes, any port | yes, any port | yes, any port |
+| 4 devinfra | yes, any port incl. SSH | no | no | yes, any port |
 
 Employee ports:
 
@@ -151,6 +157,11 @@ Live proof the same evening:
 - Not tested live: an employee device (none available to the AI); the policy
   tests cover that group on every save.
 
+pfsense-ironcurtain joined mydev the same night (11:35 PM EST, owner
+instruction): tagged `tag:dev` (keeping its `tag:ci`); from it, SSH to hetz
+and edge-alien and SMB to edgesynology1 all connected. pfSense has no tailnet
+name lookup, so tests from it use tailnet addresses.
+
 Finding: the Synology units run Tailscale without a network interface, so
 they cannot start tailnet connections at all; NAS-to-NAS traffic uses the
 office LAN. Their group rules matter only if that changes.
@@ -168,13 +179,13 @@ office LAN. Their group rules matter only if that changes.
 
 ## Adding a device
 
-The owner request is one sentence, for example: "Add `<device>` to Tailscale
-group 3". The owner uses group numbers. Group to tag: group 1 (shared servers)
-= `tag:nas` for a Synology unit or `tag:seafile` for a Seafile server (two
-tags only because employees may use different services on each; it is one
-group and its members reach each other), group 2 (employees) = no tag,
-group 3 (dev) = `tag:dev`, group 4 (infra) = `tag:infra`. If the group is not
-named, ask the owner which group; never guess.
+The owner request is one sentence, for example: "Add `<device>` to mydev"
+(or "to group 3"). Name or number to tag: fileservers / group 1 = `tag:nas`
+for a Synology unit or `tag:seafile` for a Seafile server (two tags only
+because employees may use different services on each; it is one group and its
+members reach each other); employees / group 2 = no tag; mydev / group 3 =
+`tag:dev`; devinfra / group 4 = `tag:infra`. If the group is not named, ask
+the owner which group; never guess.
 
 - Employee device: it is signed in with the POP Remote login and stays
   untagged. Nothing to change; confirm it appears in **Machines** untagged.
