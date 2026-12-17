@@ -49,15 +49,12 @@ run_adopt() {
     bash "$fixture/bin/ai-adopt-globals" "$@" 2>&1
 }
 
-# The script derives the machine name from `hostname`. Put a stub first on PATH
-# so the fixture headings are recognisable on any real machine.
+# A hostname executable on PATH can recursively start Git Bash during
+# startup on Windows. Limit the fixture override to Bash functions.
 BASE_BACKUP_HOME="$TMP_ROOT/fakehome"
 mkdir -p "$BASE_BACKUP_HOME"
-STUB_BIN="$TMP_ROOT/stub-bin"
-mkdir -p "$STUB_BIN"
-printf '%s\n' '#!/usr/bin/env bash' 'echo testbox' > "$STUB_BIN/hostname"
-chmod +x "$STUB_BIN/hostname"
-export PATH="$STUB_BIN:$PATH"
+hostname() { printf '%s\n' testbox; }
+export -f hostname
 
 echo "1/13 machine section is detected, saved and restored byte-identically"
 fixture="$TMP_ROOT/keep/repo"; claude="$TMP_ROOT/keep/claude"; codex="$TMP_ROOT/keep/codex"; zcode="$TMP_ROOT/keep/zcode"; mimo="$TMP_ROOT/keep/mimo"
