@@ -61,6 +61,15 @@ class IndependentReview(unittest.TestCase):
                 stop.record(root, "task", "session", suite.guard, p, receivers.WORKBOOK,
                             receivers.BINDING, decision.receipt, [source])
                 self.assertTrue(stop.matches(root, "task", "session", b""))
+                self.assertFalse(stop.matches(root, "task", "session", b"\n"))
+                self.assertFalse(stop.matches(root, "other", "session", b""))
+                self.assertFalse(stop.matches(root, "task", "other", b""))
+                good = receipt.read_bytes()
+                bad = json.loads(good)
+                bad["evidence"]["files"] = {}
+                receipt.write_text(json.dumps(bad))
+                self.assertFalse(stop.matches(root, "task", "session", b""))
+                receipt.write_bytes(good)
                 source.write_bytes(blob+b" ")
                 self.assertFalse(stop.matches(root, "task", "session", b""))
 
