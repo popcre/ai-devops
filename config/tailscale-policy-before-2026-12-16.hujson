@@ -8,7 +8,7 @@
 //   untagged: 916, 4837, t16, edge-dev, edge-dev3, edge-dev4, edge-alien,
 //             edge-runn-envy, edge-runn-xps, edgesynology1, edgesynology2, kvm-97c4
 //   tag:server: authentik, compshop, hetz, restore-wizard, seafile-br
-//   tag:abauthentik: izbp114156wp4pjjf2pl40z (Authentik on Alibaba Cloud)
+//   tag:abauthentik: Authentik on Alibaba Cloud
 // Example/default ACLs for unrestricted connections.
 {
 	// Declare static groups of users. Use autogroups for all users or users with a specific role.
