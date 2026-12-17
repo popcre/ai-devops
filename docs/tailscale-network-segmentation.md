@@ -168,11 +168,13 @@ office LAN. Their group rules matter only if that changes.
 
 ## Adding a device
 
-The owner request is one sentence, for example: "Add `<device>` to the
-Tailscale dev group" (or shared/NAS, Seafile, infra, employee). Group to tag:
-shared NAS = `tag:nas`, Seafile = `tag:seafile`, dev = `tag:dev`,
-infra = `tag:infra`, employee = no tag. If the group is not named, ask the
-owner which group; never guess.
+The owner request is one sentence, for example: "Add `<device>` to Tailscale
+group 3". The owner uses group numbers. Group to tag: group 1 (shared servers)
+= `tag:nas` for a Synology unit or `tag:seafile` for a Seafile server (two
+tags only because employees may use different services on each; it is one
+group and its members reach each other), group 2 (employees) = no tag,
+group 3 (dev) = `tag:dev`, group 4 (infra) = `tag:infra`. If the group is not
+named, ask the owner which group; never guess.
 
 - Employee device: it is signed in with the POP Remote login and stays
   untagged. Nothing to change; confirm it appears in **Machines** untagged.
