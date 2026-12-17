@@ -9,6 +9,7 @@ ai-review-lifecycle	bin/ai-review-lifecycle	bash+cmd	yes	none	install-machine-to
 ai-review-preflight	bin/ai-review-preflight	bash+cmd	yes	none	install-machine-tools.ps1
 ai-review-scoreboard	bin/ai-review-scoreboard	bash+cmd	yes	none	install-machine-tools.ps1
 ai-task-gates	bin/ai-task-gates	bash+cmd	yes	none	install-machine-tools.ps1
+ai-kb	bin/ai-kb	bash+cmd	yes	none	install-machine-tools.ps1
 ai-blocker-watch	bin/ai-blocker-watch	bash+cmd	yes	none	install-machine-tools.ps1
 ai-reap-shared-db-worktrees	bin/ai-reap-shared-db-worktrees	bash+cmd	yes	none	install-machine-tools.ps1
 ai-model-call	bin/ai-model-call	bash+cmd	yes	none	install-machine-tools.ps1

@@ -4,6 +4,8 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 target="$tmp/bin"
 bash "$repo/bin/install-machine-tools.sh" --target-dir "$target" >/dev/null
+grep -q $'^ai-kb\tbin/ai-kb\tbash+cmd\tyes\tnone\tinstall-machine-tools.ps1$' "$repo/config/machine-tools.tsv"
+[[ -e "$target/ai-kb" ]]
 bash "$repo/bin/ai-machine-tools-doctor" --platform ubuntu --target-dir "$target" | grep -q 'OK local AI command'
 # Ubuntu installs the doctor as a /usr/local/bin symlink; it must resolve its real repo root.
 # Git Bash on Windows copies instead of linking, so only check where a real symlink exists.
