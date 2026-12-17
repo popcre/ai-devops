@@ -2,13 +2,14 @@
 // Source of truth for the policy pasted into the Tailscale admin console
 // (Access controls). Design and device lists: docs/tailscale-network-segmentation.md
 //
-// Four groups:
-//   Group 1  shared servers  tag:nas (edgesynology1, edgesynology2), tag:seafile (seafile-br)
+// Four groups (owner names fileservers, employees, mydev, devinfra; tags keep short names):
+//   Group 1  fileservers     tag:nas (edgesynology1, edgesynology2), tag:seafile (seafile-br)
 //   Group 2  employees       autogroup:member (any signed-in user device that is NOT tagged;
 //                            in practice the POP Remote login's devices, because every
 //                            device of Albert's carries a group tag)
-//   Group 3  dev machines    tag:dev  (4837, 916, t16, edge-dev, edge-dev4, hetz)
-//   Group 4  infra servers   tag:infra (edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien,
+//   Group 3  mydev           tag:dev  (4837, 916, t16, edge-dev, edge-dev4, hetz,
+//                                     pfsense-ironcurtain)
+//   Group 4  devinfra        tag:infra (edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien,
 //                                       compshop, restore-wizard, Authentik on Alibaba Cloud)
 //
 // Tailscale connections are stateful: a grant lets the source START a
