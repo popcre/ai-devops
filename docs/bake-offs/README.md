@@ -13,6 +13,7 @@ approved private storage; these records hold the scores, settings and decision.
 
 | Date | Record | Compared | Decision |
 |---|---|---|---|
+| 2026-12-17 | [Unprompted rule discovery](2026-12-17-unprompted-discovery.md) | Claude and Codex, two passes each | Claude 60/60, Codex 57/60, then 36/36 targeted after passage check |
 | 2026-12-17 | [Fresh staff questions](2026-12-17-fresh-staff-questions.md) | Unhinted Haiku sessions before and after clarification | 49 to 58 correct out of 60, then 4/4 targeted retests |
 | 2026-12-17 | [POP business passages](2026-12-17-business-passages.md) | Whole topics, linked sections, filtered map | Filter first, 30/30 at 692 mean tokens |
 | 2026-07 | [Grok, Kimi and GLM coding-agent comparison](2026-07-models-comparison-grok-kimi-glm.md) | Grok 4.5, Kimi K3, GLM 5.2 (plus later reviewer trials) | Historical; see record |
