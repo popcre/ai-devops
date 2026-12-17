@@ -393,7 +393,16 @@ done
 # AI_GH_RESERVATION_LOG lets tests check spacing between reservations instead of
 # child-process launch times, which drift on loaded machines.
 reserve_start(){
-  local ms; ms="$(now_ms)"
+  local ms earliest
+  earliest=$(( $(readnum "$STATE/last_call_ms") + SPACING * 1000 ))
+  ms="$(now_ms)"
+  # A runner clock correction can undo part of the sleep. Check under the
+  # lock again before publishing the reservation.
+  if (( SPACING > 0 && ms < earliest )); then
+    paced_sleep_ms "$(( earliest - ms + JITTER_MS ))"
+    ms="$(now_ms)"
+    (( ms >= earliest )) || { say "clock moved backwards during request spacing"; exit 75; }
+  fi
   put "$STATE/last_call" "$(now)"; put "$STATE/last_call_ms" "$ms"
   [ -z "${AI_GH_RESERVATION_LOG:-}" ] || printf 'reserve %s %s %s\n' "$ms" "$$" "$1" >> "$AI_GH_RESERVATION_LOG"
 }
@@ -675,7 +684,7 @@ if [ "$IDENTITY_REQUESTED" = 1 ] && [ "$IDENTITY_VERIFIED" = 1 ] && [ "$credenti
   fi
 fi
 probe_quota(){
-  local q bucket remaining limit reset stamp keys context_helper access_context=''
+  local q bucket remaining limit reset stamp keys context_helper access_context='' probe_seconds probe_status
   stamp="$(now)"
   # The local helper reuses the already verified identity cache. It reads the
   # active token only through a pipe and makes no GitHub API request. A failed
@@ -689,8 +698,12 @@ probe_quota(){
   fi
   paced_sleep_ms "$(( $(readnum "$STATE/last_call_ms") + SPACING * 1000 + JITTER_MS - $(now_ms) ))"
   reserve_start probe
-  q="$(timeout "$(probe_limit)" "$REAL" api rate_limit "${PROBE_HOST[@]}" --jq "$QUOTA_FILTER" 2>/dev/null | tr -d '\r')"
+  probe_seconds="$(probe_limit)"
+  q="$(timeout "$probe_seconds" "$REAL" api rate_limit "${PROBE_HOST[@]}" --jq "$QUOTA_FILTER" 2>/dev/null | tr -d '\r')"
+  probe_status=$?
   # A probe cut short by the caller's deadline is no answer: record no unknown rows.
+  # Trust timeout even if the wall clock moved backwards during the probe.
+  if [[ "$probe_status" == 124 && "$probe_seconds" != "$PROBE_TIMEOUT" ]]; then deferred; fi
   deadline_passed && deferred
   if [ "$MEASURE_READY" = 1 ]; then
     gh_measure_quota_rows "$q" "$access_context" || say "request measurement unavailable: quota snapshot not saved"
