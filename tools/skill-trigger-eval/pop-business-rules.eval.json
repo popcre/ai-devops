@@ -1,4 +1,9 @@
 [
+  {"query":"Where can we check the guarantee on this deal?","should_trigger":true},
+  {"query":"Do we owe more for using an actor's face?","should_trigger":true},
+  {"query":"At what handoff does our freight responsibility stop?","should_trigger":true},
+  {"query":"What counts as evidence when we classify goods for customs?","should_trigger":true},
+  {"query":"Explain the history of international shipping terms for a school project.","should_trigger":false},
   {"query":"Make an Excel template for sales to map PopCRM buyers to departments and import it back.","should_trigger":true},
   {"query":"Have Oracle tell me whether the customer received the full order from the invoice.","should_trigger":true},
   {"query":"Show a count of DesignFlow items missing a licensor by division.","should_trigger":true},
