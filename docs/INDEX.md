@@ -12,6 +12,7 @@ Read the summary; open a document only when it matches your task.
 | [docs/bake-offs/2026-12-17-fresh-staff-questions.md](bake-offs/2026-12-17-fresh-staff-questions.md) | current | Fresh Haiku sessions answering 30 unhinted POP staff questions, with graded answers and source citations before and after retrieval changes. | checking whether staff questions reach the right business answer without supplied keywords |
 | [docs/decisions/2026-11-23-deepseek-reviewer-optimization.md](decisions/2026-11-23-deepseek-reviewer-optimization.md) | current | DeepSeek reviewer and second-opinion optimization decisions from 42 live matched-pair trials (PR #2780). | Changing DeepSeek reviewer routes, caching, reasoning effort, context limits, or ask-deepseek defaults |
 | [docs/decisions/2026-12-16-tailscale-group-names.md](decisions/2026-12-16-tailscale-group-names.md) | current | Owner names for the four Tailscale groups (fileservers, employees, mydev, devinfra) and the device placements decided on 2026-12-16. | Adding, moving or naming a device in a Tailscale group, or changing the tailnet policy |
+| [docs/decisions/2026-12-17-repository-knowledge-evidence.md](decisions/2026-12-17-repository-knowledge-evidence.md) | current | How to distinguish public replay, blind recall and actual prevention in the repository knowledge pilot. | scoring repository knowledge trials, reviewing delivery safeguards or interpreting pilot results |
 
 ## living
 
