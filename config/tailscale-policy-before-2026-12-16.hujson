@@ -1,0 +1,102 @@
+// Tailscale policy as it was before segmentation (saved 2026-12-16, 8:53 PM EST).
+// Rollback copy: see docs/tailscale-network-segmentation.md, "Rollback".
+// Rollback step 1 uses this file plus the three segmentation tagOwners
+// (tag:nas, tag:dev, tag:infra, each ["autogroup:admin"]) so the tags stay valid.
+//
+// Device tags before the change (owner: the admin login; employee devices were
+// untagged, owned by the POP Remote login, and were not changed):
+//   untagged: 916, 4837, t16, edge-dev, edge-dev3, edge-dev4, edge-alien,
+//             edge-runn-envy, edge-runn-xps, edgesynology1, edgesynology2, kvm-97c4
+//   tag:server: authentik, compshop, hetz, restore-wizard, seafile-br
+//   tag:abauthentik: izbp114156wp4pjjf2pl40z (Authentik on Alibaba Cloud)
+// Example/default ACLs for unrestricted connections.
+{
+	// Declare static groups of users. Use autogroups for all users or users with a specific role.
+	// "groups": {
+	//   "group:example": ["alice@example.com", "bob@example.com"],
+	// },
+
+	// Define the tags which can be applied to devices and by which users.
+	// "tagOwners": {
+	//   "tag:example": ["autogroup:admin"],
+	// },
+
+	// Define grants that govern access for users, groups, autogroups, tags,
+	// Tailscale IP addresses, and subnet ranges.
+	"grants": [
+		// Allow all connections.
+		// Comment this section out if you want to define specific restrictions.
+		{
+			"src": ["*"],
+			"dst": ["*"],
+			"ip":  ["*"],
+		},
+
+		// Allow users in "group:example" to access "tag:example", but only from
+		// devices that are running macOS and have enabled Tailscale client auto-updating.
+		// {"src": ["group:example"], "dst": ["tag:example"], "ip": ["*"], "srcPosture":["posture:autoUpdateMac"]},
+	],
+
+	// Define postures that will be applied to all rules without any specific
+	// srcPosture definition.
+	// "defaultSrcPosture": [
+	//      "posture:anyMac",
+	// ],
+
+	// Define device posture rules requiring devices to meet
+	// certain criteria to access parts of your system.
+	// "postures": {
+	//      // Require devices running macOS, a stable Tailscale
+	//      // version and auto update enabled for Tailscale.
+	//  "posture:autoUpdateMac": [
+	//      "node:os == 'macos'",
+	//      "node:tsReleaseTrack == 'stable'",
+	//      "node:tsAutoUpdate",
+	//  ],
+	//      // Require devices running macOS and a stable
+	//      // Tailscale version.
+	//  "posture:anyMac": [
+	//      "node:os == 'macos'",
+	//      "node:tsReleaseTrack == 'stable'",
+	//  ],
+	// },
+
+	// Define users and devices that can use Tailscale SSH.
+	"ssh": [
+		// Allow all users to SSH into their own devices in check mode.
+		// Comment this section out if you want to define specific restrictions.
+		{
+			"action": "check",
+			"src":    ["autogroup:member"],
+			"dst":    ["autogroup:self"],
+			"users":  ["autogroup:nonroot", "root"],
+		},
+	],
+
+	"tagOwners": {
+		// PopDAM
+		"tag:DAMAgent": ["tag:server", "autogroup:admin"],
+
+		"tag:codex":     ["u2giants@gmail.com"],
+		"tag:seafile":   ["autogroup:admin"],
+		"tag:hetz":      ["autogroup:admin"],
+		"tag:backupwiz": ["autogroup:admin"],
+		"tag:hostdare":  ["autogroup:admin"],
+		"tag:server":    ["autogroup:admin"],
+
+		// authentik on alibaba cloud
+		"tag:abAuthentik": ["autogroup:admin"],
+
+		// for claude to be able to use tailscale MCP
+		"tag:ci": ["autogroup:admin"],
+	},
+
+	// Test access rules every time they're saved.
+	// "tests": [
+	//   {
+	//       "src": "alice@example.com",
+	//       "accept": ["tag:example"],
+	//       "deny": ["100.101.102.103:443"],
+	//   },
+	// ],
+}
