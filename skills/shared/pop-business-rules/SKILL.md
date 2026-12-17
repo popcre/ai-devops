@@ -1,6 +1,6 @@
 ---
 name: pop-business-rules
-description: Find, explain, change, reconcile, or audit POP Creations rules through the Business Logic Library. Use for business meaning, authority, workflows, statuses, approvals, pricing, taxonomy, identities, or deciding whether observed POP or DesignFlow behavior is a settled rule, proposal, or historical statement—not programming or deployment rules.
+description: Use for ordinary POP feature requests, fixes, reports, counts, exports, imports and answers involving eligibility, record selection, field meaning, evidence or process ownership in Oracle, DesignFlow, PopDAM and PopCRM, even if nobody mentions rules. Find, explain, change, reconcile, or audit POP Creations rules through the Business Logic Library. Use for business meaning, authority, workflows, statuses, approvals, pricing, taxonomy, identities, or deciding whether observed POP or DesignFlow behavior is a settled rule, proposal, or historical statement—not programming or deployment rules.
 ---
 
 # POP Business Rules
@@ -9,6 +9,19 @@ The Skill is the procedure. The rules themselves live only in the canonical
 `popcre/shared-db/docs/business-rules/` library.
 
 ## Start here
+
+Translate the request into business questions before selecting data or
+writing tests. Look up the entity, synonyms and action in the task map even
+when the application is absent. Follow the operations and systems of record
+topic for handoffs, evidence and process ownership. If the map misses a term,
+search the canonical topic headings and text, then repair the missing route
+when in scope. Cross-check the app's own procedure and decisions index.
+
+Use the most specific dated authority for the decision. A document may mix
+settled sections, proposals and superseded examples. Record what qualifies
+and what must be excluded, the topic and heading, and any unresolved conflict.
+Exercise both outcomes, including data that changes between steps. An opened
+document alone does not demonstrate that the decision followed it.
 
 1. Locate `popcre/shared-db`. Prefer a current canonical checkout. A consumer
    repo's `shared-db/` directory is a read-only mirror and may lag `main`.
