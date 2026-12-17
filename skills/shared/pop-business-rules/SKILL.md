@@ -10,6 +10,48 @@ The Skill is the procedure. The rules themselves live only in the canonical
 
 ## Start here
 
+For a staff question, first search the task map inside the current canonical
+library. With file tools, use Grep on that file alone, then Grep for the
+exact linked heading and its neighbors and Read just the relevant line range.
+Include the parent status, corrections and exceptions. Avoid broad searches
+across the workspace. Use the shell examples below only when available.
+Even if a short question sounds like a request about one record or file,
+search the map for its business meaning before asking for identifiers.
+A directory listing cannot establish that the library has no answer.
+Give the general rule first if it resolves the question.
+
+Before answering, verify the proposed answer against the actual passage:
+
+- For a count, reconstruct each filter in order. Check which rows **remain**
+  versus how many were removed. Test one inclusion and one exclusion against
+  the wording. Give the method when asked how. Never present a dated example
+  as a live result or repeat individual records.
+- For comparisons, identify what each side measures and under which
+  conditions they coincide or differ. Keep separate transactions separate.
+  Check for an open question before giving a categorical answer or estimate.
+- Read through corrections. Distinguish business meaning from a misleading
+  implementation label. State what reliably distinguishes the cases.
+- Name the authorized person or role explicitly. A staff reader is not
+  automatically the owner or the speaker quoted in a decision.
+- A reported case is not a general rule. Check whether examples refer to
+  the same record, whether a premise is supported and what remains unknown.
+- For "where" questions, check that a location explicitly belongs to the
+  requested dataset. A nearby privacy instruction for a different dataset
+  is not its storage address. Give the known source and custodian without
+  inventing a location.
+- Answer only what was asked. Include the exact topic filename, section
+  heading and local business status together, even for unknowns. A current
+  document can contain proposals. Don't turn unrelated gaps into requests.
+
+For read-only staff answers give the conclusion and any condition that
+changes it, then a short source line in this form:
+`topic.md → exact heading (business status)`. Check the topic's opening
+business status if the passage lacks one. A sibling heading's authority
+or date does not carry over. A proposal repeating an established fact
+does not reopen it. Reporting a proposal or unknown completes a lookup.
+Do not ask the reader for sign-off, invent a follow-up assignment or
+report work as blocked merely because a rule has limits.
+
 For repository knowledge capture, recovery or retrieval work, read the [pilot STATUS](https://github.com/popcre/ai-devops/blob/main/plan_repository-knowledge.md) first. Do not re-plan.
 
 Translate the request into business questions before selecting data or
