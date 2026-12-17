@@ -1,0 +1,120 @@
+"""Bounded retrieval against explicitly allowed, current repositories."""
+import json
+import re
+import sqlite3
+import subprocess
+import unicodedata
+from pathlib import Path
+
+from tools.repo_knowledge import catalog, sqlite_index
+
+STOP = set("the and or for via of a on to by from at with in an how what is can should all".split())
+GENERIC = set("change import export identity request code status sheet active master item file type "
+              "workbook application mapping excel workflow system data source scope policy".split())
+
+
+def words(text):
+    if not isinstance(text, str) or len(text.encode("utf-8")) > 16384 or "\0" in text:
+        raise ValueError("invalid request")
+    tokens = set(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold())) - STOP
+    return tokens | {w[:-1] for w in tokens if w.endswith("s") and len(w) > 4}
+
+
+def verified(root, allowed):
+    project, remote = catalog.identity(root)
+    if project not in allowed:
+        raise PermissionError("outside scope")
+    head = catalog.git(root, "rev-parse", "HEAD").strip()
+    latest = catalog.git(root, "ls-remote", "origin", "HEAD").split()
+    if latest != [head, "HEAD"] or catalog.git(root, "status", "--porcelain", "--", "docs").strip():
+        raise ValueError("unverified source")
+    rows = catalog.load(root)
+    for row in rows:
+        path = row["source"].split("#")[0]
+        blob = catalog.git(root, "show", head + ":" + path)
+        if blob.replace("\r\n", "\n") != (root / path).read_text(encoding="utf-8"):
+            raise ValueError("modified source")
+        row.update(revision=head, link=f"https://{remote}/blob/{head}/{row['source']}")
+    return rows
+
+
+def incomplete(reason):
+    return {"version": 1, "status": "incomplete", "questions": [reason],
+            "freshness": "unverified", "decisions": []}
+
+
+def select(rows, query, hints=(), engine="direct", budget=6144):
+    try:
+        tokens = words(query)
+        if len(hints) > 32:
+            raise ValueError()
+        for hint in hints:
+            tokens.update(words(hint))
+        if not tokens or len(tokens) > 512:
+            raise ValueError()
+        catalog.validate(rows)
+    except (ValueError, UnicodeError):
+        return incomplete("Invalid request or unresolved authority. Verify the affected scope.")
+    index = {}
+    for row in rows:
+        keys = words(" ".join(row["terms"] + [row["scope"]])) - GENERIC
+        for binding in row["bindings"]:
+            if any(binding == hint or hint.endswith("/" + binding) for hint in hints):
+                keys.update(words(binding))
+        index[row["id"]] = keys
+    if engine == "sqlite":
+        try:
+            found = sqlite_index.lookup(index, tokens)
+        except sqlite3.Error:
+            engine = "direct"
+    if engine == "direct":
+        found = {key for key, terms in index.items() if tokens & terms}
+    elif engine != "sqlite":
+        return incomplete("Unrecognized search engine.")
+    # A system name or a license dimension alone cannot establish MG intent.
+    mg = {r["id"] for r in rows if r["scope"].startswith("mg-")}
+    if found & mg:
+        strong = {"mg", "mg01", "mg02", "mg03", "mg05", "mg06", "merchandise",
+                  "division", "ancestry", "category", "taxonomy"}
+        if tokens & strong or {"product", "type"} <= tokens or any(
+                b in hints for r in rows if r["id"] in mg for b in r["bindings"]):
+            found.update(mg)
+        else:
+            found.difference_update(mg)
+    while True:
+        prior = len(found)
+        for row in rows:
+            group = {row["id"], *row["exception_to"], *row["supersedes"]}
+            if found & group:
+                found.update(group)
+        if len(found) == prior:
+            break
+    selected = [r for r in rows if r["id"] in found]
+    if not selected or any(r["status"] == "disputed" for r in selected):
+        return incomplete("No controlling record or a disputed scope. Check the primary section.")
+    decisions = []
+    for row in selected:
+        if row["status"] == "settled":
+            decisions.append({k: row[k] for k in ("id", "scope", "authority", "date", "revision",
+                                                  "link", "includes", "excludes", "exception_to", "supersedes")})
+    if not decisions:
+        return incomplete("Only unapproved or superseded sources matched.")
+    result = dict(version=1, status="matched", engine=engine, freshness="verified",
+                  questions=[], decisions=sorted(decisions, key=lambda r: r["id"]))
+    if len(json.dumps(result, ensure_ascii=False).encode()) > budget:
+        return incomplete("Split the task by decision. The complete rules exceed the context budget.")
+    return result
+
+
+def brief(root, query, hints=(), shared=None, engine="direct", reviewer=False):
+    try:
+        current = Path(catalog.git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
+        if not current.samefile(root):
+            return incomplete("Use the authorized application checkout.")
+        project = catalog.identity(current)[0]
+        rows = verified(root, {project})
+        if shared and project != "shared-db":
+            rows += verified(Path(shared), {"shared-db"})
+        return select(rows, query, hints, engine, 12288 if reviewer else 6144)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return incomplete("Authority unavailable, modified or stale. Verify its current revision.")

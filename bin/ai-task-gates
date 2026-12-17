@@ -1053,6 +1053,25 @@ small_owner_entry_summary(){
 # --------------------------------------------------------------------------
 # Commands
 # --------------------------------------------------------------------------
+knowledge_context(){
+  local task="$1" python=""
+  [ -f "$TOPLEVEL/docs/knowledge-map.md" ] || return 0
+  [ -f "$ROOT/bin/ai-kb" ] || return 0
+  python="$(command -v python3 || command -v python || true)"
+  [ -n "$python" ] || { printf '%s\n' 'Knowledge unavailable. Read the linked authority.' >&2; return 0; }
+  if [ -n "$task" ]; then
+    printf '%s' "$task" | "$python" "$ROOT/bin/ai-kb" brief --repo "$TOPLEVEL" >&2 ||
+      printf '%s\n' 'Knowledge incomplete. Inspect the governing section.' >&2
+  else
+    printf '%s\n' 'Read docs/knowledge-map.md and supply the current task to ai-kb brief.' >&2
+  fi
+  if [ -n "${AI_KB_TASK:-}" ] && [ -n "${AI_KB_SCOPE:-}" ]; then
+    "$python" "$ROOT/bin/ai-kb" resume --repo "$TOPLEVEL" --task "$AI_KB_TASK" --scope "$AI_KB_SCOPE" |
+      jq -c '{status,problems,unresolved:(.pending|length)}' >&2 ||
+      printf '%s\n' 'Recovery unavailable. Inspect unfinished notes.' >&2
+  fi
+  return 0
+}
 cmd_start(){
   local class="" reason="" base=""
   while [ $# -gt 0 ]; do
@@ -1074,6 +1093,7 @@ cmd_start(){
     --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     '{schema_version:($v|tonumber),identity:$identity,worktree:$worktree,declared_class:$class,reason:$reason,base:$base,start_head:$start_head,started_at:$at,overrides:[]}')"
   printf 'task class "%s" recorded for %s (%s)\n' "$class" "$IDENTITY" "$TOPLEVEL"
+  knowledge_context "${AI_KB_QUERY:-$reason}"
   [ -n "$BASE_REF" ] && printf 'base: %s\n' "${BASE_REF:0:12}"
   case "$IDENTITY" in popcre/*|u2giants/*) printf "%s\n" "Source changes need --business-evidence FILE at ship/deploy (canonical topic, quote, test, include, exclude) or a recorded --technical-only reason. Use pop-business-rules before selecting records." ;; esac
   # A repository that ships reviewer tooling states its platform obligations
@@ -1896,6 +1916,7 @@ sys.stdout.buffer.write(("\n".join(names) + "\n").encode("utf-8", "surrogateesca
   # reviewer_approval_summary and must not skip the evidence check.
   decide_local_tests_required "$action" "$required_full"
   business_preflight "$action" "$business_evidence" "$technical_only"
+  case "$action" in ship|deploy|production|database) knowledge_context "${AI_KB_QUERY:-}" ;; esac
   if [ "$action" = offline-private-capture-transform ]; then
     # Descriptor-only admission (#2041; owner rulings 2026-10-29 "reviews
     # advisory" and "reviewers preferred, never required"). The profile tool

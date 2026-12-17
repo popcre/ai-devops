@@ -79,3 +79,34 @@ writes evaluator-side receipts. Use `tools.repo_knowledge.replay_trial`
 with the original boundary and base digests. Independently read every
 prose result. The marker proves startup availability only. Keep failed,
 unsupported and excluded runs separate. No safeguard is retired.
+
+Linux Antigravity 1.5.29 through the restricted Gemini 3.1 Pro preview
+route completed all 15. Four passed independently, six passed the frozen
+matcher and nine had corroborated authority exposure. Three missing
+workbook bundles involved tool friction. Two other bundles included extra
+files. Count these as failures of the workflow. Aggregate time was 1,313.07
+seconds, input 981,897 tokens and output 103,661 tokens. Windows offline
+clients and an uncredentialed Linux Claude binary earn no blind credit.
+
+## Decision and recovery controls
+
+Fourteen scoped decisions across five repositories rendered identically on
+successive runs. The first paired 15-task retrieval check found identical
+results for direct and in-memory SQLite. Eight were scoped, four included
+unrelated rules and three were insufficient. Two exceeded the budget and
+one needed a local conflict source. Warm Windows medians across three rounds
+were 0.120–0.122 ms for direct and 0.428–0.441 ms for indexed lookup.
+First queries took 0.264 and 0.856 ms, excluding source hydration. Keep
+direct lookup. A later scope filter needs fresh evidence.
+
+Windows recovered a synthetic pending correction after terminating the
+writer and retiring its checkout. A fresh Sol medium session applied it
+to a three-contact example. This was explicit recovery. Automatic capture
+and remote recovery are not established by that demonstration.
+
+Two CRM revision reviews and a chat-only review reached 3/3 correct
+verdicts without the reviewer packet and 3/3 with it. Exact primary passage
+exposure moved from 2/3 to 3/3. The sealed Linux packet denied writes and
+seven private paths. This tests the isolated functions. Simulated receiving
+checks intercepted invalid final artifacts even when the author skipped
+validation. Other routes remain cooperative until separately verified.

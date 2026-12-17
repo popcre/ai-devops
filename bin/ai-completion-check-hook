@@ -489,6 +489,12 @@ active="$(printf '%s' "$payload" | jq -r '.stop_hook_active // false' 2>/dev/nul
 # transcript file is written asynchronously and lags the live conversation.
 message="$(printf '%s' "$payload" | jq -r '.last_assistant_message // empty' 2>/dev/null || true)"
 [[ -n "$message" ]] || exit 0
+if [[ "${AI_KB_ACTIONABLE:-}" == 1 ]]; then
+  if ! command -v ai-kb >/dev/null || ! printf '%s' "$message" | AI_KB_SESSION="$safe_session" ai-kb verify-stop >/dev/null 2>&1; then
+    printf '%s\n' 'No matching verified delivery receipt. Keep the actionable output on hold and check its final bytes and destination.' >&2
+    exit 2
+  fi
+fi
 
 # Closing claims that assert the ball is in nobody's court. Kept in one list so
 # the set is auditable.
