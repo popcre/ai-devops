@@ -27,15 +27,21 @@ def company_root(root):
     return sibling / "shared-db"
 
 
-def official(root, project):
-    """Read default-branch blobs, never the diff under review or arbitrary working files."""
+def official_head(root, project):
+    """Require current read access, even with a populated local object store."""
     actual, name = catalog.identity(root)
     if actual != project or project not in APPS | {"shared-db"}:
         raise PermissionError("unregistered source")
     ref = catalog.git(root, "ls-remote", "origin", "HEAD").split()
-    if len(ref) != 2 or ref[1] != "HEAD":
+    if (len(ref) != 2 or ref[1] != "HEAD" or len(ref[0]) != 40
+            or not all(c in "0123456789abcdef" for c in ref[0])):
         raise ValueError("no canonical head")
-    head = ref[0]
+    return ref[0], name
+
+
+def official(root, project):
+    """Read default-branch blobs, never the diff under review or arbitrary working files."""
+    head, name = official_head(root, project)
     paths = subprocess.run(["git", "-C", str(root), "grep", "-lz", "-F", "<!-- kb-decision ",
                             head, "--", "docs/*.md"], capture_output=True, timeout=30)
     if paths.returncode not in (0, 1):

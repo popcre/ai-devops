@@ -166,3 +166,31 @@ workbooks with simulated authority. The permitted control passed. A wrong
 path, hidden duplicate, formula and outdated revision failed. Replacing the
 accepted attachment or target invalidated its receipt. No delivery or
 unattended production coverage is claimed.
+
+## Additional controls on December 17, 2026 EST
+
+The earlier review pair did not use the actual Item Master column
+contract or Policy sheet. Count the holds against the frozen synthetic
+criteria, but do not interpret them as proof of an incorrect production
+decision. Keep a separate real-template pair. Independent testing exposed
+hidden rows, columns and relocated worksheet parts. The local application
+fix at f17da793 rejects concealed data and accepts the visible version at
+either location. The 13 focused tests passed. The shared sandbox still
+contains unrelated work.
+
+Managed releases through 8736c94b reached Windows and Ubuntu. Both hosts
+successfully returned source pointers using the Claude prompt callback.
+With tools unavailable, a native Windows Claude session reported both
+exact revision prefixes from the callback. Four ordinary synthetic calls
+gave the expected decisions, with access limitations on primary text.
+These are functionality checks outside the blind cohort. Ordinary Codex
+calls did not consistently invoke lookup. Keep explicit startup steps.
+
+The Windows completion suite passed 130 checks after the shell signature
+startup stopped invoking the Windows Store alias ahead of the hook. The
+Ubuntu gate suite passed 568 checks. The Windows gate suite timed out.
+Testing with a warmed application checkout, the index enabled and network
+transport subsequently denied withheld source results and private pending
+text. A prior reviewer workspace failed validation until access returned.
+Only the simulated receiver verified current grants. Local completion
+evidence detects message and file changes and grants no release authority.

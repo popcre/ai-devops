@@ -36,6 +36,7 @@ class IndependentReview(unittest.TestCase):
             (work / ".git/info").mkdir(parents=True)
             row = dict(RULE, revision="a"*40, link="https://example.invalid/authority")
             with patch.object(catalog, "identity", return_value=("popcrm-web", "")), \
+                    patch.object(context, "official_head", return_value=("a"*40, "app")), \
                     patch.object(context, "official", return_value=[row]), \
                     patch.object(context, "company_root", return_value=root), \
                     patch.object(reviewer.boundary, "scan_payload", return_value=True):
@@ -50,6 +51,12 @@ class IndependentReview(unittest.TestCase):
                     self.assertIsNone(reviewer.prepare(root, "buyer"))
                 reviewer.install(work, packet)
                 self.assertTrue(reviewer.current(work, packet))
+                with patch.object(context, "official_head", side_effect=PermissionError):
+                    revoked = reviewer.prepare(root, "buyer")
+                    self.assertIsNone(revoked)
+                    self.assertFalse(reviewer.current(work, revoked))
+                with patch.object(context, "official_head", return_value=("b"*40, "app")):
+                    self.assertFalse(reviewer.current(work, reviewer.prepare(root, "buyer")))
                 self.assertFalse(reviewer.current(work, packet+b" "))
                 with patch.object(reviewer.boundary, "scan_payload", return_value=False):
                     self.assertIsNone(reviewer.prepare(root, "buyer"))

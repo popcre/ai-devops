@@ -15,11 +15,13 @@ def prepare(repo, task, hints=()):
         project = catalog.identity(root)[0]
         if project not in context.APPS:
             return None
+        app_revision, _ = context.official_head(root, project)
         # Only approved public company sources cross the automated review boundary.
         rows = context.official(context.company_root(root), "shared-db")
         packet = context.retrieve.select(rows, task, hints, budget=12288)
         if packet["status"] != "matched":
             return None
+        packet["application_revision"] = app_revision
         data = json.dumps(packet, ensure_ascii=False, sort_keys=True).encode()
         if not boundary.scan_payload(data):
             return None
