@@ -118,9 +118,10 @@ device is tagged; until a device is tagged it simply falls in the wrong group.
    for rollback.
 4. Assign and verify in **Machines** that edgesynology1 and edgesynology2
    have `tag:nas`, seafile-br has `tag:seafile`, and the six dev and six infra
-   machines have `tag:dev` and `tag:infra` respectively. The Authentik host
-   also gets `tag:infra`; hetz also gets `tag:hetz`; restore-wizard also gets
-   `tag:backupwiz`. Keep existing tags.
+   machines have `tag:dev` and `tag:infra` respectively. On Authentik, assign
+   `tag:infra`, replacing `tag:dev` if present. Verify in **Machines** that
+   Authentik has `tag:infra` and no `tag:dev`. Ensure hetz also has `tag:hetz`
+   and restore-wizard also has `tag:backupwiz`. Keep all unrelated tags.
    Confirm employee access to both NAS units and Seafile before proceeding.
 5. Only after those checks pass, save the full replacement policy from step 1
    in **Access controls** with all tests passing.
