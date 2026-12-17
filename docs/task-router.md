@@ -7,6 +7,8 @@ read-when: Routing a specialized task to its plan
 
 # Specialized task router
 
+For repository knowledge capture, recovery or retrieval work, read the [pilot STATUS](../plan_repository-knowledge.md) first. Do not re-plan.
+
 Use this only after `AGENTS.md` routes the current task here. It holds
 low-frequency task pointers and changing operational detail so every session
 does not pay to load them. Read only the matching row and its named sources.

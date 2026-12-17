@@ -1,5 +1,7 @@
 # AGENTS.md — AI DevOps Toolkit router
 
+For repository knowledge capture, recovery or retrieval work, read the [pilot STATUS](plan_repository-knowledge.md) first. Do not re-plan.
+
 The complete document index is [`docs/INDEX.md`](docs/INDEX.md), generated from document headers. Search it for your topic's keywords (or read it) before opening or searching any other document. Open a document only when its summary matches your task.
 
 Read this first. A new or moved document needs the four-key header; then run `ai-doc-health --repo . --fix-index` ([`docs/doc-health.md`](docs/doc-health.md)). Never hand-edit the index.
