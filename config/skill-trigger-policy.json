@@ -6,6 +6,7 @@
   "platforms": ["windows", "linux"],
   "protected_skills": [
     "cleanup-worktree",
+    "coldlion-mg-changes",
     "close-old-session",
     "codex-portable-facts",
     "ask-deepseek",

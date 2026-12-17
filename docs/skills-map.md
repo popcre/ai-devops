@@ -55,6 +55,7 @@ For retirement and dotfiles sync maintenance, read the [cleanup plan STATUS](../
 | ⚙ `wb-starlabs-scrape` | Captures Warner STARLABS property-to-character source truth from the Product submission page and style-guide/file metadata from Art Assets without submitting jobs. Shared by Claude and Codex/ChatGPT. | "scrape Warner STARLABS" / "refresh Warner properties and characters" |
 | ⚙ [`sega-source-data-scrape`](../skills/shared/sega-source-data-scrape/SKILL.md) | Captures, validates and reconciles authorized Sega DSI licensing metadata: the Product Approval IP picker, the secondary IP registry, catalog folders, guides and characters. Repo-scoped to `licensor-source-data`. | "capture Sega DSI submissions" |
 | ⚙ [`reconcile-coldlion-properties`](../skills/shared/reconcile-coldlion-properties/SKILL.md) | Matches ColdLion Property values to authorized licensor-scrape Properties for a reconciliation workbook, using the live Item Library parent list and the title rules. Repo-scoped to `licensor-source-data`. | "reconcile ColdLion properties" |
+| ⚙ [`coldlion-mg-changes`](../skills/shared/coldlion-mg-changes/SKILL.md) | Mandatory gate before any merch-group (MG) code work: Jamielynn's ColdLion workbook, Carlos's code requests, switching codes on/off, re-coding items. Loads the MG lessons log and runs a live ColdLion duplicate / already-done check on every proposed row. Protected trigger. | "add these codes for Jamielynn" / "is Carlos right about these MG codes?" |
 
 ## Quality & analysis
 

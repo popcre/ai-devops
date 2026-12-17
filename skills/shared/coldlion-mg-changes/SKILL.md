@@ -1,0 +1,82 @@
+---
+name: coldlion-mg-changes
+description: Mandatory pre-flight before ANY work, suggestion or answer about POP merchandise-group (MG01–MG10) codes, ColdLion merch groups, Jamielynn's ColdLion change workbook, Carlos's MG code requests, MG code duplicates, switching codes on/off, re-coding items, or DesignFlow's merchGroup mirror and parent tree. Loads the lessons from two months of mistakes and runs the live ColdLion duplicate/already-done check before anything is proposed.
+---
+
+# ColdLion merch-group changes
+
+Two months of MG work produced repeated, costly mistakes: duplicate codes
+sent to Jamielynn, codes switched off while items still used them, rows asking
+for work already done, and a production sync incident. This skill is the gate.
+Follow every step before you propose, sheet, or change anything MG-related —
+including when you are only *answering a question* about what should change.
+
+## 1. Load the knowledge (every time)
+
+Read, current from GitHub:
+
+1. `popcre/shared-db` `docs/business-rules/merchandise-and-product-taxonomy.md` — the Settled
+   rules (division scope, division+category code scope, parent tree, ColdLion
+   identity). Rules win over anyone's request, including Carlos's.
+2. `popcre/designflow-data-syncing` `docs/coldlion-mg-lessons.md` (private; `gh api` or a local checkout on `develop`) — every past
+   mistake, finding and ruling, with the check that prevents it. Read the
+   "Before you propose anything" list in full; skim the log for your topic.
+3. The open work issue: `popcre/designflow-data-syncing#118` (Carlos /
+   Jamielynn reconciliation) and `#103` (merch-group sync repair). Read the
+   latest comments; they record what is done and what is decided.
+
+Use the `pop-business-rules` skill if a rule is unclear. Never infer a rule
+from code, data shape or an old workbook.
+
+## 2. Who decides what
+
+- **ColdLion owns every MG code, name and active flag.** DesignFlow only mirrors
+  them (nightly) and never writes them, except an exact copy of ColdLion.
+- **DesignFlow owns only the MG01 > MG02 > MG03 parent tree.** Changes go
+  through `popcre/shared-db` (load `shared-db-change`); the DesignFlow login
+  cannot insert rows.
+- **Jamielynn makes ColdLion changes**, from the ONE Dropbox workbook
+  `ai/For Jamielynn - ColdLion changes still to do - <date>.xlsx`. Add a tab and
+  a Read me line to it; never create a new file. It must contain only work she
+  can do now — no done rows, no blocked rows (blocked → a GitHub issue).
+- **Only Carlos requests new MG codes**; admins review. A Carlos answer that
+  contradicts a Settled rule is checked against the rules and live usage and
+  raised with Albert before it goes anywhere.
+
+## 3. Check live before proposing (mandatory)
+
+Put every proposed row in a CSV (`action,division,mg_type,category,code,name,item`;
+actions `add | on | off | rename | item`) and run the bundled checker through the
+1Password `op_run` tool:
+
+```
+argv: ["python", "<this skill dir>/mg_precheck.py", "<proposals.csv>"]
+env:  K = op://vibe_coding/Coldlion ERP API key x5.coldlion.com/credential
+      PYTHONIOENCODING = utf-8
+```
+
+- **BLOCK** rows never go on the workbook. Typical causes: the same name already
+  exists under another code (any category, including blank), the code is taken
+  in that division+category, switching on a code that duplicates an active one,
+  or an item row pointing at a code that isn't active in the item's division.
+- **DONE** rows are already true in ColdLion: drop them.
+- **WARN "similar"** rows need a human-meaning judgement: say which existing
+  code you compared and why it is different, in the row's note.
+- **CHECK** on every switch-off: count items using the code in **that type's
+  column and that division** (ColdLion items, and `dflow_prod."itemHeader"`
+  `udf_merchgroupNN_id` for all statuses). Anything above 0 is not switched off.
+
+The checker reads ColdLion only; it writes nothing. Also check each row against
+the division rule (CW001 = wall, tabletop, clocks; SP001 = licensed storage,
+workspace, stationery, floor, garden; EH001 = generic, all categories).
+
+## 4. Hand-off rules
+
+- Quote the exact five-part key on every code row: company `EDGEHOME`, division,
+  type, category, code. EDGEHOME only; never touch UCI.
+- Item rows start from the item's **current** live codes. Codes on items created
+  before 2025-05-14 carry pre-rebuild meanings: show them, never copy them.
+- Never delete; switch off (Active = N). Never re-create a code that exists.
+- After Jamielynn works a tab, re-run the checker; rows now DONE come off.
+- Record what you sent and why on the work issue, and add any new lesson to the
+  lessons doc in the same change (see its "How to add a lesson").

@@ -1,0 +1,4 @@
+interface:
+  display_name: "ColdLion MG Changes"
+  short_description: "Lessons and live duplicate check before any merch-group or Jamielynn work"
+  default_prompt: "Before proposing any ColdLion merch-group change, load the MG lessons and run the live pre-check on every row."
