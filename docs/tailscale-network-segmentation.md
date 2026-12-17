@@ -168,9 +168,30 @@ office LAN. Their group rules matter only if that changes.
 
 ## Adding a device
 
-- Employee device: sign it in with the POP Remote login. Nothing else.
-- Any other device: decide its group, add the matching tag in the admin
-  console, and update the member list in this document by PR.
+The owner request is one sentence, for example: "Add `<device>` to the
+Tailscale dev group" (or shared/NAS, Seafile, infra, employee). Group to tag:
+shared NAS = `tag:nas`, Seafile = `tag:seafile`, dev = `tag:dev`,
+infra = `tag:infra`, employee = no tag. If the group is not named, ask the
+owner which group; never guess.
+
+- Employee device: it is signed in with the POP Remote login and stays
+  untagged. Nothing to change; confirm it appears in **Machines** untagged.
+- Any other device:
+  1. The device must already be on the tailnet (installed and signed in).
+     Find it with the read-only API (`GET /api/v2/tailnet/-/devices`, see
+     "API access") and record its current tags.
+  2. Add the group tag in the admin console (**Machines** → device →
+     **Edit ACL tags**), keeping any unrelated existing tags (`tag:server`,
+     `tag:hetz`, `tag:backupwiz`, and similar). The read-only API cannot
+     change tags. A session that cannot sign in to the console must report
+     the step blocked, not ask the owner to click.
+  3. Verify through the API that the device carries the tag. No policy edit
+     is needed: rules follow tags. A device that needs a port exception, like
+     restore-wizard or the Ansible runners, needs a policy change by PR first,
+     with a test in `config/tailscale-policy.hujson`.
+  4. Prove one connection the group allows, and one it must refuse, from
+     the device itself or from 916.
+  5. Update the group table in this document by PR, with the date.
 
 ## API access
 
