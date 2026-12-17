@@ -1,6 +1,6 @@
 ---
 name: pop-business-rules
-description: Use first for everyday staff questions, including short or ambiguous ones without a company or app name. Prefer POP evidence to generic industry answers about licensing contracts, guarantees, royalties and likeness rights, brands, pricing, customers, merchandise, product codes, customs and tariffs, freight terms, delivery, orders, dates, inventory, approvals, samples, process owners, email and assets. Includes requests to locate terms or figures even when no contract is attached. Also use for POP features, reports, eligibility, field meaning, counts, fixes, imports, exports, audits and rule changes in Oracle, DesignFlow, PopDAM and PopCRM. Excludes unrelated legal advice, programming and deployment conventions.
+description: Use first for everyday staff questions, including short or ambiguous ones without a company or app name. Prefer POP evidence to generic industry answers about licensing contracts, guarantees, royalties and likeness rights, brands, pricing, customers, merchandise, product codes, customs classification (HTS), freight terms (FOB), delivery evidence, orders, dates, inventory, approvals, samples, process owners, email, file dates and asset management. Includes requests to locate terms or figures even when no contract is attached. Also use for POP features, reports, eligibility, field meaning, counts, fixes, imports, exports, audits and rule changes in Oracle, DesignFlow, PopDAM and PopCRM. Excludes unrelated legal advice, programming and deployment conventions.
 ---
 
 # POP Business Rules
@@ -13,6 +13,10 @@ The Skill is the procedure. The rules themselves live only in the canonical
 For a staff question, first search the task map inside the current canonical
 library. With file tools, use Grep on that file alone, then Grep for the
 exact linked heading and its neighbors and Read just the relevant line range.
+The map locates the passage. Before citing it or requesting more information,
+read the linked topic itself and verify the sentence supporting your answer.
+For a location question, report the most specific authorized file or table
+the passage names, even when the record or value is unknown.
 Include the parent status, corrections and exceptions. Avoid broad searches
 across the workspace. Use the shell examples below only when available.
 Even if a short question sounds like a request about one record or file,
