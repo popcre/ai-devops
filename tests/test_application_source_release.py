@@ -393,7 +393,7 @@ else:
             start = subprocess.run(launcher + ["start", "--class", "shared-db", "--base", published],
                                    cwd=self.root, env=env, capture_output=True)
             self.assertEqual(start.returncode, 0, start.stderr.decode())
-            result = subprocess.run(launcher + ["check", "--before", *args],
+            result = subprocess.run(launcher + ["check", "--before", *args, "--technical-only", "Test source proof persistence"],
                                     cwd=self.root, env=env, capture_output=True)
             status = subprocess.run(launcher + ["status"], cwd=self.root, env=env, capture_output=True,
                                     check=True)

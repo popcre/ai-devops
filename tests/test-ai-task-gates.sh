@@ -1272,7 +1272,7 @@ printf '#!/usr/bin/env node\n' > "$TMP/lsd/warner-bros/scripts/check-weekly-capt
 check 'tooling-only Warner work still refuses a formal review' \
   "rc 3 '$TMP/lsd' check --before review"
 check 'tooling-only Warner work may ship without that review' \
-  "rc 0 '$TMP/lsd' check --before ship"
+  "rc 0 '$TMP/lsd' check --before ship --technical-only 'Capture tooling fixture only'"
 printf 'id,name\n1,secret\n' > "$TMP/lsd/warner-bros/assets.csv"
 check 'a higher-ranked declaration cannot outrank licensed rows' \
   "out '$TMP/lsd' explain --json | jq -e '.effective_class==\"private-evidence\"'"
@@ -1783,15 +1783,15 @@ printf 'reviewed application router fixture\n' > "$APP3/src/router.ts"
 git -C "$APP3" add .ai-devops/task-gates.json cloudbuild.yaml src/router.ts
 git -C "$APP3" commit -qm 'designflow reviewer-safety release fixture'
 check 'designflow app reviewer-safety change generic-deploys per owner ruling 2026-11-03' \
-  "rc 0 '$APP3' check --before deploy"
+  "rc 0 '$APP3' check --before deploy --technical-only 'Release fixture tests routing only'"
 check 'the exact committed application source target records its independent approval' \
-  "out '$APP' check --before deploy --application-release-target .ai-devops/application-release-target.json --reviewer-approval '$APP_APPROVAL' | grep -q 'recorded exact application source-release override'"
+  "out '$APP' check --before deploy --technical-only 'Release fixture tests routing only' --application-release-target .ai-devops/application-release-target.json --reviewer-approval '$APP_APPROVAL' | grep -q 'recorded exact application source-release override'"
 check 'outside shared-db the application source route records its release without a reviewer approval' \
-  "rc 0 '$APP' check --before deploy --application-release-target .ai-devops/application-release-target.json"
+  "rc 0 '$APP' check --before deploy --technical-only 'Release fixture tests routing only' --application-release-target .ai-devops/application-release-target.json"
 # #2041: the application source route waits for no reviewer verdict; a
 # supplied report (even a REJECT) is ignored, never required.
 check 'application source route ignores a reviewer REJECT (review is advisory)' \
-  "rc 0 '$APP' check --before deploy --application-release-target .ai-devops/application-release-target.json --reviewer-approval \"\$(appr '$APP' deploy '$APP_HEAD' '.verdict=\"REJECT\"')\""
+  "rc 0 '$APP' check --before deploy --technical-only 'Release fixture tests routing only' --application-release-target .ai-devops/application-release-target.json --reviewer-approval \"\$(appr '$APP' deploy '$APP_HEAD' '.verdict=\"REJECT\"')\""
 check 'application source target cannot be used for another action' \
   "rc 3 '$APP' check --before review --application-release-target .ai-devops/application-release-target.json"
 check 'application source target cannot override an explicit comparison base' \
@@ -1853,7 +1853,7 @@ for argument in "$@"; do destination="$argument"; done
 exec "$AI_TEST_REAL_MV" "$@"
 EOF
 chmod +x "$TMP/app-mv-fail/mv"
-APP_WRITE_OUT="$(cd "$APP" && PATH="$TMP/app-mv-fail:$PATH" AI_TEST_ATOMIC_TARGET="$APP_STATE" AI_TEST_REAL_MV="$APP_REAL_MV" "$GATES" check --before deploy --application-release-target .ai-devops/application-release-target.json --reviewer-approval "$APP_APPROVAL" 2>&1)"; APP_WRITE_RC=$?
+APP_WRITE_OUT="$(cd "$APP" && PATH="$TMP/app-mv-fail:$PATH" AI_TEST_ATOMIC_TARGET="$APP_STATE" AI_TEST_REAL_MV="$APP_REAL_MV" "$GATES" check --before deploy --technical-only "Test atomic release recording" --application-release-target .ai-devops/application-release-target.json --reviewer-approval "$APP_APPROVAL" 2>&1)"; APP_WRITE_RC=$?
 check 'application source route fails closed when exact override state cannot be recorded' \
   "[ '$APP_WRITE_RC' -eq 3 ] && printf '%s' \"\$APP_WRITE_OUT\" | grep -q 'exact application source-release proof could not be recorded' && cmp -s '$APP_STATE' '$APP_STATE_BEFORE' && ! jq -e --arg h '$APP_HEAD' '.overrides | any(.kind==\"application-source-release\" and (.reason|contains(\"head=\"+\$h)))' '$APP_STATE' >/dev/null"
 

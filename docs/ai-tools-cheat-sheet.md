@@ -61,6 +61,38 @@ ACTION: `review code-only-review pr-wait ship deploy database database-read infr
 production shared-db-promotion application-workflow`. Classes are listed in the
 global rules.
 
+### Business evidence before shipping source changes (#3625)
+
+For POP repositories, local `ship` and `deploy` checks on application source
+require `--business-evidence FILE`. Start with the business-rules application
+map and check the relevant section's authority and the app process. Use
+a temporary JSON file outside the repository. Example for CRM #91:
+
+```json
+{
+  "topic": "customers-contacts-and-organizations.md",
+  "quote": "A contact qualifies only through a relationship with a company currently labeled Active Customer or Potential Customer.",
+  "test": "src/features/crm/buyerExcel.test.ts",
+  "include": "ACTIVE_CUSTOMER",
+  "exclude": "OTHER"
+}
+```
+
+Use a verbatim passage of at least 30 characters from the current canonical
+topic. The check reads that topic from popcre/shared-db main and looks for
+two distinct literal examples in a staged or committed test. Use synthetic
+examples only. The local task record stores the evidence. Run the tests and
+record the result and any other relevant rules in the work record. This
+check verifies references. It cannot judge the meaning of an assertion,
+decide whether a passage applies, or prove that tests passed.
+
+For purely technical changes with no business decision, supply
+`--technical-only "specific reason why business behavior is unchanged"`.
+The reason is recorded and must be at least 20 characters. Do not use this
+for a missing rule, failed lookup, or undocumented assumption. Documentation
+alone requires neither option. This is a local agent check, independent of
+merge policy. Direct pushes and read-only answers do not invoke it automatically.
+
 Use `database-read` for bounded read-only verification, with fresh target identity
 proof and a server-enforced READ ONLY transaction that is rolled back. It admits
 no SQL writes, schema changes, refreshes, locks, promotion or application writes.
