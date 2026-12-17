@@ -8,6 +8,7 @@ Read the summary; open a document only when it matches your task.
 
 | File | Status | Summary | Read when |
 |---|---|---|---|
+| [docs/bake-offs/2026-12-17-business-passages.md](bake-offs/2026-12-17-business-passages.md) | current | Staff phrase retrieval across 30 POP questions, comparing whole topics, section links and filtered passages. | maintaining business-rule navigation or evaluating the retrieval stage of the repository knowledge pilot |
 | [docs/decisions/2026-11-23-deepseek-reviewer-optimization.md](decisions/2026-11-23-deepseek-reviewer-optimization.md) | current | DeepSeek reviewer and second-opinion optimization decisions from 42 live matched-pair trials (PR #2780). | Changing DeepSeek reviewer routes, caching, reasoning effort, context limits, or ask-deepseek defaults |
 | [docs/decisions/2026-12-16-tailscale-group-names.md](decisions/2026-12-16-tailscale-group-names.md) | current | Owner names for the four Tailscale groups (fileservers, employees, mydev, devinfra) and the device placements decided on 2026-12-16. | Adding, moving or naming a device in a Tailscale group, or changing the tailnet policy |
 

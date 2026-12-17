@@ -13,6 +13,7 @@ approved private storage; these records hold the scores, settings and decision.
 
 | Date | Record | Compared | Decision |
 |---|---|---|---|
+| 2026-12-17 | [POP business passages](2026-12-17-business-passages.md) | Whole topics, linked sections, filtered map | Filter first, 30/30 at 692 mean tokens |
 | 2026-07 | [Grok, Kimi and GLM coding-agent comparison](2026-07-models-comparison-grok-kimi-glm.md) | Grok 4.5, Kimi K3, GLM 5.2 (plus later reviewer trials) | Historical; see record |
 | 2026-08-19 | [Reviewer trial: GLM, Gemini, Muse](2026-08-19-reviewer-trial-glm-gemini-muse.md) | GLM, Gemini, Muse, Grok as reviewers | Keep GLM and Muse over Gemini |
 | 2026-11-16 | [DeepSeek, Muse and Hy4 harness findings](2026-11-16-deepseek-muse-hy4-harness-findings.md) | DeepSeek Harness, native Muse, OpenCode, Hy4 | Baseline for route qualification |

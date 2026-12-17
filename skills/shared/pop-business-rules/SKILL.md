@@ -27,9 +27,51 @@ document alone does not demonstrate that the decision followed it.
 
 1. Locate `popcre/shared-db`. Prefer a current canonical checkout. A consumer
    repo's `shared-db/` directory is a read-only mirror and may lag `main`.
-2. Open `docs/business-rules/application-map.md`.
-3. Load only the topics touched by the application, task, or business object.
-   Cross-topic work must load every applicable topic.
+2. Open `docs/business-rules/application-map.md` by searching its task column.
+   From the current shared-db root in Bash, substitute a short staff phrase
+   for PHRASE. Use one phrase per decision. No model or external call is needed.
+
+   ```bash
+   awk -F'|' -v q='PHRASE' '/^## Map by task/{tasks=1;next} /^## /{tasks=0}
+     tasks && q!="" && index(tolower($2),tolower(q))' docs/business-rules/application-map.md
+   ```
+
+   Prefer the specific intent over a broad match. Resolve ties from the
+   question, never by rank alone. Search synonyms, the application row and
+   topic headings on a miss. For values, check the map's Business data
+   locations and follow the authorized pointer. A formula is not a value.
+3. Use each relevant link's heading text and file. To read only its passage
+   and enclosing context, substitute the exact heading and path below
+   (quote as literal data, never evaluate Markdown as shell input).
+
+   ```bash
+   awk -v title='HEADING' '
+     {sub(/\r$/,"")}
+     /^##+ / {
+       n=index($0," ")-1
+       if (found && n<=depth) exit
+       if (!found) {
+         for (i in context) if (i>=n) delete context[i]
+         if (substr($0,n+2)==title) {
+           for (i=0;i<n;i++) printf "%s",context[i]
+           found=1; depth=n
+         }
+         level=n
+       }
+     }
+     found {print; next}
+     {context[level+0]=context[level+0] $0 ORS}
+     END {if (!found) exit 1}
+   ' 'TOPIC_PATH'
+   ```
+
+   Check that the heading is unique and matches the fragment. For duplicate
+   headings, missing links or very long sections, locate line numbers and
+   read the scoped range with its qualifiers. Stop at retired examples.
+   Keep status and dated authority from the passage and parent, including
+   exceptions. Never use audits or superseded passages as current rules.
+   Cross-topic work must check every applicable passage. Before relying on
+   a mirror compare the map and topic against current canonical main.
 4. If the local map or a required topic is missing or stale, read canonical
    `https://github.com/popcre/shared-db/tree/main/docs/business-rules` and say
    that the canonical source was used.
