@@ -10,6 +10,8 @@ The Skill is the procedure. The rules themselves live only in the canonical
 
 ## Start here
 
+For repository knowledge capture, recovery or retrieval work, read the [pilot STATUS](https://github.com/popcre/ai-devops/blob/main/plan_repository-knowledge.md) first. Do not re-plan.
+
 Translate the request into business questions before selecting data or
 writing tests. Look up the entity, synonyms and action in the task map even
 when the application is absent. Follow the operations and systems of record

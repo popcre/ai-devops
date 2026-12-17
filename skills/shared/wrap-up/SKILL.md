@@ -5,6 +5,8 @@ description: "End-of-session closer for Claude and Codex. Use for ANY \"wrap up\
 
 # wrap-up
 
+For repository knowledge capture, recovery or retrieval work, read the [pilot STATUS](https://github.com/popcre/ai-devops/blob/main/plan_repository-knowledge.md) first. Do not re-plan.
+
 One word closes the session properly. Runs the closing rituals in order
 and ends with a single consolidated report. From this point on the session takes
 on no new work — see the scope freeze below. Skip nothing silently — if a step

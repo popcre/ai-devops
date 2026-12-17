@@ -11,6 +11,8 @@ durable knowledge from this specific session — do not rebuild the doc system.
 
 ## When to run
 
+For repository knowledge capture, recovery or retrieval work, read the [pilot STATUS](https://github.com/popcre/ai-devops/blob/main/plan_repository-knowledge.md) first. Do not re-plan.
+
 - User says: "update the .md files", "do any .md files need to be updated?",
   "update all the affected .md files", "document this so every future ai session knows"
 - User pastes the "AI Session Documentation Update Prompt"
