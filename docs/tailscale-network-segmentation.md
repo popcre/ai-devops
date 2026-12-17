@@ -131,6 +131,30 @@ device is tagged; until a device is tagged it simply falls in the wrong group.
    on 5001, and confirm SSH to edgesynology1 times out; from edgesynology1,
    connecting to 4837 times out.
 
+## Live state
+
+Applied 2026-12-16 at 8:55 PM EST (owner instruction): the 16 devices were
+tagged and the policy in `config/tailscale-policy.hujson` was saved with every
+test passing. The previous policy and tag set are kept privately on 916 for
+rollback (`Documents/tailscale-rollback-2026-12-16`).
+
+Live proof the same evening:
+
+- From 916 (dev): NAS SMB and DSM, Seafile, hetz SSH, edge-alien SSH,
+  restore-wizard SSH and 4837 all reachable.
+- From seafile-br (shared): NAS SMB and DSM reachable; 4837, hetz and
+  edge-alien refused.
+- From restore-wizard (infra + exception): hetz SSH and Backrest reachable,
+  hetz Coolify refused; NAS and compshop reachable; 4837 and 916 refused.
+- From edge-alien (infra): NAS and edge-runn-envy reachable; hetz and 4837
+  refused.
+- Not tested live: an employee device (none available to the AI); the policy
+  tests cover that group on every save.
+
+Finding: the Synology units run Tailscale without a network interface, so
+they cannot start tailnet connections at all; NAS-to-NAS traffic uses the
+office LAN. Their group rules matter only if that changes.
+
 ## Rollback
 
 1. Restore the entire step 3 policy, including its original tests, in one
