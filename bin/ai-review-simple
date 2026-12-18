@@ -93,13 +93,13 @@ PROVIDERS = {
         "key_file": None, "key_env": None, "override": None,
         "timeout": 1200, "provider": None,
     },
-    # Owner decision 2026-12-07: every review uses Codex on gpt-6.2-astra at
-    # medium reasoning effort (raised from low the same day: low stopped after
+    # Owner ruling 2026-12-18: every review uses Codex on gpt-6.3-astra at
+    # medium reasoning effort (updated from gpt-6.2-astra / 2026-12-07; low stopped after
     # the first finding, so reviews took many rounds). Runs read-only with the
     # host's own Codex sign-in; AI_CODEX_MODEL / AI_CODEX_EFFORT override per call.
     "codex": {
         "engine": "codex",
-        "model": os.environ.get("AI_CODEX_MODEL") or "gpt-6.2-astra",
+        "model": os.environ.get("AI_CODEX_MODEL") or "gpt-6.3-astra",
         "effort": os.environ.get("AI_CODEX_EFFORT") or "medium",
         "key_file": None, "key_env": None, "override": None,
         "timeout": 1200, "provider": None,

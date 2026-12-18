@@ -505,3 +505,18 @@ operating state. Never suggest, ask or offer to top up, add credit, or pay for
 direct API access, and never report exhausted direct credit as a problem.
 When a step is slow or times out on Straitly, fix the step (its time limit,
 its route handling) to work on Straitly.
+
+## 2026-12-18 — Default Codex reviewer updated to gpt-6.3-astra; Muse fail-closed
+
+The default Codex reviewer and second-opinion model is `gpt-6.3-astra` at
+medium reasoning effort, replacing `gpt-6.2-astra` (2026-12-07). This applies
+to `bin/ai-review-simple`, `bin/ai-codex-review`, `config/reviewer-registry.json`
+and `AGENTS.md`. Astra remains blocked for helper and execution work, including
+`ai-codex-exec` and `ai-codex implement`.
+
+Muse Spark 1.3 Contributor fallback references are removed from Antigravity
+globals, `AGENTS.md` and active skills. `config/reviewer-routes.json` marks Muse
+mothballed; `ai-muse`, `ai-muse doctor`, and the matching second-opinion routes
+fail closed with exit 3. `store-key` and local session inspection and cleanup
+remain available for installer compatibility. Revival removes the mothball
+entry after restoring the Muse capability.

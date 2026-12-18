@@ -62,7 +62,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(plan, ["codex", "glm", "antigravity", "deepseek-openrouter"])
         self.assertEqual(ars.PROVIDERS["codex"]["engine"], "codex")
         if not os.environ.get("AI_CODEX_MODEL"):
-            self.assertEqual(ars.PROVIDERS["codex"]["model"], "gpt-6.2-astra")
+            self.assertEqual(ars.PROVIDERS["codex"]["model"], "gpt-6.3-astra")
         if not os.environ.get("AI_CODEX_EFFORT"):
             self.assertEqual(ars.PROVIDERS["codex"]["effort"], "medium")
 
@@ -124,7 +124,7 @@ class RuleTests(unittest.TestCase):
             old = os.environ.get("AI_REVIEW_SIMPLE_CODEX")
             os.environ["AI_REVIEW_SIMPLE_CODEX"] = launcher
             try:
-                spec_ = {"engine": "codex", "model": "gpt-6.2-astra", "effort": "low"}
+                spec_ = {"engine": "codex", "model": "gpt-6.3-astra", "effort": "low"}
                 verdict, text, err, _ = ars.run_codex_once(spec_, "review this", tmp, tmp, 60)
             finally:
                 if old is None:
@@ -135,7 +135,7 @@ class RuleTests(unittest.TestCase):
             with open(args_file, encoding="utf-8") as fh:
                 argv = json.load(fh)
             self.assertEqual(argv[argv.index("--sandbox") + 1], "read-only")
-            self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.2-astra")
+            self.assertEqual(argv[argv.index("-m") + 1], "gpt-6.3-astra")
             self.assertIn("model_reasoning_effort=low", argv)
 
     def test_codex_needs_no_key_file(self):

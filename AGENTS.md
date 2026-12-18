@@ -13,7 +13,7 @@ Read this first. A new or moved document needs the four-key header; then run `ai
 - DeepSeek reviewer consolidation: [plan and STATUS](plan_deepseek-harness-openrouter.md).
 - Reviewer savings without quality loss: [plan and STATUS](plan_reviewer-quality-cost.md).
 - Harness sensors (hard-block fix, proof-of-done, destructive-command guard; #2835): [what they do, off switches and full undo](docs/harness-sensors.md); [plan and STATUS](plan_harness-sensors.md).
-- Reviewer system: advisory; five reviewers in fixed fallback order Codex, GLM, Muse, Antigravity, DeepSeek (owner rulings 2026-10-29, 2026-12-08). Plan + STATUS: [plan_skinny-review.md](plan_skinny-review.md); checklist: [docs/reviewer-enforcement-inventory-2026-10-29.md](docs/reviewer-enforcement-inventory-2026-10-29.md).
+- Reviewer system: advisory; four active reviewers in fixed fallback order Codex, GLM, Antigravity, DeepSeek (owner rulings 2026-10-29, 2026-12-08; Muse mothballed 2026-12-12). Plan + STATUS: [plan_skinny-review.md](plan_skinny-review.md); checklist: [docs/reviewer-enforcement-inventory-2026-10-29.md](docs/reviewer-enforcement-inventory-2026-10-29.md).
 - Merge-blocking checks: only data-safety gates block a merge; everything else is advisory (owner ruling 2026-10-30). Plan + STATUS: [plan_lean-required-checks.md](plan_lean-required-checks.md).
 
 ## Project summary
@@ -141,15 +141,15 @@ with [`docs/ghost-run-escape.md`](docs/ghost-run-escape.md) (drain, bump `LANE_E
 - **Two operating systems, one toolkit** (#1783): reviewer tooling runs on Ubuntu (hetz) and Windows (4837/al8960ofc, 916, edge-dev, edge-dev4). edge-dev4 is the former edge-dev3 hardware reinstalled as Windows on 2026-12-06; its Linux CI runners and Linux-only timers run in WSL there; the old `edge-dev3-route.yml` workflow and `EDGE_DEV3_*` heartbeat variables are retired (#3295), and CI uses only `edge-dev4` names ([host history](docs/deployment.md#host-history)). Before changing it, write down the OS the problem happened on and every OS the change will run on; design for both, prove both, install on both by each OS's route. Brief: [`config/reviewer-platform-brief.txt`](config/reviewer-platform-brief.txt) (printed by `ai-task-gates start` and `ai-reviewer-issue show`).
 - **One code path for every reviewer** (#1834): in shared review code, a step that decides whether evidence, a receipt, a record, cleanup or qualification happens never branches on a provider name — declare the exception as a capability in `config/review-runner-doors.json` (inventory: [`docs/reviewer-harness-consolidation.md`](docs/reviewer-harness-consolidation.md)).
 - **AI review is advice only** (owner ruling 2026-10-29, #2041; see
-  `docs/owner-rulings.md`). CI's `ai-review` check runs Codex (`gpt-6.2-astra`, medium reasoning effort;
-  owner ruling 2026-12-07) once per code or plan PR; when Codex is unavailable it falls
-  back, in order, to GLM 5.4 (ZCode/z.ai subscription), Muse Spark 1.3
-  Contributor (direct Meta API, then OpenRouter), Antigravity (Gemini,
-  subscription) and DeepSeek V4.1 Flash 1017 on the cheapest OpenRouter
+  `docs/owner-rulings.md`). CI's `ai-review` check runs Codex (`gpt-6.3-astra`, medium reasoning effort;
+  owner ruling 2026-12-18, superseding 2026-12-07) once per code or plan PR; when Codex is unavailable it falls
+  back, in order, to GLM 5.4 (ZCode/z.ai subscription), Antigravity (Gemini,
+  subscription) and DeepSeek V4.1 Flash 1214 on the cheapest OpenRouter
   provider chosen live per request (`:floor`), never fails, and
   skips docs-only PRs; REJECT/REVISE findings open a `review-finding` issue
-  for the automatic fixer. No work waits for a review. These five are the only
-  reviewers (owner ruling 2026-12-08); Qwen, Grok, StepFun, Kimi, Hy4 and the
+  for the automatic fixer. No work waits for a review. These four are the only
+  active reviewers (owner ruling 2026-12-08); Muse Spark 1.3 Contributor is
+  mothballed (owner ruling 2026-12-12). Qwen, Grok, StepFun, Kimi, Hy4 and the
   separate `ai-gemini` wrapper are retired. Plan: [`plan_skinny-review.md`](plan_skinny-review.md).
 - Declare what the task is before starting it: `ai-task-gates start --class
   <class>`. `bin/ai-pr-wait` and the second-opinion wrappers recheck the

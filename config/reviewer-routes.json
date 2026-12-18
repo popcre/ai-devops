@@ -34,5 +34,8 @@
   },
   "automatic_fallback": {
     "muse": ["muse-meta", "muse-openrouter"]
+  },
+  "mothballed": {
+    "muse": "Muse Spark 1.3 Contributor is mothballed (owner ruling 2026-12-12; see mothballed/README.md)"
   }
 }
