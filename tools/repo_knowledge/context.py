@@ -73,7 +73,7 @@ def official(root, project):
     return catalog.validate(rows)
 
 
-def resolve(root, task, hints=(), engine="direct", reviewer=False, shared=None):
+def _resolve_phase_one(root, task, hints=(), engine="direct", reviewer=False, shared=None):
     try:
         project = catalog.identity(root)[0]
         if project not in APPS:
@@ -91,6 +91,20 @@ def resolve(root, task, hints=(), engine="direct", reviewer=False, shared=None):
         return retrieve.incomplete("Local checkout is behind origin HEAD. Fetch the repository and retry.")
     except (ValueError, OSError, subprocess.SubprocessError):
         return retrieve.incomplete("Verify access, current official revisions and applicable sections.")
+
+
+def resolve(root, task, hints=(), engine="direct", reviewer=False, shared=None, *,
+            task_id=None, issue_reader=None, issue_state_fn=None):
+    result = _resolve_phase_one(root, task, hints, engine, reviewer, shared)
+    if task_id is None or reviewer:
+        return result
+    if not isinstance(task_id, str) or not capture.TOKEN.fullmatch(task_id):
+        return result
+    local = capture.resume(root, task_id, scope=None, revision=capture.official_revision(root),
+                           issue_state_fn=issue_state_fn)
+    shared_notes = capture.read_shared_notes(root, task_id, issue_reader=issue_reader)
+    result["task_notes"] = {"task": task_id, "local": local, "shared": shared_notes}
+    return result
 
 
 def startup(root, prompt, task=None, scope=None):

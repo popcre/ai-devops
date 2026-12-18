@@ -1,5 +1,5 @@
 """Private, append-only recovery records. Notes never become policy."""
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import hashlib
 import json
 import os
@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 import uuid
 
@@ -16,6 +17,10 @@ SECRET = re.compile(r"(?i)(password|api[_ -]?key|bearer\s|private key|authorizat
                     r"gh[pousr]_|sk-|op://|://[^/ ]+@|[a-z0-9+/=_-]{48,})")
 TOKEN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}")
 DELIVERY = {"intent", "destination", "grant", "artifact", "rules", "outcome"}
+LIVES = {"lasting", "temporary", "uncertain"}
+ENDS_WITH = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/issues/([1-9][0-9]*)$")
+TASK_ISSUE = re.compile(r"issue-([1-9][0-9]*)$")
+TEMP_MARKER = re.compile(r"<!-- kb-temp-note (\{.*?\}) -->", re.S)
 
 
 def principal():
@@ -121,13 +126,124 @@ def read(path):
     return row
 
 
-def save(root, task, scope, session, payload):
+def retained_task(root):
+    """Return the generated task ID retained for this checkout, if any."""
     project = catalog.identity(root)[0]
-    task = task or uuid.uuid4().hex
+    base = private_base()
+    project_dir = base / project
+    path = project_dir / ".worktree-tasks.json"
+    if path.is_symlink():
+        raise ValueError("invalid worktree task state")
+    if not path.exists():
+        return None
+    check_private_dir(base)
+    check_private_dir(project_dir)
+    if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+        raise ValueError("invalid worktree task state")
+    obj = json.loads(path.read_bytes(), object_pairs_hook=catalog.unique)
+    if os.name != "nt" and (path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077):
+        raise ValueError("state permissions")
+    task = obj.get(sha(os.fsencode(root.resolve()))) if isinstance(obj, dict) else None
+    return task if isinstance(task, str) and TOKEN.fullmatch(task) else None
+
+
+def _retain_task(root, project, task):
+    base = private_base()
+    base.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "nt":
+        subprocess.run(["icacls", str(base), "/inheritance:r", "/grant:r",
+                        "*" + principal() + ":(OI)(CI)F"], check=True,
+                       stdout=subprocess.DEVNULL, timeout=15)
+    project_dir = base / project
+    project_dir.mkdir(mode=0o700, exist_ok=True)
+    check_private_dir(base)
+    check_private_dir(project_dir)
+    path = project_dir / ".worktree-tasks.json"
+    rows = {}
+    if path.is_symlink():
+        raise ValueError("invalid worktree task state")
+    if path.exists():
+        if not path.is_file() or path.stat().st_nlink != 1:
+            raise ValueError("invalid worktree task state")
+        rows = json.loads(path.read_bytes(), object_pairs_hook=catalog.unique)
+        if not isinstance(rows, dict) or any(not isinstance(k, str) or not isinstance(v, str)
+                                             or not TOKEN.fullmatch(v) for k, v in rows.items()):
+            raise ValueError("invalid worktree task state")
+    rows[sha(os.fsencode(root.resolve()))] = task
+    with tempfile.NamedTemporaryFile(dir=project_dir, delete=False, suffix=".pending") as stream:
+        stream.write(packed(rows))
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(stream.name, path)
+    if os.name != "nt":
+        path.chmod(0o600)
+    if os.name == "nt":
+        subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r",
+                        "*" + principal() + ":F"], check=True,
+                       stdout=subprocess.DEVNULL, timeout=15)
+
+
+def _settled_decision(root, decision):
+    docs = Path(root) / "docs"
+    if not docs.is_dir() or docs.is_symlink():
+        return False
+    try:
+        if any(row.get("id") == decision and row.get("status") == "settled"
+               for row in catalog.load(Path(root))):
+            return True
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        # Small fixtures may have a docs directory without a complete repository identity.
+        pass
+    pattern = re.compile(r"<!--\s*kb-decision\s+(\{.*?\})\s*-->", re.S)
+    for path in docs.rglob("*.md"):
+        if path.is_symlink():
+            continue
+        for match in pattern.finditer(path.read_text(encoding="utf-8")):
+            try:
+                row = json.loads(match.group(1), object_pairs_hook=catalog.unique)
+            except (ValueError, TypeError):
+                continue
+            if row.get("id") == decision and row.get("status") == "settled":
+                return True
+    return False
+
+
+def _issue_command(root, args, *, input_text=None):
+    script = catalog.ROOT / "bin" / "ai-gh"
+    if os.name == "nt":
+        from tools.repo_knowledge import boundary
+        command = [boundary.bash_path(), script.as_posix(), *args]
+    else:
+        command = [str(script), *args]
+    return subprocess.check_output(command, input=input_text, text=True,
+                                   stderr=subprocess.PIPE, timeout=60)
+
+
+def _post_issue(root, owner_repo, issue_num, body):
+    signature_script = catalog.ROOT / "bin" / "ai-gh-signature"
+    signature = subprocess.check_output([sys.executable, str(signature_script)], text=True,
+                                        stderr=subprocess.PIPE, timeout=20).strip()
+    signed = body + ("\n\n" + signature if signature else "")
+    _issue_command(root, ["issue", "comment", str(issue_num), "--repo", owner_repo,
+                          "--body", signed])
+
+
+def _issue_state(root, owner_repo, issue_num):
+    result = json.loads(_issue_command(root, ["issue", "view", str(issue_num), "--repo", owner_repo,
+                                               "--json", "state"]))
+    return result.get("state")
+
+
+def save(root, task, scope, session, payload, *, share=False, issue_poster=None):
+    project = catalog.identity(root)[0]
+    generated = task is None
+    task = uuid.uuid4().hex if generated else task
+    if not isinstance(task, str) or not TOKEN.fullmatch(task):
+        raise ValueError("invalid recovery task")
     if not TOKEN.fullmatch(scope) or not TOKEN.fullmatch(session):
         raise ValueError("invalid recovery scope")
     keys = {"decision", "revision", "provenance", "consequence", "sensitivity", "disposition"}
-    if set(payload) - {"delivery", "resolves"} != keys:
+    if set(payload) - {"delivery", "resolves", "life", "ends_with", "review_by"} != keys:
         raise ValueError("invalid event fields")
     for k in keys:
         v = payload[k]
@@ -137,6 +253,37 @@ def save(root, task, scope, session, payload):
             or payload["disposition"] not in ("pending", "disputed", "transferred", "withdrawn")
             or not re.fullmatch("[a-f0-9]{40}", payload["revision"])):
         raise ValueError("invalid event classification")
+    life = payload.get("life")
+    ends_with = payload.get("ends_with")
+    review_by = payload.get("review_by")
+    if "life" in payload and (not isinstance(life, str) or life not in LIVES):
+        raise ValueError("invalid lifetime")
+    if "ends_with" in payload and (not isinstance(ends_with, str) or not ENDS_WITH.fullmatch(ends_with)):
+        raise ValueError("invalid ending issue")
+    if "review_by" in payload:
+        try:
+            if not isinstance(review_by, str) or date.fromisoformat(review_by).isoformat() != review_by:
+                raise ValueError("invalid review date")
+        except ValueError as error:
+            raise ValueError("invalid review date") from error
+    if life == "temporary":
+        if not ends_with or not review_by:
+            raise ValueError("temporary notes require ends_with and review_by")
+        if _settled_decision(root, payload["decision"]):
+            raise ValueError("settled rules cannot be marked temporary")
+    if share:
+        issue = TASK_ISSUE.fullmatch(task)
+        owner_repo = ends_with_match = None
+        match = ENDS_WITH.fullmatch(ends_with) if isinstance(ends_with, str) else None
+        if match:
+            ends_with_match = (match.group(1), match.group(2))
+        try:
+            owner_repo = catalog.identity(root)[1].removeprefix("github.com/")
+        except (ValueError, OSError, subprocess.SubprocessError):
+            owner_repo = None
+        if (payload["sensitivity"] != "public-safe" or life != "temporary" or not issue
+                or not match or ends_with_match != (owner_repo, issue.group(1))):
+            raise ValueError("sharing requires a matching public-safe temporary issue note")
     if "delivery" in payload:
         d = payload["delivery"]
         if (not isinstance(d, dict) or set(d) != DELIVERY
@@ -167,25 +314,56 @@ def save(root, task, scope, session, payload):
     os.replace(stream.name, target)
     if read(target) != row:
         raise ValueError("readback failed")
+    if generated:
+        _retain_task(root, project, task)
+    if share:
+        public = {key: row[key] for key in ("id", "project", "task", "scope", "decision", "consequence",
+                                             "review_by", "ends_with", "sensitivity")}
+        public["version"] = 1
+        public["life"] = life
+        body = "<!-- kb-temp-note " + json.dumps(public, sort_keys=True, ensure_ascii=True,
+                                                separators=(",", ":")) + " -->"
+        from tools.repo_knowledge import boundary
+        if not boundary.scan_payload(body.encode("utf-8")):
+            raise ValueError("public boundary rejected shared note")
+        poster = issue_poster or (lambda repo, number, text: _post_issue(root, repo, number, text))
+        poster(owner_repo, int(issue.group(1)), body)
     return {"task": task, "event": row["id"], "saved": True}
 
 
-def resume(root, task, scope, revision, delivery=None):
+def resume(root, task, scope=None, revision=None, delivery=None, *, today=None, issue_state_fn=None):
     project = catalog.identity(root)[0]
     if not isinstance(revision, str) or not re.fullmatch("[a-f0-9]{40}", revision):
         return {"status": "incomplete", "problems": ["unverified access or revision"], "pending": []}
-    folder = private_dir(project, task)
+    if not all(TOKEN.fullmatch(s) for s in (project, task)):
+        raise ValueError("invalid recovery identity")
+    base = private_base()
+    project_dir = base / project
+    folder = project_dir / task
+    if not base.exists():
+        return {"status": "local", "problems": [], "pending": []}
+    check_private_dir(base)
+    if not project_dir.exists():
+        return {"status": "local", "problems": [], "pending": []}
+    check_private_dir(project_dir)
+    if not folder.exists():
+        return {"status": "local", "problems": [], "pending": []}
+    check_private_dir(folder)
     rows = [read(p) for p in folder.glob("*.json")]
-    rows = [r for r in rows if r["scope"] == scope]
+    if scope is not None:
+        rows = [r for r in rows if r["scope"] == scope]
     company = company_revision(root, project) if rows else None
 
     def current(row):
         return (row["revision"] == revision and company != ""
                 and row.get("company_revision") == company)
 
-    closed = {i for row in rows if row["disposition"] in ("transferred", "withdrawn")
-              and verified_at_save(row, company) for i in row.get("resolves", [])}
-    pending = [r for r in rows if r["id"] not in closed and r["disposition"] in ("pending", "disputed")]
+    closed_by_scope = {}
+    for row in rows:
+        if row["disposition"] in ("transferred", "withdrawn") and verified_at_save(row, company):
+            closed_by_scope.setdefault(row["scope"], set()).update(row.get("resolves", []))
+    pending = [r for r in rows if r["id"] not in closed_by_scope.get(r["scope"], set())
+               and r["disposition"] in ("pending", "disputed")]
     problems = set()
     variants = {}
     proof_allowed = any(r.get("delivery") for r in pending) and checkout_matches(root, revision)
@@ -199,6 +377,25 @@ def resume(root, task, scope, revision, delivery=None):
             problems.add("revalidate delivery")
             if not proof_allowed:
                 del row["delivery"]
+        if row.get("life") == "temporary":
+            today_iso = today or date.today().isoformat()
+            if row.get("review_by") and today_iso > row["review_by"]:
+                row["review_due"] = True
+                problems.add("review_due")
+            match = ENDS_WITH.fullmatch(row.get("ends_with", ""))
+            if match:
+                state_fn = issue_state_fn or (lambda repo, number: _issue_state(root, repo, number))
+                try:
+                    state = state_fn(match.group(1), int(match.group(2)))
+                    if isinstance(state, str) and state.upper() == "CLOSED":
+                        row["ending_issue_closed"] = True
+                        row["decision_needed"] = "promote-or-withdraw"
+                        problems.add("ending_issue_closed")
+                    elif isinstance(state, str) and state.upper() == "OPEN":
+                        row.pop("ending_issue_closed", None)
+                        row.pop("decision_needed", None)
+                except Exception:
+                    problems.add("issue_status_unavailable")
     if any(len(values) > 1 for values in variants.values()):
         problems.add("conflict")
     if any(folder.glob("*.pending")):
@@ -262,3 +459,116 @@ def pending_count(root):
         return count
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return None
+
+
+def pending_summary(root, *, today=None, issue_state_fn=None):
+    count = pending_count(root)
+    if count is None:
+        return {"pending": None, "review_due": None, "ending_issue_closed": None}
+    today_iso = today or date.today().isoformat()
+    try:
+        project = catalog.identity(root)[0]
+        project_dir = private_base() / project
+        if not project_dir.exists():
+            return {"pending": count, "review_due": 0, "ending_issue_closed": 0}
+        review_due = 0
+        ending_closed = 0
+        issue_check_unavailable = False
+        owner = principal()
+        company = company_revision(root, project)
+        for task_dir in project_dir.iterdir():
+            if task_dir.is_symlink() or not task_dir.is_dir() or not TOKEN.fullmatch(task_dir.name):
+                continue
+            check_private_dir(task_dir)
+            groups = {}
+            for path in task_dir.glob("*.json"):
+                row = read(path)
+                if row["principal"] == owner:
+                    groups.setdefault(row["scope"], []).append(row)
+            for rows in groups.values():
+                closed = {i for row in rows if row["disposition"] in {"transferred", "withdrawn"}
+                          and verified_at_save(row, company) for i in row.get("resolves", [])}
+                for row in rows:
+                    if (row["id"] in closed or row["disposition"] not in {"pending", "disputed"}
+                            or row.get("life") != "temporary"):
+                        continue
+                    if row.get("review_by") and today_iso > row["review_by"]:
+                        review_due += 1
+                    match = ENDS_WITH.fullmatch(row.get("ends_with", ""))
+                    if not match:
+                        continue
+                    state_fn = issue_state_fn or (lambda repo, number: _issue_state(root, repo, number))
+                    try:
+                        state = state_fn(match.group(1), int(match.group(2)))
+                        if isinstance(state, str) and state.upper() == "CLOSED":
+                            ending_closed += 1
+                        elif not isinstance(state, str) or state.upper() != "OPEN":
+                            issue_check_unavailable = True
+                    except Exception:
+                        issue_check_unavailable = True
+        return {"pending": count, "review_due": review_due,
+                "ending_issue_closed": None if issue_check_unavailable else ending_closed}
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return {"pending": count, "review_due": None, "ending_issue_closed": None}
+
+
+def read_shared_notes(root, task, *, issue_reader=None):
+    match = TASK_ISSUE.fullmatch(task) if isinstance(task, str) else None
+    if not match:
+        return {"status": "not-applicable", "notes": []}
+    issue_num = int(match.group(1))
+    try:
+        project, remote = catalog.identity(root)
+        owner_repo = remote.removeprefix("github.com/")
+        if issue_reader is None:
+            raw = _issue_command(root, ["issue", "view", str(issue_num), "--repo", owner_repo,
+                                        "--json", "state,comments"])
+            issue = json.loads(raw)
+        else:
+            issue = issue_reader(owner_repo, issue_num)
+    except Exception:
+        return {"status": "read-failed", "error": "Unable to read shared temporary notes from issue.",
+                "notes": []}
+    if not isinstance(issue, dict):
+        return {"status": "read-failed", "error": "Unable to read shared temporary notes from issue.",
+                "notes": []}
+    comments = issue.get("comments", [])
+    if isinstance(comments, dict):
+        comments = comments.get("nodes", comments.get("comments", []))
+    notes = []
+    from tools.repo_knowledge import tiering
+    for comment in comments if isinstance(comments, list) else []:
+        body = comment.get("body", "") if isinstance(comment, dict) else comment
+        if not isinstance(body, str):
+            continue
+        for marker in TEMP_MARKER.finditer(body):
+            try:
+                row = json.loads(marker.group(1), object_pairs_hook=catalog.unique)
+            except (ValueError, TypeError):
+                continue
+            fields = ("version", "id", "project", "task", "scope", "decision", "consequence",
+                      "review_by", "ends_with", "sensitivity", "life")
+            if (not isinstance(row, dict) or set(row) != set(fields)
+                    or row.get("version") != 1 or row.get("project") != project
+                    or row.get("task") != task or row.get("life") != "temporary"
+                    or row.get("sensitivity") != "public-safe"
+                    or not re.fullmatch(r"[a-f0-9]{32}", str(row.get("id", "")))
+                    or not TOKEN.fullmatch(str(row.get("scope", "")))):
+                continue
+            end = ENDS_WITH.fullmatch(row.get("ends_with", ""))
+            if not end or (end.group(1), int(end.group(2))) != (owner_repo, issue_num):
+                continue
+            values = [value for value in row.values() if isinstance(value, str)]
+            if (any(not value or len(value) > 1024 or SECRET.search(value)
+                    or catalog.UNSAFE.search(value) or tiering.PROMPT_INJECTION_RE.search(value)
+                    for value in values)):
+                continue
+            try:
+                if date.fromisoformat(row["review_by"]).isoformat() != row["review_by"]:
+                    continue
+            except ValueError:
+                continue
+            notes.append({key: row[key] for key in fields})
+    unique_notes = {row["id"]: row for row in notes}
+    return {"status": "ok", "issue_state": issue.get("state"),
+            "notes": sorted(unique_notes.values(), key=lambda row: (row["scope"], row["id"]))}

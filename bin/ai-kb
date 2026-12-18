@@ -58,17 +58,20 @@ def main():
     brief.add_argument("--path", action="append", default=[])
     brief.add_argument("--symbol", action="append", default=[])
     brief.add_argument("--reviewer", action="store_true")
+    brief.add_argument("--task")
     for action in ("note", "resume", "reconcile"):
         sub = commands.add_parser(action)
         sub.add_argument("--repo", type=Path, default=Path.cwd())
         sub.add_argument("--task", required=action != "note")
-        sub.add_argument("--scope", required=True)
+        sub.add_argument("--scope", required=action != "resume")
+        if action == "note":
+            sub.add_argument("--share", action="store_true")
         if action != "resume":
             sub.add_argument("--session", required=True)
     args = parser.parse_args()
     root = args.repo.resolve(strict=True)
     if args.action == "pending":
-        print(json.dumps({"pending": capture.pending_count(root)}))
+        print(json.dumps(capture.pending_summary(root)))
         return
     if args.action == "audit":
         report = tiering.audit_repository(root)
@@ -90,7 +93,7 @@ def main():
         if not root.samefile(current):
             raise ValueError("Use the current application checkout")
         result = context.resolve(root, task, args.path + args.symbol, args.engine,
-                                 args.reviewer, args.shared)
+                                 args.reviewer, args.shared, task_id=args.task)
         print(json.dumps(result, ensure_ascii=False))
         return
     if args.action in ("note", "reconcile", "resume"):
@@ -104,7 +107,8 @@ def main():
                 raise ValueError("wrong recovery action")
             if closing and (not payload.get("resolves") or payload.get("revision") != capture.official_revision(root)):
                 raise ValueError("unverified resolution")
-            result = capture.save(root, args.task, args.scope, args.session, payload)
+            result = capture.save(root, args.task, args.scope, args.session, payload,
+                                  share=getattr(args, "share", False))
         print(json.dumps(result))
         return
     rows = catalog.load(root)
