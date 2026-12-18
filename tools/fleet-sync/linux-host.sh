@@ -42,7 +42,7 @@ fi
 # KEEP days and not a registered worktree. A standalone clone with local-only
 # commits or uncommitted files is kept, never deleted.
 cleanup_stale() {
-  local parent d real reg removed=0 kept=0 changes commits linked
+  local parent d p real reg removed=0 kept=0 changes commits linked
   parent="$(dirname "$R")"
   git -C "$R" worktree prune 2>/dev/null || return
   reg="$(git -C "$R" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' |
@@ -52,7 +52,8 @@ cleanup_stale() {
     [ ! -L "$d" ] || continue
     real="$(cd "$d" && pwd -P)" || continue
     [ "$real" = "$(cd "$R" && pwd -P)" ] && continue
-    printf '%s\n' "$reg" | grep -Fxq "$real" && continue
+    # -ef, not text: one folder can have two names (Git Bash: /tmp and /c/.../Temp).
+    while IFS= read -r p; do [ "$real" -ef "$p" ] && continue 2; done <<< "$reg"
     [ -n "$(find "$d" -maxdepth 0 -mtime +"$((KEEP - 1))" 2>/dev/null)" ] || continue
     if [ -d "$d/.git" ] && [ ! -L "$d/.git" ]; then
       if ! changes="$(git -C "$d" --git-dir=.git status --porcelain --ignored --untracked-files=all --ignore-submodules=none)" ||
