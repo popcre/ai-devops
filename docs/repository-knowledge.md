@@ -49,6 +49,14 @@ Check that a second generation leaves the same bytes. Inspect the actual
 sections and authority dates. A clean catalog cannot establish coverage
 of undocumented exceptions.
 
+## Recovery notes
+
+`ai-kb resume` needs live access to the repository and, for applications, the
+company library. It works from a task branch or an older checkout. If official
+sources moved after a note was saved, the note carries a `recheck` field. Confirm
+it at the source before use. Its old delivery proof is never returned. Without
+verified access only the note ID is shown. A resolved note stays resolved.
+
 ## Initial evidence
 
 The [baseline inventory](../evals/bakeoffs/repo-knowledge/inventory.md)
