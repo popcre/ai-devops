@@ -25,6 +25,8 @@ class ScopedInstall(unittest.TestCase):
         # Exact test-confined copy: real gate, lifecycle and installer sources.
         for folder in ['bin', 'tools', 'config']:
             shutil.copytree(ROOT / folder, cls.root / folder, ignore=shutil.ignore_patterns('__pycache__'))
+        # The real repository ignores bytecode the copied tools write when run.
+        (cls.root / '.gitignore').write_text('__pycache__/\n')
         (cls.root / 'templates/system').mkdir(parents=True)
         (cls.root / 'templates/system/CLAUDE-global.md').write_text('Fixture Claude global\n')
         (cls.root / 'templates/system/AGENTS-global-codex.md').write_text('Fixture Codex global\n')
