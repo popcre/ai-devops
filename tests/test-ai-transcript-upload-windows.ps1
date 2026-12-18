@@ -1,6 +1,10 @@
 # Offline Windows suite for bin/ai-transcript-upload.ps1: a locked file must never
 # cost the copy already in Dropbox. Synthetic fixtures only.
 $ErrorActionPreference = 'Stop'
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+  Write-Host 'SKIP: transcript upload lock tests require Windows file sharing rules.'
+  exit 0
+}
 $tool = Join-Path $PSScriptRoot '..\bin\ai-transcript-upload.ps1'
 $exe = (Get-Process -Id $PID).Path
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('ai-tu-' + [guid]::NewGuid().ToString('N'))
