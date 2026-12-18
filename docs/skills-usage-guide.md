@@ -181,10 +181,6 @@ Shared/client name collisions fail before anything is copied.
 - `handoff-writer`, `implementation-plan-writer`, `design-handoff-implement`,
   and `repo-bug-audit` are repo-owned under `skills/shared/`, so both Claude and
   Codex use the same handoff, planning, design-implementation, and audit rules.
-- The 7-stage pipeline (`skills/shared/ai-development-pipeline`,
-  `templates/prompts/01–07`) is unchanged and complements these: these skills
-  automate the *rituals around* coding sessions; the pipeline governs staged
-  plan/implement/review flows.
 
 ## Maintenance
 
