@@ -529,3 +529,12 @@ Current rule:
 - Short, bounded single-host setup and admin tasks (creating accounts, storing credentials, setting folder permissions, quick config/verification under ~5 minutes) run directly instead of dispatching to a background Codex helper (`codex-handoff` / `ai-codex-exec`).
 - If a Codex helper times out or fails to make progress once on a step, immediately stop retrying the helper and fall back to direct execution; never chain repeated helper timeouts on the same step.
 - Recorded in `templates/system/global-overrides/antigravity.append` and rendered into `templates/system/AGENTS-global-antigravity.md`.
+
+## 2026-12-18 — Remove Dec 12/13 Orchestrator Codex rule; Orchestrator uses Antigravity settings
+
+Verbatim, from Albert's chat: "remove that December 13 rule so Orchestrator mode uses the Antigravity settings"
+
+Current rule (supersedes the 2026-12-12 / PR #3494 Orchestrator Codex guardrail):
+- When Antigravity's built-in plan-and-execute (Orchestrator) mode is active, let the execution model configured in Antigravity's Orchestrator settings (for example, Hydrogen or whatever Antigravity is set to) execute the plan directly rather than forcing work through Codex.
+- Codex helpers (`codex-handoff` / `ai-codex-exec`) apply only outside Orchestrator mode (standard single-model sessions) or when explicitly requested, subject to the 2026-12-18 quick-setup and one-timeout fallback safeguards.
+- Recorded in `templates/system/global-overrides/antigravity.append` and rendered into `templates/system/AGENTS-global-antigravity.md`.
