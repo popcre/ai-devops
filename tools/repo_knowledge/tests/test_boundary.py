@@ -70,6 +70,91 @@ class TestBoundary(unittest.TestCase):
                     bash_path(windows=True)
                 which.assert_called_once_with("git")
 
+    def test_bash_path_accepts_ucrt64_and_rejects_unknown(self):
+        accepted = (
+            (Path("Git/ucrt64/bin/git.exe"), Path("Git/bin/bash.exe")),
+            (Path("Git/ucrt64/bin/git.exe"), Path("Git/usr/bin/bash.exe")),
+            (Path("Git/UCRT64/bin/git.EXE"), Path("Git/bin/bash.exe")),
+            (Path("Git/mingw64/bin/git.exe"), Path("Git/bin/bash.exe")),
+            (Path("Git/cmd/git.exe"), Path("Git/bin/bash.exe")),
+            (Path("Git/usr/bin/git.exe"), Path("Git/bin/bash.exe")),
+        )
+        for git_relative, bash_relative in accepted:
+            with self.subTest(git=str(git_relative), bash=str(bash_relative)), \
+                    tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                git = root / git_relative
+                bash = root / bash_relative
+                git.parent.mkdir(parents=True)
+                bash.parent.mkdir(parents=True)
+                git.touch()
+                bash.touch()
+                with patch("boundary.shutil.which", return_value=str(git)):
+                    self.assertEqual(bash_path(windows=True), str(bash))
+
+        rejected = (
+            Path("Git/unknown/bin/git.exe"),
+            Path("Git/other/git.exe"),
+            Path("Git/ucrt64/cmd/git.exe"),
+        )
+        for git_relative in rejected:
+            with self.subTest(git=str(git_relative)), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                git = root / git_relative
+                git.parent.mkdir(parents=True)
+                git.touch()
+                trusted_bash = root / "Git/bin/bash.exe"
+                trusted_bash.parent.mkdir(parents=True)
+                trusted_bash.touch()
+                with patch("boundary.shutil.which", return_value=str(git)):
+                    with self.assertRaises(Uninspectable):
+                        bash_path(windows=True)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            git = root / "Git/ucrt64/bin/git.exe"
+            git.parent.mkdir(parents=True)
+            git.touch()
+            outside_bash = root / "bin/bash.exe"
+            outside_bash.parent.mkdir()
+            outside_bash.touch()
+            with patch("boundary.shutil.which", return_value=str(git)):
+                with self.assertRaises(Uninspectable):
+                    bash_path(windows=True)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            git = root / "Git/ucrt64/bin/git.exe"
+            git.parent.mkdir(parents=True)
+            git.touch()
+            bash = root / "Git/bin/bash.exe"
+            bash.parent.mkdir(parents=True)
+            bash.touch()
+            outside_bash = root / "outside/bash.exe"
+            outside_bash.parent.mkdir()
+            outside_bash.touch()
+            original_resolve = Path.resolve
+
+            def resolve_with_escape(path, *args, **kwargs):
+                resolved = original_resolve(path, *args, **kwargs)
+                if resolved == bash:
+                    return outside_bash
+                return resolved
+
+            with patch("boundary.shutil.which", return_value=str(git)), \
+                    patch.object(Path, "resolve", resolve_with_escape):
+                with self.assertRaises(Uninspectable):
+                    bash_path(windows=True)
+
+        self.assertTrue(scan_payload(b"hello world"))
+        self.assertFalse(scan_payload(secret().encode()))
+        with tempfile.TemporaryDirectory() as directory:
+            scanner = Path(directory) / "scanner.sh"
+            scanner.write_text('#!/usr/bin/env bash\necho "scanner error" >&2\nexit 0\n',
+                               encoding="utf-8", newline="\n")
+            scanner.chmod(0o755)
+            self.assertFalse(scan_payload(b"hello world", scanner=scanner))
+
     def test_stdin_prompt_and_comment(self):
         safe = explicit("--stdin", payload=b"Which qualifying contact belongs in the book?")
         self.assertEqual(safe.returncode, 0, safe.stderr)

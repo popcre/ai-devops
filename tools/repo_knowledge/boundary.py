@@ -180,7 +180,7 @@ def bash_path(*, windows: bool | None = None) -> str:
         if directory.name.casefold() not in {"cmd", "bin"}:
             raise Uninspectable
         root = directory.parent
-        if directory.name.casefold() == "bin" and root.name.casefold() in {"mingw32", "mingw64", "usr"}:
+        if directory.name.casefold() == "bin" and root.name.casefold() in {"mingw32", "mingw64", "ucrt64", "usr"}:
             root = root.parent
         for relative in (Path("bin/bash.exe"), Path("usr/bin/bash.exe")):
             bash = (root / relative).resolve()
