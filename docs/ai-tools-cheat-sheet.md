@@ -14,6 +14,7 @@ Use the [engineering knowledge guide](repository-knowledge.md) for scope and rec
 ```text
 ai-kb catalog --repo REPOSITORY [--write]
 ai-kb audit [--repo REPOSITORY] [--summary]
+ai-kb record --repo REPOSITORY --scope SCOPE --kind decision|living|ops|spec --title TITLE [--into PATH#heading | --new] [--supersedes ID] [--retire-old-file auto|in-place|stale|archive]
 ai-kb brief [--repo REPOSITORY] [--shared SHARED] [--path PATH] [--symbol SYMBOL] [--engine direct|sqlite] [--reviewer]
 ai-kb note [--task ID] --scope SCOPE --session SESSION
 ai-kb resume --task ID --scope SCOPE
@@ -24,6 +25,8 @@ ai-kb delivery
 Brief reads a UTF-8 task from stdin. Note and reconcile read a JSON event.
 Delivery requires an application-supplied checker and current authority.
 The standalone command with no trusted authority refuses release.
+For `ai-kb record`, `life` accepts only `"lasting"` and refuses `temporary` or
+`uncertain` items. Unverified business rulings remain `proposed`.
 
 Exact usage lines, copied from each tool's own usage text on 2026-10-21. Read
 this instead of running `--help`. If a line here fails, the tool changed: rerun

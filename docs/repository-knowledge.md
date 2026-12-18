@@ -57,6 +57,46 @@ sources moved after a note was saved, the note carries a `recheck` field. Confir
 it at the source before use. Its old delivery proof is never returned. Without
 verified access only the note ID is shown. A resolved note stays resolved.
 
+## Record durable knowledge
+
+`ai-kb record --repo REPOSITORY --scope SCOPE --kind decision|living|ops|spec
+--title TITLE [--into PATH#heading | --new] [--supersedes ID]
+[--retire-old-file auto|in-place|stale|archive]` reads one JSON
+object from stdin. The evidence object stays outside the generated `kb-decision`
+metadata. Choose `--into` for the guide section that owns the subject. Use
+`--new` only when no existing guide owns it; new decision files use
+`docs/decisions/` and a current four-key header. Without either destination,
+the command lists closest sections and writes nothing. Review duplicate suggestions;
+similar wording never merges records. A settled card is boundary-scanned before
+it is written. `life` accepts only `"lasting"`; `temporary` and `uncertain`
+items are refused. Unverified business rulings stay `proposed` until their
+exact quote, attribution, date and source are verified.
+
+Engineering fact, backed by a repository file or test:
+
+```powershell
+'{"subject":"cache refresh","statement":"The cache refresh keeps the prior verified snapshot on read failure.","evidence":{"type":"engineering","pointer":"tools/repo_knowledge/retrieve.py"},"terms":["cache refresh","read failure"],"bindings":["tools/repo_knowledge/retrieve.py"],"includes":["Keep the prior verified snapshot when refresh fails"],"excludes":["Using stale data without marking it stale"]}' | ai-kb record --repo . --scope cache-refresh-failure --kind living --title "Cache refresh failure" --into 'docs/repository-knowledge.md#Record durable knowledge'
+```
+
+Business ruling, settled only after the lead replaces the placeholders, opens
+the original and verifies the exact quotation, speaker, date and source:
+
+```powershell
+'{"subject":"sample scope","statement":"Apply the quoted owner ruling to this scope.","evidence":{"type":"business-ruling","quote":"[paste the exact approved ruling here]","author":"Albert Hazan","date":"2026-12-18","source":"docs/decisions/sample-ruling.md"},"terms":["sample scope"],"includes":["The verified ruling"]}' | ai-kb record --repo . --scope sample-business-scope --kind decision --title "Sample ruling" --new
+```
+
+Proposal, which stays proposed until its named authority answers:
+
+```powershell
+'{"subject":"sample workflow","statement":"Observed behavior may indicate an intended restriction.","evidence":{"type":"proposal","observed":"The current check rejects this synthetic case.","question":"Is this behavior required?","authority":"the application owner"},"terms":["sample workflow"],"includes":["Proposed interpretation pending authority"]}' | ai-kb record --repo . --scope sample-workflow-question --kind living --title "Workflow question" --into 'docs/repository-knowledge.md#Record durable knowledge'
+```
+
+To replace an existing settled decision, pass its ID with `--supersedes` and
+keep the same scope. The command marks the old metadata `superseded`, links the
+replacement back to its ID and preserves shared-guide rulings. A standalone
+old file is retired according to `--retire-old-file`. Refresh the normal
+document index after reviewing the resulting changes.
+
 ## Initial evidence
 
 The [baseline inventory](../evals/bakeoffs/repo-knowledge/inventory.md)
