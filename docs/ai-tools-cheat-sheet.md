@@ -13,6 +13,7 @@ Use the [engineering knowledge guide](repository-knowledge.md) for scope and rec
 
 ```text
 ai-kb catalog --repo REPOSITORY [--write]
+ai-kb audit [--repo REPOSITORY] [--summary]
 ai-kb brief [--repo REPOSITORY] [--shared SHARED] [--path PATH] [--symbol SYMBOL] [--engine direct|sqlite] [--reviewer]
 ai-kb note [--task ID] --scope SCOPE --session SESSION
 ai-kb resume --task ID --scope SCOPE
