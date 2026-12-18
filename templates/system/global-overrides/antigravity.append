@@ -26,7 +26,7 @@
   make progress once on a step, stop retrying the helper immediately and
   finish the step directly (or report `Blocked —` if direct execution cannot
   proceed). Never chain repeated Codex helper retries on the same stuck step.
-- **Looser autonomous coding:** When the executor must handle looser coding
+- **Looser autonomous coding:** When a Codex helper must handle looser coding
   work on its own, use `gpt-6.2-sol` at `low` reasoning (`medium` only when
   judgment is needed). **Astra (`gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6-astra`) is blocked for
   all helper and execution work** (reserved for reviews only).
