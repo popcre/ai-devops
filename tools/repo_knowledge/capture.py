@@ -36,12 +36,14 @@ def sha(data):
 def current_revision(root):
     """Delivery proof needs this checkout to be exactly the official revision."""
     revision = official_revision(root)
+    return revision if revision and checkout_matches(root, revision) else None
+
+
+def checkout_matches(root, revision):
     try:
-        if revision and catalog.git(root, "rev-parse", "HEAD").strip() == revision:
-            return revision
+        return catalog.git(root, "rev-parse", "HEAD").strip() == revision
     except (OSError, subprocess.SubprocessError):
-        pass
-    return None
+        return False
 
 
 def official_revision(root):
@@ -66,10 +68,10 @@ def company_revision(root, project):
         return ""
 
 
-def verified(row, company):
-    """Company access held at save and now. Unverified or older records stay withheld."""
+def verified_at_save(row, company):
+    """Applications require a saved company revision even during an outage."""
     saved = row.get("company_revision")
-    return company != "" and saved != "" and (saved is None) == (company is None)
+    return saved != "" and (saved is None) == (company is None)
 
 
 def private_base():
@@ -182,18 +184,21 @@ def resume(root, task, scope, revision, delivery=None):
                 and row.get("company_revision") == company)
 
     closed = {i for row in rows if row["disposition"] in ("transferred", "withdrawn")
-              and verified(row, company) for i in row.get("resolves", [])}
+              and verified_at_save(row, company) for i in row.get("resolves", [])}
     pending = [r for r in rows if r["id"] not in closed and r["disposition"] in ("pending", "disputed")]
     problems = set()
     variants = {}
+    proof_allowed = any(r.get("delivery") for r in pending) and checkout_matches(root, revision)
     for row in pending:
         variants.setdefault(row["decision"], set()).add(row["consequence"])
         if not current(row):
             problems.add("stale")
         if row["disposition"] == "disputed":
             problems.add("disputed")
-        if row.get("delivery") and (row["delivery"] != delivery or delivery["outcome"] != "passed"):
+        if row.get("delivery") and (not proof_allowed or row["delivery"] != delivery or delivery["outcome"] != "passed"):
             problems.add("revalidate delivery")
+            if not proof_allowed:
+                del row["delivery"]
     if any(len(values) > 1 for values in variants.values()):
         problems.add("conflict")
     if any(folder.glob("*.pending")):
@@ -203,7 +208,7 @@ def resume(root, task, scope, revision, delivery=None):
     pending = [r if current(r) else dict({k: v for k, v in r.items() if k != "delivery"},
                                          recheck="Official sources changed since this was saved. "
                                                  "Confirm it there before use.")
-               if verified(r, company) else {"id": r["id"]} for r in pending]
+               if company != "" and verified_at_save(r, company) else {"id": r["id"]} for r in pending]
     return {"status": "incomplete" if problems else "local", "problems": sorted(problems),
             "pending": sorted(pending, key=lambda r: r["id"])}
 
@@ -250,7 +255,7 @@ def pending_count(root):
             for rows in groups.values():
                 closed = {event for row in rows
                           if row["disposition"] in {"transferred", "withdrawn"}
-                          and verified(row, company)
+                          and verified_at_save(row, company)
                           for event in row.get("resolves", [])}
                 count += sum(row["disposition"] in {"pending", "disputed"}
                              and row["id"] not in closed for row in rows)

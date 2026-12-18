@@ -70,6 +70,7 @@ class Recovery(unittest.TestCase):
                 self.assertIsNone(c.pending_count(self.home / "old"))
             with patch.object(c, "company_revision", return_value=""):
                 self.assertIsNone(c.pending_count(self.home / "old"))
+                self.assertEqual(self.load()["pending"], [])
             with patch.object(c, "company_revision", side_effect=OSError("unavailable")):
                 self.assertIsNone(c.pending_count(self.home / "old"))
 
@@ -157,11 +158,29 @@ class Recovery(unittest.TestCase):
             git.return_value = "b" * 40
             self.assertIsNone(c.current_revision(self.home))
 
-    def test_delivery_recovery(self):
+    def test_task_branch_withholds_delivery_on_resume_and_startup(self):
+        from tools.repo_knowledge import context
+        d = dict(destination="staff", intent="action", artifact="a"*64,
+                 grant="grant1", rules="rev1", outcome="passed")
+        self.save(delivery=d)
+        with patch.object(c, "official_revision", return_value=REV), \
+                patch.object(c.catalog, "git", return_value="b" * 40), \
+                patch.object(context, "resolve", return_value={}):
+            startup = context.startup(self.home, "prompt", "42", "buyer")
+            for result in (self.load(delivery=d), startup["recovery"]):
+                row, = result["pending"]
+                self.assertEqual(row["consequence"], NOTE["consequence"])
+                self.assertNotIn("delivery", row)
+                self.assertIn("revalidate delivery", result["problems"])
+
+    @patch.object(c.catalog, "git", return_value=REV)
+    def test_delivery_recovery(self, git):
         d = dict(destination="staff", intent="action", artifact="a"*64,
                  grant="grant1", rules="rev1", outcome="passed")
         self.save(delivery=d)
         self.assertIn("revalidate delivery", self.load()["problems"])
-        self.assertFalse(self.load(delivery=d)["problems"])
+        result = self.load(delivery=d)
+        self.assertFalse(result["problems"])
+        self.assertEqual(result["pending"][0]["delivery"], d)
         for key in d:
             self.assertTrue(self.load(delivery={**d, key: "changed"})["problems"])
