@@ -13,6 +13,7 @@ approved private storage; these records hold the scores, settings and decision.
 
 | Date | Record | Compared | Decision |
 |---|---|---|---|
+| 2026-12-17 | [Rule answer verification](2026-12-17-rule-answer-verification.md) | Claude and Codex, 50 questions twice, before and after fixes | Correct answers: Claude 78 to 99, Codex 87 to 98 of 100 |
 | 2026-12-17 | [Engineering knowledge trials](2026-12-17-engineering-knowledge.md) | Existing process, direct lookup and SQLite across four applications | Keep existing safeguards and direct primary sources. Incorrect rows prevent expansion. |
 | 2026-12-17 | [Engineering knowledge baseline](../../evals/bakeoffs/repo-knowledge/README.md) | Native clients, frozen synthetic tasks, separate evaluator | Stage 1 measurement only. Keep existing safeguards. |
 | 2026-12-17 | [Unprompted rule discovery](2026-12-17-unprompted-discovery.md) | Claude and Codex, two passes each | Claude 60/60, Codex 57/60, then 36/36 targeted after passage check |
