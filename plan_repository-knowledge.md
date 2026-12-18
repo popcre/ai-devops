@@ -18,16 +18,16 @@ company access checks on both hosts. Retain direct lookup and existing controls.
 
 The [independent trials](docs/bake-offs/2026-12-17-engineering-knowledge.md) found incorrect and missing rows. Keep the original safeguards and direct primary sources. The 270 original-wording trials produced 151 correct saved outputs, including independent corrections to review scoring. A separate application-template trial passed six of six. Seven public regressions preceded the private freeze. Exclude the Codex calibration group without global instructions. No replacement for existing safeguards has qualified.
 
-[Parent #3625](https://github.com/popcre/ai-devops/issues/3625) · [Session handoff](HANDOFF.d/2026-12-17T1734Z-edge-dev4-codex-repo-knowledge.md). Start with the first open row whose prerequisites have passed. Re-read downstream stages before each cut. The original design review is complete. Include the Stage 1 MG regression before freezing the baseline. Interim guards are [shared-db #7788](https://github.com/popcre/shared-db/pull/7788) and [toolkit #3624](https://github.com/popcre/ai-devops/pull/3624). Keep startup reminders until stage 5 proves equivalent coverage.
+[Parent #3625](https://github.com/popcre/ai-devops/issues/3625) · [Session handoff](HANDOFF.d/2026-12-17T2358Z-edge-dev4-codex-knowledge-trials.md). Start with the [failure breakdown](docs/bake-offs/2026-12-17-engineering-knowledge.md#what-the-nine-within-budget-misses-actually-measured) and verify disputed judgments before attributing failures. Re-read downstream stages before each cut. The original design review is complete. All seven public controls preceded the freeze. Do not redo that baseline. Interim guards are [shared-db #7788](https://github.com/popcre/shared-db/pull/7788) and [toolkit #3624](https://github.com/popcre/ai-devops/pull/3624). Keep startup reminders until stage 5 proves equivalent coverage.
 
 | Stage | Issue | Depends on | State on 2026-12-17 EST | Proof required |
 |---|---|---|---|---|
-| [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | Baseline measured, client coverage partial | §10 baseline suite and §9 acceptance record |
-| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | Company records and three application guides merged, Item Master pending | §10 catalog suite and §9 acceptance record |
-| [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | Two hosts recovered after forced compaction and termination, automatic coverage open | §10 capture suite and §9 acceptance record |
-| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | Direct lookup restored on two hosts, 13 of 15 paraphrases matched, index withheld | §10 retrieve suite and §9 acceptance record |
-| [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | Claude received primary links automatically, Codex inconsistent, production delivery open | §10 review suite and §9 acceptance record |
-| [6. Run cross-application trials and verify rollout and rollback](#stage-6) | [#3636](https://github.com/popcre/ai-devops/issues/3636) | 5 | Repeated trials found incorrect rows and false stops, expansion withheld | §10 pilot suite and §9 acceptance record |
+| [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | 🟡 Partial. Baseline measured, client coverage partial | §10 baseline suite and §9 acceptance record |
+| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | 🟡 Partial. Company records and three application guides merged, Item Master pending | §10 catalog suite and §9 acceptance record |
+| [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | 🟡 Partial. Two hosts recovered after forced compaction and termination, automatic coverage open | §10 capture suite and §9 acceptance record |
+| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | 🟡 Partial. Direct lookup restored on two hosts, 13 of 15 paraphrases matched, index withheld | §10 retrieve suite and §9 acceptance record |
+| [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | 🟡 Partial. Claude received primary links automatically, Codex inconsistent, production delivery open | §10 review suite and §9 acceptance record |
+| [6. Run cross-application trials and verify rollout and rollback](#stage-6) | [#3636](https://github.com/popcre/ai-devops/issues/3636) | 5 | 🟡 Partial. Repeated trials found incorrect rows and disputed holds, expansion withheld | §10 pilot suite and §9 acceptance record |
 
 ## 1. Ultimate goal
 
@@ -60,6 +60,12 @@ Build and evaluate a small per-repository guide, authoritative links, early lear
 **NOT in this plan** — modifying Oracle's employee-facing knowledge product, copying its data, creating a centralized private store, changing production tables, rewriting every historical document, bulk transcript mining, introducing an approval gate or assuming a new provider. No automated private memory sync. No blanket authority to publish business facts.
 
 ## 5. Starting state and evidence
+
+Updated December 17, 2026 EST. The supplemental check found no within-limit
+DesignFlow trial with all expected sections supplied at startup. Above the
+limit, two workbooks still dropped valid rows with all sections supplied.
+Keep the original scores and separate initial coverage, subsequent reading,
+missing files, missing rows and prose judgments. No new rollout qualified.
 
 Implementation evidence, 2026-12-17 EST. The [pilot register](evals/bakeoffs/repo-knowledge/README.md)
 records the independent baseline, retrieval comparison, actual reviewer outcomes and current exclusions.

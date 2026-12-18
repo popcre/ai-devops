@@ -79,9 +79,10 @@ simple before-and-after interpretation. Supplementary controls are separate.
 
 ## Supplementary direct source experiment
 
-Codex received the original company sections behind the direct links on
-the same rewritten tasks. A separate provider-disabled replay confirmed
-the complete text in the first request for all 15 distinct treatments.
+Codex received the material selected for each rewritten task. A separate
+provider-disabled replay confirmed that the first request contained the
+prepared text for all 15 treatments. Two treatments contained no expected
+sections. Replay establishes what was sent in that check, not agent use.
 Do not count supplied evidence as an independent source opening.
 
 | Added context | Trials | Correct output | Section supplied | Independently opened | Omitted rows | Unexpected rows |
@@ -95,8 +96,81 @@ For the 24 with complete excerpts these counts were 18, 20, 18 and 17.
 The 30 within-budget trials included two unmatched prompts repeated three times.
 One of three abstention controls passed. Median task time across the
 45 runs was 39.90 seconds, with 10,730,834 total input tokens. The complete
-sections still yielded omitted valid requests. Do not expand startup to
-include these excerpts by default.
+sections within budget did not cover merchandise groups. Do not expand
+startup to include these excerpts by default.
+
+### What the nine within-budget misses actually measured
+
+The evaluator joined all 45 saved judgments to the count of expected
+sections supplied at startup, grouped by application and byte limit.
+The original scores stand. Only aggregate counts belong here.
+
+| Scope | Expected sections supplied | Outputs passed | What failed |
+|---|---|---:|---|
+| PopCRM within limit | All | 9/9 | No output misses |
+| Oracle within limit | All | 5/9 | Four prose judgments |
+| PopDAM within limit | All | 3/6 | Three prose judgments |
+| DesignFlow within limit | None of three | 4/6 | One missing workbook accounts for both omitted rows. The other failure had the expected rows and header. |
+| DesignFlow above limit | All three | 7/15 | Two returned workbooks omitted one and two valid rows respectively. Three holds used disputed criteria. Three other failures had matching rows and headers. |
+
+All four passing DesignFlow attempts within the limit had recorded primary
+source exposure through independent lookup. One failing attempt also did.
+The missing workbook had no such evidence. Exposure alone cannot show
+comprehension. The complete within-limit subset contains **no DesignFlow
+attempts**. Its 17/24 cannot measure whether supplying the missing sections
+would have fixed those workbooks. The longer treatments used different
+tasks. Comparing their pass rates cannot isolate the effect of length.
+
+### Does opening a primary source predict a correct output?
+
+GLM proposed checking mismatches between access evidence and output.
+Cross-tabulating the 135 fresh Codex attempts gives the following counts.
+Each attempt counts once. A recorded read means at least one relevant
+passage was observed, without establishing that every needed section was
+read or applied. An absent record does not prove the agent lacked the rule.
+
+| Guidance | Read and passed | Read and missed | No read recorded and passed | No read recorded and missed |
+|---|---:|---:|---:|---:|
+| Existing process | 23 | 10 | 9 | 3 |
+| Direct pointers | 20 | 6 | 15 | 4 |
+| Indexed pointers | 19 | 8 | 12 | 6 |
+
+Of 24 misses with recorded reads, 17 involved merchandise groups.
+Conversely, 36 passes lacked a recorded read. The tasks differ in
+difficulty and agents choose when to open sources. These counts cannot
+show that reading causes errors or that using a source is unnecessary.
+
+### Three-way diagnosis, December 17, 2026 EST
+
+Codex, Claude CLI Opus 5.5 at low effort and GLM 5.4 at high effort
+examined the same public aggregates. Both advisers received the initial
+Codex hypothesis. This was a diagnostic discussion outside the blind trial.
+No scores changed.
+
+Claude withdrew its initial dismissal of matching after seeing the six
+empty selections. It ranked matching first for merchandise groups and
+suggested a matched replay. GLM prioritized execution and measurement
+after seeing that five of those six attempts independently opened source
+material. It recommended rechecking the disputed holds and row-matching
+failures against the application contract. The reviewers disagreed on rank.
+
+Codex concludes that both defects are real. A working link cannot rescue
+a topic that was never selected. A recorded passage cannot establish that
+all relevant rules were found, so GLM's proposed upper bound of one
+matching-related miss is unsupported. Likewise, four passes after independent
+lookup do not establish lenient grading. Provider failures explain missing
+coverage, not the incorrect rows in successfully returned workbooks.
+
+First recheck the three contested holds and three above-limit failures
+with matching rows against the actual template. Keep their original grades
+alongside any revised interpretation. Independently check the seven prose
+misses for negation, exceptions and unsupported assertions. To isolate
+selection, compare the same two unmatched requests in fresh sessions with
+and without the verified sections, holding client, inputs and scoring fixed.
+Keep over-limit material research-only. Compare the saved workbook against
+every eligible and excluded row, counting a missing file separately. A
+remaining omission with complete evidence warrants checking the final
+workbook before release. This analysis grants no delivery authority.
 
 ## Independent review and application controls
 
