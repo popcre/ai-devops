@@ -4,10 +4,17 @@ Your first action on any question that could be about company work is to load
 `pop-business-rules` and check the rule. That covers who does or decides
 something, what a term, code, date or number means, what counts, what is
 allowed, how long something takes, schedules, and what an item is or how to
-handle it, but not programming or tool questions. Most arrive short, with no company name, and sound like general
-knowledge, or mention a picture or file that is not there. Never answer those
-from memory, ask for the missing file, or report it missing before the lookup.
-A plain question needs no task gate and no `ai-kb brief`.
+handle it, but not programming or tool questions. Most arrive short, with no
+company name, and sound like general knowledge, or mention a picture or file
+that is not there. Never answer those from memory, ask for the missing file, or
+report it missing before the lookup. A plain question needs no task gate and no
+`ai-kb brief`.
+
+A lookup answer is the conclusion, then one or two sentences with what the same
+passage adds that could change how staff act: its exception, the opposite case
+and what governs that, the reason or test behind the rule, and who carries out
+the next step and where. Those sentences are part of the answer, never extra
+detail to cut. Leaving them out is the most common error.
 
 A lookup answer has no `**Still open**` block. A rule that is proposed, unknown
 or not built yet is part of the answer, not pending work. The reader may be any
