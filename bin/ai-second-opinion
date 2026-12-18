@@ -1399,8 +1399,7 @@ def main(argv):
         secrets = os.environ.get("AI_REVIEW_SIMPLE_SECRETS_DIR",
                                  os.path.expanduser("~/.config/ai-devops/secrets"))
         path = os.path.join(secrets, key_file)
-        if if_missing and (os.path.isfile(path) and os.path.getsize(path) > 0
-                           if route else ars.read_key(p)):
+        if if_missing and ars.read_key({"key_file": key_file} if route else p):
             if os.path.isfile(path) and not protect_key_store(secrets, path):
                 die(f"store-key: could not make the existing {p} key store owner-only.")
             print(f"{p}: key store already present")
@@ -1416,7 +1415,7 @@ def main(argv):
             r = subprocess.run([op, "read", OP_REFS[ref]], env=env, stdin=subprocess.DEVNULL,
                                capture_output=True, text=True, timeout=120)
             key = r.stdout.strip() if r.returncode == 0 else ""
-        if not key:
+        if not any(c.isalnum() for c in key):
             die(f"store-key: no key on stdin and none readable from 1Password for {p}.")
         if p == "glm":
             die("glm keys are stored by bin/setup-opencode-glm.sh; nothing written.")

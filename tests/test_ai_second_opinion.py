@@ -351,6 +351,19 @@ class SecondOpinion(unittest.TestCase):
         with open(p) as fh:
             self.assertEqual(fh.read(), "or-key\n")
 
+    def test_store_key_if_missing_replaces_a_junk_key_file(self):
+        p = os.path.join(self.env["AI_REVIEW_SIMPLE_SECRETS_DIR"], "openrouter-reviewer-key")
+        store = ("muse", "store-key", "--route", "muse-openrouter")
+        with open(p, "w") as fh:
+            fh.write("'\n")  # what 916 held (#3741)
+        r = self.run_tool("deepseek", "doctor", "--route", "deepseek-openrouter")
+        self.assertIn("key: MISSING", r.stdout)
+        self.assertNotEqual(self.run_tool(*store, stdin="'\n").returncode, 0)
+        r = self.run_tool(*store, "--if-missing", stdin="or-key\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(p) as fh:
+            self.assertEqual(fh.read(), "or-key\n")
+
     def test_shipped_ai_muse_shim_fails_closed_before_engine_or_session(self):
         shim = os.path.join(ROOT, "bin", "ai-muse" + (".cmd" if os.name == "nt" else ""))
         commands = (("doctor",), ("doctor", "--live"),
