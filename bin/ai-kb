@@ -70,14 +70,14 @@ def main():
         return
     if args.action in ("note", "reconcile", "resume"):
         if args.action == "resume":
-            revision = capture.current_revision(root)
+            revision = capture.official_revision(root)
             result = capture.resume(root, args.task, args.scope, revision)
         else:
             payload = json.load(sys.stdin, object_pairs_hook=catalog.unique)
             closing = payload.get("disposition") in ("transferred", "withdrawn")
             if closing != (args.action == "reconcile"):
                 raise ValueError("wrong recovery action")
-            if closing and (not payload.get("resolves") or payload.get("revision") != capture.current_revision(root)):
+            if closing and (not payload.get("resolves") or payload.get("revision") != capture.official_revision(root)):
                 raise ValueError("unverified resolution")
             result = capture.save(root, args.task, args.scope, args.session, payload)
         print(json.dumps(result))
