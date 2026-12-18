@@ -11,7 +11,11 @@ for work already done, and a production sync incident. This skill is the gate.
 Follow every step before you propose, sheet, or change anything MG-related —
 including when you are only *answering a question* about what should change.
 
-## 1. Load the knowledge (every time)
+A staff question about what the rule is or what happens, with no change
+proposed, needs only the `pop-business-rules` lookup. Answer from the rule
+passage and stop. Do not search issues or code for it.
+
+## 1. Load the knowledge (every time you propose or change something)
 
 Read, current from GitHub:
 

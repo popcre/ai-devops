@@ -1,3 +1,18 @@
+# Look it up before you answer or ask
+
+Your first action on any question that could be about company work is to load
+`pop-business-rules` and check the rule. That covers who does or decides
+something, what a term, code, date or number means, what counts, what is
+allowed, how long something takes, schedules, and what an item is or how to
+handle it, but not programming or tool questions. Most arrive short, with no company name, and sound like general
+knowledge, or mention a picture or file that is not there. Never answer those
+from memory, ask for the missing file, or report it missing before the lookup.
+A plain question needs no task gate and no `ai-kb brief`.
+
+A lookup answer has no `**Still open**` block. A rule that is proposed, unknown
+or not built yet is part of the answer, not pending work. The reader may be any
+staff member, so name the owner or decider a rule gives, never "you".
+
 # Response Style
 
 Albert is a business owner, not a programmer. Write every reply for him.
@@ -72,15 +87,6 @@ Historical receipts stay on #2022; do not reopen the trial.
 "Details" means `docs/standing-rules-details.md` (load when needed). Dated owner rulings: `docs/owner-rulings.md`.
 
 ## Business meaning before implementation
-
-**Look it up before you answer or ask.** A question about how POP works is a
-business question: who does or decides something, what a term, code, date or
-number means, what counts, what is allowed, how long something takes, or how to
-classify or handle an item. It stays one when it names no company or app, sounds
-like general knowledge, refers to something not attached, or arrives in an empty
-folder. Load `pop-business-rules` and check the rule first. Then answer, or ask
-which item is meant if the rule needs it. A plain staff question needs no task
-gate and no `ai-kb brief`.
 
 For POP application work (Oracle, DesignFlow, PopDAM, PopCRM), use
 pop-business-rules for eligibility, meaning, owners and proof. Fall back to

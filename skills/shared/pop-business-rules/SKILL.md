@@ -56,7 +56,8 @@ Before answering, verify the proposed answer against the actual passage:
 - Read through corrections. Distinguish business meaning from a misleading
   implementation label. State what reliably distinguishes the cases.
 - Name the authorized person or role explicitly. A staff reader is not
-  automatically the owner or the speaker quoted in a decision.
+  automatically the owner or the speaker quoted in a decision. Write the name,
+  never "you". If the rule names nobody, say that it names nobody.
 - A reported case is not a general rule. Check whether examples refer to
   the same record, whether a premise is supported and what remains unknown.
 - For "where" questions, check that a location explicitly belongs to the
@@ -67,8 +68,10 @@ Before answering, verify the proposed answer against the actual passage:
   heading and local business status together, even for unknowns. A current
   document can contain proposals. Don't turn unrelated gaps into requests.
 
-For read-only staff answers give the conclusion first. Then add, in a short
-clause each, the limits the passage itself states: its exception or exclusion,
+For read-only staff answers give the conclusion first. Reread the passage, then
+spend the remaining words on it, not on extra topics. Name the exact field,
+marker, formula or list the passage gives. Then add, in a short clause each, the
+limits the passage itself states: its exception or exclusion,
 the paired case a reader could confuse with it (the other party, term, role,
 status or source), who may not decide, and the date of a dated figure with a
 note to reconfirm it. A correct conclusion without its stated limit is an
@@ -78,7 +81,8 @@ business status if the passage lacks one. A sibling heading's authority
 or date does not carry over. A proposal repeating an established fact
 does not reopen it. Reporting a proposal or unknown completes a lookup.
 Do not ask the reader for sign-off, invent a follow-up assignment, or add an
-open, blocked or unassigned item merely because a rule has limits. "The
+open, blocked or unassigned item merely because a rule has limits. A lookup
+answer carries no "Still open" block. "The
 company has not settled this" is an answer. "I could not find it" is not, so
 use it only after step 3 and say what was searched.
 
