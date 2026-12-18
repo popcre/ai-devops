@@ -66,6 +66,25 @@ class Recovery(unittest.TestCase):
         self.assertNotIn(NOTE["consequence"], json.dumps(stale))
         self.assertEqual(self.load()["pending"][0]["consequence"], NOTE["consequence"])
 
+    def test_company_access_and_revision_are_required_even_for_app_labels(self):
+        from tools.repo_knowledge import context
+        with patch.object(context, "APPS", {"app"}), patch.object(context, "company_root"), \
+                patch.object(context, "official_head", return_value=("c"*40, "company")) as head:
+            event = self.save()
+            self.assertEqual(self.load()["pending"][0]["consequence"], NOTE["consequence"])
+            head.side_effect = PermissionError()
+            self.assertEqual(self.load()["pending"], [{"id": event["event"]}])
+            with self.assertRaises(ValueError):
+                self.save(disposition="withdrawn", resolves=[event["event"]])
+            offline = self.save()
+            head.side_effect = None
+            head.return_value = ("d"*40, "company")
+            self.assertNotIn(NOTE["consequence"], json.dumps(self.load()))
+            head.return_value = ("c"*40, "company")
+            rows = {r["id"]: r for r in self.load()["pending"]}
+            self.assertEqual(rows[event["event"]]["consequence"], NOTE["consequence"])
+            self.assertEqual(rows[offline["event"]], {"id": offline["event"]})
+
     def test_delivery_recovery(self):
         d = dict(destination="staff", intent="action", artifact="a"*64,
                  grant="grant1", rules="rev1", outcome="passed")

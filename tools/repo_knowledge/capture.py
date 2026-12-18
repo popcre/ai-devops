@@ -43,6 +43,17 @@ def current_revision(root):
     return None
 
 
+def company_revision(root, project):
+    # An application note can include company material regardless of its label.
+    from tools.repo_knowledge import context
+    if project not in context.APPS:
+        return None
+    try:
+        return context.official_head(context.company_root(root), "shared-db")[0]
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return ""
+
+
 def private_dir(project, task):
     if not all(TOKEN.fullmatch(s) for s in (project, task)):
         raise ValueError("invalid recovery identity")
@@ -110,7 +121,10 @@ def save(root, task, scope, session, payload):
         previous = read(folder / (event + ".json"))
         if previous["scope"] != scope or previous["decision"] != payload["decision"]:
             raise ValueError("mismatched resolution")
-    row = dict(payload, id=uuid.uuid4().hex, principal=principal(), task=task, project=project,
+    company = company_revision(root, project)
+    if company == "" and resolves:
+        raise ValueError("unverified company authority")
+    row = dict(payload, company_revision=company, id=uuid.uuid4().hex, principal=principal(), task=task, project=project,
                session=session, scope=scope, time=datetime.now(timezone.utc).isoformat(),
                worktree=sha(os.fsencode(root.resolve())), branch=sha(catalog.git(root, "branch", "--show-current").encode()))
     target = folder / (row["id"] + ".json")
@@ -131,14 +145,20 @@ def resume(root, task, scope, revision, delivery=None):
     folder = private_dir(project, task)
     rows = [read(p) for p in folder.glob("*.json")]
     rows = [r for r in rows if r["scope"] == scope]
+    company = company_revision(root, project) if rows else None
+
+    def current(row):
+        return (row["revision"] == revision and company != ""
+                and row.get("company_revision") == company)
+
     closed = {i for row in rows if row["disposition"] in ("transferred", "withdrawn")
-              and row["revision"] == revision for i in row.get("resolves", [])}
+              and current(row) for i in row.get("resolves", [])}
     pending = [r for r in rows if r["id"] not in closed and r["disposition"] in ("pending", "disputed")]
     problems = set()
     variants = {}
     for row in pending:
         variants.setdefault(row["decision"], set()).add(row["consequence"])
-        if row["revision"] != revision:
+        if not current(row):
             problems.add("stale")
         if row["disposition"] == "disputed":
             problems.add("disputed")
@@ -150,7 +170,6 @@ def resume(root, task, scope, revision, delivery=None):
         problems.add("interrupted write")
     # Preserve stale events for reconciliation, without disclosing their old
     # instructions or delivery evidence as usable session context.
-    pending = [r if r["revision"] == revision else
-               {key: r[key] for key in ("id", "decision", "revision")} for r in pending]
+    pending = [r if current(r) else {"id": r["id"]} for r in pending]
     return {"status": "incomplete" if problems else "local", "problems": sorted(problems),
             "pending": sorted(pending, key=lambda r: r["id"])}
