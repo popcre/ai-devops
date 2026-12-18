@@ -1,6 +1,6 @@
 ---
 name: pop-business-rules
-description: Use first for everyday staff questions, including short or ambiguous ones without a company or app name. Prefer POP evidence to generic industry answers about licensing contracts, guarantees, royalties and likeness rights, brands, pricing, customers, merchandise, product codes, customs classification (HTS), freight terms (FOB), delivery evidence, orders, dates, inventory, approvals, samples, process owners, email, file dates and asset management. Includes requests to locate terms or figures even when no contract is attached. Also use for POP features, reports, eligibility, field meaning, counts, fixes, imports, exports, audits and rule changes in Oracle, DesignFlow, PopDAM and PopCRM. Excludes unrelated legal advice, programming and deployment conventions.
+description: Use first for everyday staff questions, including short or ambiguous ones without a company or app name, ones that sound like general knowledge, and ones about an item, picture, line or file that is not attached. Prefer POP evidence to generic industry answers about licensing contracts, guarantees, royalties and likeness rights, brands, pricing, customers, merchandise, product codes, customs classification (HTS), freight terms (FOB), delivery evidence, orders, dates, inventory, approvals, samples, transit times, schedules and stage lists, how to classify or handle an item, process owners, email, file dates and asset management. Includes requests to locate terms or figures even when no contract is attached. Also use for POP features, reports, eligibility, field meaning, counts, fixes, imports, exports, audits and rule changes in Oracle, DesignFlow, PopDAM and PopCRM. Excludes unrelated legal advice, programming and deployment conventions.
 ---
 
 # POP Business Rules
@@ -10,35 +10,46 @@ The Skill is the procedure. The rules themselves live only in the canonical
 
 ## Start here
 
-For a staff question, first search the task map inside the current canonical
-library. With file tools, use Grep on that file alone, then Grep for the
-exact linked heading and its neighbors and Read just the relevant line range.
-The map locates the passage. Before citing it or requesting more information,
-read the linked topic itself and verify the sentence supporting your answer.
-If that read fails or returns nothing, resolve the filename beside the map
-and retry with a simple text search in that file before declaring it missing.
-For example, in PowerShell use `Select-String -LiteralPath $topic -SimpleMatch
--Pattern $heading -Context 2,12` on one line with the actual path and heading.
-Respect access restrictions. Do not infer a rule from a failed command.
-For a location question, report the most specific authorized file or table
-the passage names, even when the record or value is unknown.
-Include the parent status, corrections and exceptions. Avoid broad searches
-across the workspace. Use the shell examples below only when available.
-Even if a short question sounds like a request about one record or file,
-search the map for its business meaning before asking for identifiers.
-A directory listing cannot establish that the library has no answer.
-Give the general rule first if it resolves the question.
-For a business term that also has an industry definition, check the
-company's usage before answering. For a missing agreement, distinguish
-finding its authorized source from reading a particular value. Check the
-data-location pointers before requesting the agreement from the reader.
+A staff question needs only a lookup: no task gate, `ai-kb brief`, branch check
+or repository instructions. An empty folder or a missing attachment is normal
+and never a reason to stop or to ask which file is meant before looking.
+
+1. **Open the library by exact path.** Try
+   `../shared-db/docs/business-rules/application-map.md` from the current
+   folder, then `shared-db` directly under this computer's repositories folder
+   (the parent of any known checkout). Use the file tool on that exact path.
+   Do not glob or list the parent folder: it is large and times out, and a
+   refused listing or shell command does not mean the library is absent. If
+   neither path opens, read the canonical copy with
+   `gh api repos/popcre/shared-db/contents/docs/business-rules/application-map.md -H "Accept: application/vnd.github.raw"`.
+2. **Search the map** for the staff wording and one or two synonyms. Match the
+   decision being asked, not only a name in the question. A licensor, customer
+   or factory name can belong to several topics.
+3. **No clear row? Search the topics.** Grep the `business-rules` folder itself,
+   case-insensitive, for the distinctive words and synonyms. Many settled rules
+   are single bullets inside a long section. Do this before saying the library
+   has no answer.
+4. **Read the linked passage**, with its parent status, corrections, exceptions
+   and neighboring bullets, and find the sentence that supports the answer. If
+   a read fails, retry with a simple text search in that file. In PowerShell:
+   `Select-String -LiteralPath $topic -SimpleMatch -Pattern $heading -Context 2,12`.
+
+The map and a search snippet only locate the passage. Never answer from them,
+from general knowledge, or from a failed command. Respect access restrictions.
+Give the general rule first when it resolves the question, then ask for a
+specific item only if the rule needs one. Prefer the company's usage over an
+industry definition. For a location question, report the most specific
+authorized file or table the passage names, even when the value is unknown. For
+a missing agreement, finding its authorized source differs from reading a value.
 
 Before answering, verify the proposed answer against the actual passage:
 
 - For a count, reconstruct each filter in order. Check which rows **remain**
   versus how many were removed. Test one inclusion and one exclusion against
   the wording. Give the method when asked how. Never present a dated example
-  as a live result or repeat individual records.
+  as a live result or repeat individual records. For any method or formula,
+  give every step and condition the passage lists. "Apply the filters" is not
+  a method.
 - For comparisons, identify what each side measures and under which
   conditions they coincide or differ. Keep separate transactions separate.
   Check for an open question before giving a categorical answer or estimate.
@@ -56,14 +67,20 @@ Before answering, verify the proposed answer against the actual passage:
   heading and local business status together, even for unknowns. A current
   document can contain proposals. Don't turn unrelated gaps into requests.
 
-For read-only staff answers give the conclusion and any condition that
-changes it, then a short source line in this form:
+For read-only staff answers give the conclusion first. Then add, in a short
+clause each, the limits the passage itself states: its exception or exclusion,
+the paired case a reader could confuse with it (the other party, term, role,
+status or source), who may not decide, and the date of a dated figure with a
+note to reconfirm it. A correct conclusion without its stated limit is an
+incomplete answer. End with a short source line in this form:
 `topic.md → exact heading (business status)`. Check the topic's opening
 business status if the passage lacks one. A sibling heading's authority
 or date does not carry over. A proposal repeating an established fact
 does not reopen it. Reporting a proposal or unknown completes a lookup.
-Do not ask the reader for sign-off, invent a follow-up assignment or
-report work as blocked merely because a rule has limits.
+Do not ask the reader for sign-off, invent a follow-up assignment, or add an
+open, blocked or unassigned item merely because a rule has limits. "The
+company has not settled this" is an answer. "I could not find it" is not, so
+use it only after step 3 and say what was searched.
 
 For repository knowledge capture, recovery or retrieval work, read the [pilot STATUS](https://github.com/popcre/ai-devops/blob/main/plan_repository-knowledge.md) first. Do not re-plan.
 

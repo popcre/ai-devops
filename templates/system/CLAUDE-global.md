@@ -73,6 +73,15 @@ Historical receipts stay on #2022; do not reopen the trial.
 
 ## Business meaning before implementation
 
+**Look it up before you answer or ask.** A question about how POP works is a
+business question: who does or decides something, what a term, code, date or
+number means, what counts, what is allowed, how long something takes, or how to
+classify or handle an item. It stays one when it names no company or app, sounds
+like general knowledge, refers to something not attached, or arrives in an empty
+folder. Load `pop-business-rules` and check the rule first. Then answer, or ask
+which item is meant if the rule needs it. A plain staff question needs no task
+gate and no `ai-kb brief`.
+
 For POP application work (Oracle, DesignFlow, PopDAM, PopCRM), use
 pop-business-rules for eligibility, meaning, owners and proof. Fall back to
 popcre/shared-db main at docs/business-rules/application-map.md. Verify the
