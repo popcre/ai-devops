@@ -26,9 +26,23 @@ class Retrieval(unittest.TestCase):
         self.assertEqual(result["mode"], "primary-sources")
         self.assertEqual({r["section"] for r in result["decisions"]},
                          {r["source"] for r in rows})
+        self.assertEqual({(r["id"], r["kind"], r["scope"]) for r in result["decisions"]},
+                         {(r["id"], r["kind"], r["scope"]) for r in rows})
+        self.assertIn("unverified/hold", result["required"])
         self.assertNotIn("includes", json.dumps(result))
         self.assertEqual(retrieve.source_lookup(rows, "portal", budget=64)["decisions"], [])
         self.assertFalse(retrieve.source_lookup(rows, "unrelated")["decisions"])
+
+    def test_relative_path_binding_hints_match_across_separators(self):
+        mg = decision('mg-tree', ['ancestry rules'], scope='mg-ancestry',
+                      bindings=['product_type.service.js'])
+        mg['id'] = 'designflow-item-master.mg-ancestry'
+        rows = [*self.rows, mg]
+        for hint in ('app/services/product_type.service.js',
+                     r'.\app\services\product_type.service.js',
+                     'product_type.service.js'):
+            with self.subTest(hint=hint):
+                self.paired('update validation helper', [mg['id']], rows=rows, hints=[hint])
 
     def setUp(self):
         self.buyer = decision('buyer', ['buyer eligible'], bindings=['crmContactFilter'])
@@ -37,9 +51,10 @@ class Retrieval(unittest.TestCase):
                                exception_to=[self.license['id']])
         self.rows = [self.buyer, self.license, self.portal]
 
-    def paired(self, query, expected, *, rows=None, hints=(), budget=6144):
+    def paired(self, query, expected, *, rows=None, hints=(), budget=6144, project=None):
         rows = self.rows if rows is None else rows
-        results = [retrieve.select(rows, query, hints, engine, budget) for engine in ('direct', 'sqlite')]
+        results = [retrieve.select(rows, query, hints, engine, budget, project=project)
+                   for engine in ('direct', 'sqlite')]
         for result in results:
             self.assertEqual([row['id'] for row in result['decisions']], expected)
         self.assertEqual({k: v for k, v in results[0].items() if k != 'engine'},
@@ -101,3 +116,36 @@ class Retrieval(unittest.TestCase):
             self.skipTest(f'FTS5 unavailable: {error}')
         direct, indexed = self.paired('approval portal', [self.license['id'], self.portal['id']])
         self.assertEqual((direct['engine'], indexed['engine']), ('direct', 'sqlite'))
+
+    def test_verified_item_master_indirect_merchandise_group_retrieval(self):
+        mg = decision('mg-tree', ['ancestry rules'], scope='mg-ancestry')
+        mg['id'] = 'designflow-item-master.mg-ancestry'
+        related = decision('mg-intake', ['intake rules'], scope='merchandise-group-intake')
+        related['id'] = 'designflow-item-master.mg-intake'
+        rows = [*self.rows, mg, related]
+        prompts = (
+            'inventory status valid and invalid entries in staging spreadsheet',
+            'catalog desk codebook review and additions queue',
+        )
+        expected = [mg['id'], related['id']]
+        for prompt in prompts:
+            with self.subTest(prompt=prompt):
+                self.paired(prompt, expected, rows=rows, project='designflow-item-master')
+                source = retrieve.source_lookup(rows, prompt, project='designflow-item-master')
+                self.assertEqual({row['id'] for row in source['decisions']}, set(expected))
+                for project in (None, 'popcrm-web'):
+                    results = [retrieve.select(rows, prompt, engine=engine, project=project)
+                               for engine in ('direct', 'sqlite')]
+                    for result in results:
+                        self.assertFalse({mg['id'], related['id']} &
+                                         {row['id'] for row in result['decisions']})
+                    self.assertEqual({k: v for k, v in results[0].items() if k != 'engine'},
+                                     {k: v for k, v in results[1].items() if k != 'engine'})
+
+        for prompt in ('fix eslint warning in logger.js', 'increase pool timeout',
+                       'update readme formatting'):
+            for engine in ('direct', 'sqlite'):
+                result = retrieve.select(rows, prompt, engine=engine,
+                                         project='designflow-item-master')
+                self.assertFalse({mg['id'], related['id']} &
+                                 {row['id'] for row in result['decisions']})

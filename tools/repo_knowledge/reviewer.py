@@ -23,6 +23,8 @@ def prepare(repo, task, hints=()):
             return None
         packet["application_revision"] = app_revision
         data = json.dumps(packet, ensure_ascii=False, sort_keys=True).encode()
+        if len(data) > 12288:
+            return None
         if not boundary.scan_payload(data):
             return None
         return data

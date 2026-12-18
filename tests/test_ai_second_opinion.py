@@ -231,6 +231,17 @@ class SecondOpinion(unittest.TestCase):
         self.assertIn("+two", prompt)
         self.assertIn("VERDICT: APPROVE", prompt)
 
+    def test_review_flags_missing_authority_when_knowledge_map_present(self):
+        with open(os.path.join(self.state, "mode"), "w") as fh:
+            fh.write("verdict")
+        os.makedirs(os.path.join(self.repo, "docs"), exist_ok=True)
+        with open(os.path.join(self.repo, "docs", "knowledge-map.md"), "w", encoding="utf-8") as fh:
+            fh.write("# Knowledge map\n")
+        r = self.run_tool("glm", "review", "--base", "HEAD", B("Is this change correct?"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        prompt = self.calls()[0]["prompt"]
+        self.assertIn("Verify authority separately. Flag missing access.", prompt)
+
     def test_implement_returns_diff_and_leaves_checkout(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("write")

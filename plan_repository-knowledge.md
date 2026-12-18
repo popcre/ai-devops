@@ -11,23 +11,34 @@ Help a new agent make the same correct business decision as an experienced colle
 
 ## STATUS
 
-The fresh-wording comparison produced 148 correct saved outputs in 249 attempts,
-including 14 invalid attempts. Provider limits prevented 21 planned starts.
-Neither cohort met the critical-miss standard. Release d59619b7 repaired
-company access checks on both hosts. Retain direct lookup and existing controls.
+Updated December 18, 2026 EST. All 17 supplementary misses were adjudicated
+with original frozen scores preserved; an 18-run matched DesignFlow replay
+resolved the Claude-versus-GLM disagreement (both matching and execution/rule
+checks matter); and the 21 unstarted Antigravity paraphrase assignments ran in
+a separate continuation (`10/21` frozen pass; `16/21` semantically correct on
+PopCRM/Oracle/PopDAM; index still showed no gain over direct lookup). Retain
+direct lookup and all existing startup safeguards.
 
-The [independent trials](docs/bake-offs/2026-12-17-engineering-knowledge.md) found incorrect and missing rows. Keep the original safeguards and direct primary sources. The 270 original-wording trials produced 151 correct saved outputs, including independent corrections to review scoring. A separate application-template trial passed six of six. Seven public regressions preceded the private freeze. Exclude the Codex calibration group without global instructions. No replacement for existing safeguards has qualified.
+Toolkit fixes closed indirect DesignFlow matching (`15/15` paraphrases within
+3,054 bytes, `0/5` negative false positives), `ai-second-opinion review` packet
+wiring, opaque pending-recovery notices preserving `d59619b7`, Windows Git Bash
+scanner lookup and stale-checkout reporting across Windows and Ubuntu. Local
+Item Master commits through `93bf8375` passed 18/18 real-XLSX tests and 7/7
+live read-only dual-source checks, but remain unshipped while the shared
+sandbox carries 14 unrelated files from `#441`. No replacement for existing
+safeguards has qualified; live application proof stays open until `#446` and
+CRM `#91` land and a refreshed blind suite passes with zero critical misses.
 
-[Parent #3625](https://github.com/popcre/ai-devops/issues/3625) · [Session handoff](HANDOFF.d/2026-12-17T2358Z-edge-dev4-codex-knowledge-trials.md). Start with the [failure breakdown](docs/bake-offs/2026-12-17-engineering-knowledge.md#what-the-nine-within-budget-misses-actually-measured) and verify disputed judgments before attributing failures. Re-read downstream stages before each cut. The original design review is complete. All seven public controls preceded the freeze. Do not redo that baseline. Interim guards are [shared-db #7788](https://github.com/popcre/shared-db/pull/7788) and [toolkit #3624](https://github.com/popcre/ai-devops/pull/3624). Keep startup reminders until stage 5 proves equivalent coverage.
+[Parent #3625](https://github.com/popcre/ai-devops/issues/3625) · [Session handoff](HANDOFF.d/2026-12-17T2358Z-edge-dev4-codex-knowledge-trials.md). See the [bake-off adjudication and continuation report](docs/bake-offs/2026-12-17-engineering-knowledge.md) and [baseline register](evals/bakeoffs/repo-knowledge/README.md). Interim guards are [shared-db #7788](https://github.com/popcre/shared-db/pull/7788) and [toolkit #3624](https://github.com/popcre/ai-devops/pull/3624). Keep startup reminders until stage 5 proves equivalent coverage.
 
-| Stage | Issue | Depends on | State on 2026-12-17 EST | Proof required |
+| Stage | Issue | Depends on | State on 2026-12-18 EST | Proof required |
 |---|---|---|---|---|
-| [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | 🟡 Partial. Baseline measured, client coverage partial | §10 baseline suite and §9 acceptance record |
-| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | 🟡 Partial. Company records and three application guides merged, Item Master pending | §10 catalog suite and §9 acceptance record |
-| [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | 🟡 Partial. Two hosts recovered after forced compaction and termination, automatic coverage open | §10 capture suite and §9 acceptance record |
-| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | 🟡 Partial. Direct lookup restored on two hosts, 13 of 15 paraphrases matched, index withheld | §10 retrieve suite and §9 acceptance record |
-| [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | 🟡 Partial. Claude received primary links automatically, Codex inconsistent, production delivery open | §10 review suite and §9 acceptance record |
-| [6. Run cross-application trials and verify rollout and rollback](#stage-6) | [#3636](https://github.com/popcre/ai-devops/issues/3636) | 5 | 🟡 Partial. Repeated trials found incorrect rows and disputed holds, expansion withheld | §10 pilot suite and §9 acceptance record |
+| [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | 🟡 Partial. Original baseline, paraphrase cohort, 17-miss adjudication and 21-run Antigravity continuation archived; Windows/Claude native coverage partial | §10 baseline suite and §9 acceptance record |
+| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | 🟡 Partial. Company records and 3 app guides merged; Item Master `93bf8375` passed 7/7 live read-only dual-source checks, sandbox held by `#441` | §10 catalog suite and §9 acceptance record |
+| [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | 🟡 Partial. Local recovery, `d59619b7` company pinning and opaque pending-note startup notice verified; hookless clients and cross-host recovery open | §10 capture suite and §9 acceptance record |
+| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | 🟢 Verified (direct). Direct lookup restored on both hosts, `15/15` paraphrases matched (`0/5` negative false positives), SQLite rejected | §10 retrieve suite and §9 acceptance record |
+| [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | 🟡 Partial. Independent reviewer packet wired into `review`/`new`/`ask`; Claude hook automatic; Codex/Antigravity cooperative-only; live receiver interception awaits `#446` and CRM `#91` | §10 review suite and §9 acceptance record |
+| [6. Run cross-application trials and verify rollout and rollback](#stage-6) | [#3636](https://github.com/popcre/ai-devops/issues/3636) | 5 | 🟡 Partial. Matched replay, 21-run continuation and rollback verified; expansion withheld pending `#446`, `#91` and zero-critical-miss refreshed blind suite | §10 pilot suite and §9 acceptance record |
 
 ## 1. Ultimate goal
 

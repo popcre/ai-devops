@@ -23,9 +23,36 @@ class IndependentReview(unittest.TestCase):
                 with patch.object(context, "supported", return_value=False):
                     self.assertIsNone(context.prompt_context(root, event))
                 lookup.assert_not_called()
-                result = context.prompt_context(root, event)
+                with patch.object(context.capture, "pending_count", return_value=1):
+                    result = context.prompt_context(root, event)
                 lookup.assert_called_once_with(root, event["prompt"])
+                self.assertIn("Pending private recovery notes exist for this project; run ai-kb resume.", result)
                 self.assertNotIn("private buyer example", result)
+                for count in (0, None):
+                    with patch.object(context.capture, "pending_count", return_value=count):
+                        result = context.prompt_context(root, event)
+                        self.assertNotIn("Pending private recovery notes", result)
+
+    def test_stale_local_revision_is_incomplete_without_reading_stale_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            head = "a" * 40
+
+            def absent_commit(command, **kwargs):
+                self.assertIn("cat-file", command)
+                self.assertIn(f"{head}^{{commit}}", command)
+                self.assertEqual(kwargs["timeout"], 15)
+                return type("Result", (), {"returncode": 1})()
+
+            with patch.object(catalog, "identity", return_value=("popcrm-web", "app")), \
+                    patch.object(context, "official_head", return_value=(head, "app")), \
+                    patch.object(context.subprocess, "run", side_effect=absent_commit), \
+                    patch.object(catalog, "source_records") as source_records:
+                result = context.resolve(root, "buyer export")
+            self.assertEqual(result["status"], "incomplete")
+            self.assertEqual(result["decisions"], [])
+            self.assertIn("Fetch the repository", result["questions"][0])
+            source_records.assert_not_called()
 
     def test_independent_discovery(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -66,6 +93,28 @@ class IndependentReview(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     reviewer.install(work, packet)
                 (work / ".ai-kb-review/evidence.txt").chmod(0o600)
+
+    def test_final_reviewer_packet_budget_includes_application_revision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            packet = {"status": "matched", "padding": ""}
+            while len(json.dumps(packet, ensure_ascii=False, sort_keys=True).encode()) < 12250:
+                packet["padding"] += "x"
+            padding = packet["padding"]
+            before = len(json.dumps(packet, ensure_ascii=False, sort_keys=True).encode())
+            packet["application_revision"] = "a" * 40
+            after = len(json.dumps(packet, ensure_ascii=False, sort_keys=True).encode())
+            self.assertLess(before, 12288)
+            self.assertGreater(after, 12288)
+            with patch.object(catalog, "identity", return_value=("popcrm-web", "")), \
+                    patch.object(context, "official_head", return_value=("a" * 40, "app")), \
+                    patch.object(context, "official", return_value=[]), \
+                    patch.object(context, "company_root", return_value=root), \
+                    patch.object(reviewer.context.retrieve, "select", return_value={
+                        "status": "matched", "padding": padding}), \
+                    patch.object(reviewer.boundary, "scan_payload") as scan:
+                self.assertIsNone(reviewer.prepare(root, "buyer"))
+                scan.assert_not_called()
 
     def test_final_payload(self):
         with tempfile.TemporaryDirectory() as temp:

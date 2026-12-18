@@ -20,7 +20,7 @@ Fresh sessions must discover and apply relevant decisions, recover protected wor
 
 ## 3. Verified state
 
-Start with [STATUS and the six issues](https://github.com/popcre/ai-devops/blob/main/plan_repository-knowledge.md#status). The [managed release](https://github.com/popcre/ai-devops/pull/3687) reached Windows and Ubuntu. The [application register](https://github.com/popcre/ai-devops/blob/main/evals/bakeoffs/repo-knowledge/README.md) distinguishes authenticated checks from simulations. The [comparison](https://github.com/popcre/ai-devops/blob/main/docs/bake-offs/2026-12-17-engineering-knowledge.md) records independent judgments, failures and custody. No widening qualified.
+Start with [STATUS and the six issues](https://github.com/popcre/ai-devops/blob/main/plan_repository-knowledge.md#status). All 17 canonical supplementary misses were independently adjudicated (original frozen scores preserved), an 18-run matched DesignFlow replay resolved Claude vs GLM, and the 21 previously unstarted Antigravity paraphrase assignments completed in a separate continuation cohort (`10/21` frozen pass; `0` rate limits; original archive `4c8f4d9252539a28` untouched; supplement archive `192e5cc85da40737`). Toolkit fixes landed and passed cross-OS verification (Windows PowerShell + Git Bash + Ubuntu) covering 15/15 paraphrase matching, `ai-second-opinion review` independent packet wiring, opaque pending-recovery startup notices preserving `d59619b7`, Windows Git Bash scanner lookup and stale-checkout reporting. No widening qualified yet.
 
 ## 4. Failed approaches
 
@@ -30,14 +30,14 @@ Do not use the early Codex calibration without mandatory instructions. A prompt 
 
 ## 5. Findings
 
-The [CRM importer](https://github.com/u2giants/popcrm-web/issues/91#issuecomment-7824940278) rejected an excluded row before confirmation. No live save or atomic server-side recheck was demonstrated. [Item Master](https://github.com/popcre/designflow-item-master/issues/446#issuecomment-7824831873) has local work through 93bf8375 on edge-dev4. Verify the five commits starting at 1f76698a before reuse. Never push unrelated sandbox changes. PopDAM filters were verified live. Oracle line evidence remains synthetic.
+The [CRM importer](https://github.com/u2giants/popcrm-web/issues/91#issuecomment-7824940278) rejected an excluded row before confirmation. No live save or atomic server-side recheck was demonstrated. [Item Master](https://github.com/popcre/designflow-item-master/issues/446#issuecomment-7824831873) has five local commits through `93bf8375` on edge-dev4 (`18/18` real-XLSX unit tests and `7/7` read-only live dual-source checks against `dflow_prod` + ColdLion passed). Keep it unshipped until the shared sandbox clears 14 unrelated `#441` files. Never push unrelated sandbox changes. PopDAM filters were verified live. Oracle line evidence remains synthetic.
 
 ## 6. Execution order and gates
 
-1. Follow the [existing acceptance steps](https://github.com/popcre/ai-devops/blob/main/plan_repository-knowledge.md#9-execution) in order. Recheck client isolation and trusted startup on each target. Keep unsupported routes outside enforcement claims.
-2. Recheck the Item Master release diff and gatekeeper, independent authority access and the shared cutover hold. Exercise permitted and rejected workbooks through the actual receiver when isolated release is possible.
-3. Verify automatic recovery, primary access and final attachment, recipient and message binding at the action boundary. Use independent fresh tasks and reviewers, including valid controls. Count false stops and omitted valid rows.
-4. Apply [rollback and acceptance](https://github.com/popcre/ai-devops/blob/main/plan_repository-knowledge.md#13-completion-and-rollback) before expansion. Keep each live proof open until earned.
+1. When `designflow-item-master` `#441` clears `sandbox-albert`, ship the five preserved `#446` commits (`1f76698a..93bf8375`) through the normal PR and gatekeeper flow, then verify live workbook interception in sandbox.
+2. Complete [CRM #91](https://github.com/u2giants/popcrm-web/issues/91) atomic server-side buyer eligibility recheck and verify live save/reject behavior.
+3. Freeze a versioned blind evaluation refresh separating real-template DesignFlow inputs from synthetic-taxonomy conflicts and fixing brittle prose regexes (preserving the original `ded2d8c7` and `db225092` digests untouched), then prove zero critical misses across supported clients before widening or retiring interim guards.
+4. Keep cooperative-only clients (Codex/Antigravity without Stop-hook interception) outside enforcement claims until verified, and keep each `- [ ] live proof` open until earned.
 
 ## 7. Constraints
 

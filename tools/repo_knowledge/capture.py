@@ -54,14 +54,29 @@ def company_revision(root, project):
         return ""
 
 
-def private_dir(project, task):
-    if not all(TOKEN.fullmatch(s) for s in (project, task)):
-        raise ValueError("invalid recovery identity")
+def private_base():
     home = Path(os.environ["LOCALAPPDATA"]) if os.name == "nt" else Path.home() / ".local/state"
     base = home / "pop-engineering-knowledge"
     if any(p.is_symlink() or (p / ".git").exists() or re.search("dropbox|onedrive|icloud", p.name, re.I)
            for p in [base, *base.parents]):
         raise ValueError("unsafe storage")
+    return base
+
+
+def check_private_dir(path):
+    if path.is_symlink() or not path.is_dir():
+        raise ValueError("unsafe storage")
+    info = path.stat()
+    if getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise ValueError("linked state")
+    if os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077):
+        raise ValueError("state permissions")
+
+
+def private_dir(project, task):
+    if not all(TOKEN.fullmatch(s) for s in (project, task)):
+        raise ValueError("invalid recovery identity")
+    base = private_base()
     base.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "nt":
         subprocess.run(["icacls", str(base), "/inheritance:r", "/grant:r",
@@ -70,10 +85,7 @@ def private_dir(project, task):
     folder = base / project / task
     for path in (base, folder.parent, folder):
         path.mkdir(mode=0o700, exist_ok=True)
-        if path.is_symlink() or getattr(path.stat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise ValueError("linked state")
-        if os.name != "nt" and (path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077):
-            raise ValueError("state permissions")
+        check_private_dir(path)
     return folder
 
 
@@ -173,3 +185,54 @@ def resume(root, task, scope, revision, delivery=None):
     pending = [r if current(r) else {"id": r["id"]} for r in pending]
     return {"status": "incomplete" if problems else "local", "problems": sorted(problems),
             "pending": sorted(pending, key=lambda r: r["id"])}
+
+
+def pending_count(root):
+    """Return only an opaque count after repository and company authority checks."""
+    try:
+        project = catalog.identity(root)[0]
+        revision = current_revision(root)
+        company = company_revision(root, project)
+        if (revision is None or company == ""
+                or (company is not None and (not isinstance(company, str)
+                                             or not re.fullmatch(r"[a-f0-9]{40}", company)))):
+            return None
+        base = private_base()
+        project_dir = base / project
+        if not base.exists():
+            return 0
+        check_private_dir(base)
+        if not project_dir.exists():
+            return 0
+        check_private_dir(project_dir)
+        owner = principal()
+        count = 0
+        for task_dir in project_dir.iterdir():
+            if task_dir.is_symlink() or not task_dir.is_dir():
+                continue
+            if getattr(task_dir.stat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                continue
+            if not TOKEN.fullmatch(task_dir.name):
+                raise ValueError("invalid recovery identity")
+            check_private_dir(task_dir)
+            groups = {}
+            for path in task_dir.glob("*.json"):
+                row = read(path)
+                if row["principal"] != owner:
+                    continue
+                if (row.get("disposition") not in {"pending", "disputed", "transferred", "withdrawn"}
+                        or not isinstance(row.get("resolves", []), list)
+                        or any(not isinstance(item, str) or not re.fullmatch(r"[a-f0-9]{32}", item)
+                               for item in row.get("resolves", []))):
+                    raise ValueError("invalid recovery event")
+                groups.setdefault(row["scope"], []).append(row)
+            for rows in groups.values():
+                closed = {event for row in rows
+                          if row["disposition"] in {"transferred", "withdrawn"}
+                          and row["revision"] == revision and row.get("company_revision") == company
+                          for event in row.get("resolves", [])}
+                count += sum(row["disposition"] in {"pending", "disputed"}
+                             and row["id"] not in closed for row in rows)
+        return count
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None

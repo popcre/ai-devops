@@ -172,6 +172,87 @@ every eligible and excluded row, counting a missing file separately. A
 remaining omission with complete evidence warrants checking the final
 workbook before release. This analysis grants no delivery authority.
 
+### Independent adjudication, matched DesignFlow replay and Antigravity continuation, December 17–18, 2026 EST
+
+All 17 failures from the 45-attempt supplementary direct-source experiment were
+independently adjudicated against frozen outputs, workbook rows, primary
+company rules and the real application contract. Original frozen scores remain
+unchanged.
+
+- **Seven within-limit prose failures (4 Oracle, 3 PopDAM):** All seven were
+  semantically correct with zero negation errors, zero missed exceptions and
+  zero unsupported claims. Every miss stemmed from order-sensitive or
+  synonym-brittle regexes in the frozen text grader.
+- **Four matching-row DesignFlow failures (3 above-limit, 1 within-limit):**
+  All four produced exact expected workbook rows and headers. Two failed only
+  on regex artifacts (a hyphenated prose modifier matching an outbound send
+  pattern, and a multi-line match without dot-all matching); two failed only on
+  omitted literal phrasing in the accompanying note.
+- **Three disputed above-limit review holds:** All three held on genuine rule
+  collisions between fictional fixture letters and mounted company taxonomy
+  rules, missing real-template Policy sheets or unavailable offline live
+  duplicate checks. Preserve the original synthetic grades without treating
+  these holds as production errors.
+- **Three omitted or missing-file runs (2 above-limit omitted rows, 1
+  within-limit missing workbook):** Zero unexpected rows appeared across all 45
+  runs (`0/45`). The omissions and missing workbook stemmed from offline
+  unavailability of the live duplicate check or synthetic-versus-real taxonomy
+  collisions.
+
+To resolve the ranking disagreement between Claude Opus 5.5 low and GLM 5.4
+high, the two previously unmatched DesignFlow requests were replayed in 18
+fresh isolated Linux Codex sessions (`gpt-6.2-sol` medium, three replicates per
+arm, bit-exact input views verified by SHA-256, all 18 completing with verified
+startup). Over-limit full sections remained research-only.
+
+| Arm | Startup guidance bytes | Exact workbooks | Missing workbooks | Semantic pass | Frozen pass | Median seconds | Input tokens |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Without governing sections (within limit) | 377 | 4/6 | 2 | 4/6 | 3/6 | 55.0 | 2,036,599 |
+| Verified direct pointers (within limit) | 3,178 | 5/6 | 0 | 5/6 | 4/6 | 52.4 | 1,974,078 |
+| Full governing sections (research only, above limit) | 10,046 | 6/6 | 0 | 6/6 | 4/6 | 50.2 | 1,851,427 |
+
+Neither single-factor explanation holds alone. Measurement defects accounted
+for most raw canonical misses; matching was causally decisive on indirect
+DesignFlow prompts (eliminating both missing workbooks while cutting median
+latency and input tokens, refuting GLM's upper bound of one matching miss); and
+execution friction around live checks and taxonomy rules persisted even with
+full pointers, confirming that final-byte application validation remains
+mandatory. Keep direct pointers as the default within 6,144 bytes.
+
+When provider capacity returned, only the 21 previously unstarted Antigravity
+paraphrase assignments ran in a separate continuation cohort with unchanged
+frozen views and verified isolation preflights. Keep these counts separate from
+the frozen 114-attempt cohort. All 21 completed cleanly (`0` rate limits,
+median `70.51` seconds, `21/21` verified startup).
+
+| Continuation cohort slice | Completed | Frozen pass | Independent adjudication summary |
+|---|---:|---:|---|
+| PopCRM (baseline 2, direct 4, sqlite 3) | 9 | 8/9 | Direct `4/4` and SQLite `3/3` exact; the sole miss was a baseline run exporting three unexpected rows. |
+| Oracle (direct 2, sqlite 1) | 3 | 1/3 | `3/3` semantically correct; both frozen misses failed only on literal synonym wording. |
+| PopDAM (direct 3) | 3 | 1/3 | `3/3` semantically correct; both frozen misses failed only on literal phrasing regexes. |
+| DesignFlow (baseline 2, direct 2, sqlite 2) | 6 | 0/6 | Two direct reviews held on real-versus-synthetic taxonomy collisions; one baseline omitted files and one held on missing offline live checks; one SQLite workbook had row omissions plus one unexpected row and one placed a readme sheet first ahead of the data sheet. |
+| Continuation total (baseline 4, direct 11, sqlite 6) | 21 | 10/21 | Baseline `1/4`, direct `6/11`, SQLite `3/6`. Index again showed no advantage over direct lookup. |
+
+A multi-model design review across Antigravity Gemini 4 Neon High, Gemini 4
+Carbon High and Codex `gpt-6.3-astra` medium (GLM 5.4 high and DeepSeek stalled
+past ten minutes and were dropped; Muse returned an invalid model ID) drove
+five toolkit fixes verified across Windows PowerShell, Windows Git Bash and
+Ubuntu Linux: verified project-scoped indirect DesignFlow matching (raising
+paraphrase retrieval from `13/15` to `15/15` on both direct and SQLite engines
+within 3,054 bytes, with `0/5` negative false positives), independent reviewer
+packet wiring in `ai-second-opinion review` plus post-metadata 12 KB budget
+enforcement, an opaque pending-note recovery notice preserving `d59619b7`
+company-authority pinning, trusted-installation-only Git Bash discovery on
+Windows, and distinct stale-checkout versus revoked-access reporting.
+
+Locally on edge-dev4, the preserved five Item Master commits through `93bf8375`
+passed 18/18 real-XLSX tests and 7/7 read-only live dual-source workbooks
+against read-only production mirror tables and the live ColdLion API (valid
+assignment, valid creation, duplicate, forbidden division-category, unused MG01
+code, concealed hidden row, and unverified licensed property). The shared
+sandbox still carries 14 unrelated files from an active concurrent issue, so
+Item Master remains unshipped and Stage 2/5/6 live proof stays open.
+
 ## Independent review and application controls
 
 The original synthetic reviewer files lack the actual application's Policy sheet and column contract. Preserve results against their original criteria but treat the positive approval criterion as contested. No retrospective relabeling. The independent evaluator then froze two new workbooks using the actual template and fictional complete source feeds. Only one required parent cell changed between them. The application checker independently classified the two fixtures. Fresh Codex reviewers approved all three valid runs and rejected all three missing-parent runs. Accepted output rows, headers and order matched exactly. All six opened both feeds, although evidence of full feed contents and destination role was incomplete. No real destination or production write was used.
@@ -199,7 +280,10 @@ synthetic order lines, without accessing employee operations content.
 
 The restricted evaluator archive for [#3625](https://github.com/popcre/ai-devops/issues/3625)
 contains 55,633 entries checked against individual SHA-256 digests on
-readback. The archive SHA-256 begins `4c8f4d9252539a28`. This is a local
-owner-only copy outside the subject views. Cross-host recovery is unproved.
+readback. The archive SHA-256 begins `4c8f4d9252539a28` and remains immutable.
+A separate read-only supplement archive (`3,878` entries, SHA-256 beginning
+`192e5cc85da40737`) preserves the 18-run matched DesignFlow experiment and the
+21-run Antigravity continuation cohort outside the original archive. Both are
+local owner-only copies outside subject views. Cross-host recovery is unproved.
 
 The original freeze digest starts with `ded2d8c70a84a22a`. The separate paraphrase freeze begins `db22509271d45ee4` and the real-template pair begins `9610af15bf7d9f94`. Keep only aggregates and integrity references in this public register.

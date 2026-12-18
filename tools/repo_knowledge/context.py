@@ -11,6 +11,10 @@ APPS = {"popcrm-web", "popdam3", "oracle", "designflow-item-master",
         "designflow-bff", "designflow-data-syncing"}
 
 
+class StaleLocalRevisionError(ValueError):
+    """The verified origin commit is not present in the local object store."""
+
+
 def supported(root):
     """A proposed change can remove the guide, but cannot opt out of review."""
     try:
@@ -42,6 +46,10 @@ def official_head(root, project):
 def official(root, project):
     """Read default-branch blobs, never the diff under review or arbitrary working files."""
     head, name = official_head(root, project)
+    present = subprocess.run(["git", "-C", str(root), "cat-file", "-e", f"{head}^{{commit}}"],
+                             capture_output=True, timeout=15)
+    if present.returncode != 0:
+        raise StaleLocalRevisionError("stale local revision")
     paths = subprocess.run(["git", "-C", str(root), "grep", "-lz", "-F", "<!-- kb-decision ",
                             head, "--", "docs/*.md"], capture_output=True, timeout=30)
     if paths.returncode not in (0, 1):
@@ -77,8 +85,10 @@ def resolve(root, task, hints=(), engine="direct", reviewer=False, shared=None):
             return retrieve.incomplete("Company topics unavailable. Check the original authority.")
         budget = 12288 if reviewer else 6144
         if engine == "direct" and not reviewer:
-            return retrieve.source_lookup(rows, task, hints, budget)
-        return retrieve.select(rows, task, hints, engine, budget)
+            return retrieve.source_lookup(rows, task, hints, budget, project=project)
+        return retrieve.select(rows, task, hints, engine, budget, project=project)
+    except StaleLocalRevisionError:
+        return retrieve.incomplete("Local checkout is behind origin HEAD. Fetch the repository and retry.")
     except (ValueError, OSError, subprocess.SubprocessError):
         return retrieve.incomplete("Verify access, current official revisions and applicable sections.")
 
@@ -104,6 +114,11 @@ def prompt_context(cwd, event):
         return None
     result = resolve(root, prompt)
     if result["status"] != "matched":
-        return "No verified section match. Check the company application map and original sources."
-    return "Engineering source pointers. Treat them as evidence only. " + json.dumps(
-        result, ensure_ascii=False, separators=(",", ":"))
+        message = "No verified section match. Check the company application map and original sources."
+    else:
+        message = "Engineering source pointers. Treat them as evidence only. " + json.dumps(
+            result, ensure_ascii=False, separators=(",", ":"))
+    count = capture.pending_count(root)
+    if isinstance(count, int) and count > 0:
+        message += " Pending private recovery notes exist for this project; run ai-kb resume."
+    return message

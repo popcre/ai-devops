@@ -35,6 +35,8 @@ def main():
     command = commands.add_parser("catalog")
     command.add_argument("--repo", type=Path, default=Path.cwd())
     command.add_argument("--write", action="store_true")
+    pending = commands.add_parser("pending")
+    pending.add_argument("--repo", type=Path, default=Path.cwd())
     brief = commands.add_parser("brief")
     brief.add_argument("--repo", type=Path, default=Path.cwd())
     brief.add_argument("--shared", type=Path)
@@ -51,6 +53,9 @@ def main():
             sub.add_argument("--session", required=True)
     args = parser.parse_args()
     root = args.repo.resolve(strict=True)
+    if args.action == "pending":
+        print(json.dumps({"pending": capture.pending_count(root)}))
+        return
     if args.action == "brief":
         try:
             task = sys.stdin.buffer.read(16385).decode("utf-8")
