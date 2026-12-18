@@ -13,6 +13,7 @@ approved private storage; these records hold the scores, settings and decision.
 
 | Date | Record | Compared | Decision |
 |---|---|---|---|
+| 2026-12-18 | [Scale-up hybrid retrieval across six repos](2026-12-18-knowledge-scaleup-hybrid-retrieval.md) | Current 10-card lookup, unpruned BM25, pruned BM25, local semantic, authority-first hybrid across 1,031 files / 40 queries | Adopt Phase II scale-up: prune 65% historical noise, recover undocumented rulings, add local authority-first hybrid search (`39/40` R@5, `0/40` stale, `8.6 ms`) |
 | 2026-12-17 | [Rule answer verification](2026-12-17-rule-answer-verification.md) | Claude and Codex, 50 questions twice, before and after fixes | Correct answers: Claude 78 to 99, Codex 87 to 98 of 100 |
 | 2026-12-17 | [Engineering knowledge trials](2026-12-17-engineering-knowledge.md) | Existing process, direct lookup and SQLite across four applications | Keep existing safeguards and direct primary sources. Incorrect rows prevent expansion. |
 | 2026-12-17 | [Engineering knowledge baseline](../../evals/bakeoffs/repo-knowledge/README.md) | Native clients, frozen synthetic tasks, separate evaluator | Stage 1 measurement only. Keep existing safeguards. |
