@@ -96,7 +96,7 @@ def resolve(root, task, hints=(), engine="direct", reviewer=False, shared=None):
 def startup(root, prompt, task=None, scope=None):
     result = resolve(root, prompt)
     if task and scope:
-        result["recovery"] = capture.resume(root, task, scope, capture.current_revision(root))
+        result["recovery"] = capture.resume(root, task, scope, capture.official_revision(root))
     return result
 
 

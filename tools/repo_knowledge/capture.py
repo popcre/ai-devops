@@ -34,10 +34,22 @@ def sha(data):
 
 
 def current_revision(root):
+    """Delivery proof needs this checkout to be exactly the official revision."""
+    revision = official_revision(root)
     try:
-        revision = catalog.git(root, "rev-parse", "HEAD").strip()
-        if catalog.git(root, "ls-remote", "origin", "HEAD").split() == [revision, "HEAD"]:
+        if revision and catalog.git(root, "rev-parse", "HEAD").strip() == revision:
             return revision
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def official_revision(root):
+    """Live official revision for notes. Task branches and older checkouts still prove access."""
+    try:
+        ref = catalog.git(root, "ls-remote", "origin", "HEAD").split()
+        if len(ref) == 2 and ref[1] == "HEAD" and re.fullmatch("[a-f0-9]{40}", ref[0]):
+            return ref[0]
     except (OSError, subprocess.SubprocessError):
         pass
     return None
@@ -52,6 +64,12 @@ def company_revision(root, project):
         return context.official_head(context.company_root(root), "shared-db")[0]
     except (ValueError, OSError, subprocess.SubprocessError):
         return ""
+
+
+def verified(row, company):
+    """Company access held at save and now. Unverified or older records stay withheld."""
+    saved = row.get("company_revision")
+    return company != "" and saved != "" and (saved is None) == (company is None)
 
 
 def private_base():
@@ -164,7 +182,7 @@ def resume(root, task, scope, revision, delivery=None):
                 and row.get("company_revision") == company)
 
     closed = {i for row in rows if row["disposition"] in ("transferred", "withdrawn")
-              and current(row) for i in row.get("resolves", [])}
+              and verified(row, company) for i in row.get("resolves", [])}
     pending = [r for r in rows if r["id"] not in closed and r["disposition"] in ("pending", "disputed")]
     problems = set()
     variants = {}
@@ -180,9 +198,12 @@ def resume(root, task, scope, revision, delivery=None):
         problems.add("conflict")
     if any(folder.glob("*.pending")):
         problems.add("interrupted write")
-    # Preserve stale events for reconciliation, without disclosing their old
-    # instructions or delivery evidence as usable session context.
-    pending = [r if current(r) else {"id": r["id"]} for r in pending]
+    # Unrelated commits must not erase knowledge. Show a moved note for rechecking,
+    # never its old delivery proof. Without verified access, show only the ID.
+    pending = [r if current(r) else dict({k: v for k, v in r.items() if k != "delivery"},
+                                         recheck="Official sources changed since this was saved. "
+                                                 "Confirm it there before use.")
+               if verified(r, company) else {"id": r["id"]} for r in pending]
     return {"status": "incomplete" if problems else "local", "problems": sorted(problems),
             "pending": sorted(pending, key=lambda r: r["id"])}
 
@@ -191,7 +212,7 @@ def pending_count(root):
     """Return only an opaque count after repository and company authority checks."""
     try:
         project = catalog.identity(root)[0]
-        revision = current_revision(root)
+        revision = official_revision(root)
         company = company_revision(root, project)
         if (revision is None or company == ""
                 or (company is not None and (not isinstance(company, str)
@@ -229,7 +250,7 @@ def pending_count(root):
             for rows in groups.values():
                 closed = {event for row in rows
                           if row["disposition"] in {"transferred", "withdrawn"}
-                          and row["revision"] == revision and row.get("company_revision") == company
+                          and verified(row, company)
                           for event in row.get("resolves", [])}
                 count += sum(row["disposition"] in {"pending", "disputed"}
                              and row["id"] not in closed for row in rows)
