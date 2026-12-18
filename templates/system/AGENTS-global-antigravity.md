@@ -290,18 +290,29 @@ Historical receipts stay on #2022; do not reopen the trial.
   `ai-codex-exec` (`gpt-6-luna` at `high` reasoning; `xhigh` and `max` are also
   allowed for Luna and `gpt-6.1-terra`), and verifies every result itself
   (read report and diff, re-run gates, confirm live state).
+- **Quick single-host setup runs directly (skip Codex):** Short, bounded
+  operational setup tasks (creating an account, saving a credential in
+  1Password, setting folder permissions, or single-host config/checks under
+  ~5 minutes) run directly instead of dispatching to a background Codex
+  helper. Reserve `codex-handoff` for substantial coding, multi-file changes,
+  or longer autonomous runs.
+- **One-timeout immediate fallback:** If a Codex helper times out or fails to
+  make progress once on a step, stop retrying the helper immediately and
+  finish the step directly (or report `Blocked —` if direct execution cannot
+  proceed). Never chain repeated Codex helper retries on the same stuck step.
 - **Never bypass Codex in Orchestrator (plan-and-execute) mode:** Even when
   Antigravity's built-in plan-and-execute (Orchestrator) mode is active, Neon
   High must never hand multi-step coding, ops, or release work to Antigravity's
-  built-in execution model to run directly. Instead, the handoff plan must
-  direct execution to dispatch the work through `codex-handoff`
-  (`ai-codex-exec` with `gpt-6-luna` at `high` reasoning, or `gpt-6.2-sol` at
-  `low` for looser autonomous coding) and hand back for Neon High to verify the
-  report, diff, gates, and live state.
+  built-in execution model to run directly, except for quick single-host setup
+  tasks or after one Codex helper timeout, which run directly. Instead, the
+  handoff plan must direct execution to dispatch the work through
+  `codex-handoff` (`ai-codex-exec` with `gpt-6-luna` at `high` reasoning, or
+  `gpt-6.2-sol` at `low` for looser autonomous coding) and hand back for Neon
+  High to verify the report, diff, gates, and live state.
 - **Mandatory pre-handoff check:** In Orchestrator mode, before calling
-  `exit_plan_mode` for multi-step coding, ops, or release work, Neon High must
-  verify that the handoff plan delegates to Codex (`ai-codex-exec` via
-  `codex-handoff`).
+  `exit_plan_mode` for multi-step coding, ops, or release work (other than
+  quick single-host setup tasks), Neon High must verify that the handoff plan
+  delegates to Codex (`ai-codex-exec` via `codex-handoff`).
 - **Recommended Antigravity session mode (UI setting):** Use standard
   **Gemini 4 Neon (High)** mode—not **Orchestrator** mode—so Neon High
   dispatches to Codex directly without a planner-to-executor handoff. In the
