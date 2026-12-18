@@ -31,8 +31,7 @@ class stops accumulating.
 | C Close #2338 once every listed issue has an owner or is closed | ⬜ open | — |
 
 A fresh session starts at A1 and B1 in parallel (different repos, no shared
-files). Handoff registration:
-[HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md](HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md).
+files). Registration handoff retired after [#2350](https://github.com/popcre/ai-devops/issues/2350) closed with [PR #2349](https://github.com/popcre/ai-devops/pull/2349).
 
 ---
 

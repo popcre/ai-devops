@@ -49,10 +49,11 @@ Example: `HANDOFF.d/2026-07-29T2140Z-t16-claude-supabase-mcp-scoping.md`
 Never write a literal placeholder (`unknown`, `machine`, `agent`) and never drop a
 field — dropping a field is what creates collisions.
 
-### The contract block (REQUIRED where the repo enforces it; good practice everywhere)
+### The contract block (required across all twelve canonical POP repositories)
 
-`popcre/ai-devops` (this repository) enforces it: every `HANDOFF.d/` file here
-MUST open with the contract block below.
+All twelve canonical repositories require this opening block: `shared-db`,
+`poppim-web`, `popcrm-web`, `popdam3`, `theoracle`, `ai-devops`, and the six
+`designflow-*` repositories. `ai-kb audit` checks the rule across them.
 
 **Open every `HANDOFF.d/` file with the issue that would prove it finished:**
 
@@ -77,11 +78,8 @@ repo with `gh issue create`, or, if the work genuinely has no issue, write
 as `UNPROVABLE` by `ai-housekeeping`. A workstream worth a handoff is worth an
 issue; without one, nothing can ever tell that the handoff is finished.
 
-**Enforced in `popcre/ai-devops` and `popcre/shared-db`** — in `shared-db` by the
-`Handoff Contract Guard` (added 2026-08-13,
-issue #658). It fails a pull request only for a handoff file **that pull request
-touches**, never for anybody else's, and it asks you to retire your file in the same
-pull request that closes its issue.
+The `shared-db` `Handoff Contract Guard` (added 2026-08-13, issue #658) checks
+files changed by a pull request and asks for their retirement with issue closure.
 
 Hard rules:
 
@@ -302,6 +300,8 @@ always be more detailed" is NOT a checklist item — do not treat it as one.
 - [ ] **Every file and commit reference is a GitHub URL** (never a machine-local
       path like `C:\...` or `/home/...`). Unpushed work says so and names the
       intended GitHub URL.
+- [ ] No permanent business or design ruling lives only in this temporary
+      handoff; move it to its owning guide or `docs/decisions/` before retirement.
 - [ ] Commit/push/deploy status is explicit for each piece of work.
 - [ ] Secrets are referenced by location only (vault/item), never by value.
 - [ ] For a multi-workstream handoff: **your** workstream's section clears every
@@ -370,6 +370,9 @@ now**. If that is true, the answer is Yes — say it.
 - Your `HANDOFF.d/` file is deleted only when the work it describes is truly
   complete — usually by the session that finishes the next step, under the
   successor rule. Never delete one whose work you cannot prove landed.
+- Before retirement, find any permanent business or design ruling recorded
+  only in the handoff and preserve it in its owning guide or `docs/decisions/`;
+  closed work loses its temporary handoff.
 - Record infra/design decisions with dates so a later session can't contradict them.
 
 ---

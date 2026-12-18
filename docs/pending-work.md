@@ -79,7 +79,7 @@ acting. Some call only for live proof or closure, rather than implementation.
 - [#2350: reachability of these plans, land PR #2349](../plan_issue-2350.md)
 - [#2354: finish retiring the Entire trial from routing docs](../plan_issue-2354.md)
 
-Registration handoff: [2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md](../HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md).
+Registration handoff retired after [#2350](https://github.com/popcre/ai-devops/issues/2350) closed with [PR #2349](https://github.com/popcre/ai-devops/pull/2349).
 
 ## Programme pointers
 

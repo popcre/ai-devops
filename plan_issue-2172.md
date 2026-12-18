@@ -30,8 +30,7 @@ in `ai-devops` itself except the STATUS update and closing #2172.
 | 4 Live proof: a migration PR merges with no lane/claim artefacts | ⬜ open | — |
 | 5 Update `plan_lean-required-checks.md` STATUS; close #2172 | ⬜ open | — |
 
-A fresh session starts at Step 1. Handoff registration:
-[HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md](HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md).
+A fresh session starts at Step 1. Registration handoff retired after [#2350](https://github.com/popcre/ai-devops/issues/2350) closed with [PR #2349](https://github.com/popcre/ai-devops/pull/2349).
 
 ---
 
