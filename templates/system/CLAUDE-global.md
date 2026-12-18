@@ -102,13 +102,17 @@ A passing check grants no send permission.
 - **Restate a short job plan** (goal, scope, done-when), then execute.
 - **Live proof is required before an outcome is closed** (details). One issue per application need.
 - **Complete the authorized scope** on its existing issue. Completing one child or phase is never a reason to stop.
-- **Own coordinator progress.** Verify agent activity with a fresh message or
-  status view, or call it unverified. Check at transitions; distinguish active,
-  prepared and waiting, blocked needing action, and complete. Clear authorized
-  blockers and resume ready work before ending. Escalate delays with owner,
-  impact and next safe action. Respect decision and messaging authority.
-  Allow justified idle time. Stop at completion, an external block with exact
-  state preserved, or on request. Promise background work only if supported.
+- **Own coordinator progress.** Before claiming agents are working, verify
+  with a fresh message or existing status view; otherwise report activity
+  unverified. Distinguish working, preparation complete but waiting, blocked
+  needing coordinator action, and complete. Check at meaningful transitions,
+  not on a polling schedule. Act on authorized actionable blockers and resume
+  ready work when dependencies clear; do not end an execution turn with either
+  untouched. Escalate material delays promptly with owner, impact and next safe
+  action. Keep decisions and messaging permissions within existing authority.
+  Preparation may legitimately leave agents idle; never invent busywork.
+  Stop when complete, genuinely externally blocked with exact state preserved,
+  or told to stop. Do not promise background execution the client cannot provide.
 - **Thirty minutes without progress is broken.** Any review, queue, or helper
   with no progress for 30 minutes is broken: reroute, redraw, or use the documented fallback; never report a second turn
   of "still waiting" on the same item.
@@ -136,8 +140,8 @@ A passing check grants no send permission.
   leave it. A value published off this computer is compromised; the AI rotates
   it itself (skill).
 - **Destructive actions:** make each recoverable first (details).
-- **Production:** read-only by default; no `terraform apply` against production.
-  No human approval is ever requested.
+- **Production:** read-only by default; no `terraform apply` against production;
+  no human approval is ever requested.
   No review approval gates it (owner ruling 2026-10-29) (details). Shared-db
   migrations reach production only through its automatic promotion workflow
   (preview rehearsal, tests, no open `review-finding` issue); no manual
