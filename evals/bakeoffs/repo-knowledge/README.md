@@ -199,6 +199,41 @@ text. A prior reviewer workspace failed validation until access returned.
 Only the simulated receiver verified current grants. Local completion
 evidence detects message and file changes and grants no release authority.
 
+## Adjudication, continuation and cross-OS toolkit fixes, December 17–18, 2026 EST
+
+All 17 canonical supplementary misses were adjudicated with original frozen
+scores preserved, followed by an 18-run matched DesignFlow replay and a
+separate 21-run Antigravity continuation cohort (see the [bake-off report](../../../docs/bake-offs/2026-12-17-engineering-knowledge.md)).
+The original archive (`4c8f4d9252539a28`) remained untouched; new runs were
+sealed separately (`192e5cc85da40737`).
+
+Five toolkit defects identified during adjudication and multi-model review were
+fixed and verified across Windows PowerShell (64/64, 4 Linux-only skips),
+Windows Git Bash (64/64, 4 Linux-only skips) and Ubuntu Linux (64/64, 0 skips):
+
+- Project-scoped indirect DesignFlow matching lifted paraphrase retrieval from
+  13/15 to 15/15 on both direct and SQLite engines (max 3,054 bytes, within the
+  6,144-byte cap) with 0/5 false positives on unrelated Item Master prompts and
+  no cross-project bleed. Relative path binding hints normalize across Windows
+  and POSIX separators. Keep direct lookup; SQLite remains rejected.
+- `bin/ai-second-opinion review` now prepares the independent `.ai-kb-review`
+  packet and notice matching `new`/`ask`, and `reviewer.prepare` enforces the
+  12,288-byte limit after appending `application_revision`.
+- `ai-kb pending`, `context.prompt_context`, and `ai-task-gates` emit an opaque
+  recovery notice only when currently authorized unresolved notes exist,
+  preserving `d59619b7` company-authority pinning without creating private
+  directories or echoing note text.
+- `boundary.bash_path` inspects trusted Git installation parents (`cmd/`,
+  `mingw64/bin/`) so Git Bash on Windows never fails or falls back to
+  untrusted `PATH` shims.
+- `context.resolve` distinguishes an unfetched local commit from revoked access
+  while remaining fail-closed.
+
+Separately on edge-dev4, the preserved Item Master commits through `93bf8375`
+passed 18/18 real-XLSX tests and 7/7 live read-only dual-source workbook checks
+against read-only production mirror tables and the live ColdLion API. Sandbox
+deployment remains held behind 14 unrelated files on the shared sandbox branch.
+
 Independent testing exposed an additional recovery defect. Revoking only
 the company source left a synthetic application note visible. [The repair](https://github.com/popcre/ai-devops/pull/3692)
 pins company authority even for application-labelled corrections. Independent

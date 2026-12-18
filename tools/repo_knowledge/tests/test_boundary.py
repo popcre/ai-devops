@@ -6,9 +6,10 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from boundary import SCANNER, bash_path, scan_payload
+from boundary import SCANNER, Uninspectable, bash_path, scan_payload
 
 
 def workbook(parts=None, *, compression=zipfile.ZIP_DEFLATED, comment=b""):
@@ -38,6 +39,33 @@ def explicit(*args, payload=None, cwd=None, env=None):
 
 
 class TestBoundary(unittest.TestCase):
+    def test_windows_git_bash_discovery_uses_only_git_installation(self):
+        cases = (
+            (Path("Git/cmd/git.exe"), Path("Git/bin/bash.exe")),
+            (Path("Git/mingw64/bin/git.exe"), Path("Git/bin/bash.exe")),
+            (Path("Git/mingw64/bin/git.exe"), Path("Git/usr/bin/bash.exe")),
+        )
+        for git_relative, bash_relative in cases:
+            with self.subTest(git=str(git_relative)), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                git = root / git_relative
+                bash = root / bash_relative
+                git.parent.mkdir(parents=True)
+                bash.parent.mkdir(parents=True)
+                git.touch()
+                bash.touch()
+                with patch("boundary.shutil.which", return_value=str(git)) as which:
+                    self.assertEqual(bash_path(windows=True), str(bash))
+                    which.assert_called_once_with("git")
+
+        with tempfile.TemporaryDirectory() as directory:
+            git = Path(directory) / "git.exe"
+            git.touch()
+            with patch("boundary.shutil.which", return_value=str(git)) as which:
+                with self.assertRaises(Uninspectable):
+                    bash_path(windows=True)
+                which.assert_called_once_with("git")
+
     def test_stdin_prompt_and_comment(self):
         safe = explicit("--stdin", payload=b"Which qualifying contact belongs in the book?")
         self.assertEqual(safe.returncode, 0, safe.stderr)

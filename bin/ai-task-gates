@@ -1054,7 +1054,7 @@ small_owner_entry_summary(){
 # Commands
 # --------------------------------------------------------------------------
 knowledge_context(){
-  local task="$1" python=""
+  local task="$1" python="" pending_json=""
   [ -f "$ROOT/bin/ai-kb" ] || return 0
   python="$(command -v python3 || command -v python || true)"
   [ -n "$python" ] || { printf '%s\n' 'Knowledge unavailable. Read the linked authority.' >&2; return 0; }
@@ -1069,6 +1069,11 @@ knowledge_context(){
     "$python" "$ROOT/bin/ai-kb" resume --repo "$TOPLEVEL" --task "$AI_KB_TASK" --scope "$AI_KB_SCOPE" |
       jq -c '{status,problems,unresolved:(.pending|length)}' >&2 ||
       printf '%s\n' 'Recovery unavailable. Inspect unfinished notes.' >&2
+  else
+    pending_json="$("$python" "$ROOT/bin/ai-kb" pending --repo "$TOPLEVEL" 2>/dev/null || true)"
+    if jq -e '.pending | type == "number" and . > 0' >/dev/null 2>&1 <<<"$pending_json"; then
+      printf '%s\n' 'Pending private recovery notes exist for this project; run ai-kb resume --task TASK --scope SCOPE.' >&2
+    fi
   fi
   return 0
 }

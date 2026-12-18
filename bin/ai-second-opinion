@@ -1263,9 +1263,17 @@ def main(argv):
         prompt = (ars.review_rules() + brief
                   + REVIEW_SUFFIX.format(base=base, fence=fence, diff=diff)
                   + ars.prior_findings_section(None))
+        knowledge = None
+        if os.path.isfile(os.path.join(os.path.dirname(HERE), "tools", "repo_knowledge", "reviewer.py")):
+            sys.path.insert(0, os.path.dirname(HERE))
+            from tools.repo_knowledge import reviewer
+            if reviewer.context.supported(repo) or os.path.isfile(os.path.join(repo, "docs", "knowledge-map.md")):
+                changed = [x for x in git(repo, "diff", "--name-only", mb).splitlines() if x.strip()]
+                knowledge = reviewer.prepare(repo, brief or " ".join(changed), changed[:32])
+                prompt += reviewer.NOTICE if knowledge else "\nVerify authority separately. Flag missing access.\n"
         sdir, meta = start(p, None, repo, False, base,
                            route=route,
-                           billing_id=billing_id)
+                           billing_id=billing_id, **({"knowledge": knowledge} if knowledge else {}))
         answer = run_opencode(p, sdir, meta, prompt, route=route)
         print(answer)
         if not __import__("re").search(r"^VERDICT: (APPROVE|REJECT|REVISE)\s*$",

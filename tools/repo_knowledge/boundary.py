@@ -161,22 +161,26 @@ def workbook_text(payload: bytes) -> str:
 
 def output_path(filename: str) -> PurePosixPath:
     path = PurePosixPath(filename.replace("\\", "/"))
+    reserved = (lambda part: os.path.isreserved(part)) if hasattr(os.path, "isreserved") else (
+        lambda part: PureWindowsPath(part).is_reserved())
     if (path.is_absolute() or not path.parts or ":" in filename
             or any(part.casefold() in {"..", ".git", ".kb-scan-input"} for part in path.parts)
-            or any(PureWindowsPath(part).is_reserved() or part.rstrip(" .") != part for part in path.parts)
+            or any(reserved(part) or part.rstrip(" .") != part for part in path.parts)
             or any(ord(char) < 32 for char in filename)):
         raise Uninspectable
     return path
 
 
-def bash_path() -> str:
-    if os.name != "nt":
+def bash_path(*, windows: bool | None = None) -> str:
+    if not (os.name == "nt" if windows is None else windows):
         return "bash"
     git = shutil.which("git")
     if git:
-        bash = Path(git).resolve().parents[1] / "bin" / "bash.exe"
-        if bash.is_file():
-            return str(bash)
+        for ancestor in Path(git).resolve().parents[:3]:
+            for relative in (Path("bin/bash.exe"), Path("usr/bin/bash.exe")):
+                bash = ancestor / relative
+                if bash.is_file():
+                    return str(bash)
     raise Uninspectable
 
 

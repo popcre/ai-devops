@@ -8,6 +8,7 @@ from unittest.mock import patch
 from tools.repo_knowledge import capture as c
 
 REV = "a" * 40
+COMPANY = "c" * 40
 NOTE = dict(decision="app.contact", revision=REV, provenance="owner ruling",
             consequence="recheck relationship before use", sensitivity="private",
             disposition="pending")
@@ -55,6 +56,30 @@ class Recovery(unittest.TestCase):
         self.assertEqual(self.load()["pending"][0]["consequence"], NOTE["consequence"])
         self.save(disposition="transferred", resolves=[old["event"]])
         self.assertFalse(self.load()["pending"])
+
+    def test_pending_count_tracks_currently_authorized_unresolved_notes(self):
+        from tools.repo_knowledge import context
+        with patch.object(context, "APPS", {"app"}), \
+                patch.object(c, "current_revision", return_value=REV), \
+                patch.object(c, "company_revision", return_value=COMPANY):
+            event = self.save()
+            self.assertEqual(c.pending_count(self.home / "old"), 1)
+            self.save(disposition="transferred", resolves=[event["event"]])
+            self.assertEqual(c.pending_count(self.home / "old"), 0)
+            with patch.object(c, "current_revision", return_value=None):
+                self.assertIsNone(c.pending_count(self.home / "old"))
+            with patch.object(c, "company_revision", return_value=""):
+                self.assertIsNone(c.pending_count(self.home / "old"))
+            with patch.object(c, "company_revision", side_effect=OSError("unavailable")):
+                self.assertIsNone(c.pending_count(self.home / "old"))
+
+    def test_pending_count_does_not_create_private_storage(self):
+        from tools.repo_knowledge import context
+        with patch.object(context, "APPS", {"app"}), \
+                patch.object(c, "current_revision", return_value=REV), \
+                patch.object(c, "company_revision", return_value=COMPANY):
+            self.assertEqual(c.pending_count(self.home / "old"), 0)
+            self.assertFalse((self.home / "pop-engineering-knowledge").exists())
 
     def test_revoked_or_stale_resume_never_replays_private_content(self):
         saved = self.save()

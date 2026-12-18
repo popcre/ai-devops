@@ -11,6 +11,11 @@ from tools.repo_knowledge import catalog, sqlite_index
 STOP = set("the and or for via of a on to by from at with in an how what is can should all".split())
 GENERIC = set("change import export identity request code status sheet active master item file type "
               "workbook application mapping excel workflow system data source scope policy".split())
+MG_ARTIFACT_TERMS = {"codebook", "register", "catalog", "catalogue", "spreadsheet", "workbook",
+                     "xlsx", "entries", "candidates", "intake", "staging"}
+MG_INTENT_TERMS = {"review", "inventory", "status", "valid", "invalid", "action", "request",
+                   "addition", "additions", "handoff", "decision", "decisions", "desk", "prepare",
+                   "prepared", "change", "changes", "batch", "queue"}
 
 
 def words(text):
@@ -43,7 +48,7 @@ def incomplete(reason):
             "freshness": "unverified", "decisions": []}
 
 
-def select(rows, query, hints=(), engine="direct", budget=6144):
+def select(rows, query, hints=(), engine="direct", budget=6144, project=None):
     try:
         tokens = words(query)
         if len(hints) > 32:
@@ -55,11 +60,12 @@ def select(rows, query, hints=(), engine="direct", budget=6144):
         catalog.validate(rows)
     except (ValueError, UnicodeError):
         return incomplete("Invalid request or unresolved authority. Verify the affected scope.")
+    norm_hints = [h.replace("\\", "/").lstrip("./") for h in hints if isinstance(h, str)]
     index = {}
     for row in rows:
         keys = words(" ".join(row["terms"] + [row["scope"]])) - GENERIC
         for binding in row["bindings"]:
-            if any(binding == hint or hint.endswith("/" + binding) for hint in hints):
+            if any(h == binding or h.endswith("/" + binding) for h in norm_hints):
                 keys.update(words(binding))
         index[row["id"]] = keys
     if engine == "sqlite":
@@ -77,10 +83,18 @@ def select(rows, query, hints=(), engine="direct", budget=6144):
         strong = {"mg", "mg01", "mg02", "mg03", "mg05", "mg06", "merchandise",
                   "division", "ancestry", "category", "taxonomy"}
         if tokens & strong or {"product", "type"} <= tokens or any(
-                b in hints for r in rows if r["id"] in mg for b in r["bindings"]):
+                h == b or h.endswith("/" + b) for r in rows if r["id"] in mg
+                for b in r["bindings"] for h in norm_hints):
             found.update(mg)
         else:
             found.difference_update(mg)
+    if (project == "designflow-item-master" and mg
+            and tokens & MG_ARTIFACT_TERMS and tokens & MG_INTENT_TERMS):
+        found.update(mg)
+        found.update(r["id"] for r in rows if r["id"].startswith("designflow-item-master.")
+                     and r["status"] == "settled"
+                     and ("merchandise-group" in r["scope"].casefold()
+                          or "mg" in r["scope"].casefold()))
     while True:
         prior = len(found)
         for row in rows:
@@ -106,21 +120,23 @@ def select(rows, query, hints=(), engine="direct", budget=6144):
     return result
 
 
-def source_lookup(rows, query, hints=(), budget=6144):
+def source_lookup(rows, query, hints=(), budget=6144, project=None):
     """Navigate to live authority without substituting a generated rule summary."""
-    result = select(rows, query, hints, "direct", budget=2_000_000)
+    result = select(rows, query, hints, "direct", budget=2_000_000, project=project)
     if result["status"] != "matched":
         return result
     records = {row["id"]: row for row in rows}
     links = []
     for match in result["decisions"]:
         row = records[match["id"]]
-        links.append(dict(id=row["id"], section=row["source"], revision=row["revision"],
+        links.append(dict(id=row["id"], kind=row["kind"], scope=row["scope"],
+                          section=row["source"], revision=row["revision"],
                           link=row["link"], authority=row["authority"]))
     result.update(decisions=links, mode="primary-sources",
                   required="Open the linked sections. Verify inclusions, exclusions and exceptions "
                            "against every final row. Check missing valid rows separately. "
-                           "Distinguish policy violations from missing evidence.")
+                           "Mark rows invalid only for verified rule violations; treat unavailable "
+                           "live checks or missing evidence as unverified/hold.")
     if len(json.dumps(result, ensure_ascii=False).encode()) > budget:
         return incomplete("Split the task and read the primary sections.")
     return result
