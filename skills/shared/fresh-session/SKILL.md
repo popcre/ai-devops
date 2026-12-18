@@ -28,7 +28,7 @@ and grandchildren too. Judge only this session and its descendants: follow
 `startedBy` down from this session's own id (`get_session` `"self"`). No
 descendants means a single session; use step 2.
 
-Read each session's fullness from the first source that works:
+Read each session's size from the first source that works:
 
 1. `mcp__ccd_session_mgmt__get_usage` with its `session_id` (`"self"` for this
    one): use `context.tokensUsed`. Plan limits in the same reply are irrelevant.
@@ -41,15 +41,23 @@ In Codex, ZCode, MiMo or a plain CLI, use the client's own session list and
 context display. Subagents are not sessions: they end by themselves, so
 mention only ones still running, because they tie the coordinator down.
 
-| Size | Reading |
-|---|---|
-| Under about 100k tokens | **Fine** |
-| About 100k to 150k | **Filling**: finish the current task, start no new one |
-| Over about 150k, or about 300 assistant turns | **Full** |
+Then judge **condition**. Size only says how closely to look; it is never the
+verdict. Look for signs of wear in the recent turns (`list_events` for a child):
 
-Use tokens, not percent: a large window can be a low percent and still be long.
-Repeated mistakes, forgotten decisions or a past auto-compact make it full at
-any size.
+- repeating a mistake already corrected, or redoing finished work;
+- forgetting or contradicting a decision, instruction or fact from earlier;
+- losing track of what is done and what is left;
+- an auto-compact that dropped details the remaining work needs.
+
+| Reading | When |
+|---|---|
+| **Fine** | No signs of wear, however large |
+| **Filling** | One minor sign, or close to its auto-compact point with much work left |
+| **Worn** | Clear or repeated signs |
+
+Under about 250k tokens, a quick look is enough. Over it, look closely before
+answering. The number is an estimate, not a measured limit: setup alone can use
+about 80k. If a child's recent turns cannot be read, its condition is **unknown**.
 
 Then sort each child by the work it has left, from its state, PR and issue, plus
 a short `list_events` read if that is unclear:
@@ -60,17 +68,17 @@ a short `list_events` read if that is unclear:
 
 ## Step 2: judge one session
 
-Favor a fresh session when it is full, or when a phase just finished and the
+Favor a fresh session when it is worn, or when a phase just finished and the
 next is independent and well specified in a plan. Favor staying when the next
 step is small, tightly coupled to what just happened, or relies on live context
 not worth writing down.
 
 ## Step 3: judge a coordinator and its subsessions
 
-Judge each child on its own. One full child is never a reason to close the
+Judge each child on its own. One worn child is never a reason to close the
 others.
 
-| Child | Fine or filling | Full |
+| Child | Fine or filling | Worn |
 |---|---|---|
 | **Done** | Close it | Close it |
 | **Nearly done** | Keep it | Let it finish, then close it |
@@ -83,18 +91,19 @@ Then judge the coordinator, counting only children that are not done:
 | Coordinator | Children | Opinion |
 |---|---|---|
 | Fine | All fine | Carry on |
-| Fine | Some or all full | Keep the coordinator. Replace only the full children with work left, each at its next stopping point |
+| Fine | Some or all worn | Keep the coordinator. Replace only the worn children with work left, each at its next stopping point |
 | Filling | Any | As for fine, but plan to replace the coordinator when the current children finish |
-| Full | None left | Close the done children, then `wrap-up` the coordinator |
-| Full | All or nearly all full | Replace the whole tree: `close-nested` |
-| Full | The fine ones will finish soon | Start nothing new, let them finish, then `close-nested` |
-| Full | The fine ones have long work left | Replace the coordinator and any full children; keep the fine ones running (below) |
+| Worn | None left | Close the done children, then `wrap-up` the coordinator |
+| Worn | All or nearly all worn | Replace the whole tree: `close-nested` |
+| Worn | The fine ones will finish soon | Start nothing new, let them finish, then `close-nested` |
+| Worn | The fine ones have long work left | Replace the coordinator and any worn children; keep the fine ones running (below) |
 
 **Keeping children when the coordinator is replaced.** A child stays linked to
 the coordinator that started it, so its finish notices go to the old one, not
 the new one. The old coordinator's handoff must therefore list every kept
-child's session id, task, branch and PR, and the new coordinator must check on
-and message them by id. `close-nested` is the wrong tool here: it closes every
+child's session id, task, branch and PR. The new coordinator messages each one by
+id, asks it to report to the new coordinator's id from then on, and still checks
+on them itself. `close-nested` is the wrong tool here: it closes every
 child. If that overhead outweighs the context the children would lose, say so
 and recommend `close-nested` instead.
 
@@ -117,10 +126,13 @@ Plain words, inside Albert's normal reply limits:
 
 1. The opinion in one sentence, with the reason.
 2. For a tree: the coordinator's verdict, then children grouped as keep,
-   replace, let finish, or close, named by title with rough size. If there are
+   replace, let finish, or close, named by title with the reason for any change. If there are
    many, name only those needing a change and count the rest.
 3. Gaps that must be closed before moving, if any.
-4. One short sentence Albert can reply with to have it carried out.
+4. The exact words Albert can reply with to have it done, such as "Replace those two."
+
+Albert is not technical. Call the handoff "a written summary for the next
+session", and do not give token counts unless he asks.
 
 ## Related
 
