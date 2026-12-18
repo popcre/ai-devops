@@ -11,7 +11,12 @@ Help a new agent make the same correct business decision as an experienced colle
 
 ## STATUS
 
-Independent grading found 11/15 correct Linux Codex outputs and 4/15 Antigravity outputs. Seven public regressions preceded the private freeze. The first Codex group lacked global instructions and is excluded. All six stages have implementation work, with the verification gaps below. See [measured evidence](evals/bakeoffs/repo-knowledge/README.md). No replacement for existing safeguards has qualified.
+The fresh-wording comparison produced 148 correct saved outputs in 249 attempts,
+including 14 invalid attempts. Provider limits prevented 21 planned starts.
+Neither cohort met the critical-miss standard. Release d59619b7 repaired
+company access checks on both hosts. Retain direct lookup and existing controls.
+
+The [independent trials](docs/bake-offs/2026-12-17-engineering-knowledge.md) found incorrect and missing rows. Keep the original safeguards and direct primary sources. The 270 original-wording trials produced 151 correct saved outputs, including independent corrections to review scoring. A separate application-template trial passed six of six. Seven public regressions preceded the private freeze. Exclude the Codex calibration group without global instructions. No replacement for existing safeguards has qualified.
 
 [Parent #3625](https://github.com/popcre/ai-devops/issues/3625) · [Session handoff](HANDOFF.d/2026-12-17T1734Z-edge-dev4-codex-repo-knowledge.md). Start with the first open row whose prerequisites have passed. Re-read downstream stages before each cut. The original design review is complete. Include the Stage 1 MG regression before freezing the baseline. Interim guards are [shared-db #7788](https://github.com/popcre/shared-db/pull/7788) and [toolkit #3624](https://github.com/popcre/ai-devops/pull/3624). Keep startup reminders until stage 5 proves equivalent coverage.
 
@@ -20,7 +25,7 @@ Independent grading found 11/15 correct Linux Codex outputs and 4/15 Antigravity
 | [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | Baseline measured, client coverage partial | §10 baseline suite and §9 acceptance record |
 | [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | Company records and three application guides merged, Item Master pending | §10 catalog suite and §9 acceptance record |
 | [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | Two hosts recovered after forced compaction and termination, automatic coverage open | §10 capture suite and §9 acceptance record |
-| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | Primary lookup restored on two hosts after regression, paraphrases under test | §10 retrieve suite and §9 acceptance record |
+| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | Direct lookup restored on two hosts, 13 of 15 paraphrases matched, index withheld | §10 retrieve suite and §9 acceptance record |
 | [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | Claude received primary links automatically, Codex inconsistent, production delivery open | §10 review suite and §9 acceptance record |
 | [6. Run cross-application trials and verify rollout and rollback](#stage-6) | [#3636](https://github.com/popcre/ai-devops/issues/3636) | 5 | Repeated trials found incorrect rows and false stops, expansion withheld | §10 pilot suite and §9 acceptance record |
 
@@ -58,12 +63,33 @@ Build and evaluate a small per-repository guide, authoritative links, early lear
 
 Implementation evidence, 2026-12-17 EST. The [pilot register](evals/bakeoffs/repo-knowledge/README.md)
 records the independent baseline, retrieval comparison, actual reviewer outcomes and current exclusions.
+The toolkit reached Windows edge-dev4 and Ubuntu hetz through d59619b7. Both verified
+the independent workspace builders and withheld warmed results after transport denial.
+Managed changes #3665, #3675, #3677, #3679, #3681, #3682 and #3687 are on main.
+After [#3692](https://github.com/popcre/ai-devops/pull/3692), separate installed
+processes on each host restored a synthetic correction, withheld it with only
+the company origin unavailable, restored it after access returned, and confirmed
+explicit reconciliation. See the [current handoff](HANDOFF.d/2026-12-17T2358Z-edge-dev4-codex-knowledge-trials.md).
+The shared decisions landed in 25fbbc140. Baseline register entries landed in
+CRM 63aaf956, PopDAM c30ab2fbe, Oracle 0a1dcac7 and shared-db 637e66005.
+The [repeat trial report](docs/bake-offs/2026-12-17-engineering-knowledge.md) separates
+application-template validation from the original synthetic review criteria.
 Ten company annotations and four app annotations produced stable guides. CRM c3c745c6,
 PopDAM e3e9d462 and Oracle d68ce64c reached main. Company rules are tracked by
 [shared-db #7832](https://github.com/popcre/shared-db/pull/7832). The DesignFlow
 validator and map belong to [Item Master #446](https://github.com/popcre/designflow-item-master/issues/446).
-The licensed property evidence gap and concurrent sandbox cutover are still open.
+Live PopDAM property filters separated the two licensors. The approval-portal exception
+has rule evidence only. The concurrent sandbox cutover remains open.
+Local Item Master commits through 93bf8375 include the independent hidden-row repair
+f17da793. The assigned sandbox differs from develop on 14 unrelated files and cannot
+produce a task-only release. No production data or schema changes are part of that validator.
 CRM [#91](https://github.com/u2giants/popcrm-web/issues/91) covers write timing and atomicity.
+The authenticated export matched the independently eligible set exactly. Live import
+recognized the unchanged workbook and rejected an excluded ID before confirmation.
+Successful changes were simulated only. Existing DesignFlow sandbox
+filters passed five read-only checks. They do not exercise the new workbook validator.
+The PopDAM live Library at 4804da74 returned distinct licensor identities and
+nonoverlapping properties. Oracle item-trace checks used synthetic order lines only.
 
 Pin these observations to [toolkit aff553f7](https://github.com/popcre/ai-devops/tree/aff553f7). Verify current line locations by symbol before editing. Existing changes were merged and installed on the originating Windows setup. Verify other installations independently.
 
