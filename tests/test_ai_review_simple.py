@@ -13,11 +13,12 @@ import textwrap
 import unittest
 from unittest import mock
 
-from opencode_engine_seam import production_env, use_opencode_engines
+from opencode_engine_seam import opencode_registry, production_env, use_opencode_engines
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "bin", "ai-review-simple")
 use_opencode_engines()
+MOCK_ROUTES = opencode_registry(enable_mock_muse=True)
 
 
 def load_module():
@@ -166,6 +167,7 @@ class ReviewTests(unittest.TestCase):
         catalogue = Path(t, "catalogue.json")
         catalogue.write_text("{}", encoding="utf-8")
         self.env = dict(os.environ, AI_REVIEW_SIMPLE_OPENCODE=fake, AI_REVIEW_SIMPLE_SECRETS_DIR=secrets,
+                        AI_REVIEWER_ROUTES_FILE=MOCK_ROUTES,
                         AI_OPENCODE_MODELS_URL=catalogue.as_uri(),
                         AI_OPENCODE_MODELS_CACHE=os.path.join(t, "models-cache", "models.json"),
                         AI_REVIEW_SIMPLE_FAKE_STATE=self.state, PYTHONDONTWRITEBYTECODE="1")

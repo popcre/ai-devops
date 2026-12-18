@@ -1304,6 +1304,11 @@ def review(args):
         print(json.dumps({k: result[k] for k in ("provider", "verdict", "elapsed", "error")}))
         return code
 
+    reason = RR.mothballed_reason(provider, route)
+    if reason:
+        result["error"] = f"mothballed: {reason}"
+        return finish(3)
+
     if variant not in (None, "lean", "concise"):
         result["error"] = "refused: unknown reviewer prompt variant"
         return finish(2)
