@@ -97,8 +97,18 @@ Combine this session's open work with every verified child task:
 - **Dedupe** tasks that share an issue, PR, or branch; keep the most recent,
   verified state.
 - **Drop** tasks proven done (merged + verified) — list them under "landed".
-- **Split** any task that two writers would share files on; **merge** tasks
-  that must land in one change.
+- **Group** into one task pieces that belong together, even from different
+  children or issues: they deliver one user-visible outcome that no piece
+  delivers alone, one decision governs them, or their branches change the
+  same files for one change (not a file every task edits). A group may span
+  repositories, with one worktree, branch and PR in each; shared-db structure
+  work stays its own task. Keep every issue URL, done-when and resume branch,
+  name the branch to start from, and note in one line which tasks were
+  grouped and why. The task is done only when every done-when is proven live.
+- **Split** only when the pieces are independent (different files, no shared
+  outcome or decision) or too big for one session. Pieces of an oversized group
+  run one after another (`after: <task>`), never at the same time on the same
+  files.
 - Mark dependencies: a task that needs another's result is `after: <task>`.
 - Every task names: goal, current state with evidence, exact next action,
   done-when (live proof), issue URL (one issue per application need; open one
@@ -131,9 +141,10 @@ Read <GitHub URL of the close-nested handoff> fully first.
 For each open task in its "Open tasks" section whose dependencies are met,
 start one nested session with mcp__ccd_session__start_session
 (initiation "user_asked", context "fresh", use_worktree true, one per task,
-brief = that task's subsection verbatim plus "commit to your own branch, open a
-PR, prove done-when live, then run wrap-up"). Start dependent tasks only when
-their prerequisite session reports verified completion.
+brief = that task's subsection verbatim plus "commit to your own branch in
+each repository, open a PR in each, prove every done-when live, then run
+wrap-up"). Start dependent tasks only when their prerequisite session reports
+verified completion.
 Your job: answer children's questions within existing authority, verify each
 report against GitHub, re-route any child idle 30 minutes, and when all tasks
 are verified done, run close-nested again (or wrap-up if no children remain).
