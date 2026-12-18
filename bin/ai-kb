@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.repo_knowledge import catalog, capture, context, retrieve, tiering
+from tools.repo_knowledge import catalog, capture, context, recover, retrieve, tiering
 
 
 def main():
@@ -40,6 +40,17 @@ def main():
     audit = commands.add_parser("audit")
     audit.add_argument("--repo", type=Path, default=Path.cwd())
     audit.add_argument("--summary", action="store_true")
+    record = commands.add_parser("record")
+    record.add_argument("--repo", type=Path, default=Path.cwd())
+    record.add_argument("--scope", required=True)
+    record.add_argument("--kind", required=True,
+                         choices=["decision", "living", "ops", "spec"])
+    record.add_argument("--title", required=True)
+    destination = record.add_mutually_exclusive_group()
+    destination.add_argument("--into", metavar="PATH#heading")
+    destination.add_argument("--new", action="store_true")
+    record.add_argument("--supersedes")
+    record.add_argument("--retire-old-file", choices=["auto", "in-place", "stale", "archive"], default="auto")
     brief = commands.add_parser("brief")
     brief.add_argument("--repo", type=Path, default=Path.cwd())
     brief.add_argument("--shared", type=Path)
@@ -62,6 +73,13 @@ def main():
     if args.action == "audit":
         report = tiering.audit_repository(root)
         print(json.dumps(report.to_dict(summary_only=args.summary), ensure_ascii=False, indent=2))
+        return
+    if args.action == "record":
+        payload = json.load(sys.stdin, object_pairs_hook=catalog.unique)
+        result = recover.record(root, scope=args.scope, kind=args.kind, title=args.title,
+                                into=args.into, create_new=args.new, supersedes=args.supersedes,
+                                payload=payload, retire_old_file=args.retire_old_file)
+        print(json.dumps(result, ensure_ascii=False))
         return
     if args.action == "brief":
         try:
