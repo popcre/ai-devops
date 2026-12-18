@@ -148,8 +148,8 @@ keeps it out of the startup skill listing entirely.
 Nothing was moved, renamed, or deleted. A manual-only skill is still installed,
 still appears in the slash-command menu, and still runs in full when invoked by
 name. To put one back in the automatic index, delete its
-`disable-model-invocation` line and reinstall. The original seventeen included the now-retired TypeSafe skill. The remaining names in that group are:
-`ai-development-pipeline`, `cicd-rules-audit`, `design-handoff-implement`,
+`disable-model-invocation` line and reinstall. The fifteen are:
+`cicd-rules-audit`, `design-handoff-implement`,
 `designflow-human-qa`, `human-app-qa`, `item-description-taxonomy`,
 `licensor-incremental-capture`, `mimo-transcript-backup`, `new-app-setup`,
 `paramount-creative-library-scrape`, `peanuts-scrape`, `repo-bug-audit`,
