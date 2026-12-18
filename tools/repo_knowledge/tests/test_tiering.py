@@ -14,6 +14,40 @@ def header(kind="spec", status="current", extra=""):
 
 
 class Tiering(unittest.TestCase):
+    def test_only_safe_decisions_outside_code_count(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "demo"
+            root.mkdir()
+            path = root / "guide.md"
+            example = '<!-- kb-decision {"id":"demo.example"} -->\n'
+            text = "# Guide\nBody\n```markdown\n" + example + "```\n~~~\n" + example + "~~~\n"
+            for record in ([], None, True, 42, "text", {"id": []}, {"id": "demo.bad/path"},
+                           {"id": "demo.system prompt"}, {"id": "other.one"}, {"id": "demo." + "x" * 112}):
+                text += f"<!-- kb-decision {json.dumps(record)} -->\n"
+            path.write_text(text, encoding="utf-8")
+            self.assertFalse(t.audit_repository(root).files[0]["has_kb_decision"])
+            path.write_text(text + '<!-- kb-decision {"id":"demo.real"} -->\n', encoding="utf-8")
+            self.assertEqual(t.split_section_cards("demo", path, path.name)[0].kb_decision_ids, ("demo.real",))
+
+    def test_malformed_decision_headers_and_repository_exclusions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root / "docs" / "decisions"
+            folder.mkdir(parents=True)
+            (root / ".doc-health.json").write_text('{"exclude":["docs/decisions/private-*.md"]}', encoding="utf-8")
+            (folder / "private-rule.md").write_text(header("decision") + "Body\n", encoding="utf-8")
+            for name, prefix in (("broken", header("decision", "stale", "bad line\n")),
+                                 ("open", "---\nsummary: system prompt\n"),
+                                 ("partial", "---\nkind: decision\n---\n")):
+                path = folder / f"{name}.md"
+                path.write_text(prefix + "# Rule\nBody\n", encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    t.split_section_cards("demo", path, path.relative_to(root).as_posix())
+            report = t.audit_repository(root)
+            self.assertEqual(report.files, [])
+            self.assertEqual({row["rel_path"] for row in report.rejected_files},
+                             {f"docs/decisions/{name}.md" for name in ("broken", "open", "partial")})
+
     def test_stale_and_hostile_frontmatter(self):
         for prefix in ("HANDOFF.d", "docs/verification", "docs/archive", "docs/investigations", "docs/_drafts"):
             self.assertEqual(t.classify_document(prefix + "/fake.md", {"kind": "decision", "status": "current"}),
