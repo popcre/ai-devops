@@ -304,8 +304,8 @@ Historical receipts stay on #2022; do not reopen the trial.
   Antigravity's built-in plan-and-execute (Orchestrator) mode is active, Neon
   High must never hand multi-step coding, ops, or release work to Antigravity's
   built-in execution model to run directly, except for quick single-host setup
-  tasks or after one Codex helper timeout, which run directly. Instead, the
-  handoff plan must direct execution to dispatch the work through
+  tasks or when a Codex helper times out or fails to make progress once on
+  a step. Otherwise, the handoff plan must dispatch the work through
   `codex-handoff` (`ai-codex-exec` with `gpt-6-luna` at `high` reasoning, or
   `gpt-6.2-sol` at `low` for looser autonomous coding) and hand back for Neon
   High to verify the report, diff, gates, and live state.
