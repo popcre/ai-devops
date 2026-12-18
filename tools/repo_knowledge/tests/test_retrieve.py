@@ -143,7 +143,7 @@ class Retrieval(unittest.TestCase):
                                      {k: v for k, v in results[1].items() if k != 'engine'})
 
         for prompt in ('fix eslint warning in logger.js', 'increase pool timeout',
-                       'update readme formatting'):
+                       'update readme formatting', 'review staging logs'):
             for engine in ('direct', 'sqlite'):
                 result = retrieve.select(rows, prompt, engine=engine,
                                          project='designflow-item-master')

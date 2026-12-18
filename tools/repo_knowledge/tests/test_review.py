@@ -54,6 +54,17 @@ class IndependentReview(unittest.TestCase):
             self.assertIn("Fetch the repository", result["questions"][0])
             source_records.assert_not_called()
 
+    def test_indirect_item_master_review(self):
+        row = dict(RULE, scope="mg-ancestry", terms=["ancestry"], revision="a"*40,
+                   link="https://example.invalid/authority")
+        with patch.object(catalog, "identity", return_value=("designflow-item-master", "")), \
+                patch.object(context, "official_head", return_value=("a"*40, "app")), \
+                patch.object(context, "official", return_value=[row]), \
+                patch.object(context, "company_root", return_value=Path.cwd()), \
+                patch.object(reviewer.boundary, "scan_payload", return_value=True):
+            packet = reviewer.prepare(Path.cwd(), "catalog desk codebook review")
+            self.assertEqual(json.loads(packet)["decisions"][0]["scope"], "mg-ancestry")
+
     def test_independent_discovery(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

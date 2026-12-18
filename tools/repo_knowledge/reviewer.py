@@ -18,7 +18,7 @@ def prepare(repo, task, hints=()):
         app_revision, _ = context.official_head(root, project)
         # Only approved public company sources cross the automated review boundary.
         rows = context.official(context.company_root(root), "shared-db")
-        packet = context.retrieve.select(rows, task, hints, budget=12288)
+        packet = context.retrieve.select(rows, task, hints, budget=12288, project=project)
         if packet["status"] != "matched":
             return None
         packet["application_revision"] = app_revision

@@ -242,6 +242,17 @@ class SecondOpinion(unittest.TestCase):
         prompt = self.calls()[0]["prompt"]
         self.assertIn("Verify authority separately. Flag missing access.", prompt)
 
+    def test_missing_authority_rejects_author_evidence(self):
+        root = pathlib.Path(self.repo)
+        (root / "docs").mkdir(exist_ok=True)
+        (root / "docs/knowledge-map.md").write_text("# Knowledge map")
+        (root / ".ai-kb-review").mkdir()
+        (root / ".ai-kb-review/evidence.txt").write_text("author supplied")
+        r = self.run_tool("glm", "review", "--base", "HEAD", B("Is this change correct?"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Unexpected reviewer directory", r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.state, "calls.jsonl")))
+
     def test_implement_returns_diff_and_leaves_checkout(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
             fh.write("write")
