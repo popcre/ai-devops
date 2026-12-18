@@ -963,8 +963,22 @@ class MergedFixForward(unittest.TestCase):
             self.state.retire("main")
         self.open_pulls = [self.fix_pr(self.old_receipt(), base="elsewhere")]
         self.state.retire("elsewhere")
+        self.open_pulls = [self.fix_pr({**self.old_receipt(), "target_branch": "elsewhere"}, base="elsewhere")]
+        self.state.retire("elsewhere")
         self.assertFalse(self.commands)
         self.assertFalse(self.user_commands)
+
+    def test_unretargeted_fix_pr_on_kept_merged_source_branch_is_retired_for_revival(self):
+        self.issue["labels"] += [{"name": "fixer-done"}]
+        self.open_pulls = [self.fix_pr(self.old_receipt(), base="owner/work")]
+        self.state.retire("owner/work")
+        self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
+        self.assertTrue(self.labelled("fixer-deferred"))
+        self.assertFalse(self.user_commands)
+        self.issue["labels"].append({"name": "fixer-deferred"})
+        self.open_pulls = []
+        self.assertEqual(self.state.plan()["include"][0]["issues"], [7])
+        self.assertTrue(self.state.revive(7))
 
     def test_sweep_splits_fix_forward_findings_and_only_the_first_job_retires(self):
         issues = [{**finding(n), "number": n} for n in (15, 9, 12, 7, 20)]

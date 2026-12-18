@@ -578,7 +578,15 @@ class State:
                 actual, source = self.source(finding)
                 if (source["head"].get("repo") or {}).get("full_name") != self.repo:
                     raise ValueError("finding source is not in the same repository")
-                bound = ("issue", "source_pr", "reviewed_head", "owner") + (() if retargeted else ("target_branch",))
+                # Repositories with delete_branch_on_merge disabled keep the
+                # merged source branch, so GitHub does not retarget the fix PR
+                # onto the default branch. Accept the original branch receipt
+                # so retirement closes the dead-branch PR and defers the
+                # finding for fix-forward revival on the default branch.
+                merged_source_branch = (not retargeted and data.get("fix_forward") is not True
+                                        and actual.get("fix_forward") is True
+                                        and data.get("target_branch") == source["head"].get("ref"))
+                bound = ("issue", "source_pr", "reviewed_head", "owner") + (() if (retargeted or merged_source_branch) else ("target_branch",))
                 if any(data.get(key) != actual.get(key) for key in bound):
                     raise ValueError("receipt does not match the actual finding source")
                 if retargeted:
