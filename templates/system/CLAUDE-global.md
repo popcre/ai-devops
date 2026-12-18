@@ -120,6 +120,8 @@ A passing check grants no send permission.
   longer than 30 minutes; a closed or resolved item never holds anything.
 - **Keep canonical checkouts landing-only.** Each write-capable task, and
   each child Git repository, uses its own worktree before editing.
+- **Never guess where ai-devops lives** (drive or folder): `ai-devops root`
+  prints the installed copy. Other clones are strays.
 - AI performs every manual step itself and proves success observably.
 
 ## Safety rules that apply everywhere

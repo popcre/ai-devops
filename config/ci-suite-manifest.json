@@ -71,6 +71,7 @@
         "test-repository-policy.sh"
       ],
       "bin/ai-devops*": [
+        "test-toolkit-root.sh",
         "test-ai-devops-doctor-codex-probe.sh",
         "test-ai-devops-doctor-install-lag.sh",
         "test-ai-devops-doctor-install-state.sh"

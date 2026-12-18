@@ -44,6 +44,7 @@ has() { printf '%s' "$1" | grep -Eq -- "$2"; }
   H_OS=windows H_NAME=x LAUNCH_DRIVE=D H_DRIVE=D; probe_host && [ "$PROBE_REPO" = 'D:\repos\ai-devops' ] || { echo "D drive probe: $PROBE_REPO"; exit 1; }
   H_DRIVE=; LAUNCH_DRIVE=C; probe_host && [ "$PROBE_REPO" = 'C:\repos\ai-devops' ] || { echo "default C probe"; exit 1; }
   LAUNCH_DRIVE=D; probe_host && { echo "launcher off the table's drive accepted"; exit 1; }
+  has "$PROBE_WHY" 'installed at D:.*checkout-drive' || { echo "drive mismatch not named: $PROBE_WHY"; exit 1; }
   exit 0
 ) && ok "helper functions" || bad "helper functions"
 

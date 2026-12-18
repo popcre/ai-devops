@@ -113,6 +113,19 @@ function Get-AiDevOpsCloneScanRoots {
     return $roots.ToArray()
 }
 
+# Refuse to create a second full ai-devops clone in a DEFAULT location when this
+# machine already has one elsewhere (that is how a live D: copy and a stray C:
+# copy came to coexist). An explicit -RepoPath is the caller's decision.
+function Assert-AiDevOpsNoOtherClone {
+    param([Parameter(Mandatory)][string]$RepoPath, [string[]]$Clones)
+    if (Test-Path -LiteralPath (Join-Path $RepoPath '.git')) { return }
+    if (-not $PSBoundParameters.ContainsKey('Clones')) { $Clones = @(Get-AiDevOpsCloneRoots -Key 'ai-devops') }
+    $other = @($Clones | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ '.git') -PathType Container) })
+    if ($other.Count -gt 0) {
+        throw "ai-devops already exists at $($other -join ', '); refusing to clone a second copy to $RepoPath. Run 'ai-devops root' to find the installed one and pass -RepoPath."
+    }
+}
+
 function Get-AiDevOpsCloneRoots {
     [CmdletBinding()]
     param(

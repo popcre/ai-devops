@@ -106,6 +106,7 @@ summary_line() {
 
 probe_host() {  # prints the installed checkout (host-native path) and HEAD
   local text repo head
+  PROBE_WHY="unreachable, or no managed ai-task-gates launcher"
   if [ "$H_OS" = windows ]; then
     text="$(wps 'Get-Content -LiteralPath (Join-Path $env:USERPROFILE ".local\bin\ai-task-gates") -ErrorAction Stop | Select-String "^exec |source-sha=" | ForEach-Object Line')"
   else
@@ -121,7 +122,7 @@ probe_host() {  # prints the installed checkout (host-native path) and HEAD
     drive="${drive^^}"
     local expected="^$drive:"'[/\\]REPOS[/\\]AI-DEVOPS$'
     repo="$(win_path "$repo")"
-    [[ "${repo^^}" =~ $expected ]] || return 1
+    [[ "${repo^^}" =~ $expected ]] || { PROBE_WHY="installed at $repo but config/fleet-hosts.tsv says drive $drive: fix its checkout-drive column"; return 1; }
     repo="$drive:\\repos\\ai-devops"
     head="$(wps "git -C '$repo' rev-parse HEAD")" || return 1
   else
@@ -244,7 +245,7 @@ sync_host() {  # $1 = host line; writes the summary line to $2
   H_LOCAL=0; is_local "$H_HOSTNAMES" && H_LOCAL=1
   local out="$2" text
   if ! probe_host; then
-    printf '%-10s %-5s %-8s %s\n' "$H_NAME" BLOCK "-" "unreachable, or no managed ai-task-gates launcher (ssh $H_SSH)" > "$out"; return
+    printf '%-10s %-5s %-8s %s\n' "$H_NAME" BLOCK "-" "$PROBE_WHY (ssh $H_SSH)" > "$out"; return
   fi
   if [ "$DRY_RUN" = 1 ]; then
     local where="ssh $H_SSH"; [ "$H_LOCAL" = 1 ] && where="this machine"

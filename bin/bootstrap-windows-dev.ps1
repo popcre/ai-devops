@@ -83,6 +83,10 @@ function Assert-ReadyRepository([string]$Path) {
   return $targetHead
 }
 
+if (-not $PSBoundParameters.ContainsKey('RepoPath') -and (Get-Command git -ErrorAction SilentlyContinue)) {
+  Assert-AiDevOpsNoOtherClone -RepoPath $RepoPath
+}
+
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   $elevatedArgs = @(

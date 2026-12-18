@@ -85,9 +85,11 @@ nothing. Added 2026-08-18, after an edit to `session-docs-update` was silently
 replaced twice in one afternoon and there was no record to explain it.
 
 ## Locate the repo
-Check, in order: `$HOME/repos/ai-devops`, `/worksp/ai-devops`,
-`C:\repos\ai-devops`, `D:\repos\ai-devops`. On Windows run the bash `bin/` tools
-via git-bash (the Bash tool is git-bash). If no checkout exists, this machine
+Run `ai-devops root`; it prints the installed checkout. Never assume a drive or
+folder: a machine can hold a second, stray clone. If that command is missing,
+read the `exec` line in `~/.local/bin/ai-task-gates` (Windows) or
+`readlink -f /usr/local/bin/ai-task-gates` (Ubuntu). On Windows run the bash `bin/` tools
+via git-bash (the Bash tool is git-bash). If neither exists, this machine
 hasn't been onboarded — run `bin/install-ai-devops-windows.ps1` (Windows) or
 clone + `./install.sh` (Ubuntu) first.
 
