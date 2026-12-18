@@ -98,6 +98,16 @@ try {
     }
 } finally { Remove-Item -LiteralPath $tmp -Recurse -Force }
 
+# One machine, one toolkit clone: a default location never adds a second.
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("one-clone-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Force -Path (Join-Path $tmp 'live\.git') | Out-Null
+try {
+    $live = Join-Path $tmp 'live'; $new = Join-Path $tmp 'new'
+    Refused 'a second clone is refused when one exists elsewhere' { Assert-AiDevOpsNoOtherClone -RepoPath $new -Clones @($live) }
+    Check 'a first clone is allowed' { Assert-AiDevOpsNoOtherClone -RepoPath $new -Clones @(); $true }
+    Check 'updating the existing clone is allowed' { Assert-AiDevOpsNoOtherClone -RepoPath $live -Clones @($live); $true }
+} finally { Remove-Item -LiteralPath $tmp -Recurse -Force }
+
 Write-Host "`n$pass passed, $fail failed"
 if ($fail -ne 0) { exit 1 }
 exit 0

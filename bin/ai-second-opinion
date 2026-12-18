@@ -1140,7 +1140,10 @@ def parse(argv):
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--json", action="store_true")
-    args, _unknown = ap.parse_known_args(argv)
+    args, unknown = ap.parse_known_args(argv)
+    # Python before 3.12 drops TEXT written after an option (review --base REF
+    # TEXT) into the leftovers; a brief must never be lost silently.
+    args.text += [x for x in unknown if not x.startswith("-")]
     return args
 
 

@@ -135,6 +135,8 @@ A passing check grants no send permission.
   own current-upstream worktree before editing. Edit a shared checkout only for
   a serialized landing, installation, or recovery. Each child Git repository
   in a project folder gets its own worktree.
+- **Never guess where ai-devops lives** (drive or folder): `ai-devops root`
+  prints the installed copy. Other clones are strays.
 - AI performs every manual step itself (access, tooling, sign-in, keys); never
   ask Albert to run, click, or set up anything. Define an observable success
   check and prove it: commit, PR, passing check, live result, or screenshot.

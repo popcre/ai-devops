@@ -1240,6 +1240,9 @@ try {
 
 if ([string]::IsNullOrWhiteSpace($RepoPath)) {
     $RepoPath = Join-Path $InstallRoot "ai-devops"
+    if (-not $PSBoundParameters.ContainsKey('InstallRoot') -and (Get-Command git -ErrorAction SilentlyContinue)) {
+        Assert-AiDevOpsNoOtherClone -RepoPath $RepoPath
+    }
 }
 
 if ($LauncherGateOnly) {
