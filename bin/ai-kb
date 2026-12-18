@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.repo_knowledge import catalog, capture, context, retrieve
+from tools.repo_knowledge import catalog, capture, context, retrieve, tiering
 
 
 def main():
@@ -37,6 +37,9 @@ def main():
     command.add_argument("--write", action="store_true")
     pending = commands.add_parser("pending")
     pending.add_argument("--repo", type=Path, default=Path.cwd())
+    audit = commands.add_parser("audit")
+    audit.add_argument("--repo", type=Path, default=Path.cwd())
+    audit.add_argument("--summary", action="store_true")
     brief = commands.add_parser("brief")
     brief.add_argument("--repo", type=Path, default=Path.cwd())
     brief.add_argument("--shared", type=Path)
@@ -55,6 +58,10 @@ def main():
     root = args.repo.resolve(strict=True)
     if args.action == "pending":
         print(json.dumps({"pending": capture.pending_count(root)}))
+        return
+    if args.action == "audit":
+        report = tiering.audit_repository(root)
+        print(json.dumps(report.to_dict(summary_only=args.summary), ensure_ascii=False, indent=2))
         return
     if args.action == "brief":
         try:
