@@ -83,9 +83,16 @@ the routing table; traffic matches the IPsec policy instead. That is normal.
 
 ## Firewall and NAT settings the tunnel depends on
 
-- **Outbound NAT is Hybrid**, with one manual rule: interface **IPsec
-  (enc0)**, source any, destination any, translation = interface address.
-  Live pf rule: `nat on enc0 inet all -> (enc0)`.
+- **Outbound NAT is Hybrid.** Its one manual rule (interface **IPsec
+  (enc0)**, source any, destination any, translation = WAN address) is
+  **disabled and must stay disabled.** Since the pfSense 2.9.2 upgrade on
+  2026-12-16 it renders as `nat on enc0 inet all -> (enc0)`; enc0 has no
+  address, so pf fails the translation (`pfctl -si` counter `map-failed`,
+  matching `netstat -s -p ipsec` "invalid outbound packets") and silently
+  drops every connection started from `HOME_LAN`, while office-started
+  traffic still flows. Disabled 2026-12-18 about 12:15 PM EST; ping and
+  TCP 6690 from a home machine to edgesynology1 then answered at once.
+  No enc0 NAT is needed: the office accepts `HOME_LAN` as the source.
 - **MSS clamping on VPN traffic: enabled, 1350** (System › Advanced ›
   Firewall & NAT). Live pf rules clamp both directions to/from
   `<vpn_networks>` at 1350.
@@ -109,6 +116,10 @@ ESTABLISHED (IKEv2, AES_CBC-256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048);
 child SA INSTALLED, tunnel `HOME_LAN` ↔ `OFFICE_NETS`, about 12.6 MB in and
 2.8 MB out in its first 32 minutes.
 
+Note: traffic counters alone do not prove the tunnel works, because
+office-started traffic flows even when home-started traffic is dropped. Prove
+it by pinging an office machine from a home LAN machine.
+
 Note: a ping run from the firewall's own shell toward the office returns
 "Permission denied" even while the tunnel carries traffic, so test from a LAN
 machine instead.
@@ -117,8 +128,8 @@ machine instead.
 
 1. Read the key, peer address and identity from the 1Password item above.
 2. Enter Phase 1 and Phase 2 exactly as in the tables.
-3. Recreate the enc0 outbound NAT rule (Hybrid mode), the MSS clamp, and the
-   firewall rules listed above.
+3. Set outbound NAT to Hybrid with no enabled enc0 rule, then recreate the
+   MSS clamp and the firewall rules listed above.
 4. Confirm both dynamic-DNS entries update, then check **Status › IPsec** for
    an established tunnel and ping `KEEPALIVE_HOST` from a LAN machine.
 
