@@ -16,9 +16,10 @@ import textwrap
 import unittest
 
 from bash_resolution import resolve_bash
-from opencode_engine_seam import production_env, use_opencode_engines
+from opencode_engine_seam import opencode_registry, production_env, use_opencode_engines
 
 use_opencode_engines()
+MOCK_ROUTES = opencode_registry(enable_mock_muse=True)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "bin", "ai-review-simple")
@@ -215,6 +216,7 @@ class Base(unittest.TestCase):
                                             text=True).strip()
         self.out = os.path.join(t, "out.json")
         self.env = dict(os.environ, AI_REVIEW_SIMPLE_OPENCODE=self.fake_oc,
+                        AI_REVIEWER_ROUTES_FILE=MOCK_ROUTES,
                         AI_REVIEW_SIMPLE_DSH=self.fake_dsh,
                         AI_REVIEW_SIMPLE_SECRETS_DIR=self.secrets,
                         AI_REVIEW_SIMPLE_FAKE_STATE=self.state,
@@ -443,6 +445,21 @@ class FailureTests(Base):
 
 
 class RunPlanTests(Base):
+    def test_shipped_muse_is_unavailable_directly_and_in_plans(self):
+        self.env.pop("AI_REVIEWER_ROUTES_FILE", None)
+        self.env["ZAI_API_KEY"] = "fixture-key"
+        proc, result = self.run_review(provider="muse")
+        self.assertEqual(proc.returncode, 3, proc.stderr)
+        self.assertIn("mothballed", result["error"])
+        self.mode("approve")
+        proc = self.run_plan(["muse-meta", "muse-openrouter", "glm"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        results = self.plan_results()
+        for route in ("muse-meta", "muse-openrouter"):
+            self.assertIn("mothballed", results[route]["error"])
+        self.assertEqual(results["glm"]["verdict"], "APPROVE")
+        self.assertEqual(len(self.oc_calls()), 1)
+
     def test_meta_failure_falls_through_to_openrouter_and_stops(self):
         self.mode("credit", "ok")
         proc = self.run_plan(["muse-meta", "muse-openrouter", "deepseek-openrouter"])

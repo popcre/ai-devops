@@ -17,9 +17,11 @@ REGISTRY = os.path.join(ROOT, "config", "reviewer-routes.json")
 SEAM_VARS = ("AI_REVIEWER_ROUTES_FILE", "AI_GLM_ENGINE")
 
 
-def use_opencode_engines():
+def opencode_registry(*, enable_mock_muse=False):
     with open(REGISTRY, encoding="utf-8") as fh:
         data = json.load(fh)
+    if enable_mock_muse:
+        data.get("mothballed", {}).pop("muse", None)
     for spec in data["routes"].values():
         if spec["engine"] == "muse-code":
             spec["engine"] = "opencode"
@@ -27,6 +29,11 @@ def use_opencode_engines():
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(data, fh)
     atexit.register(lambda: os.path.exists(path) and os.remove(path))
+    return path
+
+
+def use_opencode_engines():
+    path = opencode_registry()
     os.environ["AI_REVIEWER_ROUTES_FILE"] = path
     os.environ["AI_GLM_ENGINE"] = "opencode"
     return path
