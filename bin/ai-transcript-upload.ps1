@@ -215,6 +215,22 @@ function Resolve-Source([string]$p) {
   return $null
 }
 
+# One replacing rename: if it fails, the previous copy is still there. Dropbox briefly
+# locks files it is reading, so a refused rename is tried again before it counts.
+function Move-IntoPlace([string]$part, [string]$dest) {
+  if ($env:OS -ne 'Windows_NT') { [System.IO.File]::Move($part, $dest, $true); return }
+  if (-not ('AiDevOps.TranscriptFile' -as [type])) {
+    # .NET Framework has no replacing Move and its File.Replace rejects \\?\ paths.
+    Add-Type -Namespace AiDevOps -Name TranscriptFile -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool MoveFileExW(string from, string to, uint flags);'
+  }
+  for ($i = 1; ; $i++) {
+    if ([AiDevOps.TranscriptFile]::MoveFileExW($part, $dest, 1)) { return }
+    $code = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()
+    if ($i -ge 5) { throw (New-Object System.ComponentModel.Win32Exception $code) }
+    Start-Sleep -Seconds 1
+  }
+}
+
 function Copy-TranscriptFile([System.IO.FileInfo]$f, [string]$destPath, [string]$partPath) {
   $script:scanned++
   try {
@@ -234,9 +250,7 @@ function Copy-TranscriptFile([System.IO.FileInfo]$f, [string]$destPath, [string]
       $got = (New-Object System.IO.FileInfo $part).Length
       $now2 = (New-Object System.IO.FileInfo $srcL).Length
       if ($got -eq $want -and $now2 -eq $want) {
-        # File.Replace rejects \\?\ paths on .NET Framework; replace = delete the old copy, then rename.
-        if ([System.IO.File]::Exists($dest)) { [System.IO.File]::Delete($dest) }
-        [System.IO.File]::Move($part, $dest)
+        Move-IntoPlace $part $dest
         $done = $true; $script:copied++
       } else {
         [System.IO.File]::Delete($part); $want = $now2
