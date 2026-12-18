@@ -358,6 +358,45 @@ class Recover(unittest.TestCase):
                 selected = retrieve.select([], "same prompt", engine="direct", project="ai-devops")
                 self.assertNotIn("task_notes", selected)
 
+    def test_shared_notes_ignore_forged_and_malformed_comments(self):
+        note = dict(version=1, id="a" * 32, project="ai-devops", task="issue-42", scope="scope",
+                    decision="engineering.retry", consequence="check retry state", life="temporary",
+                    sensitivity="public-safe", review_by="2026-01-01",
+                    ends_with="https://github.com/popcre/ai-devops/issues/42")
+        def comment(login="u2giants", **changes):
+            return {"author": {"login": login},
+                    "body": "<!-- kb-temp-note " + json.dumps(dict(note, **changes)) + " -->"}
+        comments = [comment(), comment("other", decision="forged"), comment("other", id="b" * 32),
+                    {"body": comment(id="c" * 32)["body"]},
+                    {"author": {"login": "other"}, "body": f'<!-- kb-temp-resolved {note["id"]} -->'}]
+        for field in ("ends_with", "review_by", "decision", "consequence", "scope", "id"):
+            comments.append(comment(**{field: ["invalid"]}))
+        comments.append(comment(ends_with=note["ends_with"] + "9" * 5000))
+        shared = capture.read_shared_notes(self.root, "issue-42", today="2026-01-02",
+                                           issue_reader=lambda *_: {"comments": comments})
+        self.assertEqual(shared["notes"], [dict(note, review_due=True)])
+
+    def test_shared_resolutions_retire_only_published_notes(self):
+        comments = []
+        def post(repo, number, body):
+            self.assertEqual((repo, number), ("popcre/ai-devops", 42))
+            comments.append({"author": {"login": "u2giants"}, "body": body})
+        safe = dict(NOTE_FOR_TASK, sensitivity="public-safe", life="temporary",
+                    ends_with="https://github.com/popcre/ai-devops/issues/42", review_by="2027-01-01")
+        with self._isolated_state("state"):
+            for disposition in ("withdrawn", "transferred"):
+                shared = capture.save(self.root, "issue-42", "scope", "session", safe,
+                                      share=True, issue_poster=post)
+                local = capture.save(self.root, "issue-42", "scope", "session", safe)
+                resolution = dict(NOTE_FOR_TASK, disposition=disposition,
+                                  resolves=[shared["event"], local["event"]])
+                capture.save(self.root, "issue-42", "scope", "session", resolution, issue_poster=post)
+                self.assertEqual(comments[-1]["body"], f'<!-- kb-temp-resolved {shared["event"]} -->')
+                with self._isolated_state("second"):
+                    result = capture.read_shared_notes(self.root, "issue-42",
+                                                       issue_reader=lambda *_: {"comments": comments})
+                    self.assertEqual(result["notes"], [])
+
     def test_task_opening_recovers_shared_temporary_notes(self):
         issue_comments = []
         issue = {"state": "OPEN", "comments": issue_comments}
@@ -372,7 +411,8 @@ class Recover(unittest.TestCase):
         with self._isolated_state("state"):
             with patch.object(boundary, "scan_payload", wraps=boundary.scan_payload) as scanned:
                 capture.save(self.root, "issue-42", "scope", "session", safe, share=True,
-                             issue_poster=lambda repo, number, body: issue_comments.append({"body": body}))
+                             issue_poster=lambda repo, number, body: issue_comments.append(
+                                 {"author": {"login": "u2giants"}, "body": body}))
                 scanned.assert_called_once()
             self.assertTrue(boundary.scan_payload(issue_comments[0]["body"].encode("utf-8")))
             with self.assertRaises(ValueError):
@@ -410,7 +450,9 @@ class Recover(unittest.TestCase):
                 issue["state"] = "CLOSED"
                 reopened = context.resolve(second, "same prompt", task_id="issue-42", issue_reader=reader,
                                            issue_state_fn=lambda repo, number: issue["state"])
-                self.assertEqual(reopened["task_notes"]["shared"]["notes"], shared["notes"])
+                self.assertEqual(reopened["task_notes"]["shared"]["notes"],
+                                 [dict(shared["notes"][0], ending_issue_closed=True,
+                                       decision_needed="promote-or-withdraw")])
                 issue["state"] = "OPEN"
                 reopened_open = context.resolve(second, "same prompt", task_id="issue-42", issue_reader=reader,
                                                 issue_state_fn=lambda repo, number: issue["state"])
@@ -442,7 +484,8 @@ class Recover(unittest.TestCase):
                        "sensitivity": "public-safe", "disposition": "pending", "life": "temporary",
                        "ends_with": f"https://github.com/{repo}/issues/{number}", "review_by": "2027-01-01"}
             capture.save(root, task, scope, "session", payload, share=True,
-                         issue_poster=lambda r, n, body: issue_comments[(r, n)].append({"body": body}))
+                         issue_poster=lambda r, n, body: issue_comments[(r, n)].append(
+                             {"author": {"login": "u2giants"}, "body": body}))
         with self._isolated_state("state"):
             with patch.object(catalog, "identity", side_effect=identity):
                 save_shared(self.root, "ai-devops", "popcre/ai-devops", 10, "alpha")

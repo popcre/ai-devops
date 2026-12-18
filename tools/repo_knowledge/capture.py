@@ -21,6 +21,7 @@ LIVES = {"lasting", "temporary", "uncertain"}
 ENDS_WITH = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+)/issues/([1-9][0-9]*)$")
 TASK_ISSUE = re.compile(r"issue-([1-9][0-9]*)$")
 TEMP_MARKER = re.compile(r"<!-- kb-temp-note (\{.*?\}) -->", re.S)
+RESOLVED_MARKER = re.compile(r"^<!-- kb-temp-resolved ([a-f0-9]{32}) -->\r?$", re.M)
 
 
 def principal():
@@ -235,7 +236,8 @@ def _issue_state(root, owner_repo, issue_num):
 
 
 def save(root, task, scope, session, payload, *, share=False, issue_poster=None):
-    project = catalog.identity(root)[0]
+    project, remote = catalog.identity(root)
+    owner_repo = remote.removeprefix("github.com/")
     generated = task is None
     task = uuid.uuid4().hex if generated else task
     if not isinstance(task, str) or not TOKEN.fullmatch(task):
@@ -271,18 +273,13 @@ def save(root, task, scope, session, payload, *, share=False, issue_poster=None)
             raise ValueError("temporary notes require ends_with and review_by")
         if _settled_decision(root, payload["decision"]):
             raise ValueError("settled rules cannot be marked temporary")
+    issue = TASK_ISSUE.fullmatch(task)
+    closing = payload["disposition"] in ("withdrawn", "transferred")
+    issue_url = f"https://github.com/{owner_repo}/issues/{issue.group(1)}" if issue else None
     if share:
-        issue = TASK_ISSUE.fullmatch(task)
-        owner_repo = ends_with_match = None
-        match = ENDS_WITH.fullmatch(ends_with) if isinstance(ends_with, str) else None
-        if match:
-            ends_with_match = (match.group(1), match.group(2))
-        try:
-            owner_repo = catalog.identity(root)[1].removeprefix("github.com/")
-        except (ValueError, OSError, subprocess.SubprocessError):
-            owner_repo = None
-        if (payload["sensitivity"] != "public-safe" or life != "temporary" or not issue
-                or not match or ends_with_match != (owner_repo, issue.group(1))):
+        if (closing
+                or payload["sensitivity"] != "public-safe" or life != "temporary" or not issue
+                or ends_with != issue_url):
             raise ValueError("sharing requires a matching public-safe temporary issue note")
     if "delivery" in payload:
         d = payload["delivery"]
@@ -296,16 +293,42 @@ def save(root, task, scope, session, payload, *, share=False, issue_poster=None)
     resolves = payload.get("resolves", [])
     if not isinstance(resolves, list) or any(not re.fullmatch("[a-f0-9]{32}", x) for x in resolves):
         raise ValueError("invalid references")
+    shared_ids = []
+    legacy_ids = None
     for event in resolves:
         previous = read(folder / (event + ".json"))
         if previous["scope"] != scope or previous["decision"] != payload["decision"]:
             raise ValueError("mismatched resolution")
+        if (closing and issue
+                and previous.get("life") == "temporary" and previous["sensitivity"] == "public-safe"
+                and previous["ends_with"] == issue_url):
+            # Older records did not distinguish public-safe from actually shared.
+            if "shared" not in previous and legacy_ids is None:
+                shared = read_shared_notes(root, task)
+                if shared["status"] != "ok":
+                    raise ValueError("cannot verify previously shared notes")
+                legacy_ids = {note["id"] for note in shared["notes"]}
+            if previous.get("shared") or ("shared" not in previous and event in legacy_ids):
+                shared_ids.append(event)
     company = company_revision(root, project)
     if company == "" and resolves:
         raise ValueError("unverified company authority")
     row = dict(payload, company_revision=company, id=uuid.uuid4().hex, principal=principal(), task=task, project=project,
                session=session, scope=scope, time=datetime.now(timezone.utc).isoformat(),
                worktree=sha(os.fsencode(root.resolve())), branch=sha(catalog.git(root, "branch", "--show-current").encode()))
+    if life == "temporary":
+        row["shared"] = share
+
+    def publish(body):
+        from tools.repo_knowledge import boundary
+        if not boundary.scan_payload(body.encode("utf-8")):
+            raise ValueError("public boundary rejected shared note")
+        poster = issue_poster or (lambda repo, number, text: _post_issue(root, repo, number, text))
+        poster(owner_repo, int(issue.group(1)), body)
+
+    if shared_ids:
+        # Keep notes active locally if posting fails. Never send resolution text.
+        publish("\n".join(f"<!-- kb-temp-resolved {event} -->" for event in shared_ids))
     target = folder / (row["id"] + ".json")
     with tempfile.NamedTemporaryFile(dir=folder, delete=False, suffix=".pending") as stream:
         stream.write(packed({"event": row, "checksum": sha(packed(row))}))
@@ -323,11 +346,7 @@ def save(root, task, scope, session, payload, *, share=False, issue_poster=None)
         public["life"] = life
         body = "<!-- kb-temp-note " + json.dumps(public, sort_keys=True, ensure_ascii=True,
                                                 separators=(",", ":")) + " -->"
-        from tools.repo_knowledge import boundary
-        if not boundary.scan_payload(body.encode("utf-8")):
-            raise ValueError("public boundary rejected shared note")
-        poster = issue_poster or (lambda repo, number, text: _post_issue(root, repo, number, text))
-        poster(owner_repo, int(issue.group(1)), body)
+        publish(body)
     return {"task": task, "event": row["id"], "saved": True}
 
 
@@ -512,8 +531,8 @@ def pending_summary(root, *, today=None, issue_state_fn=None):
         return {"pending": count, "review_due": None, "ending_issue_closed": None}
 
 
-def read_shared_notes(root, task, *, issue_reader=None):
-    match = TASK_ISSUE.fullmatch(task) if isinstance(task, str) else None
+def read_shared_notes(root, task, *, issue_reader=None, today=None):
+    match = TASK_ISSUE.fullmatch(task) if isinstance(task, str) and TOKEN.fullmatch(task) else None
     if not match:
         return {"status": "not-applicable", "notes": []}
     issue_num = int(match.group(1))
@@ -536,27 +555,34 @@ def read_shared_notes(root, task, *, issue_reader=None):
     if isinstance(comments, dict):
         comments = comments.get("nodes", comments.get("comments", []))
     notes = []
+    resolved = set()
+    today_iso = today or date.today().isoformat()
     from tools.repo_knowledge import tiering
     for comment in comments if isinstance(comments, list) else []:
-        body = comment.get("body", "") if isinstance(comment, dict) else comment
+        author = comment.get("author") if isinstance(comment, dict) else None
+        if not isinstance(author, dict) or author.get("login") != "u2giants":
+            continue
+        body = comment.get("body")
         if not isinstance(body, str):
             continue
+        resolved.update(RESOLVED_MARKER.findall(body))
         for marker in TEMP_MARKER.finditer(body):
             try:
                 row = json.loads(marker.group(1), object_pairs_hook=catalog.unique)
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, RecursionError):
                 continue
             fields = ("version", "id", "project", "task", "scope", "decision", "consequence",
                       "review_by", "ends_with", "sensitivity", "life")
             if (not isinstance(row, dict) or set(row) != set(fields)
-                    or row.get("version") != 1 or row.get("project") != project
+                    or type(row["version"]) is not int or row["version"] != 1
+                    or not all(isinstance(row[k], str) for k in fields[1:])
+                    or row.get("project") != project
                     or row.get("task") != task or row.get("life") != "temporary"
                     or row.get("sensitivity") != "public-safe"
-                    or not re.fullmatch(r"[a-f0-9]{32}", str(row.get("id", "")))
-                    or not TOKEN.fullmatch(str(row.get("scope", "")))):
+                    or not re.fullmatch(r"[a-f0-9]{32}", row["id"])
+                    or not TOKEN.fullmatch(row["scope"])):
                 continue
-            end = ENDS_WITH.fullmatch(row.get("ends_with", ""))
-            if not end or (end.group(1), int(end.group(2))) != (owner_repo, issue_num):
+            if row["ends_with"] != f"https://github.com/{owner_repo}/issues/{issue_num}":
                 continue
             values = [value for value in row.values() if isinstance(value, str)]
             if (any(not value or len(value) > 1024 or SECRET.search(value)
@@ -568,7 +594,11 @@ def read_shared_notes(root, task, *, issue_reader=None):
                     continue
             except ValueError:
                 continue
-            notes.append({key: row[key] for key in fields})
-    unique_notes = {row["id"]: row for row in notes}
+            if today_iso > row["review_by"]:
+                row["review_due"] = True
+            if issue.get("state") == "CLOSED":
+                row.update(ending_issue_closed=True, decision_needed="promote-or-withdraw")
+            notes.append(row)
+    unique_notes = {row["id"]: row for row in notes if row["id"] not in resolved}
     return {"status": "ok", "issue_state": issue.get("state"),
             "notes": sorted(unique_notes.values(), key=lambda row: (row["scope"], row["id"]))}
