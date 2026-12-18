@@ -732,7 +732,7 @@ installed checkout.
 
 **Update every development host at once.** `bin/ai-fleet-sync` (from any
 Windows dev machine, in Git Bash) runs the routes below on edge-dev, edge-dev4,
-hetz and 4837 in parallel for one pinned merged SHA and prints one line per
+hetz, 4837 and 916 in parallel for one pinned merged SHA and prints one line per
 host. On Windows it starts the installer as a one-time interactive scheduled
 task (`schtasks /IT /RL LIMITED`) in the signed-in desktop session, because an
 SSH logon runs elevated and cannot traverse a user-created junction such as

@@ -24,7 +24,7 @@ has() { printf '%s' "$1" | grep -Eq -- "$2"; }
   launcher_repo 'echo nothing' >/dev/null && { echo "garbage accepted"; exit 1; }
   [ "$(win_path /D/repos/ai-devops)" = 'D:\repos\ai-devops' ] || { echo win_path; exit 1; }
   [ "$(win_path /c/x)" = 'C:\x' ] || { echo win_path2; exit 1; }
-  [ "$(select_hosts '' | cut -f1 | paste -sd, -)" = edge-dev,edge-dev4,hetz,4837 ] || { echo default-hosts; exit 1; }
+  [ "$(select_hosts '' | cut -f1 | paste -sd, -)" = edge-dev,edge-dev4,hetz,4837,916 ] || { echo default-hosts; exit 1; }
   [ "$(select_hosts hetz | cut -f3,4)" = $'ai@hetz\t~/.ssh/916-alien' ] || { echo hetz-route; exit 1; }
   ( select_hosts edge-alien ) 2>/dev/null && { echo "edge-alien accepted"; exit 1; }
   ( select_hosts nosuch ) 2>/dev/null && { echo "unknown accepted"; exit 1; }
@@ -38,8 +38,9 @@ has() { printf '%s' "$1" | grep -Eq -- "$2"; }
   has "$l" '^h3 +FAIL .*no progress for 10 minutes$' || { echo "fail: $l"; exit 1; }
   l="$(summary_line h4 $'status=ok\ndoctor=ok\nmemsync=fail')"
   has "$l" '^h4 +WARN ' || exit 1
-  # Windows checkout drive comes from the host table (edge-dev4 installs on D:).
+  # Windows checkout drive comes from the host table (edge-dev4 and 916 install on D:).
   [ "$(select_hosts edge-dev4 | cut -f6)" = D ] || { echo "edge-dev4 drive column"; exit 1; }
+  [ "$(select_hosts 916 | cut -f3,5,6)" = $'916\t916-alien,916\tD' ] || { echo "916 row"; exit 1; }
   wps() { case "$1" in Get-Content*) printf '# source-sha=%s\nexec "/%s/repos/ai-devops/bin/ai-task-gates" "$@"\n' "$(printf 'a%.0s' {1..40})" "$LAUNCH_DRIVE";; git*) echo 0123abc;; esac; }
   H_OS=windows H_NAME=x LAUNCH_DRIVE=D H_DRIVE=D; probe_host && [ "$PROBE_REPO" = 'D:\repos\ai-devops' ] || { echo "D drive probe: $PROBE_REPO"; exit 1; }
   H_DRIVE=; LAUNCH_DRIVE=C; probe_host && [ "$PROBE_REPO" = 'C:\repos\ai-devops' ] || { echo "default C probe"; exit 1; }
