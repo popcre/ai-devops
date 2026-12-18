@@ -1,11 +1,14 @@
 ---
 summary: Fresh Claude and Codex sessions finding POP sources from everyday questions without supplied hints or preloaded skills.
 kind: decision
-status: current
+status: superseded
 read-when: measuring autonomous business rule discovery or comparing it with prompted staff-question tests
 ---
 
 # Can a new session find the rule on its own?
+
+Superseded by the [answer verification](2026-12-17-rule-answer-verification.md),
+which reran these questions and graded correctness.
 
 Albert asked for Claude and Codex on the same frozen 30 questions as the
 [staff answer test](2026-12-17-fresh-staff-questions.md). The earlier test
