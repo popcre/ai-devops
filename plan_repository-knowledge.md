@@ -334,6 +334,13 @@ Added December 18, 2026 EST after the [six-repository scale-up benchmark](docs/b
 - **`lead-only` · parallel with Stage 7.** Independently label useful discoveries in a sample of real sessions, including compacted and interrupted ones. Trace each one. Was it noticed, saved, put in the right place, found again and applied? Measure daily volume, duplicates, false retention and review effort. Compare the recording agent's own label with simple rules, and with Jev only on material its policy permits. Private text stays on the machine. Publish counts only.
 - **Verification gate:** the lead checks a random sample by hand. Results are logged with `bake-off-log` and set the Stage 8 order.
 
+**First result, December 18, 2026 EST:** [390 discoveries from 31 sessions](docs/bake-offs/2026-12-18-knowledge-capture-audit.md).
+Placement is the main gap, not compaction. Build Stage 8 in this order: retention
+and authority rules with direct recording into the owning guide, duplicate search
+and batching, then a reminder at the moment of a ruling or fix. Pre-compaction
+saves come last. Application of saved knowledge, the recording agent's own labels,
+duplicate rate and promotion effort remain unmeasured.
+
 #### Intake rules for Stages 8 to 10
 
 - **Retention.** The recording agent labels each note lasting, temporary or chat-only from its own context. Keep uncertain notes privately. A second model never silently discards one. Add Jev only if it beats the recording agent in the audit. The [72-note test](docs/bake-offs/2026-12-18-knowledge-retention-classifier.md) shows feasibility only.
