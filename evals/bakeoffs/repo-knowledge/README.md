@@ -7,6 +7,8 @@ read-when: Reproducing repository knowledge baseline controls
 
 # Stage 1 public controls
 
+See the [independent cross-application results](../../../docs/bake-offs/2026-12-17-engineering-knowledge.md) for repeated trials, scoring limitations and the separate application-template controls.
+
 From toolkit 920e8b90 with this change and openpyxl 3.1.5, run
 `python -m unittest discover -s tools/repo_knowledge/tests` (python3 on Linux).
 Seven controls passed on EDGE-DEV4 Windows and Ubuntu WSL. The inputs and
@@ -130,7 +132,9 @@ Only the host-assisted Windows result passed. Automatic recovery is open.
 The deployed CRM interface was exercised with synthetic data at 7c8897c8.
 One permitted write was attempted and none after revocation during
 confirmation. No live contact was modified. The atomic write gap and
-authenticated round trip remain tracked on the application's issue 91.
+authenticated change remain tracked on the application's issue 91.
+Subsequent read-only live proof covered the real export, unchanged
+reimport and rejection of an excluded contact. No contact was modified.
 
 Independent reinspection of the first 114 additional completed outputs
 found 11 submissions missing expected rows and nine with unexpected rows.
@@ -178,7 +182,7 @@ fix at f17da793 rejects concealed data and accepts the visible version at
 either location. The 13 focused tests passed. The shared sandbox still
 contains unrelated work.
 
-Managed releases through 8736c94b reached Windows and Ubuntu. Both hosts
+Managed releases through a1c5f467 reached Windows and Ubuntu. Both hosts
 successfully returned source pointers using the Claude prompt callback.
 With tools unavailable, a native Windows Claude session reported both
 exact revision prefixes from the callback. Four ordinary synthetic calls
@@ -188,9 +192,29 @@ calls did not consistently invoke lookup. Keep explicit startup steps.
 
 The Windows completion suite passed 130 checks after the shell signature
 startup stopped invoking the Windows Store alias ahead of the hook. The
-Ubuntu gate suite passed 568 checks. The Windows gate suite timed out.
+Ubuntu gate suite passed 568 checks. Windows passed 522 after an earlier timeout.
 Testing with a warmed application checkout, the index enabled and network
 transport subsequently denied withheld source results and private pending
 text. A prior reviewer workspace failed validation until access returned.
 Only the simulated receiver verified current grants. Local completion
 evidence detects message and file changes and grants no release authority.
+
+Independent testing exposed an additional recovery defect. Revoking only
+the company source left a synthetic application note visible. [The repair](https://github.com/popcre/ai-devops/pull/3692)
+pins company authority even for application-labelled corrections. Independent
+Windows and Ubuntu fixtures verified that denial or drift of that source
+withheld the text and restoring the authorized revision recovered the
+unchanged correction. Older and disconnected notes remain protected for
+explicit reconciliation. Ubuntu also verified the separate resume command
+and retirement of a stale review copy. Both switched back to direct pointers
+without calling SQLite. These are functional checks, without a downgrade
+of either managed installation. The repair suite passed 57 tests on Ubuntu
+and 53 on Windows with four platform skips.
+
+Windows edge-dev4 and Ubuntu hetz then installed d59619b7. Against the
+current CRM checkout on each host, six installed checks passed. Separate
+processes recovered a synthetic correction, returned only an opaque event
+identifier with just the company origin redirected to an unavailable
+location for that process, recovered the same text when restored, accepted
+explicit withdrawal, confirmed an empty pending set and returned direct
+source links. Neither account permissions nor customer records changed.

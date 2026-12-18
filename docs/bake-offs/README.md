@@ -13,6 +13,7 @@ approved private storage; these records hold the scores, settings and decision.
 
 | Date | Record | Compared | Decision |
 |---|---|---|---|
+| 2026-12-17 | [Engineering knowledge trials](2026-12-17-engineering-knowledge.md) | Existing process, direct lookup and SQLite across four applications | Keep existing safeguards and direct primary sources. Incorrect rows prevent expansion. |
 | 2026-12-17 | [Engineering knowledge baseline](../../evals/bakeoffs/repo-knowledge/README.md) | Native clients, frozen synthetic tasks, separate evaluator | Stage 1 measurement only. Keep existing safeguards. |
 | 2026-12-17 | [Unprompted rule discovery](2026-12-17-unprompted-discovery.md) | Claude and Codex, two passes each | Claude 60/60, Codex 57/60, then 36/36 targeted after passage check |
 | 2026-12-17 | [Fresh staff questions](2026-12-17-fresh-staff-questions.md) | Unhinted Haiku sessions before and after clarification | 49 to 58 correct out of 60, then 4/4 targeted retests |
