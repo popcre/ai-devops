@@ -34,7 +34,7 @@ section "Installed checkout main guard". On 916 the installed checkout is
 
 Albert asked for two things:
 - pull the latest repo;
-- find out why his home network could not ping the office NAS (192.168.3.100)
+- find out why his home network could not ping the office NAS (edgesynology1)
   over the pfSense IPsec VPN.
 
 The VPN problem was fixed and documented (see §3). The installer bug in this
@@ -131,7 +131,7 @@ the code fix for the installer. No branch or code exists for it yet.
 
 ## 9. Open questions and risks
 
-- 2026-12-18: the office phase 2 keep-alive host (192.168.3.102) does not
+- 2026-12-18: the office phase 2 keep-alive host (1Password `KEEPALIVE_HOST`) does not
   answer ICMP. Other office hosts do. This is probably that host's own
   firewall. It does not affect the tunnel and is noted in the incident record.
   Nobody is assigned; there is no symptom.
