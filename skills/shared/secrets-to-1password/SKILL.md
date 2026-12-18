@@ -207,7 +207,10 @@ same change. Never add a value, address, or project identifier.
   access`, `GitHub PAT ai-devops RUNNER pool read token`
 - Revoked public trial recovery: `REVOKED - Buildkite agent token - Entire #2022 XPS one-job 2026-11-01`
 - Hosting: `Railway API`, `Coolify API Token - Hetz production VPS`,
-  `cloudflare token`, `cloudflare-tunnel-tokens`
+  `cloudflare token`, `cloudflare-tunnel-tokens`,
+  `Cloudflare API Token - AI DNS manager (all zones, DNS and Zone edit)`,
+  `Cloudflare API Token - pfSense home DDNS 916.alberthazan.com
+  (alberthazan.com DNS edit only)`
 - Transcript mirror: `Dropbox OAuth token - rclone on hetz (transcript mirror)`
 - Network: `IPsec pre-shared key - ironcurtain 916 to Isaac Morris office (IML
   site-to-site, production)`, `DNS Made Easy dynamic DNS password -
