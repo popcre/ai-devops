@@ -141,6 +141,8 @@ bin/ai-antigravity*
 bin/ai-codex*
 tools/reviewer_routes.py
 tools/brief_check.py
+templates/delegation/second-opinion-brief.md
+bin/ai-kb
 tools/deepseek_harness_chat.py
 config/reviewer-routes.json
 config/deepseek-harness/version

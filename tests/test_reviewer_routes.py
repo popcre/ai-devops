@@ -50,7 +50,7 @@ FAKE_OC = textwrap.dedent("""\
         cfg = json.load(open(cp))
     with open(os.path.join(state, "oc-calls.jsonl"), "a") as fh:
         fh.write(json.dumps({"args": args, "env": env_seen, "config": cfg,
-                             "prompt_head": prompt[:400], "cwd": os.getcwd()}) + "\\n")
+                             "prompt_head": prompt[:4000], "cwd": os.getcwd()}) + "\\n")
     def text(t):
         print(json.dumps({"type": "text", "part": {"text": t}}))
     if mode == "credit":
@@ -554,7 +554,7 @@ class SecondOpinionRouteTests(Base):
 
     def test_explicit_route_session_resumes_and_is_sticky(self):
         self.mode("ok")
-        r = self.run_so("muse", "--route", "muse-openrouter", "new", "s1", "first question")
+        r = self.run_so("muse", "--route", "muse-openrouter", "new", "s1", brief("first question"))
         self.assertEqual(r.returncode, 0, r.stderr)
         m = self.meta("muse", "s1")
         self.assertEqual(m["route"], "muse-openrouter")
@@ -569,7 +569,7 @@ class SecondOpinionRouteTests(Base):
     def test_truncated_answer_preserves_last_good_visible_history(self):
         self.mode("ok", "truncated")
         args = ("muse", "--route", "muse-openrouter")
-        first = self.run_so(*args, "new", "truncated-case", "first question")
+        first = self.run_so(*args, "new", "truncated-case", brief("first question"))
         self.assertEqual(first.returncode, 0, first.stderr)
         before = self.meta("muse", "truncated-case")
         transcript = os.path.join(self.so_dir("muse", "truncated-case"), "transcript.md")
@@ -586,7 +586,7 @@ class SecondOpinionRouteTests(Base):
 
     def test_auto_failover_is_atomic(self):
         self.mode("ok", "credit", "ok")
-        r = self.run_so("muse", "--route", "auto", "new", "fa", "question one")
+        r = self.run_so("muse", "--route", "auto", "new", "fa", brief("question one"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.meta("muse", "fa")["route"], "muse-meta")
         r2 = self.run_so("muse", "--route", "auto", "ask", "fa", "second question")
@@ -596,7 +596,7 @@ class SecondOpinionRouteTests(Base):
         self.assertEqual(m["turns"], 2)
         self.assertEqual(len(m["visible"]), 2)
         self.assertEqual([turn["q"] for turn in m["visible"]],
-                         ["question one", "second question"])
+                         [brief("question one"), "second question"])
         transcript = open(os.path.join(self.so_dir("muse", "fa"), "transcript.md")).read()
         self.assertIn("route failover: muse-meta -> muse-openrouter", transcript)
         calls = self.oc_calls()
@@ -612,7 +612,7 @@ class SecondOpinionRouteTests(Base):
 
     def test_failing_fallback_keeps_last_good(self):
         self.mode("ok", "credit", "credit")
-        r = self.run_so("muse", "--route", "auto", "new", "fb", "question one")
+        r = self.run_so("muse", "--route", "auto", "new", "fb", brief("question one"))
         self.assertEqual(r.returncode, 0, r.stderr)
         r2 = self.run_so("muse", "--route", "auto", "ask", "fb", "second question")
         self.assertEqual(r2.returncode, 3)
@@ -623,7 +623,7 @@ class SecondOpinionRouteTests(Base):
 
     def test_concurrent_turn_is_rejected(self):
         self.mode("ok")
-        r = self.run_so("muse", "--route", "muse-meta", "new", "cc", "hi")
+        r = self.run_so("muse", "--route", "muse-meta", "new", "cc", brief("hi"))
         self.assertEqual(r.returncode, 0, r.stderr)
         os.makedirs(os.path.join(self.so_dir("muse", "cc"), ".lock"))
         env = dict(self.env, AI_SECOND_OPINION_LOCK_WAIT="1")
@@ -633,7 +633,7 @@ class SecondOpinionRouteTests(Base):
 
     def test_deepseek_route_uses_harness_with_native_resume(self):
         self.mode("approve")
-        r = self.run_so("deepseek", "--route", "deepseek-openrouter", "new", "ds1", "hello")
+        r = self.run_so("deepseek", "--route", "deepseek-openrouter", "new", "ds1", brief("hello"))
         self.assertEqual(r.returncode, 0, r.stderr)
         m = self.meta("deepseek", "ds1")
         self.assertEqual(m["route"], "deepseek-openrouter")
@@ -646,7 +646,7 @@ class SecondOpinionRouteTests(Base):
 
     def test_harness_resume_failure_keeps_session(self):
         self.mode("approve")
-        self.run_so("deepseek", "--route", "deepseek-openrouter", "new", "ds2", "hello")
+        self.run_so("deepseek", "--route", "deepseek-openrouter", "new", "ds2", brief("hello"))
         m = self.meta("deepseek", "ds2")
         m["session"] = "session-unknown-9"
         with open(os.path.join(self.so_dir("deepseek", "ds2"), "meta.json"), "w") as fh:
@@ -662,17 +662,17 @@ class SecondOpinionRouteTests(Base):
         self.mode("approve")
         setting = self.muse_default.with_name("deepseek-second-opinion-default")
         setting.write_text("legacy\n")
-        result = self.run_so("deepseek", "new", "ds-legacy", "hello")
+        result = self.run_so("deepseek", "new", "ds-legacy", brief("hello"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.meta("deepseek", "ds-legacy")["route"], "deepseek-openrouter")
         setting.write_text("bad value")
-        result = self.run_so("deepseek", "new", "ds-invalid", "hello")
+        result = self.run_so("deepseek", "new", "ds-invalid", brief("hello"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.meta("deepseek", "ds-invalid")["route"], "deepseek-openrouter")
 
     def test_implement_rejects_route(self):
         self.mode("ok")
-        r = self.run_so("muse", "--route", "muse-meta", "implement", "x1", "do it")
+        r = self.run_so("muse", "--route", "muse-meta", "implement", "x1", brief("do it"))
         self.assertEqual(r.returncode, 2)
         self.assertIn("read-only", r.stderr)
 
@@ -681,7 +681,7 @@ class SecondOpinionRouteTests(Base):
         empty = os.path.join(self.tmp.name, "not-a-repo")
         os.makedirs(empty)
         r = sp.run([sys.executable, SO, "muse", "--route", "muse-meta", "new", "bx",
-                    "--repo", empty, "hello"], env=self.env, capture_output=True,
+                    "--repo", empty, brief("hello")], env=self.env, capture_output=True,
                    text=True, timeout=60)
         self.assertEqual(r.returncode, 1)
         self.assertIn("could not copy the repository", r.stderr)
@@ -689,7 +689,7 @@ class SecondOpinionRouteTests(Base):
 
     def test_route_shaped_provider_entry_selects_itself(self):
         self.mode("ok")
-        r = self.run_so("muse-openrouter", "new", "hp", "hello there")
+        r = self.run_so("muse-openrouter", "new", "hp", brief("hello there"))
         self.assertEqual(r.returncode, 0, r.stderr)
         m = self.meta("muse-openrouter", "hp")
         self.assertEqual(m["route"], "muse-openrouter")
@@ -701,7 +701,7 @@ class SecondOpinionRouteTests(Base):
         # --route runs the candidate route (auto = muse-meta with same-model
         # OpenRouter failover), and later turns stay on it.
         self.mode("ok")
-        r = self.run_so("muse", "new", "nd", "plain question")
+        r = self.run_so("muse", "new", "nd", brief("plain question"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.meta("muse", "nd")["route"], "muse-meta")
         r2 = self.run_so("muse", "ask", "nd", "follow up")
@@ -711,7 +711,7 @@ class SecondOpinionRouteTests(Base):
 
     def test_default_muse_continuation_keeps_automatic_failover(self):
         self.mode("ok", "auth", "ok")
-        first = self.run_so("muse", "new", "default-failover", "first question")
+        first = self.run_so("muse", "new", "default-failover", brief("first question"))
         self.assertEqual(first.returncode, 0, first.stderr)
         resumed = self.run_so("muse", "ask", "default-failover", "second question")
         self.assertEqual(resumed.returncode, 0, resumed.stderr)
@@ -720,31 +720,31 @@ class SecondOpinionRouteTests(Base):
     def test_muse_legacy_default_applies_only_to_new_implicit_sessions(self):
         self.mode("credit", "ok", "ok", "ok")
         self.muse_default.write_bytes(b"legacy\r\n")
-        failed = self.run_so("muse", "new", "legacy", "first question")
+        failed = self.run_so("muse", "new", "legacy", brief("first question"))
         self.assertEqual(failed.returncode, 3, failed.stderr)
         self.assertEqual(len(self.oc_calls()), 1)
         self.assertNotIn("route", self.meta("muse", "legacy"))
         self.assertEqual(set(self.oc_calls()[0]["config"]["provider"]), {"meta-model-api"})
 
         self.muse_default.write_bytes(b"bad value")
-        invalid = self.run_so("muse", "ask", "one-shot question")
+        invalid = self.run_so("muse", "ask", brief("one-shot question"))
         self.assertEqual(invalid.returncode, 2, invalid.stderr)
         self.assertIn("invalid Muse default", invalid.stderr)
         self.assertEqual(len(self.oc_calls()), 1)
         explicit = self.run_so("muse", "--route", "muse-openrouter", "new", "routed",
-                               "explicit question")
+                               brief("explicit question"))
         self.assertEqual(explicit.returncode, 0, explicit.stderr)
         self.assertEqual(self.meta("muse", "routed")["route"], "muse-openrouter")
         resumed = self.run_so("muse", "ask", "legacy", "follow up")
         self.assertEqual(resumed.returncode, 0, resumed.stderr)
         self.assertNotIn("route", self.meta("muse", "legacy"))
-        implementation = self.run_so("muse", "implement", "implementation", "write request")
+        implementation = self.run_so("muse", "implement", "implementation", brief("write request"))
         self.assertEqual(implementation.returncode, 0, implementation.stderr)
         self.assertEqual(self.meta("muse", "implementation")["mode"], "implement")
 
     def test_muse_unreadable_default_fails_before_creating_a_session(self):
         self.muse_default.mkdir()
-        result = self.run_so("muse", "new", "unreadable", "plain question")
+        result = self.run_so("muse", "new", "unreadable", brief("plain question"))
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn("cannot read the Muse default", result.stderr)
         self.assertFalse(os.path.exists(self.so_dir("muse", "unreadable")))
@@ -755,7 +755,7 @@ class SecondOpinionRouteTests(Base):
         # keeps the legacy provider on later turns; the default only applies
         # to new conversations.
         self.mode("ok")
-        r = self.run_so("muse", "new", "lg", "plain question")
+        r = self.run_so("muse", "new", "lg", brief("plain question"))
         self.assertEqual(r.returncode, 0, r.stderr)
         mp = os.path.join(self.so_dir("muse", "lg"), "meta.json")
         with open(mp) as fh:
@@ -1165,7 +1165,7 @@ class CacheQualificationTests(SecondOpinionRouteTests):
     def test_usage_records_both_failover_attempts_without_conversation_text(self):
         self.env["AI_REVIEW_USAGE"] = "1"
         self.mode("ok", "credit", "cachefinish")
-        first = self.run_so("muse", "--route", "auto", "new", "billing", "private marker")
+        first = self.run_so("muse", "--route", "auto", "new", "billing", brief("private marker"))
         self.assertEqual(first.returncode, 0, first.stderr)
         second = self.run_so("muse", "--route", "auto", "ask", "billing", "follow up")
         self.assertEqual(second.returncode, 0, second.stderr)
@@ -1296,7 +1296,7 @@ class CacheQualificationTests(SecondOpinionRouteTests):
     def test_openrouter_billing_session_survives_restart(self):
         identifier = "bill-" + "d" * 32
         self.env.update(AI_REVIEW_USAGE="1", AI_REVIEW_BILLING_ID=identifier, AI_REVIEW_CACHE="0")
-        first = self.run_so("muse-openrouter", "new", "usage-muse", "remember this")
+        first = self.run_so("muse-openrouter", "new", "usage-muse", brief("remember this"))
         self.assertEqual(first.returncode, 0, first.stderr)
         del self.env["AI_REVIEW_BILLING_ID"]
         second = self.run_so("muse-openrouter", "ask", "usage-muse", "recall it")
@@ -1374,7 +1374,7 @@ class CacheQualificationTests(SecondOpinionRouteTests):
     def test_second_opinion_cache_fields_stable_across_resume(self):
         self.env["AI_REVIEW_CACHE"] = "1"
         self.mode("ok")
-        r = self.run_so("muse", "--route", "muse-openrouter", "new", "cs", "hello")
+        r = self.run_so("muse", "--route", "muse-openrouter", "new", "cs", brief("hello"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.mode("ok")
         r2 = self.run_so("muse", "--route", "muse-openrouter", "ask", "cs", "again")
@@ -1386,7 +1386,7 @@ class CacheQualificationTests(SecondOpinionRouteTests):
     def test_second_opinion_muse_auto_wires_cache_from_turn_one_and_failover(self):
         self.env.pop("AI_REVIEW_CACHE", None)
         self.mode("ok", "ok", "credit", "ok")
-        r1 = self.run_so("muse", "new", "auto-cache", "first")
+        r1 = self.run_so("muse", "new", "auto-cache", brief("first"))
         self.assertEqual(r1.returncode, 0, r1.stderr)
         r2 = self.run_so("muse", "ask", "auto-cache", "second")
         self.assertEqual(r2.returncode, 0, r2.stderr)
@@ -1406,7 +1406,7 @@ class CacheQualificationTests(SecondOpinionRouteTests):
 
         self.env["AI_REVIEW_CACHE"] = "0"
         self.mode("ok")
-        r4 = self.run_so("muse", "new", "auto-nocache", "first")
+        r4 = self.run_so("muse", "new", "auto-nocache", brief("first"))
         self.assertEqual(r4.returncode, 0, r4.stderr)
         nocache_model = self.oc_calls()[4]["config"]["provider"]["meta-model-api"]["models"][
             "muse-spark-1.3-contributor"]
