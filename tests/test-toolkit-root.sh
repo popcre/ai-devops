@@ -7,7 +7,7 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 mkdir -p "$TMP/bin" "$TMP/live/ai-devops/.git" "$TMP/stray/ai-devops/.git"
 printf '#!/usr/bin/env bash\nexec "%s/bin/ai-task-gates" "$@"\r\n' "$TMP/live/ai-devops" > "$TMP/bin/ai-task-gates"
 got="$(AI_DEVOPS_LAUNCHER_DIR="$TMP/bin" "$ROOT/bin/ai-devops" root)"
-[ "$(cd "$got" && pwd -P)" = "$(cd "$TMP/live/ai-devops" && pwd -P)" ] || fail "root printed $got"
+[ "$got" -ef "$TMP/live/ai-devops" ] || fail "root printed $got"
 if AI_DEVOPS_LAUNCHER_DIR="$TMP/none" "$ROOT/bin/ai-devops" root >/dev/null 2>&1; then
   fail "a missing launcher must fail, not guess"
 fi

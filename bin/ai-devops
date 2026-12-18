@@ -412,11 +412,10 @@ report_extra_clones() {
   local roots=("$@"); [ $# -gt 0 ] || roots=(/c/repos /d/repos /worksp "$HOME/repos")
   live="$(installed_root 2>/dev/null)" || { c_warn "installed toolkit checkout could not be resolved"; return 0; }
   c_ok "installed toolkit checkout: $live"
-  live="$(cd "$live" && pwd -P)"
   for d in "${roots[@]}"; do
     [ -d "$d/$name/.git" ] || continue
     d="$(cd "$d/$name" && pwd -P)"
-    [ "${d,,}" != "${live,,}" ] || continue
+    [ ! "$d" -ef "$live" ] || continue   # same folder, however it is spelled
     case "$seen" in *"|${d,,}|"*) continue ;; esac; seen="$seen|${d,,}|"
     c_warn "extra toolkit clone, not the installed one: $d"
   done
