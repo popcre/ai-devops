@@ -1,19 +1,17 @@
 ---
 summary: Plan for issue 988 scheduled full verification failing; confirm new runner lane passes, harden one flaky fixture, close.
 kind: plan
-status: open
+status: done
 read-when: Fixing the scheduled full verification failure (issue 988)
 ---
 
 # Implementation plan — popcre/ai-devops#988: scheduled full verification failing
 
-Written 2026-11-04 3:54 PM EST. [Current handoff](https://github.com/popcre/ai-devops/blob/main/HANDOFF.d/2026-11-19T1555Z-edge-dev3-codex-weekly-verify-proof.md).
+Written 2026-11-04 3:54 PM EST. [#988](https://github.com/popcre/ai-devops/issues/988) was closed by owner decision on December 15, 2026, with [manual Verify run 49453910373](https://github.com/popcre/ai-devops/actions/runs/49453910373).
 
-## STATUS (2026-11-30)
+## STATUS (2026-12-15)
 
-The [November 23 scheduled run](https://github.com/popcre/ai-devops/actions/runs/45234243571) passed the complete matrix and closed #988. The [November 30 scheduled run](https://github.com/popcre/ai-devops/actions/runs/46491752796) failed Linux sections 2–4, Windows sections 1 and 5, and both aggregates. [#988 was reopened](https://github.com/popcre/ai-devops/issues/988#issuecomment-7294590665).
-
-Start with the current issue receipt and the latest scheduled run. Keep the regular schedule and all nine sections. Close #988 only after a later scheduled run on main includes the repairs and passes both aggregates and all nine sections. The reporter must reuse #988 when a scheduled failure recurs.
+Done. Albert closed [#988](https://github.com/popcre/ai-devops/issues/988) on December 15, 2026, by owner decision after manual Verify run [49453910373](https://github.com/popcre/ai-devops/actions/runs/49453910373). The plan's earlier scheduled-run-only close condition is superseded by that decision.
 
 ## Historical status (2026-11-19)
 

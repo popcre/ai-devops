@@ -29,8 +29,7 @@ audit found in 7 of 41 sessions, and the closure procedure for #1881.
 | 4 Phase 6.1 re-audit passes all four criteria (#1998 steps 3–4) | ⬜ open | — |
 | 5 Mark 6.1 ✅ in the programme plan; tick the issue checklist; close #1881 | ⬜ open | — |
 
-A fresh session starts at Step 1 (Steps 1–2 are one PR). Handoff registration:
-[HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md](HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md).
+A fresh session starts at Step 1 (Steps 1–2 are one PR). Registration handoff retired after [#2350](https://github.com/popcre/ai-devops/issues/2350) closed with [PR #2349](https://github.com/popcre/ai-devops/pull/2349).
 
 ---
 

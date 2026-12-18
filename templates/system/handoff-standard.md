@@ -141,10 +141,11 @@ file and note in it that migration is still pending.
   that the handoff is finished; apply the successor rule before deletion. There is
   no limit on the total.** Owner ruling 2026-08-13.
 
-### The contract block (REQUIRED where the repo enforces it; good practice everywhere)
+### The contract block (required across all twelve canonical POP repositories)
 
-`popcre/ai-devops` (the ai-devops repository) enforces it: every `HANDOFF.d/`
-file there MUST open with the contract block below.
+Every `HANDOFF.d/` file in `shared-db`, `poppim-web`, `popcrm-web`, `popdam3`,
+`theoracle`, `ai-devops`, and the six `designflow-*` repositories must open with
+the contract block below. `ai-kb audit` checks it across all twelve repositories.
 
 **Open every `HANDOFF.d/` file with the issue that would prove it finished:**
 
@@ -158,6 +159,9 @@ owner: codex/wb-scrape-schema-925     # the branch or session that owns this fil
 
 The block lets anyone check whether a workstream is finished with one `gh issue view`.
 
+Never keep a permanent business or design ruling only in a temporary handoff;
+record lasting rulings in the owning guide or `docs/decisions/`.
+
 **A finished file is DELETED, never marked done.** There is no `status: DONE`. A
 file that stays behind announcing it is complete is the same archaeology problem as
 one that says nothing. A file without the contract block cannot be retired by
@@ -169,11 +173,9 @@ repo with `gh issue create`, or, if the work genuinely has no issue, write
 as `UNPROVABLE` by `ai-housekeeping`. A workstream worth a handoff is worth an
 issue; without one, nothing can ever tell that the handoff is finished.
 
-**Enforced in `popcre/ai-devops` and `popcre/shared-db`** — in `shared-db` by the
-`Handoff Contract Guard` (added 2026-08-13,
-issue #658). It fails a pull request only for a handoff file **that pull request
-touches**, never for anybody else's, and it asks you to retire your file in the same
-pull request that closes its issue.
+The `shared-db` `Handoff Contract Guard` (added 2026-08-13, issue #658) checks
+only handoff files touched by a pull request and asks that the file be retired
+in the same pull request that closes its issue.
 - Do not create an `archive/`, `done/`, or index file. Deletion + git history IS
   the archive. A generated index would just be another shared mutable file for
   sessions to clobber.
@@ -321,6 +323,8 @@ always be more detailed" is NOT an item on this list — do not treat it as one.
 - [ ] **Every file and commit reference is a GitHub URL** (never a machine-local
       path like `C:\...` or `/home/...`). Unpushed work says so and names the
       intended GitHub URL.
+- [ ] A permanent business or design ruling is not stored only in this temporary
+      handoff; its lasting record is in the owning guide or `docs/decisions/`.
 - [ ] Commit / push / deploy status is explicit for each piece of work.
 - [ ] Secrets are referenced by location only (vault/item), never by value.
 - [ ] In a multi-workstream handoff, YOUR workstream's section clears every bar
@@ -376,5 +380,8 @@ If that is true, the answer is Yes — say it.
   checkout, never `git add -A` another session's uncommitted work.
 - Your `HANDOFF.d/` file is deleted only when the work it describes is truly
   complete. Never delete someone else's.
+- Before retirement, move any permanent business or design ruling found only
+  in the handoff to its owning guide or `docs/decisions/`. Handoffs are temporary
+  records and are deleted when work closes.
 - Never add `.gitattributes merge=union` for handoffs — line-unioning Markdown
   produces a silently wrong document instead of a loud conflict.

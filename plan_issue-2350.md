@@ -31,8 +31,9 @@ siblings) must be indexed the same way, the handoff registration the
 | 5 Push, CI green, merge #2349, close #2350 and #2351 | ⬜ open | — |
 
 A fresh session starts at Step 2 (the planning session attempts Steps 2–4 in
-the same commit as this file; re-check with the gates). Handoff registration:
-[HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md](HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md).
+the same commit as this file; re-check with the gates). Registration handoff
+retired after [#2350](https://github.com/popcre/ai-devops/issues/2350) closed
+with [PR #2349](https://github.com/popcre/ai-devops/pull/2349).
 
 ---
 
@@ -116,9 +117,9 @@ three existing groups; add "Programme and watcher issues" for #1288, #1881,
 implementation plans" section of `docs/pending-work.md`, same link format
 (`../plan_issue-N.md`). Gate: `grep -c "plan_issue-" docs/pending-work.md` prints 30.
 
-**Step 3 — Handoff.** Create
-`HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md` with
-the standard header, linking all 30 plans and PR #2349. Gate: file exists and
+**Step 3 — Handoff.** The registration handoff was created and later retired
+after [#2350](https://github.com/popcre/ai-devops/issues/2350) closed with
+[PR #2349](https://github.com/popcre/ai-devops/pull/2349). Gate: file existed and
 `HANDOFF.md` is untouched (`git diff --stat origin/main -- HANDOFF.md` empty).
 
 **Step 4 — Local reachability.** `bin/ai-doc-reachability --base origin/main`

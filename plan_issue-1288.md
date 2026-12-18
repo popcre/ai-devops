@@ -29,8 +29,7 @@ out of "every open issue" sweeps.
 | 3 Make `ai-local-watch` preserve that explanation when it rewrites the body | ⬜ open | — |
 | 4 Document in `docs/watchdog-duty-pool.md` that #1288 is permanent | ⬜ open | — |
 
-A fresh session starts at Step 1. Handoff registration:
-[HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md](HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md).
+A fresh session starts at Step 1. Registration handoff retired after [#2350](https://github.com/popcre/ai-devops/issues/2350) closed with [PR #2349](https://github.com/popcre/ai-devops/pull/2349).
 
 ---
 

@@ -16,24 +16,37 @@ records what one session learned.
 Use this instead of the full procedure when the repo already has a thin
 `AGENTS.md` router, `.doc-health.json` and a generated index. Do only this:
 
+### Three-tier corpus layout
+
+- `authoritative`: `docs/business-rules/`, `docs/decisions/`, or a document
+  explicitly marked `kind: decision|policy|rule` with active status
+  `current|open|active|settled`.
+- `reference`: active guides and specifications.
+- `historical`: `HANDOFF.d/`, `docs/verification/`, `docs/archive/`,
+  `docs/investigations/`, `docs/_drafts/`, `docs/history/`, or any document
+  with status `done|stale|archived|retired|superseded|closed`. Exclude this
+  tier from default agent retrieval.
+
 1. Run `ai-doc-health --repo .` and record the starting faults. Fix faults
    within the requested maintenance scope, following the repo's ownership
    rules and `session-docs-update` closer 0. Doc health covers only the paths
    allowed by the target repo's configuration. Maintain excluded files under
    their own repo rules. In ai-devops, this means `skills/**` keeps its skill
    front matter while `docs/decisions/` participates in the generated index.
-2. Build the decisions catalog: collect settled design decisions and owner rulings
-   from plans, handoffs, `docs/idiosyncrasies.md` and issues into one
-   `docs/decisions/<YYYY-MM-DD>-<slug>.md` each (`kind: decision`; format in
-   ai-devops `docs/doc-health.md` "Decisions catalog"). Leave the original text
-   where it is; link it from the decision file.
+2. Consolidate settled rules: give each one canonical authoritative home in
+   `docs/decisions/<YYYY-MM-DD>-<slug>.md` or its owning guide. Replace duplicate
+   rule copies in sibling docs with links to that home; mark superseded documents
+   `status: stale` while preserving their history.
 3. Add one standing line to the router: before changing anything, search the
    `decision` section of `docs/INDEX.md` for the topic and open only matching files.
 4. Run `ai-doc-health --repo . --fix-index` to regenerate the index after any
    in-scope header changes. Verify that the final check reports no new faults
    and that faults within the agreed scope are resolved. Report any remaining
-   fault by path and explain why it was deferred. Treat exit 2 as a
-   configuration error that prevents verification.
+   fault by path and explain why it was deferred. Run
+   `ai-kb audit --repo . --summary` to confirm zero authoritative false
+   positives, find closed-issue handoffs not yet retired, and identify duplicate
+   sections. Treat exit 2 from doc-health as a configuration error that
+   prevents verification.
 
 ## When THIS skill vs session-docs-update
 
@@ -71,6 +84,8 @@ supabase.com backend). The spec's core requirements:
   `ai-doc-health --repo .` exiting 0.
 - Derive everything from actual repo state; never invent; mark unknowns and
   how to verify them; no secrets; delete/consolidate stale docs.
+- Run `ai-kb audit --repo . --summary` to verify authoritative classification,
+  closed-issue handoff retirement, and duplicate sections.
 - Maintain `.claudeignore` / `.cursorignore` (and `.copilotignore` if Copilot
   is used) matching the "What to ignore" section.
 - Follow the spec's REQUIRED AI WORKFLOW order and VERIFICATION GATES; end

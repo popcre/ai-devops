@@ -30,8 +30,7 @@ closes it.
 | 5 `tests/test-ai-adopt-globals.sh:246` step label corrected | ⬜ open | — |
 | 6 Verify, PR, merge, close #2354 | ⬜ open | — |
 
-A fresh session starts at Step 1. Handoff registration:
-[HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md](HANDOFF.d/2026-11-04T2142Z-al8960ofc-claude-open-issue-plans-batch2.md).
+A fresh session starts at Step 1. Registration handoff retired after [#2350](https://github.com/popcre/ai-devops/issues/2350) closed with [PR #2349](https://github.com/popcre/ai-devops/pull/2349).
 
 ---
 
