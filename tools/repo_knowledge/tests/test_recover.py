@@ -1,4 +1,5 @@
 """Adversarial coverage for durable knowledge recording and recovery."""
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -8,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.repo_knowledge import catalog, recover, retrieve
+from tools.repo_knowledge import boundary, capture, catalog, context, recover, retrieve
 
 
 def payload(*, evidence=None, statement="The verified behavior remains available after a read failure.",
@@ -19,6 +20,11 @@ def payload(*, evidence=None, statement="The verified behavior remains available
               "includes": [statement], "excludes": ["unverified fallback"]}
     result.update(extra)
     return result
+
+
+NOTE_FOR_TASK = dict(decision="engineering.generated", revision="a" * 40,
+                     provenance="verified source", consequence="check generated task state",
+                     sensitivity="private", disposition="pending")
 
 
 class Recover(unittest.TestCase):
@@ -40,6 +46,13 @@ class Recover(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    @contextlib.contextmanager
+    def _isolated_state(self, name):
+        state = Path(self.temp.name) / name
+        with patch.dict(os.environ, {"LOCALAPPDATA": str(state)}), \
+                patch.object(Path, "home", return_value=state):
+            yield state
 
     def _record(self, *, scope="cache", title="Cache behavior", body=None, supersedes=None,
                 into="docs/guide.md#Knowledge", create_new=False, kind="living", retirement="auto"):
@@ -295,6 +308,171 @@ class Recover(unittest.TestCase):
         self.assertEqual(anchored["source"], "docs/anchors.md#repeated-1")
         self._git_add_docs()
         self.assertIn(anchored["id"], {row["id"] for row in catalog.load(self.root)})
+
+    def test_lifetime_never_loses_active_knowledge(self):
+        temp = {"life": "temporary", "review_by": "2026-01-01",
+                "ends_with": "https://github.com/popcre/ai-devops/issues/42"}
+        note = {"decision": "engineering.cache", "revision": "a" * 40,
+                "provenance": "verified source", "consequence": "check the cache before use",
+                "sensitivity": "public-safe", "disposition": "pending"}
+        with self._isolated_state("state"):
+            with self.assertRaises(ValueError):
+                capture.save(self.root, "issue-42", "scope-a", "session", dict(note, life="temporary"))
+            with self.assertRaises(ValueError):
+                capture.save(self.root, "issue-42", "scope-a", "session",
+                             dict(note, life="temporary", ends_with=temp["ends_with"]))
+            (self.root / "docs" / "settled.md").write_text(
+                '<!-- kb-decision {"id":"engineering.cache","status":"settled"} -->\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "settled rules cannot be marked temporary"):
+                capture.save(self.root, "issue-42", "scope-a", "session", dict(note, **temp))
+            note["decision"] = "engineering.cache-temporary"
+            first = capture.save(self.root, "issue-42", "scope-a", "session", dict(note, **temp))
+            second = capture.save(self.root, "issue-42", "scope-b", "session", dict(note, **temp))
+            with patch.object(context, "_resolve_phase_one", side_effect=lambda *args: {"status": "ordinary"}), \
+                    patch.object(capture, "official_revision", return_value="a" * 40):
+                self.assertNotIn("task_notes", context.resolve(self.root, "same prompt"))
+                opened = context.resolve(self.root, "same prompt", task_id="issue-42",
+                                         issue_state_fn=lambda repo, number: "OPEN")
+                self.assertEqual({row["id"] for row in opened["task_notes"]["local"]["pending"]},
+                                 {first["event"], second["event"]})
+                overdue = capture.resume(self.root, "issue-42", revision="a" * 40, today="2026-01-02",
+                                         issue_state_fn=lambda repo, number: "OPEN")
+                self.assertTrue(all(row["review_due"] for row in overdue["pending"]))
+                self.assertIn("review_due", overdue["problems"])
+                for number in range(1, 60):
+                    revision = f"{number:040x}"
+                    rows = capture.resume(self.root, "issue-42", revision=revision,
+                                          issue_state_fn=lambda repo, number: "OPEN")["pending"]
+                    self.assertEqual(len(rows), 2)
+                    self.assertTrue(all("recheck" in row for row in rows))
+                closed = capture.resume(self.root, "issue-42", revision="a" * 40,
+                                        issue_state_fn=lambda repo, number: "CLOSED")
+                self.assertTrue(all(row["ending_issue_closed"] for row in closed["pending"]))
+                with patch.object(capture, "company_revision", return_value=None):
+                    summary = capture.pending_summary(self.root, today="2026-01-02",
+                        issue_state_fn=lambda repo, number: "CLOSED")
+                self.assertEqual(summary["ending_issue_closed"], 2)
+                reopened = capture.resume(self.root, "issue-42", revision="a" * 40,
+                                          issue_state_fn=lambda repo, number: "OPEN")
+                self.assertTrue(all("ending_issue_closed" not in row for row in reopened["pending"]))
+                selected = retrieve.select([], "same prompt", engine="direct", project="ai-devops")
+                self.assertNotIn("task_notes", selected)
+
+    def test_task_opening_recovers_shared_temporary_notes(self):
+        issue_comments = []
+        issue = {"state": "OPEN", "comments": issue_comments}
+        def reader(repo, number):
+            self.assertEqual((repo, number), ("popcre/ai-devops", 42))
+            return issue
+        safe = {"decision": "engineering.retry", "revision": "a" * 40,
+                "provenance": "verified source", "consequence": "check retry state",
+                "sensitivity": "public-safe", "disposition": "pending", "life": "temporary",
+                "ends_with": "https://github.com/popcre/ai-devops/issues/42", "review_by": "2027-01-01"}
+        private = dict(safe, decision="engineering.private", sensitivity="private")
+        with self._isolated_state("state"):
+            with patch.object(boundary, "scan_payload", wraps=boundary.scan_payload) as scanned:
+                capture.save(self.root, "issue-42", "scope", "session", safe, share=True,
+                             issue_poster=lambda repo, number, body: issue_comments.append({"body": body}))
+                scanned.assert_called_once()
+            self.assertTrue(boundary.scan_payload(issue_comments[0]["body"].encode("utf-8")))
+            with self.assertRaises(ValueError):
+                capture.save(self.root, "issue-42", "scope", "session", private, share=True,
+                             issue_poster=lambda *args: self.fail("private note reached issue"))
+            before = json.dumps(issue_comments, sort_keys=True)
+            second = Path(self.temp.name) / "computer-2"
+            second.mkdir()
+            subprocess.run(["git", "init", "--quiet", str(second)], check=True)
+            subprocess.run(["git", "-C", str(second), "remote", "add", "origin",
+                            "https://github.com/popcre/ai-devops.git"], check=True)
+            with self._isolated_state("computer-2-state") as computer2_state, \
+                    patch.object(context, "_resolve_phase_one", side_effect=lambda *args: {"status": "ordinary"}), \
+                    patch.object(capture, "official_revision", return_value="a" * 40):
+                before_context = json.dumps(context.resolve(
+                    second, "same prompt", task_id="issue-42", issue_reader=reader,
+                    issue_state_fn=lambda repo, number: "OPEN")["task_notes"], sort_keys=True)
+                self.assertFalse((computer2_state / "pop-engineering-knowledge").exists())
+                self.assertFalse((computer2_state / ".local" / "state" / "pop-engineering-knowledge").exists())
+            capture.save(self.root, "issue-42", "private-scope", "session", private)
+            self.assertEqual(json.dumps(issue_comments, sort_keys=True), before)
+            with self._isolated_state("computer-2-state"), \
+                    patch.object(context, "_resolve_phase_one", side_effect=lambda *args: {"status": "ordinary"}), \
+                    patch.object(capture, "official_revision", return_value="a" * 40):
+                after_context = json.dumps(context.resolve(
+                    second, "same prompt", task_id="issue-42", issue_reader=reader,
+                    issue_state_fn=lambda repo, number: "OPEN")["task_notes"], sort_keys=True)
+                self.assertEqual(before_context, after_context)
+                opened = context.resolve(second, "same prompt", task_id="issue-42", issue_reader=reader,
+                                         issue_state_fn=lambda repo, number: "OPEN")
+                shared = opened["task_notes"]["shared"]
+                self.assertEqual(shared["status"], "ok")
+                self.assertEqual(len(shared["notes"]), 1)
+                self.assertEqual(shared["notes"][0]["decision"], "engineering.retry")
+                issue["state"] = "CLOSED"
+                reopened = context.resolve(second, "same prompt", task_id="issue-42", issue_reader=reader,
+                                           issue_state_fn=lambda repo, number: issue["state"])
+                self.assertEqual(reopened["task_notes"]["shared"]["notes"], shared["notes"])
+                issue["state"] = "OPEN"
+                reopened_open = context.resolve(second, "same prompt", task_id="issue-42", issue_reader=reader,
+                                                issue_state_fn=lambda repo, number: issue["state"])
+                self.assertEqual(reopened_open["task_notes"]["shared"]["issue_state"], "OPEN")
+                self.assertEqual(reopened_open["task_notes"]["shared"]["notes"], shared["notes"])
+                failed = capture.read_shared_notes(second, "issue-42",
+                                                   issue_reader=lambda *_: (_ for _ in ()).throw(OSError()))
+                self.assertEqual(failed["status"], "read-failed")
+
+    def test_task_opening_isolates_notes(self):
+        second = Path(self.temp.name) / "second-repo"
+        second.mkdir()
+        subprocess.run(["git", "init", "--quiet", str(second)], check=True)
+        subprocess.run(["git", "-C", str(second), "remote", "add", "origin",
+                        "https://github.com/other/repo.git"], check=True)
+        roots = {self.root.resolve(): ("ai-devops", "github.com/popcre/ai-devops"),
+                 second.resolve(): ("other-repo", "github.com/other/repo")}
+        issue_comments = {
+            ("popcre/ai-devops", 10): [], ("popcre/ai-devops", 11): [],
+            ("other/repo", 10): []}
+        def identity(root):
+            return roots[Path(root).resolve()]
+        def reader(repo, number):
+            return {"state": "OPEN", "comments": issue_comments[(repo, number)]}
+        def save_shared(root, project, repo, number, scope):
+            task = f"issue-{number}"
+            payload = {"decision": f"{project}.{scope}", "revision": "a" * 40,
+                       "provenance": "verified source", "consequence": f"check {scope}",
+                       "sensitivity": "public-safe", "disposition": "pending", "life": "temporary",
+                       "ends_with": f"https://github.com/{repo}/issues/{number}", "review_by": "2027-01-01"}
+            capture.save(root, task, scope, "session", payload, share=True,
+                         issue_poster=lambda r, n, body: issue_comments[(r, n)].append({"body": body}))
+        with self._isolated_state("state"):
+            with patch.object(catalog, "identity", side_effect=identity):
+                save_shared(self.root, "ai-devops", "popcre/ai-devops", 10, "alpha")
+                save_shared(self.root, "ai-devops", "popcre/ai-devops", 10, "beta")
+                save_shared(self.root, "ai-devops", "popcre/ai-devops", 11, "gamma")
+                save_shared(second, "other-repo", "other/repo", 10, "delta")
+                capture.save(self.root, None, "generated-a", "session", dict(
+                    NOTE_FOR_TASK, decision="generated.a"))
+                generated_a = capture.retained_task(self.root)
+                capture.save(second, None, "generated-b", "session", dict(
+                    NOTE_FOR_TASK, decision="generated.b"))
+                generated_b = capture.retained_task(second)
+                self.assertNotEqual(generated_a, generated_b)
+                with patch.object(context, "_resolve_phase_one", side_effect=lambda *args: {"status": "ordinary"}), \
+                        patch.object(capture, "official_revision", return_value="a" * 40):
+                    def opened(root, task):
+                        return context.resolve(root, "identical prompt", task_id=task,
+                            issue_reader=reader, issue_state_fn=lambda repo, number: "OPEN")["task_notes"]
+                    a10, a11, b10 = opened(self.root, "issue-10"), opened(self.root, "issue-11"), opened(second, "issue-10")
+                    self.assertEqual({x["scope"] for x in a10["shared"]["notes"]}, {"alpha", "beta"})
+                    self.assertEqual({x["scope"] for x in a11["shared"]["notes"]}, {"gamma"})
+                    self.assertEqual({x["scope"] for x in b10["shared"]["notes"]}, {"delta"})
+                    self.assertEqual({x["decision"] for x in opened(self.root, generated_a)["local"]["pending"]},
+                                     {"generated.a"})
+                    self.assertEqual({x["decision"] for x in opened(second, generated_b)["local"]["pending"]},
+                                     {"generated.b"})
+                    self.assertEqual(opened(self.root, "issue-10")["shared"]["notes"], a10["shared"]["notes"])
+                    for invalid in (None, "", "issue-10 ambiguous"):
+                        result = context.resolve(self.root, 'prompt mentions "issue-10"', task_id=invalid)
+                        self.assertNotIn("task_notes", result)
 
 
 if __name__ == "__main__":

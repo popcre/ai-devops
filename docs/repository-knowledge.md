@@ -51,11 +51,30 @@ of undocumented exceptions.
 
 ## Recovery notes
 
-`ai-kb resume` needs live access to the repository and, for applications, the
-company library. It works from a task branch or an older checkout. If official
-sources moved after a note was saved, the note carries a `recheck` field. Confirm
-it at the source before use. Its old delivery proof is never returned. Without
-verified access only the note ID is shown. A resolved note stays resolved.
+```text
+ai-kb brief [--task ID]
+ai-kb note [--task ID] --scope SCOPE --session SESSION [--share]
+ai-kb resume --task ID [--scope SCOPE]
+ai-kb pending
+```
+
+Use an explicit task ID to reopen task notes; ordinary brief search never
+returns temporary notes and prompt text is never used to infer an ID. For an
+issue, use `issue-N` from the first note and pass it to `brief --task` when
+opening the issue. Without an issue, omit `--task` on the first note, then use
+`retained_task(root)` to reuse its private generated ID. Resume returns all
+scopes when `--scope` is omitted. It needs live repository access and, for
+applications, the company library. If official sources moved, the note carries
+`recheck`; confirm it at the source. Old delivery proof is never returned.
+
+Notes may include `life`: `lasting`, `temporary` or `uncertain`. Temporary notes
+require `ends_with` (an exact GitHub issue URL) and `review_by` (an ISO date).
+A passed review date or a closed ending issue flags the note for review but
+never hides or deletes it; reopening the issue clears the closed flag. Settled
+rules cannot be temporary. `--share` posts only a boundary-checked
+`public-safe` temporary note to the exact matching issue. Private notes never
+reach GitHub. `ai-kb pending` reports active notes, overdue reviews and closed
+ending issues; unavailable authority or issue checks remain explicit.
 
 ## Record durable knowledge
 

@@ -15,14 +15,20 @@ Use the [engineering knowledge guide](repository-knowledge.md) for scope and rec
 ai-kb catalog --repo REPOSITORY [--write]
 ai-kb audit [--repo REPOSITORY] [--summary]
 ai-kb record --repo REPOSITORY --scope SCOPE --kind decision|living|ops|spec --title TITLE [--into PATH#heading | --new] [--supersedes ID] [--retire-old-file auto|in-place|stale|archive]
-ai-kb brief [--repo REPOSITORY] [--shared SHARED] [--path PATH] [--symbol SYMBOL] [--engine direct|sqlite] [--reviewer]
-ai-kb note [--task ID] --scope SCOPE --session SESSION
-ai-kb resume --task ID --scope SCOPE
+ai-kb brief [--repo REPOSITORY] [--shared SHARED] [--path PATH] [--symbol SYMBOL] [--engine direct|sqlite] [--reviewer] [--task ID]
+ai-kb note [--task ID] --scope SCOPE --session SESSION [--share]
+ai-kb resume --task ID [--scope SCOPE]
+ai-kb pending
 ai-kb reconcile --task ID --scope SCOPE --session SESSION
 ai-kb delivery
 ```
 
-Brief reads a UTF-8 task from stdin. Note and reconcile read a JSON event.
+Brief reads a UTF-8 task from stdin. `--task` explicitly opens that task's notes;
+without it, the brief contains no temporary notes. Note and reconcile read a JSON event.
+Omitting `--task` on note creates and retains a private worktree task ID.
+`--share` posts only public-safe temporary notes for the matching issue.
+Resume reads all scopes when `--scope` is omitted. Pending prints pending, review-date
+and ending-issue counts; dates and closed issues flag notes but never hide them.
 Delivery requires an application-supplied checker and current authority.
 The standalone command with no trusted authority refuses release.
 For `ai-kb record`, `life` accepts only `"lasting"` and refuses `temporary` or
