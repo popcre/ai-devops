@@ -214,6 +214,8 @@ A passing check grants no send permission.
 - Read `AGENTS.md` and only what it routes. Do not load unrelated handoffs.
 - Create a HANDOFF only for unfinished work or when Albert asks; load
   `handoff-writer` first.
-- **Start fresh before a session gets long:** at ~300 assistant turns or
-  ~150k tokens of context, write a handoff (load `handoff-writer`) and move to
-  a new session. The `fresh-session` skill makes the call.
+- **Start fresh when a session wears out:** repeated mistakes, forgotten
+  decisions, or lost track of the remaining work. Size alone never decides;
+  past ~250k tokens, look closely. When worn, write a handoff (load
+  `handoff-writer`) and move to a new session. `fresh-session` gives an
+  opinion only.
