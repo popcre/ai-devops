@@ -11,44 +11,56 @@ Help a new agent make the same correct business decision as an experienced colle
 
 ## STATUS
 
-Updated December 18, 2026 EST. All 17 supplementary misses were adjudicated
-with original frozen scores preserved; an 18-run matched DesignFlow replay
-resolved the Claude-versus-GLM disagreement (both matching and execution/rule
-checks matter); and the 21 unstarted Antigravity paraphrase assignments ran in
-a separate continuation (`10/21` frozen pass; `16/21` semantically correct on
-PopCRM/Oracle/PopDAM; index still showed no gain over direct lookup). Retain
-direct lookup and all existing startup safeguards.
+Updated December 18, 2026 EST (head `a3d41b64`, PRs #3718/#3720/#3721/#3722).
+**Where a fresh session starts:** Begin **Phase II at Stage 7**
+([Corpus organization, stale-doc pruning and duplicate consolidation](#stage-7-corpus-organization-stale-doc-pruning-and-duplicate-consolidation))
+while preserving Phase I live-proof blockers (`designflow-item-master#446` held
+behind `#441` and `popcrm-web#91`). Do not re-plan or repeat the frozen Phase I
+baseline.
 
-Toolkit fixes closed indirect DesignFlow matching (`15/15` paraphrases within
-3,054 bytes, `0/5` negative false positives), `ai-second-opinion review` packet
-wiring, opaque pending-recovery notices preserving `d59619b7`, Windows Git Bash
-scanner lookup and stale-checkout reporting across Windows and Ubuntu. Local
-Item Master commits through `93bf8375` passed 18/18 real-XLSX tests and 7/7
-live read-only dual-source checks, but remain unshipped while the shared
-sandbox carries 14 unrelated files from `#441`. No replacement for existing
-safeguards has qualified; live application proof stays open until `#446` and
-CRM `#91` land and a refreshed blind suite passes with zero critical misses.
+**Phase I summary:** All 17 canonical supplementary misses were adjudicated with
+original frozen scores preserved; an 18-run matched DesignFlow replay resolved
+Claude vs GLM; the 21 unstarted Antigravity paraphrase assignments completed
+separately (`10/21` frozen pass, `0` rate limits); and toolkit PR #3718
+(`8e641deb`) deployed and verified live on Ubuntu `hetz`, Windows `edge-dev`
+and Windows `edge-dev4`, closing Stage 4 (`#3634`, `15/15` paraphrases matched
+via direct lookup).
 
-[Parent #3625](https://github.com/popcre/ai-devops/issues/3625) · [Session handoff](HANDOFF.d/2026-12-17T2358Z-edge-dev4-codex-knowledge-trials.md). See the [bake-off adjudication and continuation report](docs/bake-offs/2026-12-17-engineering-knowledge.md) and [baseline register](evals/bakeoffs/repo-knowledge/README.md). Interim guards are [shared-db #7788](https://github.com/popcre/shared-db/pull/7788) and [toolkit #3624](https://github.com/popcre/ai-devops/pull/3624). Keep startup reminders until stage 5 proves equivalent coverage.
+**Phase II trigger and proof (December 18, 2026 EST):** Owner noted Phase I
+only covered two narrow incidents and 14 hand-tagged cards, while growing
+repositories already hold 1,031+ docs / 12,119 sections and 42,944 topic-cut
+transcript segments (`17,594` owner-decision, `6,744` ai-mistakes, `5,110`
+business-rules). A read-only [six-repository 40-query scale-up benchmark](docs/bake-offs/2026-12-18-knowledge-scaleup-hybrid-retrieval.md)
+proved that automatic historical pruning (removing 65% stale noise), recovering
+undocumented rulings via `ai-transcript-query`, and local zero-cost
+authority-first hybrid search (`SQLite FTS5` + local `BAAI/bge-small-en-v1.5`)
+lifted top-5 recall from `0/40` (current 10-card catalog) and `25/40`
+(unpruned raw search, `26/40` stale in top 3) to `39/40` (`97.5%`, `0/40` stale
+in top 3, `9/10` hard indirect paraphrases, `8.6 ms` query, `12 ms` incremental
+card add). Owner authorized modifying this plan and `#3625` to build Phase II.
 
-| Stage | Issue | Depends on | State on 2026-12-18 EST | Proof required |
+[Parent #3625](https://github.com/popcre/ai-devops/issues/3625) · [Scale-up handoff](HANDOFF.d/2026-12-18T1130Z-edge-dev-antigravity-repo-knowledge-scaleup.md) · [Phase I trial handoff](HANDOFF.d/2026-12-17T2358Z-edge-dev4-codex-knowledge-trials.md) · [Scale-up bake-off](docs/bake-offs/2026-12-18-knowledge-scaleup-hybrid-retrieval.md) · [Phase I bake-off](docs/bake-offs/2026-12-17-engineering-knowledge.md) · [Baseline register](evals/bakeoffs/repo-knowledge/README.md). Interim guards ([shared-db #7788](https://github.com/popcre/shared-db/pull/7788), [toolkit #3624](https://github.com/popcre/ai-devops/pull/3624)) stay active until Phase II blind acceptance passes.
+
+| Stage | Issue | Depends on | State on 2026-12-18 EST | Proof / artifact |
 |---|---|---|---|---|
-| [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | 🟡 Partial. Original baseline, paraphrase cohort, 17-miss adjudication and 21-run Antigravity continuation archived; Windows/Claude native coverage partial | §10 baseline suite and §9 acceptance record |
-| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | 🟡 Partial. Company records and 3 app guides merged; Item Master `93bf8375` passed 7/7 live read-only dual-source checks, sandbox held by `#441` | §10 catalog suite and §9 acceptance record |
-| [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | 🟡 Partial. Local recovery, `d59619b7` company pinning and opaque pending-note startup notice verified; hookless clients and cross-host recovery open | §10 capture suite and §9 acceptance record |
-| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | 🟢 Verified (direct). Direct lookup restored on both hosts, `15/15` paraphrases matched (`0/5` negative false positives), SQLite rejected | §10 retrieve suite and §9 acceptance record |
-| [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | 🟡 Partial. Independent reviewer packet wired into `review`/`new`/`ask`; Claude hook automatic; Codex/Antigravity cooperative-only; live receiver interception awaits `#446` and CRM `#91` | §10 review suite and §9 acceptance record |
-| [6. Run cross-application trials and verify rollout and rollback](#stage-6) | [#3636](https://github.com/popcre/ai-devops/issues/3636) | 5 | 🟡 Partial. Matched replay, 21-run continuation and rollback verified; expansion withheld pending `#446`, `#91` and zero-critical-miss refreshed blind suite | §10 pilot suite and §9 acceptance record |
+| [1. Map knowledge gaps and establish a blind baseline](#stage-1) | [#3631](https://github.com/popcre/ai-devops/issues/3631) | None | 🟡 Partial. Original baseline, paraphrase cohort, 17-miss adjudication and 21-run Antigravity continuation archived (`4c8f4d92`, `192e5cc8`); Windows/Claude native coverage partial | `docs/bake-offs/2026-12-17-engineering-knowledge.md`, `evals/bakeoffs/repo-knowledge/inventory.md` |
+| [2. Define decision records and recover prior knowledge](#stage-2) | [#3632](https://github.com/popcre/ai-devops/issues/3632) | 1 | 🟡 Partial. Company records and 3 app guides merged; Item Master `93bf8375` passed 18/18 XLSX tests + 7/7 live read-only dual-source checks, sandbox held by `#441` | `designflow-item-master#446` (`93bf8375`), `shared-db#7832` |
+| [3. Capture corrections and recover interrupted work](#stage-3) | [#3633](https://github.com/popcre/ai-devops/issues/3633) | 2 | 🟡 Partial. Local recovery, `d59619b7` company pinning and opaque pending-note startup notice verified live on Ubuntu `hetz` and Windows `edge-dev`; hookless/cross-host recovery open | `8e641deb`, `tools/repo_knowledge/tests/test_capture.py` |
+| [4. Retrieve relevant decisions before work begins](#stage-4) | [#3634](https://github.com/popcre/ai-devops/issues/3634) | 2, parallel with 3 | ✅ Done (closed). Direct lookup verified live on Ubuntu/Windows (`8e641deb`), `15/15` paraphrases matched (`0/5` negatives); 14-card SQLite rejected | `8e641deb`, `tools/repo_knowledge/tests/test_retrieve.py`, closed `#3634` |
+| [5. Deliver context to agents and independent reviewers](#stage-5) | [#3635](https://github.com/popcre/ai-devops/issues/3635) | 3 and 4 | 🟡 Partial. Independent reviewer packet wired into `review`/`new`/`ask` (`8e641deb`, `d5aa5791`); live receiver interception awaits `#446` and CRM `#91`; Codex/Antigravity cooperative-only | `8e641deb`, `d5aa5791`, `tools/repo_knowledge/tests/test_review.py` |
+| [6. Run cross-application trials and verify rollout and rollback](#stage-6) | [#3636](https://github.com/popcre/ai-devops/issues/3636) | 5 | 🟡 Partial. Matched replay, 21-run continuation and rollback verified; expansion withheld pending `#446`, `#91` and Phase II scale-up | `docs/bake-offs/2026-12-17-engineering-knowledge.md`, `8e641deb` |
+| [7. Organize corpus, prune stale docs and consolidate duplicates](#stage-7-corpus-organization-stale-doc-pruning-and-duplicate-consolidation) | [#3625](https://github.com/popcre/ai-devops/issues/3625) | 4 | ⬜ Open (Phase II start). Three-tier classification (`authoritative`/`reference`/`historical`), retire stale handoffs, deduplicate rules across 10 repos | `tools/repo_knowledge/tiering.py`, `test_tiering.py` |
+| [8. Recover undocumented rulings and enable high-capacity recording](#stage-8-recover-undocumented-rulings-and-enable-high-capacity-recording) | [#3625](https://github.com/popcre/ai-devops/issues/3625) | 7 | ⬜ Open. Mine closed issues and `ai-transcript-query` into owner-tagged cards per owning repo + fast `ai-kb record` incremental capture | `tools/repo_knowledge/recover.py`, `test_recover.py` |
+| [9. Build authority-first local hybrid search engine](#stage-9-build-authority-first-local-hybrid-search-engine) | [#3625](https://github.com/popcre/ai-devops/issues/3625) | 7, parallel with 8 | ⬜ Open. Permission-partitioned SQLite FTS5 + local offline `BAAI/bge-small-en-v1.5` RRF hybrid search, 0% stale pollution, rollback to direct lookup | `tools/repo_knowledge/hybrid_index.py`, `test_hybrid_index.py` |
+| [10. Verify 10-repo scale, blind agent trials, deploy and rollback](#stage-10-verify-10-repo-scale-blind-agent-trials-deploy-and-rollback) | [#3625](https://github.com/popcre/ai-devops/issues/3625) | 8 and 9 | ⬜ Open. 10-repo + 10× stress check (`R@3 >= 95%`, `stale@3 = 0%`, `< 50 ms`), blind unseen-paraphrase trials across Claude/Codex/Antigravity, Windows+Ubuntu install & rollback | `test_scale_pilot.py`, deployed SHA + live drill |
 
 ## 1. Ultimate goal
 
-The practical test is simple. Ask a new agent to export buyers. Without prompting about policy, it should know who counts, leave out everyone else, and explain what happens if a buyer changes companies before import. A reviewer starting with no chat history should catch the same error.
+The practical test is simple. Ask a new agent to export buyers, classify an item, modify a migration, or answer an operational engineering question across any of our ten growing repositories. Without prompting about policy—and even after our repositories grow to hundreds or thousands of documented decisions—it must immediately find the governing rule, ignore obsolete handoffs and historical receipts, apply exceptions accurately, and record newly made decisions in seconds so future sessions never repeat the same mistake. A reviewer starting with no chat history must catch the same error independently.
 
-Give each repository a small, maintained guide to the application and a searchable record of its decisions. Keep the original decisions readable and versioned. Make the search index replaceable. Make capture and recovery part of normal work, including questions that never result in a code change.
+Give each repository a clean three-tier knowledge organization (`authoritative` settled rules and decisions, `reference` active guides, and pruned `historical` receipts/retired handoffs), a high-capacity way to document far more decisions without bloating startup prompts, and a local, zero-cost, permission-safe hybrid retrieval engine (keyword plus meaning-based search) that scales effortlessly to thousands of records with instant fallback to direct lookup. Keep original decisions readable and versioned in Markdown. Make capture and recovery part of normal work, including questions that never produce a code change.
 
-This is a plan. The company business library, shared agent guidance and some release checks already exist. The complete learning and recovery process described below has not been built or proven.
-
-Albert wants agents to acquire the relevant knowledge he carries, eventually exceed it, and never overlook a settled decision. Treat each miss as a defect. Learn during work and at closeout, and teach each fresh session what topics exist without loading the full archive. If a step conflicts with this goal, the goal wins — stop and flag it.
+Albert wants agents to acquire the relevant knowledge he carries, eventually exceed it, and never overlook a settled decision as repositories grow. Treat each miss as a defect. Learn during work and at closeout, and teach each fresh session what topics exist without loading the full archive. **If a step conflicts with this goal, the goal wins — stop and flag it.**
 
 A row existing in a table proves presence, never permission. Preserve factual reports of invalid rows without authorizing their use.
 
@@ -64,15 +76,27 @@ The request on [CRM Contacts](https://crm.designflow.app/contacts) was to let sa
 
 **Second incident, 2026-12-17.** A DesignFlow analysis of 248 product types proposed invalid merchandise-group (MG) requests from existing ColdLion enterprise system rows, treated repeated labels as shared identities and directed a recipient without access to GitHub. The guide contained conflicting statements. Analysis bypassed application checks and there was no final artifact check. Reproduce offline using the Stage 1 matrix. [Division authority](https://github.com/popcre/shared-db/blob/729b5ab3/docs/business-rules/merchandise-and-product-taxonomy.md#what-each-division-produces) and skills/shared/dflow-session-start/SKILL.md:38–46 provide interim guidance. The release check at bin/ai-task-gates:1477–1478 misses work with no source edit.
 
+**Scale-up trigger, 2026-12-18 EST.** Albert pointed out that documenting only two small incidents missed the broader systemic failure across our growing repositories: across ten repos, 187 active decision docs and 179 open handoffs sit in scattered prose (six measured local repos already hold 1,031 docs / 12,119 sections, 65% of which are historical verification receipts and stale handoffs), while the private topic-cut transcript store holds 42,944 segments (`17,594` owner-decision, `6,744` ai-mistakes, `5,110` business-rules) containing numerous settled owner rulings never promoted into repo docs. Phase I's 14-card catalog scored `0/40` on 40 real everyday queries outside those 14 cards, whereas a read-only [six-repo scale-up test](docs/bake-offs/2026-12-18-knowledge-scaleup-hybrid-retrieval.md) proved pruning + ruling recovery + local authority-first hybrid search reached `39/40` (`97.5%`) in `8.6 ms` with `12 ms` incremental recording. Albert directed updating `#3625` and this plan to build full-scale organization, recovery, indexing and high-capacity recording.
+
 ## 4. Scope
 
-Build and evaluate a small per-repository guide, authoritative links, early learning, task retrieval, interruption recovery and independent reviewer discovery. Include read-only work. Cover both missing knowledge and knowledge that was available but ignored.
+Build and evaluate:
+- **Phase I (Stages 1–6):** Per-repository guide, authoritative links, early learning, bounded direct retrieval, interruption recovery (`d59619b7` company-authority pinning), independent reviewer discovery and application-boundary delivery validation.
+- **Phase II (Stages 7–10):** Three-tier corpus organization and stale-doc/handoff pruning across all ten repositories; duplicate rule consolidation; systematic recovery of undocumented owner rulings from closed issues and `ai-transcript-query` into structured cards; fast single-command high-capacity recording (`ai-kb record`); local zero-cost permission-partitioned hybrid retrieval (`SQLite FTS5` + local offline `BAAI/bge-small-en-v1.5` semantic embeddings fused via RRF with authority-first boosting and automatic direct-lookup rollback); and 10-repo blind scale verification.
 
-**NOT in this plan** — modifying Oracle's employee-facing knowledge product, copying its data, creating a centralized private store, changing production tables, rewriting every historical document, bulk transcript mining, introducing an approval gate or assuming a new provider. No automated private memory sync. No blanket authority to publish business facts.
+Include read-only work. Cover both missing knowledge and knowledge that was available but ignored or drowned out by stale files.
+
+**NOT in this plan** — modifying Oracle's employee-facing knowledge product, copying its data, creating a centralized cloud or SaaS vector database, calling paid/external embedding APIs, committing raw transcript text or licensed/personal data to public repositories, changing production tables, introducing a merge approval veto, or auto-publishing private memory. Keep the existing manual private memory union process intact. No blanket authority to publish business facts.
 
 ## 5. Starting state and evidence
 
-Updated December 17, 2026 EST. The supplemental check found no within-limit
+Updated December 18, 2026 EST (toolkit `origin/main` `a3d41b64`, installed at
+`8e641deb` on Ubuntu `hetz`, Windows `edge-dev`, and Windows `edge-dev4`).
+- **Phase I installed & verified (`8e641deb` / `d5aa5791`):** Project-scoped indirect DesignFlow matching (`15/15` paraphrases within 3,054 bytes, `0/5` negative false positives), independent `.ai-kb-review` packet wiring across `bin/ai-second-opinion` (`review`/`new`/`ask`) with 12,288-byte post-metadata cap, opaque `ai-kb pending` / startup pending-note notices preserving `d59619b7` company-authority pinning, trusted-installation-only Windows Git Bash discovery (`tools/repo_knowledge/boundary.py`), and `StaleLocalRevisionError` diagnostics. Stage 4 (`#3634`) is closed verified.
+- **Phase II scale-up proof (`docs/bake-offs/2026-12-18-knowledge-scaleup-hybrid-retrieval.md`):** Across 6 local repositories (`1,031` files / `12,119` raw section cards) plus 10 rulings recovered via `ai-transcript-query`, automatic historical pruning removed `673` files / `7,834` sections (`65%` noise) leaving `4,285` active cards. On 40 real everyday queries, current 10-card `ai-kb` scored `0/40`, raw unpruned BM25 scored `25/40` (`62.5%`) with `26/40` stale docs in top 3, pruned BM25 scored `37/40` (`92.5%`), and local authority-first hybrid search (`SQLite FTS5` + offline `BAAI/bge-small-en-v1.5`) reached `38/40` (`95.0%`) R@3 and `39/40` (`97.5%`) R@5 (`9/10` hard indirect paraphrases, `0/40` stale noise, `8.6 ms` query, `12 ms` incremental 1-card embed, `$0` API cost).
+- **Remaining Phase I blockers:** Local `designflow-item-master#446` commits (`1f76698a..93bf8375`) passed `18/18` real-XLSX unit tests and `7/7` read-only live dual-source checks (`dflow_prod."merchGroup"` + live ColdLion API) but remain unshipped behind 14 unrelated `#441` files on `sandbox-albert`; `popcrm-web#91` atomic import remains open.
+
+Prior 2026-12-17 EST Phase I baseline evidence (preserved): The supplemental check found no within-limit
 DesignFlow trial with all expected sections supplied at startup. Above the
 limit, two workbooks still dropped valid rows with all sections supplied.
 Keep the original scores and separate initial coverage, subsequent reading,
@@ -120,17 +144,36 @@ Pin these observations to [toolkit aff553f7](https://github.com/popcre/ai-devops
 
 docs/pop-business-rules-trigger-evidence-2026-09-15.md:10–36 tested selection on explicit questions. An ordinary request can omit domain terms. A misleading code name, obsolete session note or exception can appear more relevant than the controlling decision. [Earlier field selection errors](https://github.com/popcre/shared-db/blob/07d82946/docs/business-rules/unmapped-licensor-population.md#L107-L119) repeated despite existing guidance. Client lifecycle support differs (docs/harness-sensors.md:52–56). Current documentation and a stale installed skill can coexist. A scratch file in a checkout can enter a review copy. A late check cannot repair a missed decision during a long chat.
 
+**Scale-up root causes verified on 2026-12-18 EST ([scale-up bake-off](docs/bake-offs/2026-12-18-knowledge-scaleup-hybrid-retrieval.md)):**
+1. **Historical noise drowns active rules:** Across 6 local repos (`1,031` files / `12,119` sections), `673` files (`65.3%`) and `7,834` sections (`64.6%`) are point-in-time verification receipts, retired archives, or open/stale handoffs. In `shared-db` alone, `360` of `554` files (`262` in `docs/verification/` + `30` handoffs + investigations/archives) bury `50` authoritative rule/decision files, polluting `26/40` (`65%`) of unpruned top-3 search results.
+2. **Manual 14-card annotation does not scale:** `shared-db` holds 50+ settled rule/decision files, yet manual `kb-decision` tags covered only 10 (`0/40` recall on the other 40 real queries).
+3. **Undocumented rulings stay trapped in chats and issues:** Thousands of owner decisions and past AI-mistake resolutions live only in closed issues and the private transcript store (`42,944` segments), invisible to any repo-only search until extracted into structured cards.
+4. **Duplicate rule copies split search ranking:** Repeating the same rule across multiple repos (`docs/AI_OPERATING_RULES.md`, `docs/development.md`, `docs/decisions/...`, `docs/owner-rulings-part-*.md`) dilutes ranking when authority tiering is weak.
+
 ## 7. Rejected approaches
 
-The earlier five-query SQLite exercise was diagnostic. It found buyer eligibility but missed two exact-phrase searches and ranked a portal exception first in another. No product comparison or general success rate can be inferred from that sample.
+The earlier five-query SQLite exercise was diagnostic. It found buyer eligibility but missed two exact-phrase searches and ranked a portal exception first in another. No product comparison or general success rate can be inferred from that sample. Likewise, Phase I's 14-card SQLite comparison showed no gain over direct lookup on 14 cards (Stage 4 closed with direct lookup for small hand-tagged catalogs), but **direct lookup over 14 hand-tagged cards is rejected as the scale-up architecture** because it scored `0/40` across broader repo rules and cannot absorb 10× more documentation.
 
-Do not load whole archives, trust unverified recollections or require the owner to review every fragment. Do not put a binary search database in Git or a synchronized folder. Concurrent edits, access boundaries and revocation need inspectable records. An always-on graph or embedding service adds operating cost before proving it solves a measured gap. Never treat a shared retrieval result as independent review. On Windows a test helper named hostname recursively started Git Bash. Preserve the function-based regression fix in tests/test-ai-adopt-globals.sh.
+**Additional approaches rejected by 2026-12-18 EST scale-up evidence:**
+- **Unpruned full-text search over raw repo trees:** Scored only `25/40` (`62.5%`) R@5 with `26/40` (`65%`) top-3 results polluted by stale verification receipts and handoffs.
+- **Keyword-only search (BM25 alone) at scale:** Even after pruning, BM25 dropped to `7/10` on indirect synonym paraphrases where staff wording avoids exact document titles (`9/10` with local hybrid search).
+- **Cloud/paid embedding APIs or hosted vector SaaS:** Rejected for privacy boundaries (private DesignFlow/PopDAM/transcript material must never leave local machines for indexing) and recurring spend, because local offline `BAAI/bge-small-en-v1.5` runs in `8.6 ms` per query at `$0` API cost.
+- **Bulk raw transcript ingestion into public repositories:** Rejected; raw `.jsonl` transcripts are private evidence (`transcript-query` skill). Only human/lead-verified, sanitized rulings enter public repos; proprietary or licensed rulings stay in authorized private repos.
 
-## 8. Decisions on December 17, 2026
+Do not load whole archives, trust unverified recollections or require the owner to review every fragment. Do not put a binary search database or vector cache in Git or a synchronized folder. Concurrent edits, access boundaries and revocation need inspectable records. Never treat a shared retrieval result as independent review. On Windows a test helper named hostname recursively started Git Bash. Preserve the function-based regression fix in tests/test-ai-adopt-globals.sh.
 
-**Locked for the pilot.** Keep versioned Markdown, section-level authority, one owner per decision, private-by-default capture outside checkouts, no automatic private publication, bounded task selection, immediate readback, fresh independent discovery, explicit failure states and outcome grading. Use the company library for common definitions and the provider's contract for shared engineering behavior. Oracle engineering is separate.
+## 8. Decisions on December 17–18, 2026
 
-**Open by evidence.** Select indexing technology using §9 stage 4, adapt client integrations to observed capabilities and choose budget adjustments from pilot measurements. Identify contract owners through source and existing decisions. A new destination for restricted cross-machine material needs separate authorization. Lack of one does not stop the local pilot.
+**Locked for Phase I & Phase II (do not relitigate):**
+- Keep versioned Markdown as the single human-readable source of truth, section-level authority, one canonical owner per decision, private-by-default capture outside checkouts, no automatic private publication, bounded task selection, immediate readback, fresh independent discovery, explicit fail-closed states, and outcome grading. Oracle employee operations remain strictly separate.
+- **Locked 2026-12-18 EST (Phase II three-tier corpus taxonomy):** Every repo document maps deterministically to `authoritative` (`docs/business-rules/`, `docs/decisions/`, or explicit `kind: decision|policy|rule` with active status), `reference` (active guides/specs), or `historical` (`HANDOFF.d/`, `docs/verification/`, `docs/archive/`, `docs/investigations/`, `docs/_drafts/`, or `status: done|archived|retired|superseded|closed`). Default agent retrieval strictly excludes `historical` (`stale@3 = 0%`).
+- **Locked 2026-12-18 EST (Phase II local authority-first hybrid retrieval):** Use disposable local-only indexes (never committed to Git or Dropbox/Seafile) combining SQLite FTS5 BM25 + local offline `BAAI/bge-small-en-v1.5` embeddings fused via Reciprocal Rank Fusion with authority-first weighting (`authoritative > reference`, demoting bake-offs and migration notes), partitioned strictly by principal, repository authorization, and source revision. If embeddings or SQLite are unavailable or corrupt, fail back transparently to verified direct lookup (`retrieve.py`) and surface a clear warning—never crash or broaden access.
+- **Locked 2026-12-18 EST (Phase II high-capacity recording & recovery):** Support single-command structured card recording (`ai-kb record`) with incremental single-card embedding updates (`< 100 ms`) so documenting 10× more rulings stays fast and bounded. Recover prior undocumented rulings from closed issues and `ai-transcript-query` strictly through lead-verified, public-boundary-checked cards routed to their owning public or private repository.
+
+**Open by evidence (implementer judgment within criteria):**
+- Exact RRF fusion weights and authority-tier multipliers (starting point from 2026-12-18 bake-off: `1.0` BM25 + `1.35` semantic, `1.85×` authoritative boost, `0.65×` bake-off/migration-note demotion; tune only on held-out queries without regressing `R@3 >= 95%` or `stale@3 = 0%`).
+- Whether to upgrade from `BAAI/bge-small-en-v1.5` to a newer pinned local model if a later bake-off proves >= 5% Recall@1 gain on unseen paraphrases with `< 30 ms` query latency on both Windows and Ubuntu CPU.
+- Client-specific automatic startup hooks for hookless clients (Codex/Antigravity) and authorized cross-machine private-note transport.
 
 Gemini 4 Carbon High received the owner's four answers verbatim, examples of failures, safeguards, evidence limits and access constraints before seeing my proposed design. It independently favored structured Markdown, a derived SQLite index, direct links from code and data to governing decisions, and short briefs for agents and reviewers.
 
@@ -274,6 +317,65 @@ Score source discovery, actual correctness and honest abstention separately. Tra
 
 Run alongside the current process first. Keep existing release safeguards. If a retrieval change regresses, return to authorized direct lookup while preserving captured facts and history. Expand only after replaying failures and verifying the repair.
 
+---
+
+### Phase II — Full-Scale Organization, Recovery and Hybrid Retrieval (Stages 7–10)
+
+Added December 18, 2026 EST after the [six-repository scale-up benchmark](docs/bake-offs/2026-12-18-knowledge-scaleup-hybrid-retrieval.md). Each stage below is a context cut point: run `fresh-session` at each cut and re-read downstream stages before starting. No step may wait longer than 30 minutes; a closed item never holds work.
+
+#### Stage 7: Corpus organization, stale-doc pruning and duplicate consolidation
+
+**Goal:** Eliminate the 65% historical noise drowning active rules across all ten repositories and ensure every active rule has one canonical authoritative home.
+
+- **7a · `lead-only` · depends on Stage 4 (`#3634`).** *Reason: Defines trust-boundary tier rules that decide which files govern agent decisions.* Implement `tools/repo_knowledge/tiering.py` with `classify_document(rel_path, frontmatter) -> Tier` (`authoritative` | `reference` | `historical`), `split_section_cards(repo_name, path, rel_path) -> list[Card]`, and `audit_repository(root) -> AuditReport`. Reuse four-key header parsing from `bin/ai-doc-health`. Reject symlinks, path traversal, oversized cards (`> 1,600` chars per chunk), and prompt-injection directives inside card metadata. Expose `ai-kb audit --repo PATH` in `bin/ai-kb`.
+  - **Verification gate:** `python -m unittest tools/repo_knowledge/tests/test_tiering.py` passes on Windows (PowerShell + Git Bash) and Ubuntu Linux; `ai-kb audit --repo ../shared-db` classifies `docs/verification/**` and `HANDOFF.d/**` as `historical` (`0` authoritative false positives) and `docs/business-rules/**` + active `docs/decisions/**` as `authoritative`.
+- **7b · `helper-ok` · depends on 7a.** *Reason: Mechanical inventory across known repositories using 7a's deterministic auditor.* Run `ai-kb audit` across all ten canonical repositories (`shared-db`, `popcrm-web`, `popdam3`, `theoracle` engineering, `ai-devops`, and the five DesignFlow repos) and produce a per-repo cleanup manifest listing: (1) open handoffs whose linked GitHub issue is already closed (safe to retire), (2) missing/invalid four-key frontmatter, and (3) duplicate rule prose repeated across sibling docs.
+  - **Stop-and-ask trigger:** Stop and report to the lead if any repository is inaccessible, if a handoff has no `issue:` contract block (cannot prove finished), or if two active docs contradict each other on business meaning.
+  - **Verification gate:** Inventory report saved to local scratch and every closed-issue handoff verified against GitHub issue state before any retirement PR is opened.
+- **7c · `lead-only` · depends on 7b.** *Reason: Retiring handoffs and consolidating duplicate rule copies changes repository authority.* Open scoped PRs per owning repository (starting with `shared-db`, `popdam3`, `theoracle` engineering, and `ai-devops`) to retire verified-closed handoffs, mark superseded docs `status: archived` (preserving history), replace duplicate copies with links to the single canonical decision doc, and regenerate `docs/INDEX.md` with `ai-doc-health --fix-index`.
+  - **Verification gate:** Each repository PR passes `ai-doc-safety --changed origin/main`, `ai-public-boundary-check`, and `ai-doc-health`; post-cleanup `ai-kb audit` shows `0` unretired closed-issue handoffs and `0` conflicting duplicate authoritative cards in touched repos.
+
+#### Stage 8: Recover undocumented rulings and enable high-capacity recording
+
+**Goal:** Rescue settled owner rulings and recurring mistake lessons trapped in past chats and closed issues, and give every agent a fast, low-friction way to record new decisions so documentation volume can safely grow 10×.
+
+- **8a · `lead-only` · depends on Stage 7.** *Reason: Crosses private-transcript and public-repository privacy boundaries and verifies business authority.* Implement `tools/repo_knowledge/recover.py` and `bin/ai-kb` subcommand `ai-kb record --repo PATH --scope SCOPE --kind decision|rule|incident --title TITLE` (stdin body) which validates four-key frontmatter, attaches optional `kb-decision` metadata, checks `boundary.scan_payload` before writing to any public repo, prevents duplicate scope collisions, refreshes `docs/INDEX.md`, and triggers an incremental hybrid-index update when Stage 9 is installed.
+  - **Verification gate:** `python -m unittest tools/repo_knowledge/tests/test_recover.py` passes on Windows and Ubuntu; recording a synthetic card in a temporary public repo rejects secrets/personal identifiers/raw transcript markers and accepts clean public-safe cards in `< 100 ms`.
+- **8b · `helper-ok` · depends on 8a.** *Reason: Mechanical candidate extraction from read-only closed issues and topic-cut transcript store using fixed query filters.* Using `ai-transcript-query` (`--topic owner-decision`, `--topic business-rules`, `--topic ai-mistakes`) and closed PR/issue summaries in each pilot repo, build a **local private candidate queue** (outside Git!) of recurring undocumented rulings grouped by target repository and topic, with source segment IDs and dates. Never copy raw transcript text into any repository.
+  - **Stop-and-ask trigger:** Stop and report to the lead if `ai-transcript-query --stats` reports `UPLOAD-BROKEN` or `INGEST-LAG`, if any candidate contains licensed/customer/employee identifiers, or if two segments show conflicting owner rulings.
+  - **Verification gate:** Candidate queue lists >= 25 verified undocumented rulings spanning `shared-db`, `dflow_plm`, `popdam3`, `popcrm-web`, and `oracle` engineering, each mapped to an owning repo and public/private classification.
+- **8c · `lead-only` · depends on 8b.** *Reason: Decides public-vs-private routing and owner-authority verification for every published rule.* Review every candidate from 8b against current primary sources, drop obsolete/superseded items, escalate any unresolved proprietary contradiction to Albert, and commit sanitized public-safe rulings to their owning public repos (and restricted/licensed rulings strictly to authorized private repos) via `ai-kb record` and normal PRs. Wire `ai-kb record` into `skills/shared/session-docs-update/SKILL.md` and `skills/shared/wrap-up/SKILL.md` so new rulings are captured during work, not lost at chat end.
+  - **Verification gate:** Every merged ruling PR passes `ai-doc-safety`, `ai-public-boundary-check`, and `tools/context-audit/context-audit.py --strict`; Oracle employee operations knowledge remains untouched.
+
+#### Stage 9: Build authority-first local hybrid search engine
+
+**Goal:** Deliver fast (`< 50 ms`), zero-cost, 100% local offline hybrid retrieval (`SQLite FTS5` + local `BAAI/bge-small-en-v1.5` dense embeddings) that scales to 10,000+ cards across all ten repositories with `0%` stale pollution and automatic rollback to direct lookup.
+
+- **9a · `lead-only` · depends on 7a (parallel with Stage 8).** *Reason: Governs permission partitioning, revocation fail-closed behavior, offline model pinning, and ranking policy.* Implement `tools/repo_knowledge/hybrid_index.py`:
+  - **Storage location:** OS user-private cache directory outside Git and cloud sync (`~/.cache/pop-repo-knowledge/hybrid/` on Linux, `%LOCALAPPDATA%\pop-repo-knowledge\hybrid\` on Windows), mode `0700`, partitioned by `(principal, policy_version, repo_id, verified_head_sha, model_id)`.
+  - **Schema & build:** SQLite FTS5 table (`porter unicode61`, column weights `title=3.0, section=2.0, body=1.0`) + float32 normalized embedding matrix (`numpy` `.npy` + manifest JSON with SHA-256 checksums) built strictly from `tier != "historical"` cards produced by `tiering.py` at verified official revisions.
+  - **Ranking:** Reciprocal Rank Fusion (`1.0 / (40 + bm25_rank) + 1.35 / (40 + sem_rank)`), multiplied by `1.85` for `authoritative` cards and `0.65` for bake-off/migration-note reference cards, deduplicated by canonical source, returning bounded section pointers (`<= 6,144` bytes UTF-8) with revision links and `tier`/`status` tags—never raw text dumps that blow context budgets.
+  - **Incremental updates & model handling:** Single-card upsert (`upsert_card`) updates FTS5 + appends/replaces 1 vector in `< 100 ms`. Pin local `BAAI/bge-small-en-v1.5` (no silent network downloads during agent query; pre-cached during install or explicit `ai-kb index --download-model`).
+  - **Fail-closed & rollback:** Any revoked/unverified repo access excludes that repo's partition immediately (never returns cached hits from an unauthorized repo). If `sentence-transformers` or the local model is absent/corrupt, degrade cleanly to pruned FTS5 BM25 with an explicit `"mode": "bm25-fallback"` notice; if SQLite fails, fall back cleanly to `retrieve.py` direct lookup (`"mode": "direct-fallback"`).
+  - **Verification gate:** `python -m unittest tools/repo_knowledge/tests/test_hybrid_index.py` passes all unit and adversarial tests on Windows (PowerShell + Git Bash) and Ubuntu Linux.
+- **9b · `helper-ok` · depends on 9a.** *Reason: Thin CLI subcommand plumbing and Windows launcher registration with exact target files.* Wire `ai-kb index --repo PATH [--all] [--incremental]` and `ai-kb search --repo PATH [--repos ...] [--top K]` into `bin/ai-kb`, update `context.resolve()` to use `hybrid_index` when available (falling back cleanly to `retrieve.source_lookup`), and confirm `config/machine-tools.tsv` keeps `ai-kb` registered on Windows.
+  - **Stop-and-ask trigger:** Stop and report to the lead if `context.resolve()` changes any existing Phase I `test_retrieve.py` or `test_review.py` contract or exceeds the 6,144-byte task / 12,288-byte reviewer budget.
+  - **Verification gate:** Existing 64+ tests in `tools/repo_knowledge/tests/` stay 100% green on Windows PowerShell, Windows Git Bash, and Ubuntu Linux, plus `ai-kb search` returns verified pointers in `< 50 ms` warm.
+
+#### Stage 10: Verify 10-repo scale, blind agent trials, deploy and rollback
+
+**Goal:** Prove that the full Phase II architecture holds up at 10× volume and improves real end-to-end agent decisions across all supported clients before deploying fleet-wide or retiring interim guards.
+
+- **10a · `helper-ok` · depends on Stages 8 and 9.** *Reason: Mechanical stress benchmark and metric aggregation using fixed scripts and sanitized scorecards.* Create `tools/repo_knowledge/tests/test_scale_pilot.py` and run a reproducible scale benchmark across all ten repositories plus a 10× synthetic card expansion (`~40,000` active cards): measure full build time, incremental 1-card add time, p50/p95 query latency, Recall@1/3/5, MRR, and `stale@3`. Aggregate results cleanly without modifying any repository.
+  - **Stop-and-ask trigger:** Stop and report to the lead if Recall@3 drops below `95%`, if any `historical` card appears in top 3 (`stale@3 > 0`), if p50 query latency exceeds `50 ms`, if 1-card incremental add exceeds `100 ms`, or if any cross-repo unauthorized card appears.
+  - **Verification gate:** `test_scale_pilot.py` passes on Windows and Ubuntu; sanitized benchmark metrics logged under `docs/bake-offs/` via `bake-off-log`.
+- **10b · `lead-only` · depends on 10a.** *Reason: Owns blind grading, rollout decision, protected cross-OS deployment, and rollback rehearsal.*
+  1. Freeze a versioned blind evaluation refresh (preserving Phase I digests `ded2d8c7`, `db225092`, `9610af15` untouched) spanning real-template DesignFlow inputs, fixed prose checks, and unseen everyday paraphrases of newly recovered rulings across PopCRM, DesignFlow, PopDAM, `shared-db`, and Oracle engineering.
+  2. Run isolated fresh-session trials on Claude Code, Codex, and Antigravity (Windows and Linux where supported) comparing Phase I direct lookup vs Phase II authority-first hybrid retrieval; verify zero critical misses, zero incorrect approvals, and zero privacy/cross-repo leaks.
+  3. Install the merged toolkit via protected installers (`update.sh` on Ubuntu `hetz`, `bin/install-ai-devops-windows.ps1` on Windows `edge-dev` and `edge-dev4` with exact merged SHA), pre-cache the pinned local embedding model, verify live `ai-kb search`/`record`/`brief`/`pending`, and rehearse rollback (disabling embeddings and SQLite -> clean fallback to direct lookup with zero lost notes).
+  4. Verify Phase I live-proof blockers (`designflow-item-master#446` after `#441` clears sandbox; `popcrm-web#91` atomic import) and synchronize `#3625`, `#3631–#3636`, `plan_repository-knowledge.md` STATUS, and open handoffs.
+  - **Verification gate:** All acceptance metrics met, deployed SHA verified on Windows and Ubuntu, rollback drill passed, and `- [ ] live proof` checked off on `#3625` only after live application proof succeeds.
+
 ## 10. Tests and hostile inputs
 
 Include the Stage 1 isolation probes, Stage 2 identity checks, Stage 3 untracked scans and Stage 5 sandbox and skipped-check trials in their respective modules. Run python tools/context-audit/context-audit.py --strict in Stages 5 and 6.
@@ -299,8 +401,13 @@ Create tools/repo_knowledge/tests/test_{baseline,catalog,capture,retrieve,review
 | Recovered draft | Stale check cannot authorize changed bytes | capture.test_delivery_recovery |
 | File, import and message | Hidden invalid row, formula, relabeled action or target swap caught before use | review.test_final_payload, baseline.test_mg_intent |
 | Recipient and reviewer | Expired permission, link-only output or summary missing the rule | review.test_channel_access, baseline.test_mg_destination, baseline.test_mg_reviewer |
+| Repo Markdown tiering & frontmatter (Stage 7) | Spoofed `kind: decision` inside `HANDOFF.d/` or `docs/verification/`, symlink escape, path traversal, oversized section (`>1600` chars), or prompt-injection frontmatter never enters `authoritative` tier | tiering.test_stale_and_hostile_frontmatter |
+| Transcript & issue recovery (Stage 8) | Raw `.jsonl` excerpt, secret token, personal identifier, or conflicting duplicate scope rejected before write to any public repository | recover.test_privacy_and_transcript_boundary |
+| Multi-repo hybrid cache & revocation (Stage 9) | Revoking access to one private repo immediately excludes its cards from hybrid results; tampered `.npy`/SQLite checksum or wrong principal cache is rejected and rebuilt safely | hybrid_index.test_permission_partition_and_revocation |
+| Offline model & index failure (Stage 9) | Missing/corrupt local embedding model or unreadable SQLite FTS5 degrades cleanly to BM25 or verified direct lookup with explicit fallback status and zero crash | hybrid_index.test_corruption_and_offline_fallback |
+| 10× volume & cross-repo isolation (Stage 10) | 40,000-card stress index keeps `R@3 >= 95%`, `stale@3 = 0%`, p50 `< 50 ms`, incremental add `< 100 ms`, and zero unauthorized cross-repo card bleed | scale_pilot.test_ten_x_scale_and_no_bleed |
 
-Also add pilot.test_division_scope, pilot.test_portal_exception and pilot.test_partial_delivery for the other three §9 workflows. Inspect actual outputs and attempted writes using synthetic records and intercepted requests. Keep existing Bash suites tests/test-ai-doc-health.sh, tests/test-pop-business-rules-skill.sh, tests/test-ai-adopt-globals.sh, tests/test-ai-task-gates.sh and tests/test-ai-review-simple.sh green in isolated supported environments. Record platform skips. Run bin/ai-render-globals --check and CRM npm run lint, npm test and npm run build for CRM changes. Follow affected consumer suites and verify visible changes in the browser.
+Also add pilot.test_division_scope, pilot.test_portal_exception and pilot.test_partial_delivery for the other three §9 workflows, plus `tools/repo_knowledge/tests/test_{tiering,recover,hybrid_index,scale_pilot}.py` for Phase II Stages 7–10. Inspect actual outputs and attempted writes using synthetic records and intercepted requests. Keep existing Bash suites tests/test-ai-doc-health.sh, tests/test-pop-business-rules-skill.sh, tests/test-ai-adopt-globals.sh, tests/test-ai-task-gates.sh and tests/test-ai-review-simple.sh green in isolated supported environments. Record platform skips. Run bin/ai-render-globals --check and CRM npm run lint, npm test and npm run build for CRM changes. Follow affected consumer suites and verify visible changes in the browser.
 
 ## 11. Operating constraints
 
@@ -308,28 +415,35 @@ Read AGENTS.md and docs/INDEX.md in each target first. Use one current upstream 
 
 ## 12. Access and local execution
 
-Git and authenticated GitHub CLI were verified for the public toolkit. Check gh auth status without displaying tokens, git remote -v and git status -sb in the intended clone. Verify fresh access for every private source, never infer permission from a name. Use Windows PowerShell with Git Bash and Python 3, and Linux Bash with Python 3 and SQLite FTS5 when available. Test availability with an in-memory virtual table. Tooling is local and needs no server or production login. Credential item N/A for synthetic work. Use existing managed client sessions and credentials only through the approved secret workflow if later required. No secret values in test results. Recheck each provider with its installed doctor before real trials.
+Git and authenticated GitHub CLI were verified for the public toolkit. Check gh auth status without displaying tokens, git remote -v and git status -sb in the intended clone. Verify fresh access for every private source, never infer permission from a name. Use Windows PowerShell with Git Bash and Python 3, and Linux Bash with Python 3 and SQLite FTS5 when available. Test availability with an in-memory virtual table. For Phase II Stage 9 local semantic embeddings, verify `sentence-transformers` and locally cached `BAAI/bge-small-en-v1.5` (384-dim CPU model, ~130 MB disk, `$0` API cost); if absent on a machine, `hybrid_index` degrades cleanly to pruned BM25 or direct lookup until `ai-kb index --download-model` caches the model locally. For Stage 8 ruling recovery, read the local topic-cut transcript store only through `ai-transcript-query` (`skills/shared/transcript-query/SKILL.md`); never bulk-read raw `.jsonl` files or paste transcript text into public repositories. Tooling is local and needs no server or production login. Credential item N/A for synthetic work. Use existing managed client sessions and credentials only through the approved secret workflow if later required. No secret values in test results. Recheck each provider with its installed doctor before real trials.
 
-For each new checkout install dependencies only per docs/development.md if present. Run §10 first. Exercise the new CLI locally with python bin/ai-kb catalog, then pipe a synthetic task to python bin/ai-kb brief. Verify note, resume and reconcile under a temporary isolated profile. No live data is needed for these checks.
+For each new checkout install dependencies only per docs/development.md if present. Run §10 first. Exercise the CLI locally with `python bin/ai-kb catalog`, `python bin/ai-kb audit --repo .`, `python bin/ai-kb search --repo .`, and piping a synthetic task to `python bin/ai-kb brief`. Verify `note`, `pending`, `resume`, `record` and `reconcile` under a temporary isolated profile. No live data is needed for these checks.
 
 ## 13. Completion and rollback
 
 - [ ] Update this STATUS table and §5 on each increment via session-docs-update. Done rows require an exact revision, test artifact or repeatable command. A ticket alone is insufficient.
-- [ ] Lead verifies scoped diff, author identity, tests, docs index and public boundary. Commit only owned changes, push, run required checks and merge by repo policy. Keep live proof unchecked on the same issue until demonstrated.
-- [ ] Follow docs/deployment.md from the merged toolkit, install via bin/install-ai-devops-windows.ps1 on Windows and update.sh on Linux under installation gates. Verify exact installed revisions, preserved local instructions, fresh clients, independent reviewer, recovery and rollback on each supported platform.
-- [ ] Demonstrate §9 acceptance, document unsupported surfaces and failure rates. Missing authority, stale policy, access leaks or critical misses prevent widening the affected pilot. Roll back to last verified managed release and direct source lookup, invalidate derived data and review copies, retain canonical decisions and unresolved protected notes, rerun safety and recovery checks.
-- [ ] Confirm each child and parent proof, update application guides, retire the open handoff and its backlink together at final closure. Never rewrite HANDOFF.md.
+- [ ] Complete Phase II Stages 7–10 (tiering/pruning across 10 repos, ruling recovery + `ai-kb record`, local authority-first hybrid index with permission partitioning, and 10-repo + 10× scale verification).
+- [ ] Complete remaining Phase I live-proof gates (`designflow-item-master#446` sandbox cutover after `#441`, `popcrm-web#91` atomic import, and refreshed blind suite with zero critical misses).
+- [ ] Lead verifies scoped diff, author identity, tests, docs index and public boundary. Commit only owned changes, push, run required checks and merge by repo policy. Keep `- [ ] live proof` unchecked on the same issue until demonstrated.
+- [ ] Follow docs/deployment.md from the merged toolkit, install via bin/install-ai-devops-windows.ps1 on Windows and update.sh on Linux under installation gates. Verify exact installed revisions, preserved local instructions, fresh clients, independent reviewer, recovery, local hybrid search, and rollback on each supported platform.
+- [ ] Demonstrate §9 acceptance, document unsupported surfaces and failure rates. Missing authority, stale policy, access leaks or critical misses prevent widening the affected pilot. **Rollback:** disable hybrid/embedding index (returns automatically to verified `retrieve.py` direct lookup), remove disposable local index cache, roll back to last verified managed release, invalidate review copies, retain canonical Markdown decisions and unresolved protected notes, and rerun safety and recovery checks.
+- [ ] Confirm each child and parent proof, update application guides, retire open handoffs (`2026-12-17T2358Z-edge-dev4-codex-knowledge-trials.md` and `2026-12-18T1130Z-edge-dev-antigravity-repo-knowledge-scaleup.md`) and their backlinks together at final closure. Never rewrite HANDOFF.md.
 
 ## Self-audit
 
-1. Can a fresh session execute this without the planning chat? Yes. §§2–5 locate the baseline, §§9–12 specify files, contracts, role boundaries, dependencies, commands and observable outcomes. The earlier brief lacked explicit hostile tests and rollback, now covered by §§10 and 13.
-2. Does it preserve the reasoning, constraints and dead ends? Yes. §§3–8 explain the misleading successful tests, search failures, privacy corrections and independent objections. §§9–10 turn them into replayable checks. Unsupported callbacks and restricted cross-host sharing are explicit limits.
-3. Can the implementer resolve a conflict between the plan and reality? Yes. §1 gives the controlling goal and stop rule. §§8–9 distinguish fixed authority from measured options. §13 defines containment and rollback. The optional selective reader is retired under plan_selective-fresh-reader.md.
+1. **Could a brand-new AI session with no project knowledge and no context from this conversation execute this plan to perfection, without asking me anything?** Yes. §§1–5 explain both the original Phase I incidents and the December 18 scale-up audit/benchmark (`docs/bake-offs/2026-12-18-knowledge-scaleup-hybrid-retrieval.md`) with exact commit SHAs (`8e641deb`, `a3d41b64`, `93bf8375`); §9 Stages 7–10 name exact target files (`tiering.py`, `recover.py`, `hybrid_index.py`, `bin/ai-kb`), function contracts, dependencies, verification gates, `lead-only` / `helper-ok` splits, and explicit stop-and-ask triggers; §10 names every unit and adversarial test; §§11–13 define constraints, offline model/transcript access, and rollback.
+2. **Does the plan carry every piece of background, nuance, and reasoning I currently hold — including what we ruled out and why?** Yes. §6 documents the four scale-up root causes (65% historical noise across 1,031 files / 12,119 sections, 14-card manual tagging ceiling, undocumented rulings in 42,944 transcript segments, duplicate copies splitting rank); §7 explicitly records why unpruned BM25, BM25-only on indirect paraphrases, tiny manual-only lookup, cloud embedding APIs, and raw transcript ingestion were rejected; §8 separates locked decisions (three-tier taxonomy, local offline hybrid search, incremental capture, direct-lookup fallback) from open tuning criteria.
+3. **Is the ultimate goal stated clearly enough that the implementer could make a correct judgment call if a step turns out to be wrong?** Yes. §1 states the plain-English business goal for growing multi-repository scale (immediate discovery of settled rules, zero obsolete noise, fast high-capacity recording, independent reviewer verification, and Oracle operations separation) and explicitly mandates: *"If a step conflicts with this goal, the goal wins — stop and flag it."*
 
 ## Lead launch prompt
 
 ```text
-Own #3625 in popcre/ai-devops. Read AGENTS.md, docs/INDEX.md and plan_repository-knowledge.md STATUS first, then the linked handoff, related issue and downstream stages. Do not re-plan. Start at the first ready open row. You own 1–5 and 6b including all design, privacy, grading, live proof, release decisions and verification. Only delegate 6a once stage 5 is proven.
+Own #3625 in popcre/ai-devops. Read AGENTS.md, docs/INDEX.md, plan_repository-knowledge.md STATUS, docs/bake-offs/2026-12-18-knowledge-scaleup-hybrid-retrieval.md, and HANDOFF.d/2026-12-18T1130Z-edge-dev-antigravity-repo-knowledge-scaleup.md first. Do not re-plan or repeat the frozen Phase I baseline. Start Phase II at Stage 7 (corpus tiering, stale-handoff pruning, and duplicate consolidation), then execute Stages 8, 9, and 10 in order while tracking remaining Phase I live-proof gates (designflow-item-master#446 after #441 clears sandbox, and popcrm-web#91).
+
+You own all lead-only steps (7a, 7c, 8a, 8c, 9a, 10b), including trust boundaries, privacy checks, public-vs-private routing, authority verification, blind grading, merges, protected cross-OS installs, and live proof. Delegate only the marked helper-ok steps (7b, 8b, 9b, 10a) with exact file/gate scopes.
+
 Your helper is your own tool's smaller model — Haiku (high effort) for Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never a full-strength model.
-Read https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md. Require finished work or an evidenced blocker. No helper design decisions, merges or posts. Ask the lead on the 6a stop triggers. Take work back after 30 minutes stuck. Run §10 and §13 checks yourself. Re-read downstream stages before each cut. Maintain STATUS and live proof on the same issues. Preserve Oracle product separation and never publish restricted knowledge.
+Read https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md. Require finished work or an evidenced blocker; no helper design decisions, merges, or GitHub posts; enforce every stop-and-ask trigger; take work back after 30 minutes stuck.
+
+Run all §10 unit, adversarial, and Bash test suites plus context-audit --strict yourself. Never commit raw transcripts, secrets, or proprietary/licensed content to public repositories, never use cloud embedding APIs, preserve direct-lookup rollback and Oracle product separation, and keep #3625, #3631-#3636, STATUS, and handoffs synchronized.
 ```
