@@ -105,7 +105,9 @@ function Invoke-Installer {
         # This disposable skills fixture has no managed launcher catalog.
         # The installer accepts this exception only for a local test origin.
         $env:AI_DEVOPS_SKIP_MACHINE_TOOLS_GATE = '1'
-        return (& $Installer @parameters *>&1 | Out-String)
+        # Windows PowerShell 5.1 wraps captured Write-Host lines at the console
+        # width, which splits long paths; a wide buffer keeps each line whole (#3267).
+        return (& $Installer @parameters *>&1 | Out-String -Width 4096)
     } finally {
         $env:AI_DEVOPS_INSTALL_TEST_MODE = $oldMode
         $env:AI_DEVOPS_TEST_EXPECTED_REMOTE = $oldRemote
