@@ -151,6 +151,17 @@ def _chunks(text: str) -> list[str]:
     return chunks
 
 
+def _document_header(norm: str, data: bytes):
+    header, err = catalog.HEADER["parse_header"](data)
+    if err and err != "no header":
+        raise ValueError(err)
+    tier = classify_document(norm, header)
+    problem = catalog.HEADER["header_problem"](header, err)
+    if header is not None and tier == AUTHORITATIVE and problem:
+        raise ValueError(problem)
+    return header or {}, tier, problem
+
+
 def split_section_cards(repo_name: str, path: Path, rel_path: str, *, root: Path | None = None) -> list[Card]:
     norm = normalize_rel_path(rel_path)
     if (not isinstance(repo_name, str) or not repo_name.strip() or len(repo_name) > MAX_META_CHARS
@@ -163,10 +174,7 @@ def split_section_cards(repo_name: str, path: Path, rel_path: str, *, root: Path
     data = Path(path).read_bytes()
     if len(data) > MAX_FILE_BYTES:
         raise ValueError("oversized file")
-    header, err = catalog.HEADER["parse_header"](data)
-    if header is None:
-        header = {}
-    tier = classify_document(norm, header)
+    header, tier, _ = _document_header(norm, data)
     text = data.decode("utf-8-sig")
     lines = text.replace("\r\n", "\n").replace("\r", "\n").splitlines()
     if lines and lines[0] == "---":
@@ -178,6 +186,8 @@ def split_section_cards(repo_name: str, path: Path, rel_path: str, *, root: Path
     current_title = Path(norm).stem
     current_anchor = "top"
     current_lines = []
+    ids = []
+    decision_id = re.compile(re.escape(repo_name) + r"\.[a-z0-9][a-z0-9.-]{0,110}")
     heading_counts = {}
     document_title = None
     fence = None
@@ -187,7 +197,7 @@ def split_section_cards(repo_name: str, path: Path, rel_path: str, *, root: Path
             marker = fm.group(1)
             if fence is None:
                 fence = marker
-            elif marker[0] == fence[0] and len(marker) >= len(fence):
+            elif marker.startswith(fence) and not line[fm.end():].strip():
                 fence = None
             current_lines.append(line)
             continue
@@ -197,7 +207,7 @@ def split_section_cards(repo_name: str, path: Path, rel_path: str, *, root: Path
         heading = HEADING_RE.fullmatch(line)
         if heading:
             if current_lines:
-                sections.append((current_title, current_anchor, "\n".join(current_lines)))
+                sections.append((current_title, current_anchor, "\n".join(current_lines), ids))
             heading_title = heading.group(1).strip()
             if PROMPT_INJECTION_RE.search(heading_title):
                 raise ValueError("prompt injection in metadata")
@@ -210,27 +220,29 @@ def split_section_cards(repo_name: str, path: Path, rel_path: str, *, root: Path
             if line.startswith("# ") and document_title is None:
                 document_title = heading_title
             current_lines = []
+            ids = []
         else:
             current_lines.append(line)
+            match = KB_DECISION_RE.fullmatch(line)
+            if match:
+                try:
+                    record = json.loads(match.group(1), object_pairs_hook=catalog.unique)
+                except (ValueError, RecursionError):
+                    continue
+                ident = record.get("id") if isinstance(record, dict) else None
+                if isinstance(ident, str) and decision_id.fullmatch(ident):
+                    ids.append(ident)
     if current_lines:
-        sections.append((current_title, current_anchor, "\n".join(current_lines)))
+        sections.append((current_title, current_anchor, "\n".join(current_lines), ids))
     title = document_title or Path(norm).stem
     cards = []
     kind = str(header.get("kind", ""))
     status = str(header.get("status", ""))
-    for section_title, anchor, body in sections:
+    for section_title, anchor, body, ids in sections:
         clean = re.sub(r"<!--.*?-->", "", body, flags=re.S).strip()
         if not clean:
             continue
         check_metadata_safe(None, title=title, section=section_title)
-        ids = []
-        for match in KB_DECISION_RE.finditer(body):
-            try:
-                ident = json.loads(match.group(1)).get("id")
-            except (ValueError, TypeError):
-                continue
-            if isinstance(ident, str):
-                ids.append(ident)
         chunks = _chunks(clean)
         for index, chunk in enumerate(chunks):
             card_id = f"{repo_name}:{norm}#{anchor}"
@@ -313,12 +325,14 @@ def audit_repository(root: Path) -> AuditReport:
         repo_name = catalog.identity(root)[0] if (root / ".git").exists() else root.name
     except (ValueError, OSError, subprocess.SubprocessError, KeyError):
         repo_name = root.name
+    exclude = []
     if (root / ".doc-health.json").exists():
         try:
             config = catalog.HEADER["load_config"](root)
         except (OSError, ValueError, RuntimeError) as exc:
             raise ValueError(f"invalid .doc-health.json: {exc}") from exc
         exempt = [catalog.HEADER["glob_regex"](p) for p in config["header_exempt"]]
+        exclude = [catalog.HEADER["glob_regex"](p) for p in config["exclude"]]
     else:
         exempt = [catalog.HEADER["glob_regex"](p) for p in DEFAULT_HEADER_EXEMPT]
     tier_counts = {tier: 0 for tier in TIERS}
@@ -327,21 +341,20 @@ def audit_repository(root: Path) -> AuditReport:
     duplicate_pool = defaultdict(list)
     false_positives = []
     for rel in _discover(root, repo_name):
+        if catalog.HEADER["matches"](rel, exclude):
+            continue
         path = root / rel
         try:
             _check_path(path, rel, root)
             with path.open("rb") as stream:
                 head = stream.read(4096)
-            header, err = catalog.HEADER["parse_header"](head)
-            fm = header or {}
-            tier = classify_document(rel, fm)
+            fm, tier, problem = _document_header(rel, head)
             cards = [] if tier == HISTORICAL else split_section_cards(repo_name, path, rel, root=root)
         except (ValueError, OSError) as exc:
             rejected.append({"rel_path": rel, "reason": str(exc)})
             continue
         status = str(fm.get("status", ""))
         kind = str(fm.get("kind", ""))
-        problem = catalog.HEADER["header_problem"](header, err)
         tier_counts[tier] += 1
         card_counts[tier] += len(cards)
         has_decision = any(card.kb_decision_ids for card in cards)
