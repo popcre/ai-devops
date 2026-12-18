@@ -1161,6 +1161,17 @@ def main(argv):
     args = parse(argv)
     p, cmd = args.provider, args.command
     route = getattr(args, "route", None)
+    if cmd in ("new", "ask", "review", "implement"):
+        reason = RR.mothballed_reason(p, route)
+        if reason:
+            die(f"{p}: mothballed — {reason}", 3)
+    if cmd == "doctor":
+        reason = RR.mothballed_reason(p, route)
+        if reason:
+            print(f"provider: {p}")
+            print(f"status: mothballed ({reason})")
+            print("doctor: FAILED (mothballed)")
+            return 3
     billing_id = None
     if route or ars.PROVIDERS[p].get("route"):
         try:

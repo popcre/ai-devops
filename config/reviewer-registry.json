@@ -8,7 +8,7 @@
     },
     "codex": {
       "registry_state": "registered",
-      "reason": "Fallback order codex, glm, antigravity, deepseek (owner ruling 2026-12-08; Muse mothballed by owner ruling 2026-12-12, docs/owner-rulings.md). 1st: Codex CLI on Albert's subscription (gpt-6.2-astra, medium effort; owner ruling 2026-12-07)."
+      "reason": "Fallback order codex, glm, antigravity, deepseek (owner ruling 2026-12-08; Muse mothballed by owner ruling 2026-12-12, docs/owner-rulings.md). 1st: Codex CLI on Albert's subscription (gpt-6.3-astra, medium effort; owner ruling 2026-12-18, superseding 2026-12-07)."
     },
     "glm": {
       "registry_state": "registered",

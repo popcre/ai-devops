@@ -178,17 +178,17 @@ class SecondOpinion(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_named_session_continues(self):
-        self.assertEqual(self.run_tool("muse", "new", "s1", B("first")).returncode, 0)
-        r = self.run_tool("muse", "ask", "s1", "second")
+        self.assertEqual(self.run_tool("glm", "new", "s1", B("first")).returncode, 0)
+        r = self.run_tool("glm", "ask", "s1", "second")
         self.assertEqual(r.returncode, 0, r.stderr)
         c = self.calls()
         self.assertNotIn("--session", c[0]["args"])
         self.assertEqual(c[1]["args"][c[1]["args"].index("--session") + 1], "ses_fake1")
-        listing = self.run_tool("muse", "list").stdout
+        listing = self.run_tool("glm", "list").stdout
         self.assertIn("s1\tread-only\tidle\tturns=2", listing)
-        self.assertIn("second", self.run_tool("muse", "transcript", "s1").stdout)
-        self.assertEqual(self.run_tool("muse", "delete", "s1").returncode, 0)
-        self.assertEqual(self.run_tool("muse", "list").stdout, "")
+        self.assertIn("second", self.run_tool("glm", "transcript", "s1").stdout)
+        self.assertEqual(self.run_tool("glm", "delete", "s1").returncode, 0)
+        self.assertEqual(self.run_tool("glm", "list").stdout, "")
 
     def test_review_without_verdict_is_incomplete(self):
         r = self.run_tool("glm", "review", "--base", "HEAD", B("Is this change correct?"))
@@ -218,8 +218,8 @@ class SecondOpinion(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_session_mode_mismatch_is_refused(self):
-        self.assertEqual(self.run_tool("muse", "new", "ro", B("q")).returncode, 0)
-        r = self.run_tool("muse", "implement", "ro", B("change it"))
+        self.assertEqual(self.run_tool("glm", "new", "ro", B("q")).returncode, 0)
+        r = self.run_tool("glm", "implement", "ro", B("change it"))
         self.assertEqual(r.returncode, 2)
 
     def test_review_includes_diff(self):
@@ -271,9 +271,9 @@ class SecondOpinion(unittest.TestCase):
         answer = "ANSWER → ✓ \U0001F600".encode("utf-8")
         diff = "+made → by fake".encode("utf-8")
         for args, expected in (
-                (("muse", "new", "u1", B("first")), answer),
-                (("muse", "ask", "u1", "second"), answer),
-                (("muse", "transcript", "u1"), answer),
+                (("glm", "new", "u1", B("first")), answer),
+                (("glm", "ask", "u1", "second"), answer),
+                (("glm", "transcript", "u1"), answer),
                 (("glm", "review", "--base", "HEAD", B("Is this change correct?")), answer),
                 (("glm", "implement", "u2", B("add a file")), diff),
                 (("glm", "diff", "u2"), diff)):
@@ -286,7 +286,7 @@ class SecondOpinion(unittest.TestCase):
         """#2889: Windows defaults a piped stdin to cp1252."""
         self.env.update(PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
         prompt = "check \u2192 \u0101 \u00e9 \U0001F600"
-        r = subprocess.run([sys.executable, TOOL, "muse", "ask"], cwd=self.repo, env=self.env,
+        r = subprocess.run([sys.executable, TOOL, "glm", "ask"], cwd=self.repo, env=self.env,
                            input=B(prompt).encode("utf-8-sig"), capture_output=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(prompt, self.calls()[0]["prompt"])
@@ -301,9 +301,9 @@ class SecondOpinion(unittest.TestCase):
         self.assertNotIn("k-123456789", r.stderr)
 
     def test_missing_key_is_exit_3(self):
-        os.remove(os.path.join(self.env["AI_REVIEW_SIMPLE_SECRETS_DIR"], "muse-api-key"))
-        self.assertEqual(self.run_tool("muse", "ask", B("hello there")).returncode, 3)
-        self.assertEqual(self.run_tool("muse", "doctor").returncode, 3)
+        os.remove(os.path.join(self.env["AI_REVIEW_SIMPLE_SECRETS_DIR"], "zai-coding-plan-key.json"))
+        self.assertEqual(self.run_tool("glm", "ask", B("hello there")).returncode, 3)
+        self.assertEqual(self.run_tool("glm", "doctor").returncode, 3)
 
     def test_store_key_if_missing_and_stdin(self):
         r = self.run_tool("muse", "store-key", "--if-missing")
@@ -351,15 +351,49 @@ class SecondOpinion(unittest.TestCase):
         with open(p) as fh:
             self.assertEqual(fh.read(), "or-key\n")
 
+    def test_shipped_ai_muse_shim_fails_closed_before_engine_or_session(self):
+        shim = os.path.join(ROOT, "bin", "ai-muse" + (".cmd" if os.name == "nt" else ""))
+        commands = (("doctor",), ("doctor", "--live"),
+                    ("ask", B("question")), ("new", "mothball-shim", B("question")),
+                    ("review", "--base", "HEAD", B("review")),
+                    ("implement", "mothball-shim-implement", B("change")))
+        for args in commands:
+            with self.subTest(args=args):
+                result = self.run_tool(*args, tool=shim)
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertIn("mothballed", result.stdout + result.stderr)
+                if args[0] == "doctor":
+                    self.assertIn("doctor: FAILED", result.stdout)
+                    self.assertNotIn("doctor: OK", result.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.state, "calls.jsonl")))
+        self.assertFalse(os.path.exists(os.path.join(self.env["AI_SECOND_OPINION_HOME"], "muse")))
+
+    def test_mothballed_muse_keeps_existing_session_inspection_and_cleanup(self):
+        session = os.path.join(self.env["AI_SECOND_OPINION_HOME"], "muse", "existing")
+        os.makedirs(session)
+        with open(os.path.join(session, "meta.json"), "w", encoding="utf-8") as fh:
+            json.dump({"name": "existing", "mode": "read-only", "state": "idle", "turns": 1,
+                       "created": time.time(), "updated": time.time(), "repo": self.repo,
+                       "work": self.repo}, fh)
+        with open(os.path.join(session, "transcript.md"), "w", encoding="utf-8") as fh:
+            fh.write("saved Muse discussion\n")
+        self.assertIn("existing\tread-only\tidle", self.run_tool("muse", "list").stdout)
+        self.assertIn('"name": "existing"', self.run_tool("muse", "show", "existing").stdout)
+        self.assertIn("saved Muse discussion", self.run_tool("muse", "transcript", "existing").stdout)
+        self.assertEqual(self.run_tool("muse", "diff", "existing").returncode, 0)
+        self.assertEqual(self.run_tool("muse", "abort", "existing").returncode, 0)
+        self.assertEqual(self.run_tool("muse", "delete", "existing").returncode, 0)
+        self.assertFalse(os.path.exists(session))
+
     def test_shims_route_to_provider(self):
-        for prov in ("glm", "muse"):
+        for prov in ("glm",):
             bf = os.path.join(self.tmp, f"brief-{prov}.md")  # .cmd shims cannot pass newlines
             with open(bf, "w", encoding="utf-8") as fh:
                 fh.write(B(f"hi from {prov}"))
             r = self.run_tool("ask", "--prompt-file", bf, tool=os.path.join(ROOT, "bin", f"ai-{prov}" + (".cmd" if os.name == "nt" else "")))
             self.assertEqual(r.returncode, 0, r.stderr)
         models = [c["args"][c["args"].index("--model") + 1] for c in self.calls()]
-        self.assertEqual(models, ["zai-coding-plan/glm-5.4", "meta-model-api/muse-spark-1.3-contributor"])
+        self.assertEqual(models, ["zai-coding-plan/glm-5.4"])
 
     def doctor_receipt(self):
         import pathlib
@@ -731,13 +765,14 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.assertEqual(r.returncode, 0, r.stderr)
         args = self.calls()[-1]["args"]
         self.assertIn("gpt-6.2-sol", args)
-        self.assertNotIn("gpt-6.2-astra", args)
+        self.assertNotIn("gpt-6.3-astra", args)
 
-        for effort in ("low", "medium"):
-            with self.subTest(effort=effort):
-                self.env["AI_CODEX_MODEL"] = "gpt-6.2-astra"
+        for model in ("gpt-6.3-astra", "gpt-6.2-astra"):
+          for effort in ("low", "medium"):
+            with self.subTest(model=model, effort=effort):
+                self.env["AI_CODEX_MODEL"] = model
                 self.env["AI_CODEX_EFFORT"] = effort
-                name = f"imp_astra_{effort}"
+                name = f"imp_astra_{model}_{effort}"
                 bad = self.run_tool("codex", "implement", name, B("add file"))
                 self.assertEqual(bad.returncode, 2)
                 self.assertIn("blocked", bad.stderr)
@@ -747,7 +782,7 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.env["AI_CODEX_EFFORT"] = "medium"
         ask_ok = self.run_tool("codex", "ask", B("review question"))
         self.assertEqual(ask_ok.returncode, 0, ask_ok.stderr)
-        self.assertIn("gpt-6.2-astra", self.calls()[-1]["args"])
+        self.assertIn("gpt-6.3-astra", self.calls()[-1]["args"])
 
     def test_failed_turn_is_unavailable(self):
         with open(os.path.join(self.state, "mode"), "w") as fh:
@@ -978,12 +1013,20 @@ class ProductionEngines(unittest.TestCase):
         g = ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@l"]
         subprocess.run(g[:3] + ["add", "a.txt"], check=True)
         subprocess.run(g + ["commit", "-qm", "base"], check=True)
+        routes_file = os.path.join(t, "reviewer-routes.json")
+        with open(os.path.join(ROOT, "config", "reviewer-routes.json"), encoding="utf-8") as fh:
+            routes = json.load(fh)
+        routes.pop("mothballed", None)
+        with open(routes_file, "w", encoding="utf-8") as fh:
+            json.dump(routes, fh)
         self.env = production_env(dict(
             os.environ, AI_REVIEW_SIMPLE_SECRETS_DIR=secrets, AI_REVIEW_SIMPLE_FAKE_STATE=self.state,
             AI_REVIEW_SIMPLE_ZCODE=write_fake(os.path.join(t, "zcode"), FAKE_ZCODE),
             AI_REVIEW_SIMPLE_MUSE_CODE=write_fake(os.path.join(t, "muse"), FAKE_MUSE_CODE),
             AI_REVIEW_SIMPLE_OPENCODE=os.path.join(t, "no-opencode"),
+            AI_REVIEWER_ROUTES_FILE=routes_file,
             AI_SECOND_OPINION_HOME=os.path.join(t, "so"), PYTHONDONTWRITEBYTECODE="1"))
+        self.routes_file = routes_file
         for k in ("AI_MUSE_KEY", "AI_OPENROUTER_KEY", "ZAI_API_KEY"):
             self.env.pop(k, None)
 
@@ -996,13 +1039,53 @@ class ProductionEngines(unittest.TestCase):
                     pass
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def run_tool(self, *args):
-        return subprocess.run([sys.executable, TOOL, *args], cwd=self.repo, env=self.env,
+    def un_mothballed_env(self):
+        env = dict(self.env)
+        env["AI_REVIEWER_ROUTES_FILE"] = self.routes_file
+        return env
+
+    def run_tool(self, *args, env=None):
+        return subprocess.run([sys.executable, TOOL, *args], cwd=self.repo, env=env or self.env,
+                              capture_output=True, text=True, timeout=300)
+
+    def run_shipped_tool(self, *args):
+        env = dict(self.env)
+        env.pop("AI_REVIEWER_ROUTES_FILE", None)
+        return subprocess.run([sys.executable, TOOL, *args], cwd=self.repo, env=env,
                               capture_output=True, text=True, timeout=300)
 
     def calls(self, name):
         with open(os.path.join(self.state, name)) as fh:
             return [json.loads(x) for x in fh]
+
+    def test_shipped_muse_mothball_blocks_turns_and_doctor_but_keeps_store_key(self):
+        for args in (("muse", "doctor"), ("muse", "doctor", "--live"),
+                     ("muse", "doctor", "--route", "muse-openrouter"),
+                     ("muse-openrouter", "doctor")):
+            with self.subTest(args=args):
+                result = self.run_shipped_tool(*args)
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertIn("mothballed", result.stdout)
+                self.assertIn("doctor: FAILED", result.stdout)
+                self.assertNotIn("doctor: OK", result.stdout)
+
+        for args in (("muse", "ask", B("question")),
+                     ("muse", "new", "mothball-new", B("question")),
+                     ("muse", "review", "--base", "HEAD", B("review")),
+                     ("muse", "implement", "mothball-implement", B("change")),
+                     ("muse-openrouter", "ask", B("question"))):
+            with self.subTest(args=args):
+                result = self.run_shipped_tool(*args)
+                self.assertEqual(result.returncode, 3)
+                self.assertIn("mothballed", result.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.state, "muse-calls.jsonl")))
+        self.assertFalse(os.path.exists(os.path.join(self.env["AI_SECOND_OPINION_HOME"], "muse")))
+        self.assertFalse(os.path.exists(os.path.join(self.env["AI_SECOND_OPINION_HOME"], "muse-openrouter")))
+
+        for args in (("muse", "store-key", "--route", "muse-openrouter", "--if-missing"),
+                     ("muse-openrouter", "store-key", "--if-missing")):
+            result = self.run_shipped_tool(*args)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_registry_routes_both_muse_connections_through_muse_code(self):
         with open(os.path.join(ROOT, "config", "reviewer-routes.json"), encoding="utf-8") as fh:
@@ -1074,10 +1157,11 @@ sys.exit(ns['main'](['glm', 'doctor']))
         self.assertIn("--attach", self.calls("zcode-calls.jsonl")[0]["args"])
 
     def test_muse_default_runs_muse_code_direct_read_only_and_resumes(self):
-        r = self.run_tool("muse", "new", "m1", B("first question"))
+        env = self.un_mothballed_env()
+        r = self.run_tool("muse", "new", "m1", B("first question"), env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("MUSE ANSWER", r.stdout)
-        r = self.run_tool("muse", "ask", "m1", "follow up")
+        r = self.run_tool("muse", "ask", "m1", "follow up", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         first, second = self.calls("muse-calls.jsonl")
         for call in (first, second):
@@ -1093,9 +1177,10 @@ sys.exit(ns['main'](['glm', 'doctor']))
         self.assertEqual((meta["route"], meta["session"]), ("muse-meta", sid(first)))
 
     def test_muse_fails_over_to_openrouter_in_muse_code(self):
+        env = self.un_mothballed_env()
         with open(os.path.join(self.state, "muse-mode"), "w") as fh:
             fh.write("fail-meta")
-        r = self.run_tool("muse", "new", "f1", B("question"))
+        r = self.run_tool("muse", "new", "f1", B("question"), env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         direct, routed = self.calls("muse-calls.jsonl")
         self.assertEqual(direct["key"], "meta-key-1")
@@ -1110,8 +1195,9 @@ sys.exit(ns['main'](['glm', 'doctor']))
         self.assertEqual(meta["route"], "muse-openrouter")
 
     def test_muse_doctor_live_uses_muse_code(self):
+        env = self.un_mothballed_env()
         for extra in ((), ("--route", "muse-openrouter")):
-            r = self.run_tool("muse", *extra, "doctor", "--live")
+            r = self.run_tool("muse", *extra, "doctor", "--live", env=env)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("muse-code:", r.stdout)
             self.assertIn("live: READY", r.stdout)
@@ -1143,10 +1229,11 @@ sys.exit(ns['main'](['glm', 'doctor']))
         self.assertEqual((meta["engine"], meta["session"]), ("zcode", "sess_fake1"))
 
     def test_legacy_opencode_muse_session_replays_visible_turns_once(self):
-        self.assertEqual(self.run_tool("muse", "new", "lm", B("first question")).returncode, 0)
+        env = self.un_mothballed_env()
+        self.assertEqual(self.run_tool("muse", "new", "lm", B("first question"), env=env).returncode, 0)
         self.edit_meta("muse", "lm", session="ses_oldopencode")
-        self.assertEqual(self.run_tool("muse", "ask", "lm", "second question").returncode, 0)
-        self.assertEqual(self.run_tool("muse", "ask", "lm", "third question").returncode, 0)
+        self.assertEqual(self.run_tool("muse", "ask", "lm", "second question", env=env).returncode, 0)
+        self.assertEqual(self.run_tool("muse", "ask", "lm", "third question", env=env).returncode, 0)
         _first, seeded, resumed = self.calls("muse-calls.jsonl")
         sid = lambda c: c["args"][c["args"].index("--session-id") + 1]
         self.assertNotEqual(sid(seeded), "ses_oldopencode")
@@ -1158,24 +1245,26 @@ sys.exit(ns['main'](['glm', 'doctor']))
         self.assertEqual((meta["engine"], meta["session"]), ("muse-code", sid(seeded)))
 
     def test_muse_without_meta_key_fails_over_and_doctor_accepts_the_fallback(self):
+        env = self.un_mothballed_env()
         os.remove(os.path.join(self.tmp, "secrets", "muse-api-key"))
-        r = self.run_tool("muse", "new", "nk", B("question"))
+        r = self.run_tool("muse", "new", "nk", B("question"), env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         (routed,) = self.calls("muse-calls.jsonl")
         self.assertEqual(routed["key"], "or-key-2")
-        r = self.run_tool("muse", "doctor", "--live")
+        r = self.run_tool("muse", "doctor", "--live", env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("muse-meta key: MISSING", r.stdout)
         self.assertIn("muse-openrouter key: present", r.stdout)
         self.assertIn("live: READY", r.stdout)
         os.remove(os.path.join(self.tmp, "secrets", "openrouter-reviewer-key"))
-        self.assertEqual(self.run_tool("muse", "doctor").returncode, 3)
+        self.assertEqual(self.run_tool("muse", "doctor", env=env).returncode, 3)
 
     def test_muse_meta_timeout_fails_over_to_openrouter(self):
+        env = self.un_mothballed_env()
         with open(os.path.join(self.state, "muse-mode"), "w") as fh:
             fh.write("hang-meta")
-        self.env["AI_SECOND_OPINION_TIMEOUT"] = "5"
-        r = self.run_tool("muse", "new", "to", B("question"))
+        env["AI_SECOND_OPINION_TIMEOUT"] = "5"
+        r = self.run_tool("muse", "new", "to", B("question"), env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("MUSE ANSWER", r.stdout)
         direct, routed = self.calls("muse-calls.jsonl")

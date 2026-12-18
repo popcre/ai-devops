@@ -112,7 +112,8 @@ muse_live_line=$(grep -nF '& $gitBash $museWrapper doctor' "$setup_file" | tail 
 if [ -n "$token_line" ] && [ -n "$muse_setup_line" ] && [ -n "$muse_store_line" ] && [ -n "$muse_live_line" ] &&
    [ "$token_line" -lt "$muse_setup_line" ] && [ "$muse_setup_line" -lt "$muse_store_line" ] && [ "$muse_store_line" -lt "$muse_live_line" ] &&
    grep -Fq 'if ($storeExit -ne 0) { throw "ai-muse store-key exited $storeExit" }' "$setup_file" &&
-   grep -Fq 'if ($LASTEXITCODE -ne 0) { throw "ai-muse doctor exited $LASTEXITCODE" }' "$setup_file"; then
+   grep -Fq 'throw "ai-muse doctor exited $museDoctorExit"' "$setup_file" &&
+   grep -Fq 'match "mothballed"' "$setup_file"; then
   ok "fresh Windows setup stores and checks Muse after token and runtime setup"
 else
   bad "fresh Windows setup can leave Muse unprepared or hide its setup failure"

@@ -524,6 +524,17 @@ class AttributionTests(Base):
 class SecondOpinionRouteTests(Base):
     def setUp(self):
         super().setUp()
+        routes_path = os.path.join(self.tmp.name, "reviewer-routes-unmothballed.json")
+        with open(os.path.join(ROOT, "config", "reviewer-routes.json"), encoding="utf-8") as fh:
+            routes = json.load(fh)
+        routes.pop("mothballed", None)
+        # These route-contract tests use the local OpenCode fake. Muse Code's
+        # production engine and failover remain covered in test_ai_second_opinion.py.
+        for route in ("muse-meta", "muse-openrouter"):
+            routes["routes"][route]["engine"] = "opencode"
+        with open(routes_path, "w", encoding="utf-8") as fh:
+            json.dump(routes, fh)
+        self.env["AI_REVIEWER_ROUTES_FILE"] = routes_path
         home = pathlib.Path(self.tmp.name, "user-home")
         self.muse_default = home / ".config" / "ai-devops" / "muse-second-opinion-default"
         self.muse_default.parent.mkdir(parents=True)
@@ -541,6 +552,34 @@ class SecondOpinionRouteTests(Base):
     def meta(self, provider, name):
         with open(os.path.join(self.so_dir(provider, name), "meta.json")) as fh:
             return json.load(fh)
+
+    def test_shipped_muse_mothball_blocks_use_but_preserves_key_store(self):
+        shipped = dict(self.env)
+        shipped.pop("AI_REVIEWER_ROUTES_FILE", None)
+        for provider in ("muse", "muse-openrouter"):
+            for command in ("doctor", "new", "ask", "review", "implement"):
+                args = [provider]
+                if command == "doctor":
+                    args.append(command)
+                elif command in ("new", "implement"):
+                    args += [command, "mothball-test", brief("question")]
+                elif command == "review":
+                    args += [command, "--base", "HEAD", brief("question")]
+                else:
+                    args += [command, brief("question")]
+                result = self.run_so(*args, env=shipped)
+                self.assertEqual(result.returncode, 3, (args, result.stdout, result.stderr))
+                self.assertIn("mothballed", result.stdout + result.stderr)
+                if command == "doctor":
+                    self.assertIn("doctor: FAILED", result.stdout)
+                    self.assertNotIn("doctor: OK", result.stdout)
+        self.assertEqual(self.oc_calls(), [])
+        self.assertFalse(os.path.exists(os.path.join(self.env["AI_SECOND_OPINION_HOME"], "muse")))
+        self.assertFalse(os.path.exists(os.path.join(self.env["AI_SECOND_OPINION_HOME"], "muse-openrouter")))
+        for args in (("muse", "--route", "muse-openrouter", "store-key", "--if-missing"),
+                     ("muse-openrouter", "store-key", "--if-missing")):
+            result = self.run_so(*args, env=shipped)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_deepseek_store_key_uses_default_openrouter_route(self):
         write_fake(self.tmp.name, "op", "#!/usr/bin/env python3\nprint('fixture-openrouter-key')\n")

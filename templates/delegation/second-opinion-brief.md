@@ -1,7 +1,7 @@
 # Second-opinion brief
 
 Use these headings for the first turn of every second opinion, debate, review
-or delegated change (`ai-codex`, `ai-glm`, `ai-antigravity`, `ai-muse`,
+or delegated change (`ai-codex`, `ai-glm`, `ai-antigravity`,
 `ai-second-opinion`, `ai-deepseek-agent send`). The tool refuses a brief that
 is missing a section or leaves one empty (`tools/brief_check.py`). Replace the
 bracketed guidance; brackets left in place do not count as content.

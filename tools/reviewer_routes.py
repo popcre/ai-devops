@@ -106,6 +106,27 @@ def route(route_id):
     return dict(spec)
 
 
+def mothballed_reason(reviewer_or_route, route_id=None):
+    """Return the configured mothball reason for a reviewer or route, if any."""
+    data = _load()
+    routes = data.get("routes", {})
+    mothballed = data.get("mothballed", {})
+    candidates = [reviewer_or_route]
+    spec = routes.get(reviewer_or_route) if isinstance(reviewer_or_route, str) else None
+    if isinstance(spec, dict):
+        candidates.append(spec.get("reviewer"))
+    if route_id:
+        candidates.append(route_id)
+        spec = routes.get(route_id) if isinstance(route_id, str) else None
+        if isinstance(spec, dict):
+            candidates.append(spec.get("reviewer"))
+    for candidate in candidates:
+        reason = mothballed.get(candidate) if isinstance(candidate, str) else None
+        if isinstance(reason, str) and reason.strip():
+            return reason.strip()
+    return None
+
+
 def routes_for_reviewer(reviewer):
     """Ordered candidate routes for a logical reviewer ([] when it has none)."""
     return [rid for rid, spec in _load()["routes"].items() if spec["reviewer"] == reviewer]

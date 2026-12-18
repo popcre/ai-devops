@@ -318,12 +318,13 @@ Historical receipts stay on #2022; do not reopen the trial.
   in `~/.gemini/antigravity-cli/settings.json`.
 - **Looser autonomous coding:** When the executor must handle looser coding
   work on its own, use `gpt-6.2-sol` at `low` reasoning (`medium` only when
-  judgment is needed). **Astra (`gpt-6.2-astra`, `gpt-6-astra`) is blocked for
+  judgment is needed). **Astra (`gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6-astra`) is blocked for
   all helper and execution work** (reserved for reviews only).
 - **Optional third opinion (non-blocking):** If Neon High wants a third opinion,
   ask GLM 5.4 high (`ask-glm` / `ai-glm`). Never let a reviewer bog down or
-  stop work: if GLM gets stuck, fails, or is very slow, immediately drop it or
-  replace it with Muse Spark 1.3 Contributor (`ask-muse` / `ai-muse`).
+  stop work: if GLM gets stuck, fails, or is very slow, immediately drop the
+  third opinion and continue verification. Muse Spark 1.3 Contributor is
+  mothballed under the 2026-12-12 owner ruling and must not be used.
 - **Undo path:** This Orchestrator guardrail is self-contained in
   `templates/system/global-overrides/antigravity.append` (rendered into
   `AGENTS-global-antigravity.md`) and `docs/owner-rulings.md`; reverting that

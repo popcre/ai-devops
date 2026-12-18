@@ -1553,9 +1553,15 @@ try {
   $env:AI_MUSE_CALLER = $oldMuseCaller
 }
 if ($storeExit -ne 0) { throw "ai-muse store-key exited $storeExit" }
-& $gitBash $museWrapper doctor
-if ($LASTEXITCODE -ne 0) { throw "ai-muse doctor exited $LASTEXITCODE" }
-Ok "Muse protected reviewer is ready"
+$museDoctor = & $gitBash $museWrapper doctor 2>&1
+$museDoctorExit = $LASTEXITCODE
+if ($museDoctorExit -eq 3 -and (($museDoctor -join "`n") -match "mothballed")) {
+  Ok "Muse reviewer is mothballed; shared OpenRouter key store remains provisioned"
+} elseif ($museDoctorExit -ne 0) {
+  throw "ai-muse doctor exited $museDoctorExit"
+} else {
+  Ok "Muse protected reviewer is ready"
+}
 
 Step "DeepSeek reviewer (OpenRouter)"
 # DeepSeek runs only through OpenRouter's cheapest reliable provider (route

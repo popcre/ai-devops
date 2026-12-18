@@ -26,7 +26,7 @@ self-contained and the result is never trusted blind.
   If the executor instead needs to handle looser coding work on its own with
   less step-by-step specification, use `gpt-6.2-sol` at `--effort low` (step
   up to `medium` only when judgment is genuinely required). Sol remains
-  restricted to `low` and `medium`; **Astra (`gpt-6.2-astra`, `gpt-6-astra`)
+  restricted to `low` and `medium`; **Astra (`gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6-astra`)
   is blocked completely for helper and execution work** (reserved for reviews
   only).
 
@@ -118,7 +118,7 @@ Notes on the flags:
     `max`, `none`, `minimal` refused). Use `gpt-6.2-sol` at `low` when the
     executor must handle looser coding work on its own (`medium` only if
     judgment is required).
-  - **Astra** (`gpt-6.2-astra`, `gpt-6-astra`): **blocked completely** for
+  - **Astra** (`gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6-astra`): **blocked completely** for
     helper and execution work (reserved for read-only reviews only).
   - `ai-codex-exec` prints the selected model and effort in its startup banner.
 - By default `ai-codex-exec run` uses `-s workspace-write -c approval_policy="never"`.
@@ -165,16 +165,9 @@ gates. When Codex reports done:
 
 - **Hard rule: never let a reviewer bog down or stop work.** Third opinions are
   advisory only. If GLM gets stuck, fails, or is very slow, immediately drop it
-  (run `ai-glm abort "$glm_name"` if the session is hanging) or use the
-  same brief for **Muse Spark 1.3 Contributor** with the same timeout.
-
-  ```bash
-  AI_SECOND_OPINION_TIMEOUT=60 ai-muse new "codex-handoff-muse-$(date +%s)-$$" --prompt-file "$brief" \
-    > "$SP/muse-opinion.log" 2>&1 &
-  ```
-
-  Continue verification immediately. If Muse is slow or unavailable, drop the
-  third opinion. Never wait in a retry loop or block delivery on a reviewer.
+  (run `ai-glm abort "$glm_name"` if the session is hanging) and continue
+  verification without blocking delivery. Muse Spark 1.3 Contributor is
+  mothballed under the 2026-12-12 owner ruling.
 
 ## Anti-patterns
 

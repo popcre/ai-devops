@@ -12,7 +12,7 @@ clean context, so it is the best check on Claude's reasoning, but only if the
 debate below is run honestly.
 
 `ai-codex` is a thin entry to `bin/ai-second-opinion codex`, the same session,
-private-copy and verdict machinery as `ai-glm`, `ai-muse` and
+private-copy and verdict machinery as `ai-glm` and
 `ai-antigravity`. Every call runs on a private copy of the repository (HEAD
 plus uncommitted changes, no git remote).
 `new`, `ask` and `review` run Codex's `read-only` sandbox; `implement` runs

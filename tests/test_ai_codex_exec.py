@@ -334,7 +334,7 @@ class CodexExecTests(unittest.TestCase):
             self.assertIn(f"effort: {effort}", doc_res.stdout)
 
     def test_astra_is_blocked_for_exec(self):
-        for model in ("gpt-6.2-astra", "gpt-6-astra"):
+        for model in ("gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra"):
             for effort in ("low", "medium", "high", "xhigh", "max"):
                 with self.subTest(model=model, effort=effort):
                     astra_res = self.run_cli(
@@ -348,15 +348,16 @@ class CodexExecTests(unittest.TestCase):
                     self.assertEqual(astra_res.returncode, 2)
                     self.assertIn("blocked", astra_res.stderr)
 
-        for effort in ("low", "medium"):
-            doc_res = self.run_cli(
-                "doctor",
-                "--model", "gpt-6.2-astra",
-                "--effort", effort,
-                check=False,
-            )
-            self.assertEqual(doc_res.returncode, 2)
-            self.assertIn("blocked", doc_res.stderr)
+        for model in ("gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra"):
+            for effort in ("low", "medium"):
+                doc_res = self.run_cli(
+                    "doctor",
+                    "--model", model,
+                    "--effort", effort,
+                    check=False,
+                )
+                self.assertEqual(doc_res.returncode, 2)
+                self.assertIn("blocked", doc_res.stderr)
 
     def test_worktree_edit_list_status_and_cleanup(self):
         with open(os.path.join(self.codex_state, "mode"), "w", encoding="utf-8") as fh:
