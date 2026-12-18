@@ -44,9 +44,11 @@ Use this instead of the full procedure when the repo already has a thin
    and that faults within the agreed scope are resolved. Report any remaining
    fault by path and explain why it was deferred. Run
    `ai-kb audit --repo . --summary` to confirm zero authoritative false
-   positives, find closed-issue handoffs not yet retired, and identify duplicate
-   sections. Treat exit 2 from doc-health as a configuration error that
-   prevents verification.
+   positives and identify duplicate sections. Treat exit 2 from doc-health
+   as a configuration error that prevents verification.
+5. Check each handoff's linked issue on GitHub separately. List handoffs
+   with closed issues by filename and owner for successor review. Report
+   any issue state you could not verify.
 
 ## When THIS skill vs session-docs-update
 
@@ -84,8 +86,8 @@ supabase.com backend). The spec's core requirements:
   `ai-doc-health --repo .` exiting 0.
 - Derive everything from actual repo state; never invent; mark unknowns and
   how to verify them; no secrets; delete/consolidate stale docs.
-- Run `ai-kb audit --repo . --summary` to verify authoritative classification,
-  closed-issue handoff retirement, and duplicate sections.
+- Run `ai-kb audit --repo . --summary` to verify authoritative classification
+  and identify duplicate sections. Follow spruce-up step 5 to check handoffs.
 - Maintain `.claudeignore` / `.cursorignore` (and `.copilotignore` if Copilot
   is used) matching the "What to ignore" section.
 - Follow the spec's REQUIRED AI WORKFLOW order and VERIFICATION GATES; end
