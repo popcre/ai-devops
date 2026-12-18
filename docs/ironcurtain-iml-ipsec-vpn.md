@@ -93,6 +93,7 @@ the routing table; traffic matches the IPsec policy instead. That is normal.
   traffic still flows. Disabled 2026-12-18 about 12:15 PM EST; ping and
   TCP 6690 from a home machine to edgesynology1 then answered at once.
   No enc0 NAT is needed: the office accepts `HOME_LAN` as the source.
+  Full diagnosis: [`ironcurtain-ipsec-enc0-nat-incident-2026-12-18.md`](ironcurtain-ipsec-enc0-nat-incident-2026-12-18.md).
 - **MSS clamping on VPN traffic: enabled, 1350** (System › Advanced ›
   Firewall & NAT). Live pf rules clamp both directions to/from
   `<vpn_networks>` at 1350.
