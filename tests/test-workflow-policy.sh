@@ -316,8 +316,8 @@ check 'the routing config matches the manifest and names only the GitHub-hosted 
 section_temp_guarded() {
   local lane_guard="matrix.lane != 'github-hosted' }}"
   # The first `if:` after each step name, however many comment lines sit between.
-  printf '%s\n' "$section_block" | sed -n '/name: Shorten TEMP on a reused self-hosted machine/,$p' | grep -m1 -E '^[[:space:]]+if:' | grep -qF "$lane_guard" &&
-    printf '%s\n' "$section_block" | sed -n '/name: Remove the short TEMP tree on a reused machine/,$p' | grep -m1 -E '^[[:space:]]+if:' | grep -F 'always() &&' | grep -qF "$lane_guard"
+  printf '%s\n' "$section_block" | sed -n '/name: Shorten TEMP on a reused self-hosted machine/,$p' | grep -E '^[[:space:]]+if:' | sed -n '1p' | classification_contains -F "$lane_guard" &&
+    printf '%s\n' "$section_block" | sed -n '/name: Remove the short TEMP tree on a reused machine/,$p' | grep -E '^[[:space:]]+if:' | sed -n '1p' | grep -F 'always() &&' | classification_contains -F "$lane_guard"
 }
 check 'the section-only lane has its own label and is reachable only through the router' \
   '[ "$(jq -c .section_windows "$routing")" = "[\"self-hosted\",\"Windows\",\"X64\",\"ai-devops-windows-section\"]" ] && [ "$(jq -r .section_label "$routing")" = ai-devops-windows-section ] && ! grep -rqF ai-devops-windows-section "$ROOT/.github/workflows" && section_temp_guarded'
@@ -331,7 +331,7 @@ check 'the PowerShell suites are owned by exactly one existing section' \
 check 'sections keep the 40-minute bound' \
   '[ "$shard_count" -ge 6 ] && [ "$section_timeout" -eq 40 ]'
 check 'the workflow runs exactly the sections the manifest declares' \
-  '[ "$sections_declared" = "$sections_expected" ] && printf "%s" "$section_block" | grep -qF "matrix.section }}/$shard_count"'
+  '[ "$sections_declared" = "$sections_expected" ] && printf "%s" "$section_block" | classification_contains -F "matrix.section }}/$shard_count"'
 check 'manual GitHub-hosted lane runs the same complete section mapping' \
   'grep -qF "section: $sections_expected" "$blacksmith_workflow" && grep -qF "matrix.section }} of $shard_count" "$blacksmith_workflow" && grep -qF "matrix.section }}/$shard_count" "$blacksmith_workflow" && grep -qF -- "-Shard" "$blacksmith_workflow" && grep -qF "all twelve GitHub-hosted sections succeeded" "$blacksmith_workflow"'
 check 'GitHub-hosted stays manual, bounded, independently hosted and fail-closed' \
@@ -339,7 +339,7 @@ check 'GitHub-hosted stays manual, bounded, independently hosted and fail-closed
 # Sections run at the same time on independent hosted machines, and one failing
 # section must never hide the other sections.
 check 'sections run on independent hosted machines and all keep reporting' \
-  '[ -n "$section_timeout" ] && [ "$section_timeout" -le 40 ] && printf "%s" "$section_block" | grep -qF "fail-fast: false" && printf "%s" "$section_block" | grep -qF "runs-on: \${{ matrix.runs_on }}" && [ "$(printf "%s" "$section_block" | grep -o "\"runs_on\":\"windows-2025\"" | wc -l | tr -d " ")" = "$shard_count" ]'
+  '[ -n "$section_timeout" ] && [ "$section_timeout" -le 40 ] && printf "%s" "$section_block" | classification_contains -F "fail-fast: false" && printf "%s" "$section_block" | classification_contains -F "runs-on: \${{ matrix.runs_on }}" && [ "$(printf "%s" "$section_block" | grep -o "\"runs_on\":\"windows-2025\"" | wc -l | tr -d " ")" = "$shard_count" ]'
 # #166 restores `windows-offline` as a required context, so it must keep that
 # exact name and stay fail-closed: any lane result other than success, or a skip
 # the classifier did not justify, fails the aggregate.
@@ -444,9 +444,9 @@ fork_guard_ok() {
   # The surrounding comment must name the primary fork protection and
   # describe the workflow check as defense-in-depth.
   printf '%s
-' "$section_block" | grep -qF 'all_external_contributors' || { echo 'fork_guard: missing all_external_contributors reference' >&2; return 1; }
+' "$section_block" | classification_contains -F 'all_external_contributors' || { echo 'fork_guard: missing all_external_contributors reference' >&2; return 1; }
   printf '%s
-' "$section_block" | grep -qF 'defense-in-depth' || { echo 'fork_guard: missing defense-in-depth note' >&2; return 1; }
+' "$section_block" | classification_contains -F 'defense-in-depth' || { echo 'fork_guard: missing defense-in-depth note' >&2; return 1; }
 }
 check 'the required section matrix fork guard falls back to all-GitHub-hosted and cannot be silently removed' fork_guard_ok
 # Windows verification runs in two lanes at once, and both must stay present.
@@ -525,13 +525,13 @@ linux_weight_names="$(jq -r '.linux_offline_suite_seconds | keys[]' "$manifest" 
 # independent hosted machines, and the required `linux-offline` name survives
 # as a fail-closed aggregate that proves every suite ran exactly once.
 check 'the offline Bash suite runs as balanced parallel sections' \
-  'printf "%s" "$linux_shard_block" | grep -qF "fail-fast: false" && printf "%s" "$linux_shard_block" | grep -qF '"'"'{"shard":1,"lane":"github-hosted","runs_on":"ubuntu-24.04"}, {"shard":2,"lane":"github-hosted","runs_on":"ubuntu-24.04"}, {"shard":3,"lane":"github-hosted","runs_on":"ubuntu-24.04"}, {"shard":4,"lane":"github-hosted","runs_on":"ubuntu-24.04"}'"'"' && printf "%s" "$linux_shard_block" | grep -qF "tests/test-all.sh --balanced --shard" && printf "%s" "$linux_shard_block" | grep -qF "matrix.shard }}/4" && ! printf "%s" "$linux_shard_block" | grep -qE "run: bash tests/test-all.sh[[:space:]]*$"'
+  'printf "%s" "$linux_shard_block" | classification_contains -F "fail-fast: false" && printf "%s" "$linux_shard_block" | classification_contains -F '"'"'{"shard":1,"lane":"github-hosted","runs_on":"ubuntu-24.04"}, {"shard":2,"lane":"github-hosted","runs_on":"ubuntu-24.04"}, {"shard":3,"lane":"github-hosted","runs_on":"ubuntu-24.04"}, {"shard":4,"lane":"github-hosted","runs_on":"ubuntu-24.04"}'"'"' && printf "%s" "$linux_shard_block" | classification_contains -F "tests/test-all.sh --balanced --shard" && printf "%s" "$linux_shard_block" | classification_contains -F "matrix.shard }}/4" && ! printf "%s" "$linux_shard_block" | classification_contains -E "run: bash tests/test-all.sh[[:space:]]*$"'
 # Owner 2026-10-07 ("yes, point the checks at it"): idle self-hosted Linux
 # hosts take routed sections, but only for same-repository pull requests; every
 # other event and every fork head gets the all-GitHub-hosted literal, and the check
 # names stay "linux-offline-shard (N)".
 check 'routed Linux sections fall back to GitHub-hosted, never run fork heads, and keep their names' \
-  'printf "%s" "$linux_shard_block" | grep -qF "needs: [fast-classifier, manual-preflight, push-settle, runner-router]" && printf "%s" "$linux_shard_block" | grep -qF "github.event_name == '"'"'pull_request'"'"' && github.event.pull_request.head.repo.full_name == github.repository && needs.runner-router.outputs.linux_matrix ||" && printf "%s" "$linux_shard_block" | grep -qF "name: linux-offline-shard (\${{ matrix.shard }})" && printf "%s" "$linux_shard_block" | grep -qF "runs-on: \${{ matrix.runs_on }}" && printf "%s" "$linux_shard_block" | grep -qF "if: \${{ matrix.lane != '"'"'github-hosted'"'"' }}"'
+  'printf "%s" "$linux_shard_block" | classification_contains -F "needs: [fast-classifier, manual-preflight, push-settle, runner-router]" && printf "%s" "$linux_shard_block" | classification_contains -F "github.event_name == '"'"'pull_request'"'"' && github.event.pull_request.head.repo.full_name == github.repository && needs.runner-router.outputs.linux_matrix ||" && printf "%s" "$linux_shard_block" | classification_contains -F "name: linux-offline-shard (\${{ matrix.shard }})" && printf "%s" "$linux_shard_block" | classification_contains -F "runs-on: \${{ matrix.runs_on }}" && printf "%s" "$linux_shard_block" | classification_contains -F "if: \${{ matrix.lane != '"'"'github-hosted'"'"' }}"'
 check 'the required linux-offline name is a fail-closed aggregate over every section' \
   'printf "%s" "$linux_aggregate_block" | grep -qF "needs: [fast-classifier, manual-preflight, linux-offline-shard]" && printf "%s" "$linux_aggregate_block" | grep -qF "bash tools/ci/linux-offline-aggregate.sh \"\$SHARD_RESULT\" 4" && printf "%s" "$linux_aggregate_block" | grep -qF "needs.linux-offline-shard.result" && printf "%s" "$linux_aggregate_block" | awk "/uses: actions\/checkout@/{c=NR} /linux-offline-aggregate.sh/{r=NR} END {exit !(c && r && c < r)}"'
 check 'the aggregate and its sections share one run condition, so a skip is never a pass' \

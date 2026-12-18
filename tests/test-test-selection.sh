@@ -104,7 +104,7 @@ check 'companion suites survive without a path_suites entry' \
   'yes' "$(printf '%s\n' "$bin_sel" | grep -q 'test-ai-review-simple.sh' && echo yes || echo no)"
 all_includes_new="$(printf '%s\n' 'tools/lib/unknown-thing.sh' | selection_affected_suites "$ROOT" "${ALL_SUITES[@]}" "$new_suite_name")"
 check 'a missing entry cannot skip a new suite from the fail-closed set' \
-  'yes' "$(printf '%s\n' "$all_includes_new" | grep -qF "$new_suite_name" && echo yes || echo no)"
+  'yes' "$(grep -Fxq "$new_suite_name" <<<"$all_includes_new" && echo yes || echo no)"
 
 check 'a companion-covered launcher keeps its launcher guard' \
   'test-ai-review-simple.sh test-bin-cmd-launchers.sh' "$(raff 'bin/ai-glm.cmd')"
