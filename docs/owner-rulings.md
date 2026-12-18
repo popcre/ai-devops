@@ -520,3 +520,12 @@ mothballed; `ai-muse`, `ai-muse doctor`, and the matching second-opinion routes
 fail closed with exit 3. `store-key` and local session inspection and cleanup
 remain available for installer compatibility. Revival removes the mothball
 entry after restoring the Muse capability.
+
+## 2026-12-18 — Antigravity Codex helper safeguards (skip quick setup, one-timeout fallback)
+
+Verbatim, from Albert's chat: "1) update the standing Antigravity rules with those two safeguards" (approving: quick setup tasks run directly instead of calling Codex, and any helper that times out once immediately falls back to direct execution).
+
+Current rule:
+- Short, bounded single-host setup and admin tasks (creating accounts, storing credentials, setting folder permissions, quick config/verification under ~5 minutes) run directly instead of dispatching to a background Codex helper (`codex-handoff` / `ai-codex-exec`).
+- If a Codex helper times out or fails to make progress once on a step, immediately stop retrying the helper and fall back to direct execution; never chain repeated helper timeouts on the same step.
+- Recorded in `templates/system/global-overrides/antigravity.append` and rendered into `templates/system/AGENTS-global-antigravity.md`.
