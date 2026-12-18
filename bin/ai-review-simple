@@ -701,7 +701,9 @@ def read_key(name):
             return json.loads(raw).get("key") or None
         except (ValueError, AttributeError):
             return None
-    return raw.splitlines()[0] if raw else None
+    key = raw.splitlines()[0] if raw else ""
+    # A key file holding only a stray quote counts as missing (#3741).
+    return key if any(c.isalnum() for c in key) else None
 
 
 LEAN_REVIEW = """Review only this change in a read-only checkout. Read local evidence as needed.
