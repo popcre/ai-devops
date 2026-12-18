@@ -284,9 +284,18 @@ Historical receipts stay on #2022; do not reopen the trial.
 
 ## Antigravity default orchestration (Neon High + Codex helper)
 
-- **Default helper delegation (`codex-handoff`):** For substantial coding, ops,
-  or multi-step execution work, Neon High plans, writes clear, concrete steps
-  (exact files, edits, and verification gates), dispatches to Codex via
+- **Orchestrator (plan-and-execute) mode uses Antigravity settings:** When
+  Antigravity's built-in plan-and-execute (Orchestrator) mode is active, let
+  the execution model configured in Antigravity's Orchestrator settings (for
+  example, Hydrogen or whatever Antigravity is set to) execute the plan
+  directly instead of forcing work through Codex. Use Codex helpers
+  (`codex-handoff` / `ai-codex-exec`) only outside Orchestrator mode (standard
+  single-model sessions such as Gemini 4 Neon High) or when explicitly
+  requested.
+- **Default helper delegation (`codex-handoff`, non-Orchestrator mode):** For
+  substantial coding, ops, or multi-step execution work when not in
+  Orchestrator mode, Neon High plans, writes clear, concrete steps (exact
+  files, edits, and verification gates), dispatches to Codex via
   `ai-codex-exec` (`gpt-6-luna` at `high` reasoning; `xhigh` and `max` are also
   allowed for Luna and `gpt-6.1-terra`), and verifies every result itself
   (read report and diff, re-run gates, confirm live state).
@@ -300,33 +309,6 @@ Historical receipts stay on #2022; do not reopen the trial.
   make progress once on a step, stop retrying the helper immediately and
   finish the step directly (or report `Blocked —` if direct execution cannot
   proceed). Never chain repeated Codex helper retries on the same stuck step.
-- **Never bypass Codex in Orchestrator (plan-and-execute) mode:** Even when
-  Antigravity's built-in plan-and-execute (Orchestrator) mode is active, Neon
-  High must never hand multi-step coding, ops, or release work to Antigravity's
-  built-in execution model to run directly, except for quick single-host setup
-  tasks or after one Codex helper timeout, which run directly. Instead, the
-  handoff plan must direct execution to dispatch the work through
-  `codex-handoff` (`ai-codex-exec` with `gpt-6-luna` at `high` reasoning, or
-  `gpt-6.2-sol` at `low` for looser autonomous coding) and hand back for Neon
-  High to verify the report, diff, gates, and live state.
-- **Mandatory pre-handoff check:** In Orchestrator mode, before calling
-  `exit_plan_mode` for multi-step coding, ops, or release work (other than
-  quick single-host setup tasks), Neon High must verify that the handoff plan
-  delegates to Codex (`ai-codex-exec` via `codex-handoff`).
-- **Recommended Antigravity session mode (UI setting):** Use standard
-  **Gemini 4 Neon (High)** mode—not **Orchestrator** mode—so Neon High
-  dispatches to Codex directly without a planner-to-executor handoff. In the
-  Antigravity App, Orchestrator is a UI model-selector choice (its on-disk
-  `~/.gemini/config/config.json` and `~/.gemini/antigravity/antigravity_state.pbtxt`
-  entries store undocumented internal placeholder IDs, so machine sync does not
-  mutate them): open the **model selector** under the conversation prompt box
-  and select **Gemini 4 Neon** → **High** (`Gemini 4 Neon (High)`) instead of
-  **Orchestrator** (optionally, under **Settings > Models > Orchestrator
-  Settings**, set both **Orchestrator Model** and **Executor Model** to
-  **Gemini 4 Neon (High)** to prevent separate handoffs if Orchestrator is ever
-  picked). In Antigravity CLI (`agy`), choose **Gemini 4 Neon (High)** via
-  `/model`, `--model gemini-4-neon-high`, or `"model": "Gemini 4 Neon (High)"`
-  in `~/.gemini/antigravity-cli/settings.json`.
 - **Looser autonomous coding:** When the executor must handle looser coding
   work on its own, use `gpt-6.2-sol` at `low` reasoning (`medium` only when
   judgment is needed). **Astra (`gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6-astra`) is blocked for
@@ -336,8 +318,3 @@ Historical receipts stay on #2022; do not reopen the trial.
   stop work: if GLM gets stuck, fails, or is very slow, immediately drop the
   third opinion and continue verification. Muse Spark 1.3 Contributor is
   mothballed under the 2026-12-12 owner ruling and must not be used.
-- **Undo path:** This Orchestrator guardrail is self-contained in
-  `templates/system/global-overrides/antigravity.append` (rendered into
-  `AGENTS-global-antigravity.md`) and `docs/owner-rulings.md`; reverting that
-  single PR commit and running `bin/ai-adopt-globals` restores the prior rule
-  without touching any Antigravity app config files.
