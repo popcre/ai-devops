@@ -59,8 +59,12 @@ class TestBoundary(unittest.TestCase):
                     which.assert_called_once_with("git")
 
         with tempfile.TemporaryDirectory() as directory:
-            git = Path(directory) / "git.exe"
+            git = Path(directory) / "Git/cmd/git.exe"
+            git.parent.mkdir(parents=True)
             git.touch()
+            unrelated = Path(directory) / "bin/bash.exe"
+            unrelated.parent.mkdir()
+            unrelated.touch()
             with patch("boundary.shutil.which", return_value=str(git)) as which:
                 with self.assertRaises(Uninspectable):
                     bash_path(windows=True)

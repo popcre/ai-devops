@@ -176,11 +176,16 @@ def bash_path(*, windows: bool | None = None) -> str:
         return "bash"
     git = shutil.which("git")
     if git:
-        for ancestor in Path(git).resolve().parents[:3]:
-            for relative in (Path("bin/bash.exe"), Path("usr/bin/bash.exe")):
-                bash = ancestor / relative
-                if bash.is_file():
-                    return str(bash)
+        directory = Path(git).resolve().parent
+        if directory.name.casefold() not in {"cmd", "bin"}:
+            raise Uninspectable
+        root = directory.parent
+        if directory.name.casefold() == "bin" and root.name.casefold() in {"mingw32", "mingw64", "usr"}:
+            root = root.parent
+        for relative in (Path("bin/bash.exe"), Path("usr/bin/bash.exe")):
+            bash = (root / relative).resolve()
+            if bash.is_relative_to(root) and bash.is_file():
+                return str(bash)
     raise Uninspectable
 
 

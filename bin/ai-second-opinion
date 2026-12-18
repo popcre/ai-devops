@@ -245,6 +245,8 @@ def copy_repo(repo, work, writable, knowledge=None):
     if knowledge is not None:
         from tools.repo_knowledge import reviewer
         reviewer.install(work, knowledge)
+    elif not writable and os.path.lexists(os.path.join(work, ".ai-kb-review")):
+        raise ValueError("Unexpected reviewer directory")
     if writable:
         subprocess.run(["git", "-C", work, "add", "-A"], capture_output=True)
         subprocess.run(["git", "-C", work, "-c", "user.name=second-opinion",
@@ -1093,6 +1095,9 @@ def start(provider, name, repo, writable, base=None, route=None, billing_id=None
     work = os.path.join(sdir, "work")
     try:
         top = copy_repo(repo, work, writable, **({"knowledge": knowledge} if knowledge else {}))
+    except ValueError as exc:
+        shutil.rmtree(sdir, ignore_errors=True)
+        die(str(exc))
     except subprocess.CalledProcessError as exc:
         shutil.rmtree(sdir, ignore_errors=True)
         detail = exc.stderr or ""

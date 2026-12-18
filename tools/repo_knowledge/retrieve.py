@@ -12,7 +12,7 @@ STOP = set("the and or for via of a on to by from at with in an how what is can 
 GENERIC = set("change import export identity request code status sheet active master item file type "
               "workbook application mapping excel workflow system data source scope policy".split())
 MG_ARTIFACT_TERMS = {"codebook", "register", "catalog", "catalogue", "spreadsheet", "workbook",
-                     "xlsx", "entries", "candidates", "intake", "staging"}
+                     "xlsx", "entries", "candidates", "intake"}
 MG_INTENT_TERMS = {"review", "inventory", "status", "valid", "invalid", "action", "request",
                    "addition", "additions", "handoff", "decision", "decisions", "desk", "prepare",
                    "prepared", "change", "changes", "batch", "queue"}
