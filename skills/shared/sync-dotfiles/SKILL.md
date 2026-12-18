@@ -141,7 +141,7 @@ skills,” run the full procedure below.
    names more than one host, run `<repo>/bin/ai-fleet-sync` once from any
    Windows dev machine (Git Bash). It pins one merged SHA (default
    `origin/main`; `--target SHA` to choose), updates every development host in
-   `config/fleet-hosts.tsv` (edge-dev, edge-dev4, hetz, 4837) in parallel by
+   `config/fleet-hosts.tsv` (edge-dev, edge-dev4, hetz, 4837, 916) in parallel by
    its own OS route, and prints one line per host with the installed HEAD and
    the live DeepSeek doctor result. Use `--dry-run` to see each host's checkout
    and HEAD first; `--hosts a,b` for a subset. Do not hand-build per-host SSH

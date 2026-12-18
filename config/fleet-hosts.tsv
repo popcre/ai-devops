@@ -4,7 +4,7 @@
 #   ssh-key     "-" to use the alias's own key, or a key path passed with IdentitiesOnly
 #   local-hostnames  comma list of `hostname` values that mean "this is the machine running the sync"
 #   checkout-drive   Windows only, optional: drive letter of the installed checkout
-#                    <drive>:\repos\ai-devops (default C). edge-dev4 installs on D:.
+#                    <drive>:\repos\ai-devops (default C). edge-dev4 and 916 install on D:.
 # Networking-only hosts (edge-alien, edge-runn-envy, edge-runn-xps) never belong here;
 # bin/ai-fleet-sync refuses them even if added (AGENTS.md, Machine classes).
 # hetz must be reached as the ai user with the 916-alien key: the plain `hetz`
@@ -13,3 +13,4 @@ edge-dev	windows	edge-dev	-	edge-dev
 edge-dev4	windows	edge-dev4	-	edge-dev4	D
 hetz	linux	ai@hetz	~/.ssh/916-alien	hetz
 4837	windows	4837	-	al8960ofc,4837
+916	windows	916	-	916-alien,916	D
