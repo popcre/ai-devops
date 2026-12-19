@@ -48,18 +48,16 @@ def incomplete(reason):
             "freshness": "unverified", "decisions": []}
 
 
-def select(rows, query, hints=(), engine="direct", budget=6144, project=None):
-    try:
-        tokens = words(query)
-        if len(hints) > 32:
-            raise ValueError()
-        for hint in hints:
-            tokens.update(words(hint))
-        if not tokens or len(tokens) > 512:
-            raise ValueError()
-        catalog.validate(rows)
-    except (ValueError, UnicodeError):
-        return incomplete("Invalid request or unresolved authority. Verify the affected scope.")
+def matching_rows(rows, query, hints=(), engine="direct", project=None, *, linked_ids=()):
+    """Validate joint authority and expand both text and card matches before filtering status."""
+    tokens = words(query)
+    if len(hints) > 32:
+        raise ValueError()
+    for hint in hints:
+        tokens.update(words(hint))
+    if not tokens or len(tokens) > 512:
+        raise ValueError()
+    catalog.validate(rows)
     norm_hints = [h.replace("\\", "/").lstrip("./") for h in hints if isinstance(h, str)]
     index = {}
     for row in rows:
@@ -76,7 +74,7 @@ def select(rows, query, hints=(), engine="direct", budget=6144, project=None):
     if engine == "direct":
         found = {key for key, terms in index.items() if tokens & terms}
     elif engine != "sqlite":
-        return incomplete("Unrecognized search engine.")
+        raise ValueError("Unrecognized search engine.")
     # A system name or a license dimension alone cannot establish MG intent.
     mg = {r["id"] for r in rows if r["scope"].startswith("mg-")}
     if found & mg:
@@ -95,6 +93,11 @@ def select(rows, query, hints=(), engine="direct", budget=6144, project=None):
                      and r["status"] == "settled"
                      and ("merchandise-group" in r["scope"].casefold()
                           or "mg" in r["scope"].casefold()))
+    found.update(linked_ids)
+    return linked_rows(rows, found), engine
+
+
+def linked_rows(rows, found):
     while True:
         prior = len(found)
         for row in rows:
@@ -103,7 +106,16 @@ def select(rows, query, hints=(), engine="direct", budget=6144, project=None):
                 found.update(group)
         if len(found) == prior:
             break
-    selected = [r for r in rows if r["id"] in found]
+    return [r for r in rows if r["id"] in found]
+
+
+def select(rows, query, hints=(), engine="direct", budget=6144, project=None):
+    if engine not in ("direct", "sqlite"):
+        return incomplete("Unrecognized search engine.")
+    try:
+        selected, engine = matching_rows(rows, query, hints, engine, project)
+    except (ValueError, UnicodeError):
+        return incomplete("Invalid request or unresolved authority. Verify the affected scope.")
     if not selected or any(r["status"] == "disputed" for r in selected):
         return incomplete("No controlling record or a disputed scope. Check the primary section.")
     decisions = []

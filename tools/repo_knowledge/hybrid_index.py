@@ -16,13 +16,19 @@ import tempfile
 import time
 from typing import Protocol
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:
+    np = None
 
 from tools.repo_knowledge import capture, catalog, context, retrieve, tiering
 
 MODEL_ID = "BAAI/bge-small-en-v1.5"
 EMBED_DIM = 384
-POLICY_VERSION = 1
+POLICY_VERSION = 2  # Older partitions may contain unverified upserts.
+EMBED_BATCH_SIZE = 16
+MAX_TOKENS = 512
+MIN_SEMANTIC_SIMILARITY = 0.6
 RRF_K = 40
 BM25_WEIGHT = 1.0
 SEMANTIC_WEIGHT = 1.35
@@ -222,6 +228,8 @@ def _verify(part: Path, repo: str, head_sha: str, model_id: str) -> tuple[dict, 
 
 
 def _validated_vectors(embedder: Embedder, texts: list[str]) -> np.ndarray:
+    if np is None:
+        raise EmbedderUnavailableError("NumPy is unavailable")
     if getattr(embedder, "model_id", None) != MODEL_ID or getattr(embedder, "dim", None) != EMBED_DIM:
         raise EmbedderUnavailableError("embedder model or dimension mismatch")
     try:
@@ -238,6 +246,8 @@ def _validated_vectors(embedder: Embedder, texts: list[str]) -> np.ndarray:
 
 
 def load_offline_embedder(model_id: str = MODEL_ID, model_dir: Path | None = None) -> Embedder:
+    if np is None:
+        raise EmbedderUnavailableError("NumPy is unavailable")
     if model_id != MODEL_ID:
         raise EmbedderUnavailableError("unsupported embedding model")
     folder = Path(model_dir) if model_dir else cache_base().parent / "models" / _model_slug(model_id)
@@ -249,6 +259,7 @@ def load_offline_embedder(model_id: str = MODEL_ID, model_dir: Path | None = Non
             import onnxruntime as ort
             from tokenizers import Tokenizer
             tokenizer = Tokenizer.from_file(str(tokenizer_file))
+            tokenizer.enable_truncation(max_length=MAX_TOKENS)
             session = ort.InferenceSession(str(onnx), providers=["CPUExecutionProvider"])
             if "CPUExecutionProvider" not in session.get_providers():
                 raise RuntimeError("CPU provider unavailable")
@@ -301,6 +312,8 @@ def load_offline_embedder(model_id: str = MODEL_ID, model_dir: Path | None = Non
             model = SentenceTransformer(str(folder), local_files_only=True, device="cpu")
         else:
             model = SentenceTransformer(model_id, local_files_only=True, device="cpu")
+
+        model.max_seq_length = min(model.max_seq_length, MAX_TOKENS)
 
         class SentenceEmbedder:
             dim = EMBED_DIM
@@ -399,8 +412,11 @@ def _create_db(path: Path, cards: list[tiering.Card], remote: str, head: str) ->
         db.close()
 
 
-def _tree_markdown(root: Path, head: str):
-    raw = subprocess.check_output(["git", "-C", str(root), "ls-tree", "-r", "-z", head], timeout=60)
+def _tree_markdown(root: Path, head: str, path: str | None = None):
+    args = ["git", "-C", str(root), "--literal-pathspecs", "ls-tree", "-r", "-z", head]
+    if path is not None:
+        args.extend(["--", path])
+    raw = subprocess.check_output(args, timeout=60)
     for entry in raw.split(b"\0"):
         if not entry:
             continue
@@ -414,14 +430,14 @@ def _tree_markdown(root: Path, head: str):
             yield rel
 
 
-def _read_official_cards(root: Path, project: str, head: str) -> list[tiering.Card]:
+def _read_official_cards(root: Path, project: str, head: str, path: str | None = None) -> list[tiering.Card]:
     cards = []
     with tempfile.TemporaryDirectory(prefix="repo-knowledge-index-") as temp:
         staging = Path(temp)
-        for rel in _tree_markdown(root, head):
+        for rel in _tree_markdown(root, head, path):
             try:
                 norm = tiering.normalize_rel_path(rel)
-                if is_excluded_path(project, norm):
+                if norm != rel or is_excluded_path(project, norm):
                     continue
                 data = subprocess.check_output(["git", "-C", str(root), "show", f"{head}:{norm}"],
                                                timeout=30, stderr=subprocess.PIPE)
@@ -441,7 +457,12 @@ def build_index(root: Path, *, embedder=None, verify_live: bool = True, official
     project, head, remote = _head(root, verify_live, official_head_fn)
     cards = _read_official_cards(Path(root), project, head)
     embedder = embedder or load_offline_embedder()
-    vectors = _validated_vectors(embedder, [_card_text(c) for c in cards])
+    if np is None:
+        raise EmbedderUnavailableError("NumPy is unavailable")
+    vectors = np.empty((len(cards), EMBED_DIM), dtype=np.float32)
+    for start in range(0, len(cards), EMBED_BATCH_SIZE):
+        batch = cards[start:start + EMBED_BATCH_SIZE]
+        vectors[start:start + len(batch)] = _validated_vectors(embedder, [_card_text(c) for c in batch])
     part = partition_dir(project, head, embedder.model_id)
     part.mkdir(mode=0o700, parents=True, exist_ok=True)
     _private_tree(part)
@@ -474,11 +495,12 @@ def upsert_card(root: Path, card: tiering.Card, *, embedder=None, head_sha: str 
         raise ValueError("card revision does not match live official HEAD")
     if card.repo != project or card.tier == tiering.HISTORICAL or is_excluded_path(project, card.rel_path):
         raise ValueError("historical or excluded card")
+    if card not in _read_official_cards(root, project, head, card.rel_path):
+        raise ValueError("card does not match the official revision")
     embedder = embedder or load_offline_embedder()
     vector = _validated_vectors(embedder, [_card_text(card)])[0]
     part = partition_dir(project, head, embedder.model_id)
     manifest, vectors = _verify(part, project, head, embedder.model_id)
-    new_cards = []
     fd, db_temp_name = tempfile.mkstemp(prefix=".upsert.sqlite.", dir=part)
     os.close(fd)
     db_temp = Path(db_temp_name)
@@ -554,33 +576,17 @@ def _load_official_decisions(root: Path, project: str, head_sha: str, remote_nam
     return catalog.validate(rows)
 
 
-def _apply_decision_closure(hits: list[dict], decision_rows: list[dict], query: str = "") -> tuple[list[dict], bool]:
-    by_id = {r["id"]: r for r in decision_rows}
-    chosen = {ident for hit in hits for ident in hit.get("kb_decision_ids", []) if ident in by_id}
-    if query:
-        groups = {}
-        for row in decision_rows:
-            groups.setdefault(row["id"].split(".", 1)[0], []).append(row)
-        tokens = retrieve.words(query)
-        for project, group in groups.items():
-            match = retrieve.select(group, query, budget=2_000_000, project=project)
-            if match.get("status") == "matched":
-                chosen.update(row["id"] for row in match.get("decisions", []))
-            else:
-                for row in group:
-                    if row["status"] == "disputed":
-                        terms = retrieve.words(" ".join(row["terms"] + [row["scope"]])) - retrieve.GENERIC
-                        if tokens & terms:
-                            chosen.add(row["id"])
-    while True:
-        prior = len(chosen)
-        for row in decision_rows:
-            group = {row["id"], *row.get("exception_to", []), *row.get("supersedes", [])}
-            if chosen & group:
-                chosen.update(group)
-        if len(chosen) == prior:
-            break
-    selected = [by_id[key] for key in chosen if key in by_id]
+def _apply_decision_closure(hits: list[dict], decision_rows: list[dict], query: str = "",
+                            hints=(), project=None) -> tuple[list[dict], bool]:
+    linked = {ident for hit in hits for ident in hit.get("kb_decision_ids", [])}
+    try:
+        if query:
+            selected, _ = retrieve.matching_rows(decision_rows, query, hints, project=project,
+                                                 linked_ids=linked)
+        else:
+            selected = retrieve.linked_rows(decision_rows, linked)
+    except ValueError:
+        return [], True
     if any(row["status"] == "disputed" for row in selected):
         return [], True
     return [row for row in selected if row["status"] == "settled"], False
@@ -606,7 +612,7 @@ def _serialize_hits(hits: list[dict], decisions: list[dict], budget: int, query:
     pointers = [{k: h[k] for k in ("repo", "rel_path", "anchor", "title", "section", "tier", "status", "source_link")}
                 for h in hits]
     result = {"version": 1, "status": "matched" if pointers or decisions else "incomplete",
-              "mode": mode, "freshness": "verified", "query": query,
+              "mode": mode, "freshness": "verified" if pointers or decisions else "unverified", "query": query,
               "hits": pointers, "decisions": [
                   {"id": r["id"], "kind": r["kind"], "scope": r["scope"], "status": r["status"],
                    "section": r["source"], "revision": r["revision"], "link": r["link"]}
@@ -649,7 +655,8 @@ def _rank(root: Path, project: str, head: str, remote: str, query: str, top_k: i
     sims = vectors @ qvec if len(vectors) else np.array([], dtype=np.float32)
     dense_order = np.argsort(-sims)[:max(top_k * 20, 100)]
     by_row_index = {int(r[11]): r[0] for r in rows}
-    dense = {by_row_index[int(ix)]: rank for rank, ix in enumerate(dense_order, 1) if int(ix) in by_row_index}
+    dense = {by_row_index[int(ix)]: rank for rank, ix in enumerate(dense_order, 1)
+             if int(ix) in by_row_index and sims[ix] >= MIN_SEMANTIC_SIMILARITY}
     bm = dict(fts)
     candidates = []
     for row in rows:
@@ -697,7 +704,7 @@ def search_repo(root: Path, query: str, *, top_k: int = 5, budget: int = DEFAULT
             raise ValueError("invalid search bounds")
         embedder = embedder or load_offline_embedder()
         hits, decisions, ranking_ms = _rank(root, project, head, remote, query, top_k, budget, embedder)
-        closed, disputed = _apply_decision_closure(hits, decisions, query)
+        closed, disputed = _apply_decision_closure(hits, decisions, query, project=project)
         if disputed:
             return {**retrieve.incomplete("A linked decision is disputed; scope withheld."), "hits": [],
                     "mode": "hybrid", "ranking_ms": ranking_ms,
@@ -746,9 +753,12 @@ def search_multi(roots: list[Path], query: str, *, top_k: int = 5, budget: int =
                 all_decisions.extend(rows)
             except Exception:
                 continue
-    closed, disputed = _apply_decision_closure(all_hits, all_decisions, query)
+    projects = {repo for _, repo, _, _ in authorized}
+    closed, disputed = _apply_decision_closure(
+        all_hits, all_decisions, query,
+        project="designflow-item-master" if "designflow-item-master" in projects else None)
     if disputed:
-        return {**retrieve.incomplete("A matched decision is disputed; scope withheld."), "hits": [],
+        return {**retrieve.incomplete("Decision authority is unresolved; scope withheld."), "hits": [],
                 "denied_repos": denied, "mode": "incomplete", "ranking_ms": rank_ms,
                 "total_ms": (time.perf_counter() - started) * 1000}
     all_hits.sort(key=lambda h: (-h["_score"], h["repo"], h["rel_path"], h["anchor"]))
@@ -830,9 +840,9 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
             return {**retrieve.incomplete("Verified direct lookup is unavailable."),
                     "hits": [], "mode": "direct-fallback",
                     "warning": "Hybrid index unavailable; no cached results returned."}
-    closed, disputed = _apply_decision_closure(hits, rows, query)
+    closed, disputed = _apply_decision_closure(hits, rows, task, hints, project)
     if disputed:
-        return {**retrieve.incomplete("A matched decision is disputed; scope withheld."), "hits": [],
+        return {**retrieve.incomplete("Decision authority is unresolved; scope withheld."), "hits": [],
                 "mode": "hybrid", "ranking_ms": ranking_ms,
                 "total_ms": (time.perf_counter() - started) * 1000}
     hits.sort(key=lambda h: (-h["_score"], h["repo"], h["rel_path"], h["anchor"]))
