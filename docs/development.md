@@ -111,6 +111,17 @@ hyphenated names in its protected secrets directory, using
 The loopback transport keeps the OpenRouter key and database credentials
 out of the model clients. Observation details carry HTTP status only.
 
+### Optional offline repository embeddings
+
+Hybrid repository search can use the pinned `BAAI/bge-small-en-v1.5` ONNX
+CPU model (about 50–100 MB) with `numpy`, `onnxruntime` and `tokenizers`; it
+does not require the 2 GB PyTorch stack. Provision the runtime and model cache
+explicitly before use, placing `model.onnx` and `tokenizer.json` in
+`%LOCALAPPDATA%\pop-repo-knowledge\models\BAAI--bge-small-en-v1.5` on Windows
+or `~/.cache/pop-repo-knowledge/models/BAAI--bge-small-en-v1.5` on Linux.
+Agent queries never download models or packages. An already provisioned local
+`sentence-transformers` model is an optional fallback.
+
 ## Edit / check / run loop
 
 Editing a tool in `bin/` takes effect immediately — `/usr/local/bin/ai-*` are
