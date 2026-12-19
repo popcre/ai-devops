@@ -93,9 +93,60 @@ def _resolve_phase_one(root, task, hints=(), engine="direct", reviewer=False, sh
         return retrieve.incomplete("Verify access, current official revisions and applicable sections.")
 
 
-def resolve(root, task, hints=(), engine="direct", reviewer=False, shared=None, *,
+def resolve(root, task, hints=(), engine="hybrid", reviewer=False, shared=None, *,
             task_id=None, issue_reader=None, issue_state_fn=None):
-    result = _resolve_phase_one(root, task, hints, engine, reviewer, shared)
+    if reviewer:
+        result = _resolve_phase_one(root, task, hints, "direct", True, shared)
+    elif engine == "hybrid":
+        try:
+            project = catalog.identity(root)[0]
+        except (ValueError, OSError, subprocess.SubprocessError):
+            project = None
+        if project not in APPS:
+            result = _resolve_phase_one(root, task, hints, "direct", False, shared)
+        else:
+            from tools.repo_knowledge import hybrid_index
+
+            def verified_head(repo_root, repo_key):
+                actual, _ = catalog.identity(repo_root)
+                if actual != repo_key:
+                    raise PermissionError("repository identity mismatch")
+                head, remote = official_head(repo_root, repo_key)
+                present = subprocess.run(
+                    ["git", "-C", str(repo_root), "cat-file", "-e", f"{head}^{{commit}}"],
+                    capture_output=True, timeout=15)
+                if present.returncode != 0:
+                    raise StaleLocalRevisionError("stale local revision")
+                return actual, head, remote
+
+            hybrid_result = hybrid_index.hybrid_resolve(
+                root, task, hints, shared=shared, official_head_fn=verified_head)
+            if hybrid_result.get("mode") == "hybrid":
+                if len(json.dumps(hybrid_result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) <= 6144:
+                    result = hybrid_result
+                else:
+                    result = {**retrieve.incomplete("Hybrid result exceeded the task context budget."),
+                              "mode": "incomplete"}
+            elif hybrid_result.get("mode") in ("direct-fallback", "incomplete"):
+                questions_text = " ".join(hybrid_result.get("questions", [])).casefold()
+                disputed = "disputed" in questions_text or "authority is unresolved" in questions_text
+                if disputed:
+                    result = hybrid_result
+                else:
+                    fallback = _resolve_phase_one(root, task, hints, "direct", False, shared)
+                    if fallback.get("status") == "matched":
+                        result = {**fallback, "mode": "direct-fallback",
+                                  "warning": hybrid_result.get("warning") or
+                                  "Hybrid index unavailable; verified direct lookup used."}
+                        if len(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > 6144:
+                            result = {**retrieve.incomplete("Direct fallback exceeded the task context budget."),
+                                      "mode": "direct-fallback"}
+                    else:
+                        result = fallback
+            else:
+                result = hybrid_result
+    else:
+        result = _resolve_phase_one(root, task, hints, engine, False, shared)
     if task_id is None or reviewer:
         return result
     if not isinstance(task_id, str) or not capture.TOKEN.fullmatch(task_id):

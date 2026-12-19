@@ -49,6 +49,16 @@ Check that a second generation leaves the same bytes. Inspect the actual
 sections and authority dates. A clean catalog cannot establish coverage
 of undocumented exceptions.
 
+## Local hybrid search
+
+`ai-kb index --repo REPOSITORY` builds the private local index; add `--all` to
+discover nearby supported checkouts, or `--incremental` to skip a current
+verified index. `ai-kb search --repo REPOSITORY --query TEXT` searches one
+repository; use `--repos PATH [PATH ...]` for several. `ai-kb brief` defaults
+to hybrid retrieval, with `--engine direct` as the rollback and `--reviewer`
+remaining on direct lookup. Only `ai-kb index --download-model` downloads the
+offline ONNX model; searches and briefs never download it.
+
 ## Recovery notes
 
 ```text

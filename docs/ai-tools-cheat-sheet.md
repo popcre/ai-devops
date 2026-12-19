@@ -14,8 +14,10 @@ Use the [engineering knowledge guide](repository-knowledge.md) for scope and rec
 ```text
 ai-kb catalog --repo REPOSITORY [--write]
 ai-kb audit [--repo REPOSITORY] [--summary]
+ai-kb index --repo PATH [--all] [--incremental] [--download-model]
+ai-kb search [--repo PATH | --repos PATH [PATH ...]] [--top K] [--budget N] [--query TEXT]
 ai-kb record --repo REPOSITORY --scope SCOPE --kind decision|living|ops|spec --title TITLE [--into PATH#heading | --new] [--supersedes ID] [--retire-old-file auto|in-place|stale|archive]
-ai-kb brief [--repo REPOSITORY] [--shared SHARED] [--path PATH] [--symbol SYMBOL] [--engine direct|sqlite] [--reviewer] [--task ID]
+ai-kb brief [--repo REPOSITORY] [--shared SHARED] [--path PATH] [--symbol SYMBOL] [--engine hybrid|direct|sqlite] [--reviewer] [--task ID]
 ai-kb note [--task ID] --scope SCOPE --session SESSION [--share]
 ai-kb resume --task ID [--scope SCOPE]
 ai-kb pending
@@ -31,6 +33,7 @@ Resume reads all scopes when `--scope` is omitted. Pending prints pending, revie
 and ending-issue counts; dates and closed issues flag notes but never hide them.
 Delivery requires an application-supplied checker and current authority.
 The standalone command with no trusted authority refuses release.
+Brief defaults to hybrid retrieval; use `--engine direct` to roll back to direct lookup. `--reviewer` always uses direct lookup. Only `ai-kb index --download-model` downloads the offline model.
 For `ai-kb record`, `life` accepts only `"lasting"` and refuses `temporary` or
 `uncertain` items. Unverified business rulings remain `proposed`.
 

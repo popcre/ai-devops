@@ -50,6 +50,8 @@ Use this instead of the full procedure when the repo already has a thin
    with closed issues by filename and owner for successor review. Report
    any issue state you could not verify.
 
+After corpus reorganization, `ai-kb audit`, or `ai-doc-health --fix-index`, refresh with `ai-kb index --repo . --incremental`.
+
 ## When THIS skill vs session-docs-update
 
 | Situation | Use |
