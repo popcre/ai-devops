@@ -1,0 +1,309 @@
+"""Security and behavior tests for permission-partitioned hybrid search."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from contextlib import closing
+from unittest import mock
+
+import numpy as np
+
+from tools.repo_knowledge import capture, context, reviewer, tiering
+from tools.repo_knowledge import hybrid_index as hybrid
+
+
+class FakeEmbedder:
+    model_id = hybrid.MODEL_ID
+    dim = hybrid.EMBED_DIM
+
+    def embed(self, texts):
+        result = np.zeros((len(texts), self.dim), dtype=np.float32)
+        for row, text in enumerate(texts):
+            for token in set(text.casefold().split()):
+                slot = int(hashlib.sha256(token.encode()).hexdigest()[:8], 16) % self.dim
+                result[row, slot] += 1
+            norm = np.linalg.norm(result[row])
+            if norm:
+                result[row] /= norm
+        return result
+
+
+def _decision(ident, title, status="settled", *, kind="rule", exception_to=(), supersedes=()):
+    obj = {"id": ident, "kind": kind, "scope": title.lower().replace(" ", "-"),
+           "terms": [title], "bindings": [], "authority": "company", "date": "2026-12-18",
+           "status": status, "source": "docs/decisions/rules.md#" + title.lower().replace(" ", "-"),
+           "includes": ["included case"], "excludes": ["excluded case"],
+           "exception_to": list(exception_to), "supersedes": list(supersedes)}
+    return "<!-- kb-decision " + json.dumps(obj, separators=(",", ":")) + " -->"
+
+
+class HybridIndexTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.home = Path(self.temp.name) / "home"
+        self.local = Path(self.temp.name) / "local"
+        self.home.mkdir()
+        self.local.mkdir()
+        self.env = mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.local)}, clear=False)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.home_patch = mock.patch.object(Path, "home", return_value=self.home)
+        self.home_patch.start()
+        self.addCleanup(self.home_patch.stop)
+        self.roots = []
+
+    def make_repo(self, repo="ai-devops", *, docs=None):
+        root = Path(self.temp.name) / (repo + str(len(self.roots)))
+        root.mkdir()
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        origin = {"ai-devops": "https://github.com/popcre/ai-devops",
+                  "popcrm-web": "https://github.com/u2giants/popcrm-web",
+                  "shared-db": "https://github.com/popcre/shared-db",
+                  "oracle": "https://github.com/u2giants/theoracle"}[repo]
+        subprocess.run(["git", "-C", str(root), "remote", "add", "origin", origin], check=True)
+        subprocess.run(["git", "-C", str(root), "config", "user.name", "Test"], check=True)
+        subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.com"], check=True)
+        for rel, data in (docs or {"docs/guide.md": "# Guide\n\nEvidence policies retrieval card."}).items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(data, encoding="utf-8")
+        subprocess.run(["git", "-C", str(root), "add", "docs"], check=True)
+        subprocess.run(["git", "-C", str(root), "commit", "-qm", "fixture"], check=True)
+        self.roots.append(root)
+        return root
+
+    @staticmethod
+    def head_fn(root, repo_key):
+        return repo_key, subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip(), hybrid.catalog.identity(root)[1]
+
+    def build(self, root, *, embedder=None):
+        return hybrid.build_index(root, embedder=embedder or FakeEmbedder(), official_head_fn=self.head_fn)
+
+    def test_permission_partition_and_revocation(self):
+        app = self.make_repo("popcrm-web")
+        shared = self.make_repo("shared-db")
+        calls = []
+
+        def live(root, key):
+            calls.append((key, hybrid.catalog.identity(root)[1]))
+            return self.head_fn(root, key)
+
+        self.build(app)
+        self.build(shared)
+        head = self.head_fn(app, "popcrm-web")[1]
+        self.assertNotEqual(hybrid.partition_dir("popcrm-web", head), hybrid.partition_dir("shared-db", self.head_fn(shared, "shared-db")[1]))
+        result = hybrid.search_multi([app, shared], "evidence policies", embedder=FakeEmbedder(), official_head_fn=live)
+        self.assertEqual({"popcrm-web", "shared-db"}, {row[0] for row in calls})
+        self.assertIn("hits", result)
+        before = len(calls)
+
+        def revoked(root, key):
+            calls.append((key, hybrid.catalog.identity(root)[1]))
+            if key == "popcrm-web":
+                raise PermissionError("revoked")
+            return self.head_fn(root, key)
+
+        blocked = hybrid.hybrid_resolve(app, "evidence", shared=shared,
+                                        embedder=FakeEmbedder(), official_head_fn=revoked)
+        self.assertEqual("incomplete", blocked["mode"])
+        self.assertEqual([], blocked["hits"])
+        multi = hybrid.search_multi([app, shared], "evidence", embedder=None, official_head_fn=revoked)
+        self.assertIn("popcrm-web", multi["denied_repos"])
+        self.assertFalse(any(hit.get("repo") == "popcrm-web" for hit in multi.get("hits", [])))
+        self.assertGreater(len(calls), before)
+
+        decisions = [
+            {"id": "shared-db.base", "status": "settled", "exception_to": [], "supersedes": []},
+            {"id": "shared-db.exception", "status": "settled", "exception_to": ["shared-db.base"], "supersedes": []},
+            {"id": "shared-db.disputed", "status": "disputed", "exception_to": [], "supersedes": []},
+        ]
+        closure, disputed = hybrid._apply_decision_closure([{"kb_decision_ids": ["shared-db.exception"]}], decisions)
+        self.assertFalse(disputed)
+        self.assertEqual({"shared-db.base", "shared-db.exception"}, {x["id"] for x in closure})
+        base_closure, base_disputed = hybrid._apply_decision_closure([{"kb_decision_ids": ["shared-db.base"]}], decisions)
+        self.assertFalse(base_disputed)
+        self.assertEqual({"shared-db.base", "shared-db.exception"}, {x["id"] for x in base_closure})
+        disputed_link_decisions = decisions + [
+            {"id": "shared-db.disputed-exc", "status": "disputed", "exception_to": ["shared-db.base"], "supersedes": []},
+        ]
+        self.assertEqual(([], True), hybrid._apply_decision_closure([{"kb_decision_ids": ["shared-db.base"]}], disputed_link_decisions))
+        self.assertEqual(([], True), hybrid._apply_decision_closure([{"kb_decision_ids": ["shared-db.disputed"]}], decisions))
+
+        oracle = self.make_repo("oracle", docs={"docs/guide.md": "# Guide\n\nPublic card.",
+                                                "docs/employee/howto.md": "# Employee\n\nPrivate card."})
+        self.build(oracle)
+        self.assertTrue(hybrid.is_excluded_path("oracle", "docs/employee/howto.md"))
+        self.assertEqual({"ai-devops"}, hybrid.INDEXABLE_REPOS.intersection({"ai-devops"}))
+        self.assertTrue(hybrid.INDEXABLE_REPOS.isdisjoint(context.APPS) or "shared-db" not in context.APPS)
+        with mock.patch.object(context, "official_head", return_value=("a" * 40, "github.com/u2giants/popcrm-web")), \
+             mock.patch.object(context, "company_root", return_value=shared), \
+             mock.patch.object(context, "official", return_value=[]) as public_sources, \
+             mock.patch.object(context.retrieve, "select", return_value={"status": "incomplete"}):
+            self.assertIsNone(reviewer.prepare(app, "private test"))
+            public_sources.assert_called_once_with(shared, "shared-db")
+
+        # Every verified read rejects modified files and principal changes.
+        part = hybrid.partition_dir("popcrm-web", head)
+        with (part / "embeddings.npy").open("ab") as stream:
+            stream.write(b"tamper")
+        with self.assertRaises(hybrid.IndexCorruptError):
+            hybrid._verify(part, "popcrm-web", head, hybrid.MODEL_ID)
+        self.build(app)
+        with mock.patch.object(capture, "principal", return_value="different-user"):
+            with self.assertRaises(hybrid.IndexCorruptError):
+                hybrid._verify(part, "popcrm-web", head, hybrid.MODEL_ID)
+        with (part / "index.sqlite").open("ab") as stream:
+            stream.write(b"tamper")
+        with self.assertRaises(hybrid.IndexCorruptError):
+            hybrid._verify(part, "popcrm-web", head, hybrid.MODEL_ID)
+
+    def test_corruption_and_offline_fallback(self):
+        text = """---
+summary: Decision source.
+kind: decision
+status: current
+read-when: Decision checks
+---
+
+# Rules
+
+## Evidence policy
+""" + _decision("ai-devops.policy", "Evidence policy") + "\n"
+        root = self.make_repo("ai-devops", docs={"docs/decisions/rules.md": text})
+        self.build(root)
+        head = self.head_fn(root, "ai-devops")[1]
+        part = hybrid.partition_dir("ai-devops", head)
+        for corrupt in ("sqlite", "npy"):
+            if corrupt == "sqlite":
+                with closing(__import__("sqlite3").connect(part / "index.sqlite")) as db:
+                    db.execute("DROP TABLE cards_fts")
+                manifest = json.loads((part / "manifest.json").read_text())
+                manifest["sqlite_sha256"] = hybrid._sha_file(part / "index.sqlite")
+                (part / "manifest.json").write_text(json.dumps(manifest))
+            else:
+                self.build(root)
+                manifest = json.loads((part / "manifest.json").read_text())
+                manifest["embeddings_sha256"] = "0" * 64
+                (part / "manifest.json").write_text(json.dumps(manifest))
+            with mock.patch.object(hybrid, "download_model", side_effect=AssertionError("network downloader called")):
+                result = hybrid.search_repo(root, "Evidence policy", embedder=FakeEmbedder(),
+                                            official_head_fn=self.head_fn)
+            self.assertEqual("direct-fallback", result["mode"])
+            self.assertIn("warning", result)
+            self.assertTrue(any(x["id"] == "ai-devops.policy" for x in result.get("decisions", [])))
+        with mock.patch.object(hybrid, "load_offline_embedder", side_effect=hybrid.EmbedderUnavailableError("missing")), \
+             mock.patch.object(hybrid, "download_model", side_effect=AssertionError("network downloader called")):
+            result = hybrid.search_repo(root, "Evidence policy", official_head_fn=self.head_fn)
+        self.assertEqual("direct-fallback", result["mode"])
+        missing_model_dir = Path(self.temp.name) / "nonexistent-model-dir"
+        empty_hf_home = Path(self.temp.name) / "empty-hf-home"
+        empty_hf_home.mkdir()
+        with mock.patch.dict(os.environ, {"HF_HOME": str(empty_hf_home), "HUGGINGFACE_HUB_CACHE": str(empty_hf_home)}, clear=False):
+            with self.assertRaises(hybrid.EmbedderUnavailableError):
+                hybrid.load_offline_embedder(model_dir=missing_model_dir)
+        self.assertFalse(missing_model_dir.exists())
+
+    def test_rrf_authority_ranking_and_zero_historical_bleed(self):
+        docs = {
+            "docs/business-rules/authority.md": (
+                "---\nsummary: Current rules.\nkind: decision\nstatus: current\nread-when: Evidence scoring\n---\n"
+                "# Shared Evidence\n\n"
+                "## Primary scoring rule\n\nEvidence scoring policies included.\n\n"
+                "## Secondary scoring exception\n\nEvidence scoring policies exception.\n"
+            ),
+            "docs/bake-offs/2026-bake-off.md": "# Evidence scoring bake-off\n\nEvidence scoring policies included.",
+            "docs/guide.md": "# Evidence scoring guide\n\nEvidence scoring policies included.",
+            "docs/history/old.md": "# Evidence scoring historical\n\nEvidence scoring policies included.",
+        }
+        root = self.make_repo("ai-devops", docs=docs)
+        self.build(root)
+        result = hybrid.search_repo(root, "Evidence scoring policies", top_k=10,
+                                    embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertEqual("hybrid", result["mode"])
+        titles = [h["title"] for h in result.get("hits", [])]
+        self.assertTrue(titles)
+        self.assertTrue(any(h["tier"] == tiering.AUTHORITATIVE for h in result["hits"]), result)
+        self.assertEqual(tiering.AUTHORITATIVE, result["hits"][0]["tier"])
+        auth_anchors = {h["anchor"] for h in result["hits"] if h["rel_path"] == "docs/business-rules/authority.md"}
+        self.assertGreaterEqual(len(auth_anchors), 2, result["hits"])
+        paths = [hit["rel_path"] for hit in result["hits"]]
+        self.assertLess(paths.index("docs/guide.md"), paths.index("docs/bake-offs/2026-bake-off.md"))
+        self.assertFalse(any("historical" in h["rel_path"] for h in result["hits"]))
+        shared_repo = self.make_repo("shared-db", docs={
+            "docs/business-rules/high.md": (
+                "---\nsummary: Exact match rule.\nkind: decision\nstatus: current\nread-when: Exact scoring\n---\n"
+                "# Quartz exact rule\n\nQuartz exact scoring matrix rules.\n"
+            ),
+        })
+        self.build(shared_repo)
+        multi = hybrid.search_multi([root, shared_repo], "quartz exact scoring matrix", top_k=5,
+                                    embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertEqual("hybrid", multi["mode"])
+        self.assertEqual("shared-db", multi["hits"][0]["repo"], multi["hits"])
+        part = hybrid.partition_dir("ai-devops", self.head_fn(root, "ai-devops")[1])
+        with closing(__import__("sqlite3").connect(part / "index.sqlite")) as db:
+            self.assertEqual(0, db.execute("SELECT count(*) FROM cards_meta WHERE tier='historical'").fetchone()[0])
+        self.assertLessEqual(len(json.dumps(result, ensure_ascii=False).encode("utf-8")), hybrid.DEFAULT_BUDGET_BYTES)
+        self.assertIn("ranking_ms", result)
+        self.assertIn("total_ms", result)
+        self.assertIn("ai-devops", hybrid.INDEXABLE_REPOS)
+        self.assertNotEqual(hybrid.INDEXABLE_REPOS, context.APPS)
+        self.assertEqual(1.85, hybrid.AUTHORITATIVE_BOOST)
+        self.assertEqual(0.65, hybrid.DEMOTED_REFERENCE_MULTIPLIER)
+
+    def test_incremental_upsert_card_updates_fts_and_vectors(self):
+        root = self.make_repo("ai-devops")
+        self.build(root)
+        head = self.head_fn(root, "ai-devops")[1]
+        card = tiering.Card("ai-devops.new-card", "ai-devops", "docs/new-topic.md", "new-topic",
+                            "Rare zirconium process", "Rare zirconium process", tiering.REFERENCE,
+                            "guide", "current", "zirconium catalyst reference")
+        result = hybrid.upsert_card(root, card, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertTrue(result["updated"])
+        self.assertIn("elapsed_ms", result)
+        part = hybrid.partition_dir("ai-devops", head)
+        manifest = json.loads((part / "manifest.json").read_text())
+        self.assertEqual(hybrid._sha_file(part / "index.sqlite"), manifest["sqlite_sha256"])
+        self.assertEqual(hybrid._sha_file(part / "embeddings.npy"), manifest["embeddings_sha256"])
+        vectors = np.load(part / "embeddings.npy", allow_pickle=False)
+        self.assertEqual(manifest["card_count"], len(vectors))
+        with closing(__import__("sqlite3").connect(part / "index.sqlite")) as db:
+            self.assertEqual(1, db.execute("SELECT count(*) FROM cards_fts WHERE cards_fts MATCH 'zirconium'").fetchone()[0])
+        found = hybrid.search_repo(root, "zirconium catalyst", embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertTrue(any(h["rel_path"] == "docs/new-topic.md" for h in found.get("hits", [])))
+        second = tiering.Card("ai-devops.second-card", "ai-devops", "docs/second-topic.md", "second-topic",
+                              "Cobalt thermal guide", "Cobalt thermal guide", tiering.REFERENCE,
+                              "guide", "current", "cobalt thermal annealing")
+        hybrid.upsert_card(root, second, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        updated_card = tiering.Card("ai-devops.new-card", "ai-devops", "docs/new-topic.md", "new-topic",
+                                    "Vanadium alloy process", "Vanadium alloy process", tiering.REFERENCE,
+                                    "guide", "current", "vanadium alloy updated")
+        hybrid.upsert_card(root, updated_card, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        manifest = json.loads((part / "manifest.json").read_text())
+        vectors = np.load(part / "embeddings.npy", allow_pickle=False)
+        self.assertEqual(manifest["card_count"], len(vectors))
+        with closing(__import__("sqlite3").connect(part / "index.sqlite")) as db:
+            indices = [r[0] for r in db.execute("SELECT row_index FROM cards_meta ORDER BY row_index").fetchall()]
+            self.assertEqual(list(range(len(vectors))), indices)
+        found_updated = hybrid.search_repo(root, "vanadium alloy", embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertTrue(any(h["rel_path"] == "docs/new-topic.md" for h in found_updated.get("hits", [])))
+        found_second = hybrid.search_repo(root, "cobalt thermal annealing", embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertTrue(any(h["rel_path"] == "docs/second-topic.md" for h in found_second.get("hits", [])))
+        historic = tiering.Card("ai-devops.old", "ai-devops", "docs/history/old.md", "old", "Old", "Old",
+                                tiering.HISTORICAL, "archive", "closed", "old")
+        with self.assertRaises(ValueError):
+            hybrid.upsert_card(root, historic, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        oracle = self.make_repo("oracle")
+        employee = tiering.Card("oracle.employee", "oracle", "docs/employee/ops.md", "ops", "Ops", "Ops",
+                                tiering.REFERENCE, "guide", "current", "ops")
+        with self.assertRaises(ValueError):
+            hybrid.upsert_card(oracle, employee, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+
+
+if __name__ == "__main__":
+    unittest.main()
