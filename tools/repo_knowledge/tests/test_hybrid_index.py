@@ -1,5 +1,6 @@
 """Security and behavior tests for permission-partitioned hybrid search."""
 import hashlib
+import importlib
 import json
 import os
 from pathlib import Path
@@ -175,6 +176,12 @@ read-when: Decision checks
 ## Evidence policy
 """ + _decision("ai-devops.policy", "Evidence policy") + "\n"
         root = self.make_repo("ai-devops", docs={"docs/decisions/rules.md": text})
+        with mock.patch.dict("sys.modules", {"numpy": None}):
+            importlib.reload(hybrid)
+            result = hybrid.search_repo(root, "Evidence policy", official_head_fn=self.head_fn)
+        importlib.reload(hybrid)
+        self.assertEqual("direct-fallback", result["mode"])
+        self.assertEqual("matched", result["status"])
         self.build(root)
         head = self.head_fn(root, "ai-devops")[1]
         part = hybrid.partition_dir("ai-devops", head)
@@ -256,13 +263,58 @@ read-when: Decision checks
         self.assertEqual(1.85, hybrid.AUTHORITATIVE_BOOST)
         self.assertEqual(0.65, hybrid.DEMOTED_REFERENCE_MULTIPLIER)
 
+    def test_onnx_limits_input_tokens(self):
+        folder = self.home / "model"
+        folder.mkdir()
+        (folder / "model.onnx").touch()
+        (folder / "tokenizer.json").touch()
+        runtime, tokenizers = mock.Mock(), mock.Mock()
+        runtime.InferenceSession.return_value.get_providers.return_value = ["CPUExecutionProvider"]
+        with mock.patch.dict("sys.modules", {"onnxruntime": runtime, "tokenizers": tokenizers}):
+            hybrid.load_offline_embedder(model_dir=folder)
+        tokenizer = tokenizers.Tokenizer.from_file.return_value
+        tokenizer.enable_truncation.assert_called_once_with(max_length=512)
+
+    def test_bounded_batches(self):
+        root = self.make_repo(docs={f"docs/{i}.md": "# Guide\n\nEvidence"
+                                    for i in range(hybrid.EMBED_BATCH_SIZE + 1)})
+        embedder = FakeEmbedder()
+        with mock.patch.object(embedder, "embed", wraps=embedder.embed) as calls:
+            self.build(root, embedder=embedder)
+        self.assertEqual([hybrid.EMBED_BATCH_SIZE, 1], [len(c.args[0]) for c in calls.call_args_list])
+
+    def test_joint_authority_and_file_hints(self):
+        app = self.make_repo("popcrm-web")
+        shared = self.make_repo("shared-db")
+        self.build(app)
+        self.build(shared)
+        rule = json.loads(_decision("shared-db.policy", "Approval").removeprefix(
+            "<!-- kb-decision ").removesuffix(" -->"))
+        rule.update(bindings=["src/order.py"], revision="a" * 40, link="link")
+        opts = dict(shared=shared, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        with mock.patch.object(hybrid, "_load_official_decisions", side_effect=[[], [rule]]):
+            result = hybrid.hybrid_resolve(app, "change", [r"src\order.py"], **opts)
+        self.assertEqual(["shared-db.policy"], [r["id"] for r in result["decisions"]])
+        conflict = dict(rule, id="popcrm-web.policy", authority="application")
+        with mock.patch.object(hybrid, "_load_official_decisions", side_effect=[[conflict], [rule]]):
+            result = hybrid.hybrid_resolve(app, "Approval", **opts)
+        self.assertEqual("incomplete", result["status"])
+        self.assertEqual([], result["hits"])
+        self.assertEqual([], result["decisions"])
+
     def test_incremental_upsert_card_updates_fts_and_vectors(self):
-        root = self.make_repo("ai-devops")
-        self.build(root)
+        root = self.make_repo(docs={
+            "docs/new-topic.md": "# Rare zirconium process\n\nzirconium catalyst reference",
+            "docs/second-topic.md": "# Cobalt thermal guide\n\ncobalt thermal annealing",
+        })
         head = self.head_fn(root, "ai-devops")[1]
-        card = tiering.Card("ai-devops.new-card", "ai-devops", "docs/new-topic.md", "new-topic",
-                            "Rare zirconium process", "Rare zirconium process", tiering.REFERENCE,
-                            "guide", "current", "zirconium catalyst reference")
+        card, second = hybrid._read_official_cards(root, "ai-devops", head)
+        with mock.patch.object(hybrid, "_read_official_cards", return_value=[second]):
+            self.build(root)
+        (root / card.rel_path).write_text("# Vanadium alloy\n\nUncommitted", encoding="utf-8")
+        forged = tiering.split_section_cards("ai-devops", root / card.rel_path, card.rel_path)[0]
+        with self.assertRaises(ValueError):
+            hybrid.upsert_card(root, forged, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
         result = hybrid.upsert_card(root, card, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
         self.assertTrue(result["updated"])
         self.assertIn("elapsed_ms", result)
@@ -276,22 +328,16 @@ read-when: Decision checks
             self.assertEqual(1, db.execute("SELECT count(*) FROM cards_fts WHERE cards_fts MATCH 'zirconium'").fetchone()[0])
         found = hybrid.search_repo(root, "zirconium catalyst", embedder=FakeEmbedder(), official_head_fn=self.head_fn)
         self.assertTrue(any(h["rel_path"] == "docs/new-topic.md" for h in found.get("hits", [])))
-        second = tiering.Card("ai-devops.second-card", "ai-devops", "docs/second-topic.md", "second-topic",
-                              "Cobalt thermal guide", "Cobalt thermal guide", tiering.REFERENCE,
-                              "guide", "current", "cobalt thermal annealing")
         hybrid.upsert_card(root, second, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
-        updated_card = tiering.Card("ai-devops.new-card", "ai-devops", "docs/new-topic.md", "new-topic",
-                                    "Vanadium alloy process", "Vanadium alloy process", tiering.REFERENCE,
-                                    "guide", "current", "vanadium alloy updated")
-        hybrid.upsert_card(root, updated_card, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
         manifest = json.loads((part / "manifest.json").read_text())
         vectors = np.load(part / "embeddings.npy", allow_pickle=False)
         self.assertEqual(manifest["card_count"], len(vectors))
         with closing(__import__("sqlite3").connect(part / "index.sqlite")) as db:
             indices = [r[0] for r in db.execute("SELECT row_index FROM cards_meta ORDER BY row_index").fetchall()]
             self.assertEqual(list(range(len(vectors))), indices)
-        found_updated = hybrid.search_repo(root, "vanadium alloy", embedder=FakeEmbedder(), official_head_fn=self.head_fn)
-        self.assertTrue(any(h["rel_path"] == "docs/new-topic.md" for h in found_updated.get("hits", [])))
+        unrelated = hybrid.search_repo(root, "vanadium alloy", embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertEqual("incomplete", unrelated["status"])
+        self.assertEqual([], unrelated["hits"])
         found_second = hybrid.search_repo(root, "cobalt thermal annealing", embedder=FakeEmbedder(), official_head_fn=self.head_fn)
         self.assertTrue(any(h["rel_path"] == "docs/second-topic.md" for h in found_second.get("hits", [])))
         historic = tiering.Card("ai-devops.old", "ai-devops", "docs/history/old.md", "old", "Old", "Old",
