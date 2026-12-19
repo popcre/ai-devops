@@ -29,6 +29,8 @@ accepts `life: "lasting"` only; unverified business meaning stays `proposed`.
 Do not leave durable knowledge as scattered prose or grow `AGENTS.md` into an
 archive.
 
+After updating Markdown docs, refresh the local hybrid index with `ai-kb index --repo . --incremental`.
+
 Use `ai-kb note --repo . --task TASK --scope SCOPE --session SESSION` for
 temporary (`life: "temporary"`), uncertain or interrupted-recovery items;
 send the event JSON on stdin and check its saved receipt. If no stable task ID

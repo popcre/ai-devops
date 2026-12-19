@@ -40,6 +40,18 @@ def main():
     audit = commands.add_parser("audit")
     audit.add_argument("--repo", type=Path, default=Path.cwd())
     audit.add_argument("--summary", action="store_true")
+    index = commands.add_parser("index")
+    index.add_argument("--repo", type=Path, default=Path.cwd())
+    index.add_argument("--all", action="store_true")
+    index.add_argument("--incremental", action="store_true")
+    index.add_argument("--download-model", action="store_true")
+    search = commands.add_parser("search")
+    search_targets = search.add_mutually_exclusive_group()
+    search_targets.add_argument("--repo", type=Path)
+    search_targets.add_argument("--repos", type=Path, nargs="+")
+    search.add_argument("--top", type=int, default=5)
+    search.add_argument("--budget", type=int)
+    search.add_argument("--query")
     record = commands.add_parser("record")
     record.add_argument("--repo", type=Path, default=Path.cwd())
     record.add_argument("--scope", required=True)
@@ -54,7 +66,7 @@ def main():
     brief = commands.add_parser("brief")
     brief.add_argument("--repo", type=Path, default=Path.cwd())
     brief.add_argument("--shared", type=Path)
-    brief.add_argument("--engine", choices=["direct", "sqlite"], default="direct")
+    brief.add_argument("--engine", choices=["hybrid", "direct", "sqlite"], default="hybrid")
     brief.add_argument("--path", action="append", default=[])
     brief.add_argument("--symbol", action="append", default=[])
     brief.add_argument("--reviewer", action="store_true")
@@ -69,6 +81,94 @@ def main():
         if action != "resume":
             sub.add_argument("--session", required=True)
     args = parser.parse_args()
+    if args.action == "index":
+        from tools.repo_knowledge import hybrid_index
+
+        def candidates(base):
+            seen = set()
+            if base.parent.name in ("popcrm", "dflow_plm") and base.parent.parent != base.parent:
+                repos_root = base.parent.parent
+            else:
+                repos_root = base.parent
+            scan_dirs = [base]
+            if repos_root != repos_root.parent:
+                for container in (repos_root, repos_root / "popcrm", repos_root / "dflow_plm"):
+                    if not container.is_dir():
+                        continue
+                    try:
+                        for entry in container.iterdir():
+                            if entry.name.startswith(".") or entry.name.endswith(("-wt", "-worktrees")):
+                                continue
+                            if entry.is_dir():
+                                scan_dirs.append(entry)
+                    except OSError:
+                        continue
+            for candidate in scan_dirs:
+                try:
+                    resolved = candidate.resolve(strict=True)
+                except OSError:
+                    continue
+                if resolved in seen or not resolved.is_dir() or not (resolved / ".git").exists():
+                    continue
+                seen.add(resolved)
+                yield resolved
+
+        targets = {}
+        if args.all:
+            for path in candidates(args.repo.resolve()):
+                try:
+                    key = catalog.identity(path)[0]
+                    if key in hybrid_index.INDEXABLE_REPOS:
+                        existing = targets.get(key)
+                        if existing is None or ((path / ".git").is_dir() and not (existing / ".git").is_dir()):
+                            targets[key] = path
+                except (ValueError, OSError, subprocess.SubprocessError):
+                    continue
+        else:
+            root = args.repo.resolve(strict=True)
+            key = catalog.identity(root)[0]
+            if key not in hybrid_index.INDEXABLE_REPOS:
+                raise ValueError("repository is not indexable")
+            targets[key] = root
+        model_dir = hybrid_index.download_model() if args.download_model else None
+        results = []
+        for key, root in sorted(targets.items()):
+            if args.incremental:
+                _, head, _ = hybrid_index.official_repo_head(root, key)
+                part = hybrid_index.partition_dir(key, head, hybrid_index.MODEL_ID)
+                try:
+                    hybrid_index._verify(part, key, head, hybrid_index.MODEL_ID)
+                    results.append({"repo": key, "status": "up-to-date", "head_sha": head})
+                    continue
+                except (hybrid_index.IndexCorruptError, OSError, ValueError):
+                    pass
+            built = hybrid_index.build_index(root)
+            results.append({"repo": key, "status": "built", **built})
+        summary = {"status": "ok", "results": results}
+        if model_dir is not None:
+            summary["model_dir"] = str(model_dir)
+        print(json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+        return
+    if args.action == "search":
+        from tools.repo_knowledge import hybrid_index
+
+        query = args.query
+        if query is None:
+            try:
+                query = sys.stdin.buffer.read(16385).decode("utf-8")
+            except UnicodeError:
+                query = ""
+        budget = args.budget if args.budget is not None else hybrid_index.DEFAULT_BUDGET_BYTES
+        if args.repos:
+            paths = [path.resolve(strict=False) for path in args.repos]
+        else:
+            paths = [(args.repo or Path.cwd()).resolve(strict=True)]
+        if len(paths) > 1 or args.repos:
+            result = hybrid_index.search_multi(paths, query, top_k=args.top, budget=budget)
+        else:
+            result = hybrid_index.search_repo(paths[0], query, top_k=args.top, budget=budget)
+        print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+        return
     root = args.repo.resolve(strict=True)
     if args.action == "pending":
         print(json.dumps(capture.pending_summary(root)))
@@ -92,7 +192,8 @@ def main():
         current = Path(catalog.git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
         if not root.samefile(current):
             raise ValueError("Use the current application checkout")
-        result = context.resolve(root, task, args.path + args.symbol, args.engine,
+        engine = "direct" if args.reviewer else args.engine
+        result = context.resolve(root, task, args.path + args.symbol, engine,
                                  args.reviewer, args.shared, task_id=args.task)
         print(json.dumps(result, ensure_ascii=False))
         return
