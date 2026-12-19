@@ -20,19 +20,32 @@ For repository knowledge capture, recovery or retrieval work, read the [pilot ST
 
 ## Procedure
 
-For an in-scope correction or unfinished decision, send a minimal JSON event
-on stdin to `ai-kb note --repo . --task TASK --scope SCOPE --session SESSION`
-and check its saved receipt. If no stable task ID exists, omit `--task`
-on the first note and preserve the returned ID. Use
-`ai-kb resume --repo . --task TASK --scope SCOPE` after an interruption or
-compaction. Keep credentials, raw transcripts and restricted row data out of
-events. Check current authority and permission before using the recovered
-material. A recovery note never promotes itself to a documented decision.
+Record each **lasting** ruling, engineering fact or verified fix when it
+happens, using `ai-kb record --repo . --scope SCOPE --kind KIND --title TITLE
+--into PATH#heading` in the guide that owns the subject; use `--new` only when
+no guide owns it. Keep generated `kb-decision` metadata valid, and mark a
+replaced standalone guide `status: stale` to preserve its history. `record`
+accepts `life: "lasting"` only; unverified business meaning stays `proposed`.
+Do not leave durable knowledge as scattered prose or grow `AGENTS.md` into an
+archive.
 
-After verifying transfer to the authorized destination or withdrawal, use
-`ai-kb reconcile --repo . --task TASK --scope SCOPE --session SESSION` with
-the JSON resolution on stdin. See the [repository knowledge guide](https://github.com/popcre/ai-devops/blob/main/docs/repository-knowledge.md)
-for event fields and references. Preserve pending or conflicting events.
+Use `ai-kb note --repo . --task TASK --scope SCOPE --session SESSION` for
+temporary (`life: "temporary"`), uncertain or interrupted-recovery items;
+send the event JSON on stdin and check its saved receipt. If no stable task ID
+exists, omit `--task` on the first note and preserve the returned ID.
+Temporary notes require `ends_with` (the exact GitHub issue URL) and
+`review_by` (an ISO date); use `--share` only for a public-safe note on that
+matching issue. Reuse a task ID through `ai-kb brief --task TASK` / `ai-kb
+resume --task TASK`; omitting `--scope` from resume returns all scopes. Check
+overdue or closed items with `ai-kb pending`; after verified transfer or
+withdrawal, close them with `ai-kb reconcile --repo . --task TASK --scope
+SCOPE --session SESSION` and the JSON resolution on stdin. See the [repository
+knowledge guide](https://github.com/popcre/ai-devops/blob/main/docs/repository-knowledge.md)
+for event fields and references. Keep credentials, raw transcripts and
+restricted row data out of events and public docs. Check current authority
+and permission before reusing recovered material; a recovery note never
+promotes itself to a documented decision. Preserve pending or conflicting
+events.
 
 Follow the full spec in [DOC-SPEC.md](DOC-SPEC.md) (Albert's canonical prompt,
 recovered verbatim from his transcripts). Summary of the file-role table:

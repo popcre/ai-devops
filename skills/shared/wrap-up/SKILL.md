@@ -123,15 +123,18 @@ confirms that execution is still needed; no unattended timer renews an idle chat
 ## The chain
 
 2. **Docs** — run the installed client documentation skill
-   (`session-docs-update`): record what
+   (`session-docs-update`): confirm every **lasting** ruling, correction or
+   verified fix reached its owning guide through `ai-kb record`, never only a
+   handoff, issue or commit message. Confirm each temporary item saved with
+   `ai-kb note` names its ending issue (`ends_with`) and review date
+   (`review_by`). Keep the same-task `ai-kb resume` check and use
+   `ai-kb reconcile` only after verifying transfer or withdrawal. Record what
    this session learned or changed in the right .md files (AGENTS.md / docs/ /
    your own `HANDOFF.d/` file), and route any shared-backend change through its
    governed repository. If nothing durable changed, state that explicitly.
-   For private engineering recovery, run `ai-kb resume` for the same task
-   and scope before close. Use the docs skill's `ai-kb reconcile` only after
-   verifying transfer or withdrawal. Keep pending notes protected with no
-   automatic publication. Resume any unfinished delivery check on the
-   exact payload before handing it off as ready.
+   Keep pending notes protected with no automatic publication. Resume any
+   unfinished delivery check on the exact payload before handing it off as
+   ready.
    When the session changed no files and learned no durable fact, report
    "docs: n/a" and move on without running the skill (#498).
 3. **Secrets** — run the `secrets-to-1password` skill: sweep the session for
@@ -168,7 +171,9 @@ confirms that execution is still needed; no unattended timer renews an idle chat
      closed, the landed outcome is verified, and no unfinished work remains.
      A closed issue creates a **SUCCESSOR REVIEW** candidate; it is not proof of
      completion. Report candidates by name and owner. File count alone is never
-     a problem.
+     a problem. When an issue closes, review its linked handoff under Stage 7b
+     and keep the handoff open until acceptance evidence confirms every
+     deliverable landed; issue closure alone never proves completion.
 5. **Ship & verify** — commit and push everything per each repository's own
    `AGENTS.md` and documented delivery rules. DesignFlow uses `dflow-ship` and
    a PR to `develop`. Hetz/Coolify apps use `deploy-and-verify` on Claude or
