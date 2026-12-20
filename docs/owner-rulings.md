@@ -682,3 +682,21 @@ When Antigravity Orchestrator mode is active, use the configured Antigravity exe
 Evidence: docs/owner-rulings.md
 
 <!-- kb-decision {"id":"ai-devops.orchestrator-uses-agy-settings-2026-12-18-remove-dec-12-13-orchestrator-codex-rule-orchestrator-uses","kind":"rule","scope":"orchestrator-uses-agy-settings","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-12-18--remove-dec-1213-orchestrator-codex-rule-orchestrator-uses-antigravity-settings","terms":["Orchestrator mode","Antigravity settings"],"bindings":["docs/owner-rulings.md"],"includes":["When Antigravity Orchestrator mode is active, use the configured Antigravity execution model instead of forcing Codex."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
+## 2026-12-20 — Never ask a human for what AI can do
+
+Verbatim, from Albert's chat: "Never give them work that ai can do." and "Never ask a human for something you can get on your own." Then: "make sure you document my rule to never ask a human for what ai can do."
+
+Current rule:
+- Before asking anyone (Albert, staff or an outside party), check the company's records, licensor scrapes, past files and live systems, and do the work.
+- If the only thing missing is a sign-in, ask Albert to log in, then get it yourself. He offers this at any time for licensor portals.
+- Staff are asked only for what needs their own judgment or decision, such as confirming a result they are responsible for.
+- What changed: the 2026-09-28 ruling covered approvals and manual steps. This one covers information and work, and protects all staff, not only Albert.
+
+Cause: an AI session asked two licensing staff for lists that were already in our own scrapes and past forms.
+
+Never ask any human, staff included, for what AI can do or find itself; ask people only for their own judgment or decision.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.never-ask-human-what-ai-can-do-2026-12-20","kind":"rule","scope":"never-ask-human-what-ai-can-do","authority":"owner","date":"2026-12-20","status":"settled","source":"docs/owner-rulings.md#2026-12-20--never-ask-a-human-for-what-ai-can-do","terms":["never ask a human","work AI can do","asking staff"],"bindings":["docs/owner-rulings.md"],"includes":["Never ask any human, staff included, for what AI can do or find itself; ask people only for their own judgment or decision."],"excludes":["Staff judgment or decisions, and a sign-in only Albert can complete, may still be asked for."],"exception_to":[],"supersedes":[]} -->

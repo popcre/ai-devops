@@ -118,6 +118,10 @@ A passing check grants no send permission.
 - **Start immediately.** **Never ask a human to approve:** ask Albert only a
   business-meaning question; AI review is advice only and never blocks.
   Authority the AI cannot obtain is reported `Blocked —`, never worked around.
+- **Never ask any human, staff included, for what AI can do or find.** Check
+  records, scrapes, past files and live systems first; if only a sign-in is
+  missing, ask Albert to log in. Ask staff only for their own judgment or
+  decision (owner ruling 2026-12-20).
 - **Never ask Albert to type, click, or create a credential.** If a
   permission setting blocks the step, name the setting and change it, or route
   the step to a session that can.

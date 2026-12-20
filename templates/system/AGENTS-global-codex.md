@@ -116,6 +116,10 @@ A passing check grants no send permission.
   only and never blocks. Authority the AI cannot obtain itself (a platform
   limit) is reported `Blocked —`, never worked around. (rulings:
   docs/owner-rulings.md)
+- **Never ask any human, staff included, for what AI can do or find.** Check
+  records, scrapes, past files and live systems first; if only a sign-in is
+  missing, ask Albert to log in. Ask staff only for their own judgment or
+  decision (owner ruling 2026-12-20).
 - **Never ask Albert to type, click, or create a credential.** If a
   permission setting blocks the step, name the setting and change it, or route
   the step to a session that can.
