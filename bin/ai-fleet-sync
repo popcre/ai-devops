@@ -196,6 +196,8 @@ Set-Content -LiteralPath \$cmd -Value @('@echo off', \$line) -Encoding ascii
 \$sessions = (query user 2>\$null) -join [char]10
 if (\$sessions -match ('(?im)^\s*>?' + [regex]::Escape(\$env:USERNAME) + '\s+.*\s(Active|Disc)\s')) {
   schtasks.exe /Create /F /TN 'ai-devops-fleet-sync-$RUN_ID' /TR ('\"' + \$cmd + '\"') /SC ONCE /ST 23:59 /IT /RL LIMITED 2>&1 | Out-Null
+  # schtasks tasks refuse to start on battery: a laptop (t16) sat Queued until the stall limit.
+  Set-ScheduledTask -TaskName 'ai-devops-fleet-sync-$RUN_ID' -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) | Out-Null
   schtasks.exe /Run /TN 'ai-devops-fleet-sync-$RUN_ID' 2>&1 | Out-Null
   if (\$LASTEXITCODE -eq 0) { 'started=task' } else { 'started=none' }
 } else {
