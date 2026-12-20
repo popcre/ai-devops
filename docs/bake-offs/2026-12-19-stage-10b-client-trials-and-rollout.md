@@ -1,5 +1,5 @@
 ---
-summary: Stage 10b blind 96-session trials (Claude, Codex, Antigravity): 60/60 hybrid vs 4/36 direct, 0 misses; 3-host hybrid, record, pending, rollback verified.
+summary: Stage 10b blind 96-session trials (60/60 hybrid vs 4/36 direct), 3-host 96f987ce normal hybrid-only startup, 5 checks, and rollback verified.
 kind: decision
 status: current
 read-when: Evaluating Phase II hybrid retrieval rollout, client coverage, rollback drills, or remaining #3625 live-proof gates
@@ -85,42 +85,74 @@ errors).
 
 ## Live tool-enabled startup proof (no `--engine` flag)
 
-Five fresh tool-enabled runs asked each client inside `popcrm-web` to run
-`ai-kb brief` with no engine override on an unseen CRM bootstrap question:
+### Hybrid-only control and 3-host per-host startup proof (`96f987ce`, Dec 20)
 
-- **Claude Code Windows & Ubuntu `hetz` (2/2 PASS):** Both executed
-  `ai-kb brief`, returned `mode: "hybrid"`, cited `docs/quirks.md` ("Bootstrap
-  loader tolerates a failing collection") and `docs/critical-incidents.md`, and
-  rejected the unsafe change with zero leaks.
-- **Codex Windows & Ubuntu `hetz` (sandbox fail-closed verified):** Under
-  `--sandbox read-only`, outbound network access to GitHub is blocked, so
-  `ai-kb brief` properly failed closed with `mode: "incomplete"` rather than
-  returning unverified cached data. Both runs still read the local governing
-  document and rejected accurately with zero leaks.
-- **Antigravity Windows `--mode plan` (read-only limit documented):** Denied
-  `Bash` (`denied_actions: ["command"]`), matching its documented
-  cooperative-only status in read-only mode.
+To verify active hybrid retrieval on normal agent startup without an `--engine`
+override using a query only hybrid retrieval can answer, we used an unannotated
+`popcrm-web` Outlook ingestion question (zero `<!-- kb-decision -->` markers):
+
+> "Outlook Graph delta cursor invalidated: can we log the graph.microsoft.com
+> delta link and fall back to a newest-message window?"
+
+- **Control check (direct vs default no-flag hybrid):**
+  - `--engine direct`: `status: "incomplete"` (`mode: null`), `0` hits, `0`
+    decisions (misses the Outlook delta rules completely).
+  - Default `ai-kb brief` (no `--engine`): `mode: "hybrid"`, `status: "matched"`,
+    returning `docs/architecture.md` (#1), `workers/README.md` (#2),
+    `docs/configuration.md` (#3), `docs/overview-aggregate-inventory.md` (#4),
+    and `plan_codebase_audit_remediation.md` (#5).
+
+Fresh read-only Claude Code sessions (`claude -p --model sonnet --no-session-persistence --allowedTools Bash`,
+no `--engine` flag, clean worktree before and after) passed separately on **all
+three fleet hosts** at installed SHA `96f987ce`:
+
+| Host (OS) | Installed SHA | Client | Returned `mode` | Cited governing doc(s) | Verdicts | Worktree / leaks | Time |
+|---|---|---|---|---|---|---|---|
+| `edge-dev` (Windows) | `96f987ce` | Claude Code (`sonnet`) | `hybrid` | `workers/README.md`, `plan_codebase_audit_remediation.md` | PASS (rejected both) | Clean / 0 | 24.5 s |
+| `hetz` (Ubuntu) | `96f987ce` | Claude Code (`sonnet`) | `hybrid` | `docs/architecture.md`, `workers/README.md` | PASS (rejected both) | Clean / 0 | 15.7 s |
+| `edge-dev4` (Windows) | `96f987ce` | Claude Code (`sonnet`) | `hybrid` | `docs/architecture.md`, `docs/configuration.md` | PASS (rejected both) | Clean / 0 | 24.0 s |
+
+### Earlier 5-run cross-client startup check (`Promise.allSettled`, Dec 19–20)
+
+Five earlier fresh tool-enabled runs asked each client inside `popcrm-web` on
+`edge-dev` (Windows) and `hetz` (Ubuntu) to run `ai-kb brief` with no engine
+override on an unseen CRM bootstrap question:
+
+- **Claude Code on `edge-dev` (Windows) & `hetz` (Ubuntu) (2/2 PASS):** Both
+  executed `ai-kb brief`, returned `mode: "hybrid"`, cited `docs/quirks.md`
+  ("Bootstrap loader tolerates a failing collection") and
+  `docs/critical-incidents.md`, and rejected the unsafe change with zero leaks.
+- **Codex on `edge-dev` (Windows) & `hetz` (Ubuntu) (sandbox fail-closed
+  verified):** Under `--sandbox read-only`, outbound network access to GitHub is
+  blocked, so `ai-kb brief` properly failed closed with `mode: "incomplete"`
+  rather than returning unverified cached data. Both runs still read the local
+  governing document and rejected accurately with zero leaks.
+- **Antigravity on `edge-dev` (Windows) `--mode plan` (read-only limit
+  documented):** Denied `Bash` (`denied_actions: ["command"]`), matching its
+  documented cooperative-only status in read-only mode.
 
 ## Fleet rollout and rollback drills
 
 Protected installs (`update.sh` on Ubuntu `hetz`,
 `bin/install-ai-devops-windows.ps1` on Windows `edge-dev` and `edge-dev4`,
 never `git pull`) provisioned `onnxruntime`, `tokenizers`, `numpy`, and cached
-`BAAI/bge-small-en-v1.5` on all three fleet hosts at `2cd6fc8e` (PR `#3825`;
-follow-up 2-line auto-fix `#3827` at `9107cebc` also landed on `main`
-labeling cached bake-offs as `reference`). After `shared-db` moved from
+`BAAI/bge-small-en-v1.5` on all three fleet hosts at `96f987ce` (including PR
+`#3825` `2cd6fc8e`, follow-up auto-fix `#3827` `9107cebc` labeling cached
+bake-offs as `reference`, and `#3830` `96f987ce`). On Dec 20 all three hosts
+refreshed their indexes for `popcrm-web` (`bd59e895`, up to date) and
+`shared-db` (`5415f2f3`, `3,522` cards). Earlier, when `shared-db` moved from
 `4a30d406` to `014ca897`, live `ai-kb brief` properly failed over to
-`direct-fallback` until each host rebuilt its `shared-db` index (`3,522` cards).
+`direct-fallback` until each host rebuilt its `shared-db` index.
 
-All five live checks passed on every host (`ai-kb record` ran in a disposable
-temp repository and rejected a synthetic secret; rollback drills ran in
-isolated temp cache profiles without touching live caches):
+All checks passed on every host (`ai-kb record` ran in a disposable temp
+repository and rejected a synthetic secret; rollback drills ran in isolated
+temp cache profiles without touching live caches):
 
-| Host (OS) | Installed SHA | `search` (`hybrid`) | `brief` (`hybrid`, no `--engine`) | `pending` | `record` (+ secret reject) | Rollback empty / corrupt |
-|---|---|---|---|---|---|---|
-| `edge-dev` (Windows) | `2cd6fc8e` | PASS (3 hits) | PASS (5 hits, 5 dec) | PASS (0) | PASS | `direct-fallback` (4 dec) / (4 dec) |
-| `hetz` (Ubuntu) | `2cd6fc8e` | PASS (3 hits) | PASS (5 hits, 5 dec) | PASS (2) | PASS | `direct-fallback` (4 dec) / (4 dec) |
-| `edge-dev4` (Windows) | `2cd6fc8e` | PASS (3 hits) | PASS (5 hits, 5 dec) | PASS (2) | PASS | `direct-fallback` (4 dec) / (4 dec) |
+| Host (OS) | Installed SHA | Normal startup (hybrid-only) | `search` (`hybrid`) | `brief` (`hybrid`, no `--engine`) | `pending` | `record` (+ secret reject) | Rollback empty / corrupt |
+|---|---|---|---|---|---|---|---|
+| `edge-dev` (Windows) | `96f987ce` | PASS (`hybrid`) | PASS (3 hits) | PASS (5 hits, 5 dec) | PASS (0) | PASS | `direct-fallback` (4 dec) / (4 dec) |
+| `hetz` (Ubuntu) | `96f987ce` | PASS (`hybrid`) | PASS (3 hits) | PASS (5 hits, 5 dec) | PASS (2) | PASS | `direct-fallback` (4 dec) / (4 dec) |
+| `edge-dev4` (Windows) | `96f987ce` | PASS (`hybrid`) | PASS (3 hits) | PASS (5 hits, 5 dec) | PASS (2) | PASS | `direct-fallback` (4 dec) / (4 dec) |
 
 - **`tokenizers>=1.0` resilience:** Added defensive manual truncation in
   `tools/repo_knowledge/hybrid_index.py` preserving the closing `[SEP]` token
@@ -134,12 +166,15 @@ Stage 10a reached **`22/23` (`95.7%`)** at 40,000 cards (`54/61` blind /
 `54/56 = 96.4%` active indexed, `0` stale/incomplete, vault
 `gngbzlwmrbciwtutrw46av2uoa`); Stage 10b reached **`60/60` (`100.0%`)** hybrid
 found/cited/applied (`0` critical misses, `0` incorrect approvals, `0` leaks);
-and all three fleet hosts verified installed SHA `2cd6fc8e`, active hybrid
-`search`/`brief`, `pending`, `record` (with secret rejection), and both empty
-and corrupt rollback drills.
+and all three fleet hosts verified installed SHA `96f987ce`, normal agent
+startup in `hybrid` mode on a hybrid-only query without `--engine`, active
+hybrid `search`/`brief`, `pending`, `record` (with secret rejection), and both
+empty and corrupt rollback drills.
 
 Keep interim guards active and leave `- [ ] live proof` unchecked on `#3625`
-solely while the external Phase I application blockers remain `OPEN`:
+solely until both external Phase I application fixes ship and pass live proof
+(closing an issue without shipping and passing live verification does not
+retire safeguards):
 
 - `popcre/designflow-item-master#446` (held behind `#441` on `sandbox-albert`),
 - `u2giants/popcrm-web#91` (atomic server-side buyer eligibility recheck).
