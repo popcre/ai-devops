@@ -13,6 +13,7 @@ approved private storage; these records hold the scores, settings and decision.
 
 | Date | Record | Compared | Decision |
 |---|---|---|---|
+| 2026-12-19 | [Remaining knowledge capture audit (Part 2)](2026-12-19-knowledge-capture-audit-part2.md) | 36 fresh sessions (3 computers), later find/apply, 4-way lifetime bake-off (200 notes × 2 runs + 45-item blind Lead check), duplicates & Stage 8c effort | Build Stage 8d short non-blocking reminder only; defer pre-compaction save; no live second-model discard (keep Jev optional public-only offline) |
 | 2026-12-18 | [Knowledge capture audit](2026-12-18-knowledge-capture-audit.md) | 390 discoveries from 31 real sessions against current documents | Placement is the main gap, not compaction. Filter before adding volume |
 | 2026-12-18 | [Knowledge retention classifier](2026-12-18-knowledge-retention-classifier.md) | Jev, ScaleDown and Haiku on 72 made-up notes | Feasible: 70, 67 and 71 correct. Repeat on real notes before adoption |
 | 2026-12-18 | [Scale-up hybrid retrieval across six repos](2026-12-18-knowledge-scaleup-hybrid-retrieval.md) | Current 10-card lookup, unpruned BM25, pruned BM25, local semantic, authority-first hybrid across 1,031 files / 40 queries | Adopt Phase II scale-up: prune 65% historical noise, recover undocumented rulings, add local authority-first hybrid search (`39/40` R@5, `0/40` stale, `8.6 ms`) |
