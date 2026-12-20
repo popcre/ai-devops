@@ -89,7 +89,7 @@ errors).
 
 To verify active hybrid retrieval on normal agent startup without an `--engine`
 override using a query only hybrid retrieval can answer, we used an unannotated
-`popcrm-web` Outlook ingestion question (zero `<!-- kb-decision -->` markers):
+`popcrm-web` Outlook ingestion question (zero `kb-decision` HTML markers):
 
 > "Outlook Graph delta cursor invalidated: can we log the graph.microsoft.com
 > delta link and fall back to a newest-message window?"
