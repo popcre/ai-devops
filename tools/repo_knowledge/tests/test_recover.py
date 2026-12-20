@@ -581,6 +581,38 @@ class Recover(unittest.TestCase):
                         result = context.resolve(self.root, 'prompt mentions "issue-10"', task_id=invalid)
                         self.assertNotIn("task_notes", result)
 
+    def test_record_check_question_is_advisory_only(self):
+        with patch.object(catalog, "identity", return_value=("ai-devops", "popcre/ai-devops")):
+            res = recover.record(
+                self.root,
+                scope="ucrt64-layout",
+                kind="decision",
+                title="Windows Git ucrt64 layout",
+                into=None,
+                create_new=True,
+                supersedes=None,
+                payload={
+                    "subject": "ucrt64 boundary layout",
+                    "statement": "Accept ucrt64 inside the Git root for bash_path.",
+                    "evidence": {"type": "engineering", "pointer": "docs/guide.md"},
+                    "terms": ["ucrt64", "windows git", "bash_path"],
+                    "includes": ["Windows Git ucrt64 directory layout"],
+                    "excludes": ["Arbitrary bash outside Git root"],
+                },
+                check_questions=[
+                    "Why does Windows Git ucrt64 fail boundary checks?",
+                    "Completely unrelated pineapple zebra topic?",
+                ],
+            )
+        self.assertTrue(res["written"])
+        self.assertIn("findability", res)
+        checks = res["findability"]["checked"]
+        self.assertEqual(len(checks), 2)
+        self.assertTrue(checks[0]["in_top_3"])
+        self.assertFalse(checks[1]["in_top_3"])
+        self.assertEqual(res["findability"]["misses"], 1)
+        self.assertIn("non-blocking", res["findability"]["advisory"])
+
 
 if __name__ == "__main__":
     unittest.main()

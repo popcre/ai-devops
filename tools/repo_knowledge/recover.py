@@ -396,9 +396,63 @@ def _references_file(root: Path, old_rel: str, old_name: str, old_path: Path) ->
     return False
 
 
+def _check_findability(root: Path, project: str, row_id: str,
+                       questions: tuple[str, ...] | list[str]) -> dict:
+    """Advisory top-3 findability check for everyday questions. Never blocks recording."""
+    checked = []
+    misses = 0
+    try:
+        rows = _all_records(root, project)
+        # Ensure every row has revision/link keys expected by retrieve.matching_rows
+        for item in rows:
+            item.setdefault("revision", "local")
+            item.setdefault("link", item.get("source", ""))
+        for raw_q in questions:
+            q = str(raw_q).strip()
+            if not q:
+                continue
+            top_ids: list[str] = []
+            try:
+                selected, _ = retrieve.matching_rows(rows, q, (), "direct", project)
+                top_ids = [str(r["id"]) for r in selected[:3]]
+            except Exception:
+                top_ids = []
+            if not top_ids:
+                # Keyword overlap fallback (also covers proposed cards)
+                q_toks = set(re.findall(r"[a-z0-9]{2,}", q.casefold()))
+                scored = []
+                for item in rows:
+                    if item.get("status") == "superseded":
+                        continue
+                    blob = " ".join([
+                        str(item.get("scope", "")),
+                        " ".join(item.get("terms") or []),
+                        " ".join(item.get("includes") or []),
+                    ]).casefold()
+                    i_toks = set(re.findall(r"[a-z0-9]{2,}", blob))
+                    overlap = len(q_toks & i_toks)
+                    if overlap > 0:
+                        scored.append((overlap, str(item["id"])))
+                scored.sort(key=lambda pair: (-pair[0], pair[1]))
+                top_ids = [rid for _, rid in scored[:3]]
+            hit = row_id in top_ids
+            if not hit:
+                misses += 1
+            checked.append({"question": q, "in_top_3": hit, "top_3_ids": top_ids})
+    except Exception:
+        return {"checked": checked, "misses": misses,
+                "advisory": "findability check unavailable; recording succeeded"}
+    advisory = (
+        f"{misses} everyday question(s) missed top 3; consider adding clearer terms (non-blocking)."
+        if misses else "all everyday questions returned this entry in the top 3"
+    )
+    return {"checked": checked, "misses": misses, "advisory": advisory}
+
+
 def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
            create_new: bool, supersedes: str | None, payload: dict,
-           retire_old_file: str = "auto") -> dict:
+           retire_old_file: str = "auto",
+           check_questions: tuple[str, ...] | list[str] = ()) -> dict:
     started = time.perf_counter()
     root = root.resolve(strict=True)
     project, _ = catalog.identity(root)
@@ -563,4 +617,6 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
               "written": True, "elapsed_ms": round((time.perf_counter() - started) * 1000, 2)}
     if downgraded_reason:
         result["downgraded_reason"] = downgraded_reason
+    if check_questions:
+        result["findability"] = _check_findability(root, project, row_id, check_questions)
     return result
