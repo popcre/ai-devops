@@ -139,6 +139,11 @@ class HybridIndexTests(unittest.TestCase):
                                                 "docs/employee/howto.md": "# Employee\n\nPrivate card."})
         self.build(oracle)
         self.assertTrue(hybrid.is_excluded_path("oracle", "docs/employee/howto.md"))
+        self.assertTrue(hybrid.is_excluded_path("popdam3", "shared-db/docs/decisions/rule.md"))
+        self.assertFalse(hybrid.is_excluded_path("shared-db", "docs/decisions/rule.md"))
+        self.assertTrue(hybrid.is_excluded_path("ai-devops", "tests/fixtures/fresh-reader/hostile-document.md"))
+        self.assertTrue(hybrid.is_excluded_path("ai-devops", "tests/verification/receipt.md"))
+        self.assertFalse(hybrid.is_excluded_path("ai-devops", "skills/shared/wrap-up/SKILL.md"))
         self.assertEqual({"ai-devops"}, hybrid.INDEXABLE_REPOS.intersection({"ai-devops"}))
         self.assertTrue(hybrid.INDEXABLE_REPOS.isdisjoint(context.APPS) or "shared-db" not in context.APPS)
         with mock.patch.object(context, "official_head", return_value=("a" * 40, "github.com/u2giants/popcrm-web")), \
@@ -160,6 +165,45 @@ class HybridIndexTests(unittest.TestCase):
                 hybrid._verify(part, "popcrm-web", head, hybrid.MODEL_ID)
         with (part / "index.sqlite").open("ab") as stream:
             stream.write(b"tamper")
+        with self.assertRaises(hybrid.IndexCorruptError):
+            hybrid._verify(part, "popcrm-web", head, hybrid.MODEL_ID)
+
+        # Warm verified cache must not mask same-size in-place tampering, manifest edits, or dropped FTS.
+        self.build(app)
+        warm = hybrid.search_repo(app, "evidence policies", embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertEqual("hybrid", warm["mode"])
+        npy_path = part / "embeddings.npy"
+        orig_npy = npy_path.read_bytes()
+        stat_before = npy_path.stat()
+        tampered_npy = bytearray(orig_npy)
+        tampered_npy[128] ^= 0xFF
+        tampered_npy[129] ^= 0xFF
+        tampered_npy[130] ^= 0xFF
+        tampered_npy[131] ^= 0xFF
+        npy_path.write_bytes(bytes(tampered_npy))
+        os.utime(npy_path, ns=(stat_before.st_atime_ns, stat_before.st_mtime_ns))
+        with self.assertRaises(hybrid.IndexCorruptError):
+            hybrid._verify(part, "popcrm-web", head, hybrid.MODEL_ID)
+        fallback_npy = hybrid.search_repo(app, "evidence policies", embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertEqual("direct-fallback", fallback_npy["mode"])
+
+        self.build(app)
+        self.assertEqual("hybrid", hybrid.search_repo(app, "evidence policies", embedder=FakeEmbedder(), official_head_fn=self.head_fn)["mode"])
+        man_path = part / "manifest.json"
+        man = json.loads(man_path.read_text(encoding="utf-8"))
+        man["embeddings_sha256"] = "0" * 64
+        man_path.write_text(json.dumps(man, sort_keys=True), encoding="utf-8")
+        with self.assertRaises(hybrid.IndexCorruptError):
+            hybrid._verify(part, "popcrm-web", head, hybrid.MODEL_ID)
+
+        self.build(app)
+        self.assertEqual("hybrid", hybrid.search_repo(app, "evidence policies", embedder=FakeEmbedder(), official_head_fn=self.head_fn)["mode"])
+        sqlite_path = part / "index.sqlite"
+        stat_db = sqlite_path.stat()
+        with closing(__import__("sqlite3").connect(sqlite_path)) as db:
+            db.execute("DROP TABLE cards_fts")
+            db.commit()
+        os.utime(sqlite_path, ns=(stat_db.st_atime_ns, stat_db.st_mtime_ns))
         with self.assertRaises(hybrid.IndexCorruptError):
             hybrid._verify(part, "popcrm-web", head, hybrid.MODEL_ID)
 
@@ -317,6 +361,8 @@ read-when: Decision checks
             hybrid.upsert_card(root, forged, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
         result = hybrid.upsert_card(root, card, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
         self.assertTrue(result["updated"])
+        self.assertIn("storage_ms", result)
+        self.assertIn("upsert_ms", result)
         self.assertIn("elapsed_ms", result)
         part = hybrid.partition_dir("ai-devops", head)
         manifest = json.loads((part / "manifest.json").read_text())
@@ -349,6 +395,79 @@ read-when: Decision checks
                                 tiering.REFERENCE, "guide", "current", "ops")
         with self.assertRaises(ValueError):
             hybrid.upsert_card(oracle, employee, embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+
+    def test_budget_packing_preserves_hits_and_atomic_exception_closure(self):
+        lines = [
+            "---",
+            "summary: Many settled decisions sharing a repo keyword.",
+            "kind: decision",
+            "status: current",
+            "read-when: Checking budget packing",
+            "---",
+            "",
+            "# Oracle Decisions",
+            "",
+        ]
+        # 12 filler settled decisions sharing "oracle"
+        for i in range(12):
+            title = f"Oracle Filler Rule {i:02d}"
+            lines.append(f"## {title}")
+            lines.append(_decision(f"oracle.filler-{i:02d}", title))
+            lines.append(f"Routine oracle guidance number {i:02d}.")
+            lines.append("")
+        # 1 baseline + 1 exception pair linked to the matching card
+        lines.append("## Oracle Gateway Meetings")
+        lines.append(_decision("oracle.gateway-base", "Oracle Gateway Meetings"))
+        lines.append("Gateway baseline rule for live Teams meetings.")
+        lines.append("")
+        lines.append("## Oracle Gateway Exception")
+        lines.append(_decision("oracle.gateway-exc", "Oracle Gateway Exception",
+                               exception_to=("oracle.gateway-base",)))
+        lines.append("Exception for live Teams meetings bridge.")
+        lines.append("")
+        # 1 topic-specific unrelated decision
+        lines.append("## Oracle Invoice Export")
+        lines.append(_decision("oracle.billing", "Oracle Invoice Export"))
+        lines.append("Invoice export cadence.")
+        lines.append("")
+        root = self.make_repo("oracle", docs={"docs/decisions/rules.md": "\n".join(lines)})
+        self.build(root)
+        # Verify full response would exceed 3072 bytes, yet packed response stays matched & atomic.
+        full = hybrid.search_repo(root, "oracle live Teams meetings", top_k=5, budget=32768,
+                                  embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertGreater(len(json.dumps(full, ensure_ascii=False).encode("utf-8")), 3072)
+        packed = hybrid.search_repo(root, "oracle live Teams meetings", top_k=5, budget=3072,
+                                    embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertEqual("matched", packed["status"])
+        self.assertGreaterEqual(len(packed["hits"]), 1)
+        self.assertLessEqual(len(json.dumps(packed, ensure_ascii=False).encode("utf-8")), 3072)
+        dec_ids = {d["id"] for d in packed["decisions"]}
+        self.assertEqual("oracle.gateway-base" in dec_ids, "oracle.gateway-exc" in dec_ids)
+        # Tiny budget still fails closed cleanly.
+        tiny = hybrid.search_repo(root, "oracle live Teams meetings", top_k=5, budget=200,
+                                  embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertEqual("incomplete", tiny["status"])
+
+    def test_plan_demotion_and_single_ref_per_file(self):
+        docs = {
+            "docs/architecture.md": "# Architecture\n\nGPU batch offload worker routing.\n",
+            "plan_gpu_offload.md": (
+                "# GPU Offload Plan\n\n"
+                "## Section One\n\nGPU batch offload worker routing details.\n\n"
+                "## Section Two\n\nGPU batch offload worker routing checklist.\n\n"
+                "## Section Three\n\nGPU batch offload worker routing rollout.\n"
+            ),
+        }
+        root = self.make_repo("oracle", docs=docs)
+        subprocess.run(["git", "-C", str(root), "add", "plan_gpu_offload.md"], check=True)
+        subprocess.run(["git", "-C", str(root), "commit", "-qm", "add plan"], check=True)
+        self.build(root)
+        res = hybrid.search_repo(root, "GPU batch offload worker routing", top_k=5,
+                                 embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        self.assertEqual("hybrid", res["mode"])
+        paths = [h["rel_path"] for h in res["hits"]]
+        self.assertEqual("docs/architecture.md", paths[0], paths)
+        self.assertEqual(1, paths.count("plan_gpu_offload.md"), paths)
 
 
 if __name__ == "__main__":

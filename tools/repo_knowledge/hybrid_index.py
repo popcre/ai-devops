@@ -1,6 +1,7 @@
 """Permission-partitioned, offline hybrid retrieval for repository knowledge."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from datetime import datetime, timezone
 from contextlib import closing
 import hashlib
@@ -25,7 +26,7 @@ from tools.repo_knowledge import capture, catalog, context, retrieve, tiering
 
 MODEL_ID = "BAAI/bge-small-en-v1.5"
 EMBED_DIM = 384
-POLICY_VERSION = 2  # Older partitions may contain unverified upserts.
+POLICY_VERSION = 3  # Exclude vendored shared-db/ copies in non-shared-db repos.
 EMBED_BATCH_SIZE = 16
 MAX_TOKENS = 512
 MIN_SEMANTIC_SIMILARITY = 0.6
@@ -41,7 +42,14 @@ INDEXABLE_REPOS = frozenset({
     "designflow-tracking", "designflow-bff", "designflow-data-syncing",
 })
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
-_DEMOTED = re.compile(r"bake-off|bakeoff|migration[-_ ]note", re.I)
+_DEMOTED = re.compile(r"(?:^|/)plan[_-]|(?:^|/)docs/plans/|bake-off|bakeoff|migration[-_ ]note", re.I)
+_VERIFIED_CACHE_MAX = 16
+_VERIFIED_CACHE: OrderedDict[str, tuple] = OrderedDict()
+_SECURED_DIRS: set[tuple[str, int, int]] = set()
+_EXCLUDED_DIR_PARTS = frozenset({
+    "node_modules", ".git", ".claude", ".github", ".agents", ".lovable",
+    "tests", "transcripts", "dist", "coverage",
+})
 
 
 class EmbedderUnavailableError(RuntimeError):
@@ -63,6 +71,10 @@ def is_excluded_path(repo_key: str, rel_path: str) -> bool:
     norm = tiering.normalize_rel_path(rel_path)
     low = norm.casefold()
     if tiering.classify_document(norm) == tiering.HISTORICAL:
+        return True
+    if any(part in _EXCLUDED_DIR_PARTS for part in low.split("/")[:-1]):
+        return True
+    if repo_key != "shared-db" and low.startswith("shared-db/"):
         return True
     if repo_key == "oracle":
         return low.startswith(("knowledge/", "employee/", "ops-knowledge/", "oracle-employee/",
@@ -90,15 +102,23 @@ def _secure_directory(path: Path) -> None:
     _private_tree(path)
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     _private_tree(path)
+    info = path.stat()
+    dir_key = (str(path), getattr(info, "st_dev", 0), getattr(info, "st_ino", 0))
     if os.name == "nt":
+        if dir_key in _SECURED_DIRS:
+            return
         subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r",
                         "*" + capture.principal() + ":(OI)(CI)F"], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=15)
+        _SECURED_DIRS.add(dir_key)
     else:
+        if dir_key in _SECURED_DIRS and info.st_uid == os.getuid() and not (info.st_mode & 0o077):
+            return
         path.chmod(0o700)
         info = path.stat()
         if info.st_uid != os.getuid() or info.st_mode & 0o077:
             raise ValueError("cache directory is not private")
+        _SECURED_DIRS.add((str(path), getattr(info, "st_dev", 0), getattr(info, "st_ino", 0)))
 
 
 def cache_base() -> Path:
@@ -124,11 +144,12 @@ def _principal_hash(principal: str) -> str:
     return hashlib.sha256(principal.encode("utf-8")).hexdigest()
 
 
-def partition_dir(repo_key: str, head_sha: str, model_id: str = MODEL_ID) -> Path:
+def partition_dir(repo_key: str, head_sha: str, model_id: str = MODEL_ID,
+                  *, principal: str | None = None) -> Path:
     if repo_key not in INDEXABLE_REPOS or not isinstance(head_sha, str) or not _SHA.fullmatch(head_sha):
         raise ValueError("invalid repository or verified revision")
-    principal = capture.principal()
-    return (cache_base() / _principal_hash(principal) / f"v{POLICY_VERSION}" / repo_key /
+    ident = capture.principal() if principal is None else principal
+    return (cache_base() / _principal_hash(ident) / f"v{POLICY_VERSION}" / repo_key /
             head_sha / _model_slug(model_id))
 
 
@@ -155,16 +176,30 @@ def _atomic_write(path: Path, data: bytes) -> None:
 def _sha_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        for chunk in iter(lambda: stream.read(4 * 1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
 
 
+def _npy_v1_header(rows: int, cols: int, header_total: int = 128) -> bytes | None:
+    hdr = f"{{'descr': '<f4', 'fortran_order': False, 'shape': ({rows}, {cols}), }}".encode("latin1")
+    pad = header_total - 10 - len(hdr) - 1
+    if pad < 0 or header_total < 16 or (header_total - 10) > 65535 or header_total % 64 != 0:
+        return None
+    return b"\x93NUMPY\x01\x00" + (header_total - 10).to_bytes(2, "little") + hdr + (b" " * pad) + b"\n"
+
+
 def _atomic_npy(path: Path, vectors: np.ndarray) -> None:
+    arr = np.ascontiguousarray(vectors, dtype="<f4")
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".embeddings.", suffix=".npy", delete=False) as f:
         temp = Path(f.name)
         try:
-            np.save(f, np.asarray(vectors, dtype=np.float32), allow_pickle=False)
+            header = _npy_v1_header(arr.shape[0], arr.shape[1]) if arr.ndim == 2 else None
+            if header is not None:
+                f.write(header)
+                f.write(memoryview(arr))
+            else:
+                np.save(f, arr, allow_pickle=False)
             f.flush()
             os.fsync(f.fileno())
         except BaseException:
@@ -176,6 +211,128 @@ def _atomic_npy(path: Path, vectors: np.ndarray) -> None:
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def _file_stat_sig(path: Path) -> tuple:
+    info = path.lstat()
+    if path.is_symlink() or not path.is_file() or getattr(info, "st_nlink", 1) != 1:
+        raise IndexCorruptError("invalid index file")
+    return (
+        getattr(info, "st_dev", 0),
+        getattr(info, "st_ino", 0),
+        info.st_size,
+        getattr(info, "st_mtime_ns", int(info.st_mtime * 1e9)),
+        getattr(info, "st_ctime_ns", int(info.st_ctime * 1e9)),
+    )
+
+
+def _sqlite_change_header(path: Path) -> bytes:
+    with path.open("rb") as stream:
+        return stream.read(100)
+
+
+def _npy_sample_digest(path: Path, size: int) -> bytes:
+    h = hashlib.blake2b(digest_size=16)
+    with path.open("rb") as stream:
+        h.update(stream.read(4096))
+        if size > 4096:
+            stream.seek(size // 2)
+            h.update(stream.read(4096))
+            tail = max(0, size - 4096)
+            stream.seek(tail)
+            h.update(stream.read(4096))
+    return h.digest()
+
+
+def _cache_key(part: Path, repo: str, head_sha: str, model_id: str,
+               *, principal: str | None = None) -> tuple[bytes, tuple]:
+    manifest_path = part / "manifest.json"
+    sqlite_path = part / "index.sqlite"
+    npy_path = part / "embeddings.npy"
+    stat_manifest = _file_stat_sig(manifest_path)
+    stat_sqlite = _file_stat_sig(sqlite_path)
+    stat_npy = _file_stat_sig(npy_path)
+    manifest_bytes = manifest_path.read_bytes()
+    ident = capture.principal() if principal is None else principal
+    key = (
+        str(part),
+        ident,
+        POLICY_VERSION,
+        repo,
+        head_sha,
+        model_id,
+        manifest_bytes,
+        stat_manifest,
+        stat_sqlite,
+        stat_npy,
+        _sqlite_change_header(sqlite_path),
+        _npy_sample_digest(npy_path, stat_npy[2]),
+    )
+    return manifest_bytes, key
+
+
+def _cache_put(part_str: str, key: tuple, manifest: dict, vectors: np.ndarray, row_ids: tuple[str, ...]) -> None:
+    _VERIFIED_CACHE[part_str] = (key, manifest, vectors, row_ids)
+    _VERIFIED_CACHE.move_to_end(part_str)
+    while len(_VERIFIED_CACHE) > _VERIFIED_CACHE_MAX:
+        _VERIFIED_CACHE.popitem(last=False)
+
+
+def _fast_upsert_npy(npy_path: Path, vectors: np.ndarray, vector: np.ndarray,
+                     index: int, is_append: bool) -> tuple[np.ndarray | None, str]:
+    vec_row = np.ascontiguousarray(vector.reshape(1, EMBED_DIM), dtype="<f4")
+    if len(vectors) > 0 and vectors.ndim == 2 and vectors.shape[1] == EMBED_DIM:
+        with npy_path.open("rb") as rf:
+            prefix = rf.read(10)
+            if len(prefix) == 10 and prefix[:8] == b"\x93NUMPY\x01\x00":
+                hdr_len = int.from_bytes(prefix[8:10], "little")
+                hdr_total = 10 + hdr_len
+                new_rows = len(vectors) + (1 if is_append else 0)
+                expected_size = hdr_total + len(vectors) * EMBED_DIM * 4
+                new_header = _npy_v1_header(new_rows, EMBED_DIM, hdr_total) if is_append else (prefix + rf.read(hdr_len))
+                if (new_header is not None and len(new_header) == hdr_total
+                        and npy_path.stat().st_size == expected_size):
+                    with npy_path.open("r+b") as wf:
+                        if is_append:
+                            wf.seek(0, os.SEEK_END)
+                            wf.write(memoryview(vec_row))
+                            wf.seek(0)
+                            wf.write(new_header)
+                        else:
+                            wf.seek(hdr_total + index * EMBED_DIM * 4)
+                            wf.write(memoryview(vec_row))
+                        wf.flush()
+                        os.fsync(wf.fileno())
+                    h = hashlib.sha256()
+                    h.update(new_header)
+                    if is_append:
+                        base_c = np.ascontiguousarray(vectors, dtype="<f4")
+                        h.update(memoryview(base_c))
+                        h.update(memoryview(vec_row))
+                        new_vectors = None if len(base_c) >= 4096 else np.vstack([base_c, vec_row])
+                    else:
+                        if vectors.dtype == np.dtype("<f4") and vectors.flags["C_CONTIGUOUS"]:
+                            new_vectors = vectors
+                            old_row = new_vectors[index].copy()
+                            new_vectors[index] = vec_row[0]
+                            try:
+                                h.update(memoryview(new_vectors))
+                            except BaseException:
+                                new_vectors[index] = old_row
+                                raise
+                        else:
+                            new_vectors = np.ascontiguousarray(vectors, dtype="<f4").copy()
+                            new_vectors[index] = vec_row[0]
+                            h.update(memoryview(new_vectors))
+                    return new_vectors, h.hexdigest()
+    # Fallback path for empty matrix or non-standard header.
+    if is_append:
+        new_vectors = (np.vstack([vectors, vec_row]) if len(vectors) else vec_row).astype("<f4", copy=False)
+    else:
+        new_vectors = np.ascontiguousarray(vectors, dtype="<f4").copy()
+        new_vectors[index] = vec_row[0]
+    _atomic_npy(npy_path, new_vectors)
+    return new_vectors, _sha_file(npy_path)
 
 
 def _manifest(part: Path, *, principal: str, repo: str, head_sha: str,
@@ -190,41 +347,68 @@ def _manifest(part: Path, *, principal: str, repo: str, head_sha: str,
     }
 
 
-def _verify(part: Path, repo: str, head_sha: str, model_id: str) -> tuple[dict, np.ndarray]:
+def _verify_with_rows(part: Path, repo: str, head_sha: str, model_id: str,
+                      *, principal: str | None = None) -> tuple[dict, np.ndarray, tuple[str, ...]]:
+    part_str = str(part)
     try:
         _private_tree(part)
-        for name in ("index.sqlite", "embeddings.npy", "manifest.json"):
-            path = part / name
-            info = path.lstat()
-            if path.is_symlink() or not path.is_file() or getattr(info, "st_nlink", 1) != 1:
-                raise IndexCorruptError("invalid index file")
-        manifest = json.loads((part / "manifest.json").read_text(encoding="utf-8"))
-        expected = {"principal": capture.principal(), "policy_version": POLICY_VERSION,
+        ident = capture.principal() if principal is None else principal
+        manifest_bytes, key = _cache_key(part, repo, head_sha, model_id, principal=ident)
+        cached = _VERIFIED_CACHE.get(part_str)
+        if cached is not None and cached[0] == key:
+            _VERIFIED_CACHE.move_to_end(part_str)
+            return cached[1], cached[2], cached[3]
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+        expected = {"principal": ident, "policy_version": POLICY_VERSION,
                     "repo": repo, "head_sha": head_sha, "model_id": model_id,
                     "schema_version": 1, "embed_dim": EMBED_DIM}
         if not isinstance(manifest, dict) or any(manifest.get(k) != v for k, v in expected.items()):
+            _VERIFIED_CACHE.pop(part_str, None)
             raise IndexCorruptError("index identity mismatch")
         if (manifest.get("sqlite_sha256") != _sha_file(part / "index.sqlite")
                 or manifest.get("embeddings_sha256") != _sha_file(part / "embeddings.npy")):
+            _VERIFIED_CACHE.pop(part_str, None)
             raise IndexCorruptError("index checksum mismatch")
         vectors = np.load(part / "embeddings.npy", allow_pickle=False)
         if (vectors.dtype != np.float32 or vectors.ndim != 2 or vectors.shape[1] != EMBED_DIM
                 or vectors.shape[0] != manifest.get("card_count")
                 or not np.isfinite(vectors).all()):
+            _VERIFIED_CACHE.pop(part_str, None)
             raise IndexCorruptError("invalid embedding matrix")
         if vectors.size and not np.allclose(np.linalg.norm(vectors, axis=1), 1.0, atol=1e-4):
+            _VERIFIED_CACHE.pop(part_str, None)
             raise IndexCorruptError("unnormalized embedding matrix")
-        # Force SQLite to parse its schema and FTS index on every verified read.
+        # Force SQLite to parse its schema and FTS index on every cold/changed verification.
         with closing(sqlite3.connect(f"file:{(part / 'index.sqlite').as_posix()}?mode=ro", uri=True)) as db:
             count = db.execute("SELECT count(*) FROM cards_meta").fetchone()[0]
             db.execute("SELECT count(*) FROM cards_fts").fetchone()
-        if count != manifest["card_count"]:
-            raise IndexCorruptError("SQLite/card count mismatch")
-        return manifest, vectors
+            if count != manifest["card_count"]:
+                _VERIFIED_CACHE.pop(part_str, None)
+                raise IndexCorruptError("SQLite/card count mismatch")
+            if count > 0:
+                min_ix, max_ix, distinct_ix = db.execute(
+                    "SELECT min(row_index), max(row_index), count(DISTINCT row_index) FROM cards_meta"
+                ).fetchone()
+                if min_ix != 0 or max_ix != count - 1 or distinct_ix != count:
+                    _VERIFIED_CACHE.pop(part_str, None)
+                    raise IndexCorruptError("non-contiguous vector row index")
+            row_ids = tuple(r[0] for r in db.execute("SELECT card_id FROM cards_meta ORDER BY row_index").fetchall())
+        if len(row_ids) != count:
+            _VERIFIED_CACHE.pop(part_str, None)
+            raise IndexCorruptError("SQLite/row_id count mismatch")
+        _cache_put(part_str, key, manifest, vectors, row_ids)
+        return manifest, vectors, row_ids
     except IndexCorruptError:
+        _VERIFIED_CACHE.pop(part_str, None)
         raise
     except Exception as exc:
+        _VERIFIED_CACHE.pop(part_str, None)
         raise IndexCorruptError("malformed or unreadable index") from exc
+
+
+def _verify(part: Path, repo: str, head_sha: str, model_id: str) -> tuple[dict, np.ndarray]:
+    manifest, vectors, _ = _verify_with_rows(part, repo, head_sha, model_id)
+    return manifest, vectors
 
 
 def _validated_vectors(embedder: Embedder, texts: list[str]) -> np.ndarray:
@@ -257,10 +441,14 @@ def load_offline_embedder(model_id: str = MODEL_ID, model_dir: Path | None = Non
         _secure_directory(folder)
         try:
             import onnxruntime as ort
+            os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
             from tokenizers import Tokenizer
             tokenizer = Tokenizer.from_file(str(tokenizer_file))
             tokenizer.enable_truncation(max_length=MAX_TOKENS)
-            session = ort.InferenceSession(str(onnx), providers=["CPUExecutionProvider"])
+            opts = ort.SessionOptions()
+            opts.intra_op_num_threads = min(4, os.cpu_count() or 1)
+            opts.inter_op_num_threads = 1
+            session = ort.InferenceSession(str(onnx), sess_options=opts, providers=["CPUExecutionProvider"])
             if "CPUExecutionProvider" not in session.get_providers():
                 raise RuntimeError("CPU provider unavailable")
 
@@ -422,33 +610,69 @@ def _tree_markdown(root: Path, head: str, path: str | None = None):
             continue
         try:
             details, raw_path = entry.split(b"\t", 1)
-            mode, kind, _ = details.split(b" ", 2)
+            mode, kind, oid = details.split(b" ", 2)
             rel = raw_path.decode("utf-8", "strict")
+            oid_str = oid.decode("ascii", "strict")
         except (ValueError, UnicodeError):
             continue
         if kind == b"blob" and mode != b"120000" and rel.lower().endswith(".md"):
-            yield rel
+            yield rel, oid_str
 
 
 def _read_official_cards(root: Path, project: str, head: str, path: str | None = None) -> list[tiering.Card]:
-    cards = []
+    items: list[tuple[str, str]] = []
+    for rel, oid in _tree_markdown(root, head, path):
+        try:
+            norm = tiering.normalize_rel_path(rel)
+            if norm != rel or is_excluded_path(project, norm):
+                continue
+            items.append((norm, oid))
+        except (ValueError, UnicodeError):
+            continue
+    if not items:
+        return []
+    cards: list[tiering.Card] = []
     with tempfile.TemporaryDirectory(prefix="repo-knowledge-index-") as temp:
         staging = Path(temp)
-        for rel in _tree_markdown(root, head, path):
-            try:
-                norm = tiering.normalize_rel_path(rel)
-                if norm != rel or is_excluded_path(project, norm):
+        proc = subprocess.Popen(
+            ["git", "-C", str(root), "cat-file", "--batch"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        try:
+            assert proc.stdin is not None and proc.stdout is not None
+            for norm, oid in items:
+                proc.stdin.write((oid + "\n").encode("ascii"))
+                proc.stdin.flush()
+                header = proc.stdout.readline()
+                if not header:
+                    break
+                parts = header.decode("ascii", "replace").strip().split()
+                if len(parts) != 3 or parts[1] != "blob":
                     continue
-                data = subprocess.check_output(["git", "-C", str(root), "show", f"{head}:{norm}"],
-                                               timeout=30, stderr=subprocess.PIPE)
-                if len(data) > tiering.MAX_FILE_BYTES:
+                size = int(parts[2])
+                data = proc.stdout.read(size)
+                proc.stdout.read(1)  # trailing LF
+                if len(data) != size or size > tiering.MAX_FILE_BYTES:
                     continue
-                dest = staging / norm
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(data)
-                cards.extend(tiering.split_section_cards(project, dest, norm))
-            except (ValueError, UnicodeError):
-                continue
+                try:
+                    dest = staging / norm
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(data)
+                    cards.extend(tiering.split_section_cards(project, dest, norm))
+                except (ValueError, UnicodeError):
+                    continue
+            proc.stdin.close()
+            proc.wait(timeout=60)
+        finally:
+            if proc.stdin is not None and not proc.stdin.closed:
+                proc.stdin.close()
+            if proc.stdout is not None:
+                proc.stdout.close()
+            if proc.stderr is not None:
+                proc.stderr.close()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
     return [c for c in cards if c.tier != tiering.HISTORICAL and not is_excluded_path(project, c.rel_path)]
 
 
@@ -460,10 +684,15 @@ def build_index(root: Path, *, embedder=None, verify_live: bool = True, official
     if np is None:
         raise EmbedderUnavailableError("NumPy is unavailable")
     vectors = np.empty((len(cards), EMBED_DIM), dtype=np.float32)
-    for start in range(0, len(cards), EMBED_BATCH_SIZE):
-        batch = cards[start:start + EMBED_BATCH_SIZE]
-        vectors[start:start + len(batch)] = _validated_vectors(embedder, [_card_text(c) for c in batch])
+    texts = [_card_text(c) for c in cards]
+    order = sorted(range(len(cards)), key=lambda i: len(texts[i]))
+    for start in range(0, len(order), EMBED_BATCH_SIZE):
+        batch_ix = order[start:start + EMBED_BATCH_SIZE]
+        batch_vecs = _validated_vectors(embedder, [texts[i] for i in batch_ix])
+        for pos, idx in enumerate(batch_ix):
+            vectors[idx] = batch_vecs[pos]
     part = partition_dir(project, head, embedder.model_id)
+    _VERIFIED_CACHE.pop(str(part), None)
     part.mkdir(mode=0o700, parents=True, exist_ok=True)
     _private_tree(part)
     fd, db_temp_name = tempfile.mkstemp(prefix=".index.sqlite.", dir=part)
@@ -497,50 +726,70 @@ def upsert_card(root: Path, card: tiering.Card, *, embedder=None, head_sha: str 
         raise ValueError("historical or excluded card")
     if card not in _read_official_cards(root, project, head, card.rel_path):
         raise ValueError("card does not match the official revision")
+    principal = capture.principal()
+    mutation_started = time.perf_counter()
     embedder = embedder or load_offline_embedder()
     vector = _validated_vectors(embedder, [_card_text(card)])[0]
-    part = partition_dir(project, head, embedder.model_id)
-    manifest, vectors = _verify(part, project, head, embedder.model_id)
-    fd, db_temp_name = tempfile.mkstemp(prefix=".upsert.sqlite.", dir=part)
-    os.close(fd)
-    db_temp = Path(db_temp_name)
-    shutil.copyfile(part / "index.sqlite", db_temp)
+    storage_started = time.perf_counter()
+    part = partition_dir(project, head, embedder.model_id, principal=principal)
+    part_str = str(part)
+    manifest, vectors, row_ids = _verify_with_rows(part, project, head, embedder.model_id, principal=principal)
+    sqlite_path = part / "index.sqlite"
+    npy_path = part / "embeddings.npy"
     try:
-        with closing(sqlite3.connect(db_temp)) as db:
-            rows = db.execute("SELECT card_id,repo,rel_path,anchor,title,section,tier,kind,status,kb_decision_ids,digest,row_index,source_link FROM cards_meta ORDER BY row_index").fetchall()
-            if len(vectors) != len(rows):
-                raise IndexCorruptError("vector row count mismatch")
-            old = next((r for r in rows if r[0] == card.card_id), None)
-            if old:
-                index = int(old[11])
-                if not 0 <= index < len(vectors):
-                    raise IndexCorruptError("invalid vector row index")
-                db.execute("DELETE FROM cards_fts WHERE card_id=?", (card.card_id,))
-                db.execute("DELETE FROM cards_meta WHERE card_id=?", (card.card_id,))
-                vectors = vectors.astype(np.float32, copy=True)
-                vectors[index] = vector
-            else:
-                index = len(vectors)
-                vectors = (np.vstack([vectors, vector.reshape(1, -1)]) if len(vectors) else vector.reshape(1, -1)).astype(np.float32)
-            db.execute("INSERT INTO cards_fts VALUES (?,?,?,?)", (card.card_id, card.title, card.section, card.body))
-            meta = _metadata(card, remote, head)
-            db.execute("INSERT INTO cards_meta VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", meta[:11] + (index,) + meta[12:])
-            db.commit()
-        with db_temp.open("r+b") as stream:
-            os.fsync(stream.fileno())
-        if os.name != "nt":
-            db_temp.chmod(0o600)
-        _atomic_npy(part / "embeddings.npy", vectors)
-        # Publish SQLite, then the manifest; any interrupted update fails checksum verification.
-        os.replace(db_temp, part / "index.sqlite")
-    finally:
-        db_temp.unlink(missing_ok=True)
-    new_count = int(manifest["card_count"] + (0 if old else 1))
-    updated = _manifest(part, principal=capture.principal(), repo=project, head_sha=head,
-                        model_id=embedder.model_id, card_count=new_count)
-    _atomic_write(part / "manifest.json", json.dumps(updated, sort_keys=True).encode())
-    return {"card_id": card.card_id, "updated": True,
-            "elapsed_ms": (time.perf_counter() - started) * 1000}
+        with closing(sqlite3.connect(sqlite_path, isolation_level=None)) as db:
+            db.execute("PRAGMA journal_mode=DELETE")
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                count = db.execute("SELECT count(*) FROM cards_meta").fetchone()[0]
+                if len(vectors) != count:
+                    raise IndexCorruptError("vector row count mismatch")
+                old = db.execute("SELECT row_index FROM cards_meta WHERE card_id=?", (card.card_id,)).fetchone()
+                is_append = old is None
+                if not is_append:
+                    index = int(old[0])
+                    if not 0 <= index < len(vectors):
+                        raise IndexCorruptError("invalid vector row index")
+                    db.execute("DELETE FROM cards_fts WHERE card_id=?", (card.card_id,))
+                    db.execute("DELETE FROM cards_meta WHERE card_id=?", (card.card_id,))
+                else:
+                    index = len(vectors)
+                db.execute("INSERT INTO cards_fts VALUES (?,?,?,?)", (card.card_id, card.title, card.section, card.body))
+                meta = _metadata(card, remote, head)
+                db.execute("INSERT INTO cards_meta VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", meta[:11] + (index,) + meta[12:])
+                db.execute("COMMIT")
+            except BaseException:
+                if db.in_transaction:
+                    db.execute("ROLLBACK")
+                raise
+        sqlite_sha = _sha_file(sqlite_path)
+        new_vectors, emb_sha = _fast_upsert_npy(npy_path, vectors, vector, index, is_append)
+        new_count = int(manifest["card_count"] + (1 if is_append else 0))
+        updated = {
+            "schema_version": 1, "principal": principal, "policy_version": POLICY_VERSION,
+            "repo": project, "head_sha": head, "model_id": embedder.model_id,
+            "embed_dim": EMBED_DIM, "card_count": new_count,
+            "sqlite_sha256": sqlite_sha,
+            "embeddings_sha256": emb_sha,
+            "built_at": datetime.now(timezone.utc).isoformat(),
+        }
+        _atomic_write(part / "manifest.json", json.dumps(updated, sort_keys=True).encode())
+        if new_vectors is None:
+            _VERIFIED_CACHE.pop(part_str, None)
+        else:
+            new_row_ids = row_ids + (card.card_id,) if is_append else row_ids
+            _, new_key = _cache_key(part, project, head, embedder.model_id, principal=principal)
+            _cache_put(part_str, new_key, updated, new_vectors, new_row_ids)
+    except BaseException:
+        _VERIFIED_CACHE.pop(part_str, None)
+        raise
+    return {
+        "card_id": card.card_id,
+        "updated": True,
+        "storage_ms": (time.perf_counter() - storage_started) * 1000,
+        "upsert_ms": (time.perf_counter() - mutation_started) * 1000,
+        "elapsed_ms": (time.perf_counter() - started) * 1000,
+    }
 
 
 def _load_official_decisions(root: Path, project: str, head_sha: str, remote_name: str) -> list[dict]:
@@ -607,57 +856,213 @@ def _direct_fallback(root: Path, project: str, head: str, remote: str, query: st
                 "warning": f"Hybrid index unavailable ({reason}); no cached results returned."}
 
 
+_FTS_STOPWORDS = frozenset({
+    "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
+    "do", "does", "did", "have", "has", "had", "can", "could", "should",
+    "would", "will", "shall", "may", "might", "of", "to", "in", "on", "for",
+    "with", "at", "by", "from", "as", "into", "about", "if", "or", "and",
+    "not", "no", "nor", "what", "which", "who", "whom", "whose", "where",
+    "when", "why", "how", "we", "our", "us", "my", "i", "you", "your", "it",
+    "its", "they", "them", "their", "this", "that", "these", "those", "there",
+    "here", "only", "just", "all", "any", "ever", "still", "instead", "than",
+    "then", "also", "such", "same", "both", "each", "some", "more", "most",
+    "other", "very", "so", "but", "up", "out", "over", "under",
+})
+_REPO_NOISE_TOKENS = frozenset({
+    "oracle", "theoracle", "ai", "devops", "popdam", "popdam3", "popcrm",
+    "poppim", "designflow", "shared", "db", "pop", "web", "repo", "repos",
+    "repository", "repositories", "rule", "rules", "decision", "decisions",
+    "policy", "policies",
+})
+
+
+def _decision_components(decisions: list[dict]) -> list[list[dict]]:
+    """Group decisions into atomic connected components over exception_to and supersedes."""
+    by_id = {r["id"]: r for r in decisions}
+    adj: dict[str, set[str]] = {ident: set() for ident in by_id}
+    for ident, row in by_id.items():
+        for target in (*row.get("exception_to", ()), *row.get("supersedes", ())):
+            if target in by_id:
+                adj[ident].add(target)
+                adj[target].add(ident)
+    seen: set[str] = set()
+    groups: list[list[dict]] = []
+    for ident in sorted(by_id):
+        if ident in seen:
+            continue
+        stack = [ident]
+        comp: list[str] = []
+        seen.add(ident)
+        while stack:
+            cur = stack.pop()
+            comp.append(cur)
+            for nxt in adj[cur]:
+                if nxt not in seen:
+                    seen.add(nxt)
+                    stack.append(nxt)
+        groups.append([by_id[k] for k in sorted(comp)])
+    return groups
+
+
+def _format_decision(row: dict) -> dict:
+    return {
+        "id": row["id"], "kind": row["kind"], "scope": row["scope"], "status": row["status"],
+        "section": row["source"], "revision": row["revision"], "link": row["link"],
+    }
+
+
+def _json_len(obj: dict) -> int:
+    return len(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+
+
 def _serialize_hits(hits: list[dict], decisions: list[dict], budget: int, query: str,
-                    started: float, ranking_ms: float, *, mode="hybrid", warning=None) -> dict:
+                    started: float, ranking_ms: float, *, mode="hybrid", warning=None, hints=()) -> dict:
     pointers = [{k: h[k] for k in ("repo", "rel_path", "anchor", "title", "section", "tier", "status", "source_link")}
                 for h in hits]
-    result = {"version": 1, "status": "matched" if pointers or decisions else "incomplete",
-              "mode": mode, "freshness": "verified" if pointers or decisions else "unverified", "query": query,
-              "hits": pointers, "decisions": [
-                  {"id": r["id"], "kind": r["kind"], "scope": r["scope"], "status": r["status"],
-                   "section": r["source"], "revision": r["revision"], "link": r["link"]}
-                  for r in decisions], "ranking_ms": ranking_ms,
-              "total_ms": (time.perf_counter() - started) * 1000}
+    all_decs = [_format_decision(r) for r in decisions]
+    base_result = {
+        "version": 1, "status": "matched" if pointers or all_decs else "incomplete",
+        "mode": mode, "freshness": "verified" if pointers or all_decs else "unverified", "query": query,
+        "hits": pointers, "decisions": all_decs, "ranking_ms": ranking_ms,
+        "total_ms": (time.perf_counter() - started) * 1000,
+    }
     if warning:
-        result["warning"] = warning
-    if len(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > budget:
-        small = {"version": 1, "status": "incomplete", "mode": mode,
-                 "warning": "Controlling pointers exceed the context budget."}
-        if warning:
-            small["warning"] += " " + warning
-        return small if len(json.dumps(small, ensure_ascii=False).encode("utf-8")) <= budget else {
-            "version": 1, "status": "incomplete"}
-    return result
+        base_result["warning"] = warning
+    if _json_len(base_result) <= budget:
+        return base_result
+
+    # Atomic group-level budget packing: never drop linked/hint-bound decisions or split exception pairs.
+    required_ids = {ident for hit in hits for ident in hit.get("kb_decision_ids", ())}
+    norm_hints = [h.replace("\\", "/").lstrip("./") for h in hints if isinstance(h, str)]
+    if norm_hints:
+        for r in decisions:
+            for binding in r.get("bindings", ()):
+                if any(h == binding or h.endswith("/" + binding) for h in norm_hints):
+                    required_ids.add(r["id"])
+                    break
+    q_tokens = retrieve.words(query) - retrieve.GENERIC - _REPO_NOISE_TOKENS
+    components = _decision_components(decisions)
+    required_groups: list[list[dict]] = []
+    optional_scored: list[tuple[tuple[int, int, int, str], list[dict]]] = []
+    for comp in components:
+        if any(r["id"] in required_ids for r in comp):
+            required_groups.append(comp)
+            continue
+        overlaps = [
+            len(q_tokens & (retrieve.words(" ".join(r.get("terms", ()) + [r.get("scope", "")]))
+                            - retrieve.GENERIC - _REPO_NOISE_TOKENS))
+            for r in comp
+        ]
+        max_ov = max(overlaps, default=0)
+        tot_ov = sum(overlaps)
+        min_id = min(r["id"] for r in comp)
+        optional_scored.append(((max_ov, tot_ov, -len(comp), min_id), comp))
+    optional_scored.sort(key=lambda item: (-item[0][0], -item[0][1], -item[0][2], item[0][3]))
+
+    req_rows = sorted((r for g in required_groups for r in g), key=lambda r: r["id"])
+    omit_note = "Lower-relevance decisions omitted to stay within the context budget."
+    pack_warning = f"{warning} {omit_note}" if warning else omit_note
+
+    def _assemble(sel_pointers: list[dict], sel_rows: list[dict], warn_text: str | None) -> dict:
+        obj = {
+            "version": 1, "status": "matched" if sel_pointers or sel_rows else "incomplete",
+            "mode": mode, "freshness": "verified" if sel_pointers or sel_rows else "unverified", "query": query,
+            "hits": sel_pointers, "decisions": [_format_decision(r) for r in sel_rows],
+            "ranking_ms": ranking_ms, "total_ms": (time.perf_counter() - started) * 1000,
+        }
+        if warn_text:
+            obj["warning"] = warn_text
+        return obj
+
+    if _json_len(_assemble(pointers, req_rows, pack_warning if optional_scored else warning)) <= budget:
+        chosen_rows = list(req_rows)
+        omitted_any = False
+        # First pass: topic-overlapping optional components; second pass: remaining if budget allows.
+        for only_overlap in (True, False):
+            for (max_ov, _, _, _), comp in optional_scored:
+                if (max_ov > 0) != only_overlap:
+                    continue
+                candidate_rows = sorted(chosen_rows + comp, key=lambda r: r["id"])
+                cand_warn = pack_warning if (len(candidate_rows) < len(decisions)) else warning
+                if _json_len(_assemble(pointers, candidate_rows, cand_warn)) <= budget:
+                    chosen_rows = candidate_rows
+                else:
+                    omitted_any = True
+        final_warn = pack_warning if (omitted_any or len(chosen_rows) < len(decisions)) else warning
+        return _assemble(pointers, chosen_rows, final_warn)
+
+    # Trim pointers from bottom while keeping 100% of required_groups intact.
+    trim_warn = pack_warning if optional_scored else warning
+    for keep in range(len(pointers) - 1, -1, -1):
+        if keep == 0 and not req_rows:
+            break
+        cand = _assemble(pointers[:keep], req_rows, trim_warn)
+        if _json_len(cand) <= budget:
+            return cand
+
+    small = {"version": 1, "status": "incomplete", "mode": mode,
+             "warning": "Controlling pointers exceed the context budget."}
+    if warning:
+        small["warning"] += " " + warning
+    return small if len(json.dumps(small, ensure_ascii=False).encode("utf-8")) <= budget else {
+        "version": 1, "status": "incomplete"}
 
 
 def _rank(root: Path, project: str, head: str, remote: str, query: str, top_k: int,
           budget: int, embedder) -> tuple[list[dict], list[dict], float]:
     ranking_start = time.perf_counter()
-    part = partition_dir(project, head, embedder.model_id)
-    _, vectors = _verify(part, project, head, embedder.model_id)
+    principal = capture.principal()
+    part = partition_dir(project, head, embedder.model_id, principal=principal)
+    _, vectors, row_ids = _verify_with_rows(part, project, head, embedder.model_id, principal=principal)
     qvec = _validated_vectors(embedder, [query])[0]
+    limit = max(top_k * 20, 100)
+    sims = vectors @ qvec if len(vectors) else np.array([], dtype=np.float32)
+    if len(sims) > limit:
+        top_ix = np.argpartition(-sims, limit - 1)[:limit]
+        dense_order = top_ix[np.argsort(-sims[top_ix], kind="stable")]
+    else:
+        dense_order = np.argsort(-sims, kind="stable")
+    dense = {row_ids[int(ix)]: rank for rank, ix in enumerate(dense_order, 1)
+             if 0 <= int(ix) < len(row_ids) and sims[ix] >= MIN_SEMANTIC_SIMILARITY}
     with closing(sqlite3.connect(f"file:{(part / 'index.sqlite').as_posix()}?mode=ro", uri=True)) as db:
         fts = []
-        try:
-            for rank, row in enumerate(db.execute(
-                    "SELECT card_id,bm25(cards_fts,0.0,3.0,2.0,1.0) score FROM cards_fts WHERE cards_fts MATCH ? ORDER BY score LIMIT ?",
-                    (query, max(top_k * 20, 100))), 1):
-                fts.append((row[0], rank))
-        except sqlite3.OperationalError:
-            terms = [w for w in re.findall(r"[\w]+", query) if w]
-            if terms:
-                safe_query = " OR ".join('"' + w.replace('"', '""') + '"' for w in terms)
-                for rank, row in enumerate(db.execute(
-                        "SELECT card_id,bm25(cards_fts,0.0,3.0,2.0,1.0) score FROM cards_fts WHERE cards_fts MATCH ? ORDER BY score LIMIT ?",
-                        (safe_query, max(top_k * 20, 100))), 1):
-                    fts.append((row[0], rank))
-        rows = db.execute("SELECT card_id,repo,rel_path,anchor,title,section,tier,kind,status,kb_decision_ids,digest,row_index,source_link FROM cards_meta ORDER BY row_index").fetchall()
-    sims = vectors @ qvec if len(vectors) else np.array([], dtype=np.float32)
-    dense_order = np.argsort(-sims)[:max(top_k * 20, 100)]
-    by_row_index = {int(r[11]): r[0] for r in rows}
-    dense = {by_row_index[int(ix)]: rank for rank, ix in enumerate(dense_order, 1)
-             if int(ix) in by_row_index and sims[ix] >= MIN_SEMANTIC_SIMILARITY}
-    bm = dict(fts)
+        raw_terms = [w for w in re.findall(r"[\w]+", query) if w]
+        terms = [w for w in raw_terms if w.casefold() not in _FTS_STOPWORDS] or raw_terms
+        quoted = ['"' + w.replace('"', '""') + '"' for w in terms]
+        seen_fts: set[str] = set()
+        if quoted:
+            try:
+                if 1 <= len(quoted) <= 4:
+                    and_query = " AND ".join(quoted)
+                    for row in db.execute(
+                            "SELECT card_id,bm25(cards_fts,0.0,3.0,2.0,1.0) score FROM cards_fts WHERE cards_fts MATCH ? ORDER BY score LIMIT ?",
+                            (and_query, limit)):
+                        if row[0] not in seen_fts:
+                            seen_fts.add(row[0])
+                            fts.append((row[0], len(fts) + 1))
+                if len(quoted) > 4 or (len(quoted) > 1 and len(fts) < max(top_k * 3, 15)):
+                    or_query = " OR ".join(quoted)
+                    for row in db.execute(
+                            "SELECT card_id,bm25(cards_fts,0.0,3.0,2.0,1.0) score FROM cards_fts WHERE cards_fts MATCH ? ORDER BY score LIMIT ?",
+                            (or_query, limit)):
+                        if row[0] not in seen_fts:
+                            seen_fts.add(row[0])
+                            fts.append((row[0], len(fts) + 1))
+                            if len(fts) >= limit:
+                                break
+            except sqlite3.OperationalError:
+                fts = []
+        bm = dict(fts)
+        candidate_ids = set(bm.keys()) | set(dense.keys())
+        if candidate_ids:
+            placeholders = ",".join("?" for _ in candidate_ids)
+            rows = db.execute(
+                f"SELECT card_id,repo,rel_path,anchor,title,section,tier,kind,status,kb_decision_ids,digest,row_index,source_link "
+                f"FROM cards_meta WHERE card_id IN ({placeholders})",
+                tuple(candidate_ids),
+            ).fetchall()
+        else:
+            rows = []
     candidates = []
     for row in rows:
         cid, repo, path, anchor, title, section, tier, kind, status, ids, digest, ix, link = row
@@ -666,21 +1071,28 @@ def _rank(root: Path, project: str, head: str, remote: str, query: str, top_k: i
             score += SEMANTIC_WEIGHT / (RRF_K + dense[cid])
         if not score:
             continue
-        if tier == tiering.AUTHORITATIVE:
+        decision_ids = json.loads(ids)
+        if tier == tiering.AUTHORITATIVE or decision_ids:
             score *= AUTHORITATIVE_BOOST
         if tier == tiering.REFERENCE and _DEMOTED.search(f"{path} {title} {section}"):
             score *= DEMOTED_REFERENCE_MULTIPLIER
         candidates.append({"card_id": cid, "repo": repo, "rel_path": path, "anchor": anchor,
                            "title": title, "section": section, "tier": tier, "kind": kind,
-                           "status": status, "kb_decision_ids": json.loads(ids), "digest": digest,
+                           "status": status, "kb_decision_ids": decision_ids, "digest": digest,
                            "source_link": link, "_score": score})
     candidates.sort(key=lambda h: (-h["_score"], h["rel_path"], h["anchor"]))
-    dedup, sources = [], set()
+    dedup, sources, seen_ref_paths = [], set(), set()
     for hit in candidates:
         source = (hit["rel_path"].casefold(), hit["anchor"].casefold())
         if source in sources:
             continue
+        is_plain_ref = hit["tier"] != tiering.AUTHORITATIVE and not hit["kb_decision_ids"]
+        path_key = hit["rel_path"].casefold()
+        if is_plain_ref and path_key in seen_ref_paths:
+            continue
         sources.add(source)
+        if is_plain_ref:
+            seen_ref_paths.add(path_key)
         dedup.append(hit)
         if len(dedup) >= top_k:
             break
@@ -848,4 +1260,4 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
                 "mode": "hybrid", "ranking_ms": ranking_ms,
                 "total_ms": (time.perf_counter() - started) * 1000}
     hits.sort(key=lambda h: (-h["_score"], h["repo"], h["rel_path"], h["anchor"]))
-    return _serialize_hits(hits[:5], closed, budget, query, started, ranking_ms)
+    return _serialize_hits(hits[:5], closed, budget, query, started, ranking_ms, hints=hints)

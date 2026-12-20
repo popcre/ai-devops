@@ -24,8 +24,59 @@ TEMP_MARKER = re.compile(r"<!-- kb-temp-note (\{.*?\}) -->", re.S)
 RESOLVED_MARKER = re.compile(r"^<!-- kb-temp-resolved ([a-f0-9]{32}) -->\r?$", re.M)
 
 
+def _windows_sid_native():
+    """Return the current process user SID string via advapi32 without spawning whoami."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        advapi32.OpenProcessToken.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)
+        ]
+        advapi32.GetTokenInformation.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p,
+            wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)
+        ]
+        advapi32.ConvertSidToStringSidW.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)
+        ]
+        kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        tok = wintypes.HANDLE()
+        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(tok)):
+            return None
+        try:
+            size = wintypes.DWORD(0)
+            advapi32.GetTokenInformation(tok, 1, None, 0, ctypes.byref(size))
+            if not size.value:
+                return None
+            buf = ctypes.create_string_buffer(size.value)
+            if not advapi32.GetTokenInformation(tok, 1, buf, size.value, ctypes.byref(size)):
+                return None
+            sid_ptr = ctypes.c_void_p.from_buffer(buf).value
+            if not sid_ptr:
+                return None
+            s_ptr = wintypes.LPWSTR()
+            if not advapi32.ConvertSidToStringSidW(sid_ptr, ctypes.byref(s_ptr)):
+                return None
+            try:
+                val = s_ptr.value
+                return val if isinstance(val, str) and val.startswith("S-") else None
+            finally:
+                kernel32.LocalFree(s_ptr)
+        finally:
+            kernel32.CloseHandle(tok)
+    except Exception:
+        return None
+
+
 def principal():
     if os.name == "nt":
+        sid = _windows_sid_native()
+        if sid:
+            return sid
         return subprocess.check_output(["whoami", "/user", "/fo", "csv", "/nh"],
                                        text=True, timeout=10).strip().split('","')[-1].strip('"')
     return str(os.getuid())
