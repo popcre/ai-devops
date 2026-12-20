@@ -34,13 +34,14 @@ _SECRET_KEYWORD_RE = re.compile(
 def _is_safe_hyphenated_slug(token: str) -> bool:
     if token.startswith("docs/") and "/" in token:
         path_parts = token.split("/")
-        if any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", seg) or len(seg) > 20 for seg in path_parts[:-1]):
+        if any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", seg) or len(seg) > 24 for seg in path_parts[:-1]):
             return False
         token = path_parts[-1]
-    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+){3,}", token):
+    if not re.fullmatch(r"[a-z0-9_]+(?:-+[a-z0-9_]+){2,}", token):
         return False
-    parts = token.split("-")
-    return all(len(part) <= 20 for part in parts) and sum(part.isalpha() for part in parts) >= 4
+    parts = [p for p in re.split(r"-+", token) if p]
+    alpha_words = sum(bool(re.fullmatch(r"[a-z]+(?:_[a-z]+)*", p)) and len(p) >= 2 for p in parts)
+    return all(len(part) <= 24 for part in parts) and alpha_words >= 3
 
 
 def _has_secret(text: str, root: Path | None = None, generated: tuple[str, ...] = ()) -> bool:
@@ -84,7 +85,7 @@ def _heading_slug(heading: str) -> str:
     return re.sub(r"[^\w -]", "", heading.strip().lower()).replace(" ", "-")
 
 
-def _section(path: Path, heading: str) -> tuple[str, str, int, int, str]:
+def _section_bounds(path: Path, heading: str) -> tuple[str, str, int, int, int, str]:
     data = path.read_text(encoding="utf-8-sig")
     lines = data.splitlines(keepends=True)
     wanted = heading.strip().lstrip("#").strip()
@@ -116,9 +117,15 @@ def _section(path: Path, heading: str) -> tuple[str, str, int, int, str]:
     if match is None:
         raise ValueError("target heading not found")
     start, level, _, anchor = match
+    own_end = next((index for index, _, _, _ in headings if index > start), len(lines))
     end = next((index for index, found_level, _, _ in headings
                 if index > start and found_level <= level), len(lines))
-    return data, "".join(lines), start, end, anchor
+    return data, "".join(lines), start, end, own_end, anchor
+
+
+def _section(path: Path, heading: str) -> tuple[str, str, int, int, str]:
+    data, text, start, end, _, anchor = _section_bounds(path, heading)
+    return data, text, start, end, anchor
 
 
 def _safe_target(root: Path, spec: str, *, require_current: bool) -> tuple[Path, str, str]:
@@ -476,7 +483,7 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
     else:
         path, heading, anchor = _safe_target(root, into, require_current=status == "settled")
         rel = path.relative_to(root).as_posix()
-        _, contents, start, end, anchor = _section(path, heading)
+        _, contents, start, _, own_end, anchor = _section_bounds(path, heading)
     suffix = f"{_slug(scope)}-{_slug(title)}"[:110].rstrip("-")
     row_id = f"{project}.{suffix}"
     previous_ids = [row["id"] for row in existing if not old or row["id"] != old["id"]]
@@ -496,8 +503,10 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
         output = contents + visible
     else:
         lines = contents.splitlines(keepends=True)
-        insertion = sum(len(part) for part in lines[:end])
-        output = contents[:insertion].rstrip() + "\n" + visible + contents[insertion:]
+        insertion = sum(len(part) for part in lines[:own_end])
+        tail = contents[insertion:]
+        sep = "\n" if tail.startswith("#") else ""
+        output = contents[:insertion].rstrip() + "\n" + visible + sep + tail
     updates: dict[Path, str | None] = {path: output}
     if old:
         old_rel, old_anchor = old["source"].split("#", 1)
