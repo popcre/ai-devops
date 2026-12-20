@@ -150,6 +150,12 @@
       "bin/ai-retire-launchers.ps1": [
         "test-ai-retire-launchers.ps1"
       ],
+      "bin/ai-chrome-lockout-guard.ps1": [
+        "test-ai-chrome-lockout-guard.ps1"
+      ],
+      "tools/chrome-seed/*": [
+        "test-ai-chrome-lockout-guard.ps1"
+      ],
       "bin/ai-gh-signature-shellrc.ps1": [
         "test-ai-gh-signature-shellrc.ps1"
       ],

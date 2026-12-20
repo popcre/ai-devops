@@ -1741,6 +1741,15 @@ if ((Test-Path -LiteralPath $sigShellrc) -and -not $SkillsDryRun -and $env:AI_DE
     else { Write-Warning "Installing the GitHub signature block FAILED (exit $($sigProbe.ExitCode)): $($sigProbe.Output -join ' ')" }
 }
 
+# Automated Chrome launches with a fresh profile count as failed Windows
+# sign-ins and lock the account (docs/chrome-lockout-guard.md).
+$chromeGuard = Join-Path $PSScriptRoot 'ai-chrome-lockout-guard.ps1'
+if ((Test-Path -LiteralPath $chromeGuard) -and -not $SkillsDryRun -and $env:AI_DEVOPS_INSTALL_TEST_MODE -ne '1') {
+    $guardProbe = Invoke-NativeProbe -Command 'powershell.exe' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $chromeGuard)
+    if ($guardProbe.ExitCode -eq 0) { Write-Note "Chrome lockout guard: $($guardProbe.Output -join ' ')" }
+    else { Write-Warning "Installing the Chrome lockout guard FAILED (exit $($guardProbe.ExitCode)): $($guardProbe.Output -join ' ')" }
+}
+
 if (Get-Command codex -ErrorAction SilentlyContinue) {
     Write-Note "Codex CLI found. If not logged in, run: codex login"
 } else {
