@@ -270,6 +270,10 @@ fi
 # #3546: the elevated (no desktop session) start must run copies from an admin-only folder.
 wmi_block="$(sed -n '/No desktop session to run in/,/started=wmi/p' "$root/bin/ai-fleet-sync")"
 expect "elevated start uses admin-only folder" has "$wmi_block" "ProgramFiles"
+
+# A laptop on battery left the desktop task Queued until the stall limit (t16, 2026-12-20).
+task_block="$(sed -n '/schtasks.exe \/Create/,/schtasks.exe \/Run/p' "$root/bin/ai-fleet-sync")"
+expect "desktop task may start on battery" has "$task_block" "AllowStartIfOnBatteries"
 expect "elevated start rewrites the script path" has "$wmi_block" 'cmd = Join-Path ..p'
 
 # ---------- #3548: a symlinked launcher still finds the checkout's fleet config ----------
