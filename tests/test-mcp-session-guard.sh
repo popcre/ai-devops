@@ -132,19 +132,26 @@ wait_ready() {
   return 1
 }
 
-# Wait for a background session we intentionally SIGKILLed. Bash prints a
-# "Killed" job-status line when it reaps a SIGKILLed job; that is the expected
-# outcome here, not a suite failure. Assert the status so a host/OOM kill
-# cannot masquerade as a silent pass, and so the line is explained.
-wait_sigkill() {
-  local pid="$1" rc
-  set +e
-  wait "$pid" 2>/dev/null
-  rc=$?
-  set -e
-  # 137 = 128 + SIGKILL(9). Any other status means the process died another way.
-  [ "$rc" -eq 137 ] || fail "expected SIGKILL (137) for session $pid, got $rc"
-}
+# Target the session through its native child handle. Git Bash's kill -9
+# can terminate the outer Windows suite runner while this test continues.
+cat > "$TMP/kill-session.js" <<'EOF'
+const { spawn } = require('child_process')
+const fs = require('fs')
+const session = spawn(process.execPath, process.argv.slice(2), { stdio: 'inherit' })
+const trigger = process.argv[4] + '.kill'
+const timer = setInterval(() => {
+  if (!fs.existsSync(trigger)) return
+  clearInterval(timer)
+  session.kill('SIGKILL')
+}, 50)
+session.on('exit', (code, signal) => {
+  clearInterval(timer)
+  if (!session.killed || signal !== 'SIGKILL') {
+    console.error('Unexpected session exit', code, signal)
+    process.exitCode = 1
+  }
+})
+EOF
 
 echo "== mcp-session-guard"
 
@@ -182,7 +189,7 @@ ok 'stdin_eof_cannot_orphan_an_eof_sensitive_launcher_tree'
 # Killing the session closes its stdin write end — the same event an OOM
 # SIGKILL produces. The guard must reap npx/node grandchildren too.
 rm -f "$TMP/pid2" "$TMP/pid2.kid"
-"$NODE" "$TMP/session.js" "$GUARD" "$TMP/pid2" hold "$NODE" "$TMP/hold.js" "$TMP/pid2" \
+"$NODE" "$TMP/kill-session.js" "$TMP/session.js" "$GUARD" "$TMP/pid2" hold "$NODE" "$TMP/hold.js" "$TMP/pid2" \
   >"$TMP/out2" 2>"$TMP/err2" &
 SESSION=$!
 wait_ready "$TMP/pid2" || fail "helper did not start (session-kill case): $(cat "$TMP/err2" 2>/dev/null)"
@@ -191,8 +198,8 @@ HELPER_PID="$(cat "$TMP/pid2")"
 KID_PID="$(cat "$TMP/pid2.kid" 2>/dev/null || true)"
 alive "$HELPER_PID" || fail "helper not alive before session SIGKILL"
 alive "$KID_PID" || fail "grandchild not alive before session SIGKILL"
-kill -9 "$SESSION" 2>/dev/null || true
-wait_sigkill "$SESSION"
+printf 'kill\n' > "$TMP/pid2.kill"
+wait "$SESSION" || fail "session SIGKILL failed: $(cat "$TMP/err2")"
 wait_reaped "$HELPER_PID" "$KID_PID" || fail "helper tree still alive after session SIGKILL (helper $HELPER_PID; grandchild $KID_PID)"
 ok "session_sigkill_reaps_helper_tree"
 
