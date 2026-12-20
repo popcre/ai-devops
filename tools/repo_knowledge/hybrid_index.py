@@ -782,30 +782,21 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
     started = time.perf_counter()
     try:
         app_root = Path(root)
-        project, app_remote = catalog.identity(app_root)
-        shared_root = Path(shared) if shared is not None else context.company_root(app_root)
-        shared_project, shared_remote = catalog.identity(shared_root)
-    except Exception:
-        return {**retrieve.incomplete("Application or company repository access is unavailable or revoked."),
-                "hits": [], "mode": "incomplete", "total_ms": (time.perf_counter() - started) * 1000}
-    app_access = shared_access = None
-    try:
+        project, _ = catalog.identity(app_root)
         if project not in context.APPS:
             raise PermissionError("repository is not an application caller")
-        app_access = _head(app_root, True, official_head_fn)
-    except Exception:
-        pass
-    try:
+        _, app_head, app_remote = _head(app_root, True, official_head_fn)
+        shared_root = Path(shared) if shared is not None else context.company_root(app_root)
+        shared_project, _ = catalog.identity(shared_root)
         if shared_project != "shared-db":
             raise PermissionError("shared source is not shared-db")
-        shared_access = _head(shared_root, True, official_head_fn)
+        _, shared_head, shared_remote = _head(shared_root, True, official_head_fn)
+    except context.StaleLocalRevisionError:
+        return {**retrieve.incomplete("Local checkout is behind origin HEAD. Fetch the repository and retry."),
+                "hits": [], "mode": "incomplete"}
     except Exception:
-        pass
-    if app_access is None or shared_access is None:
         return {**retrieve.incomplete("Application or company repository access is unavailable or revoked."),
                 "hits": [], "mode": "incomplete", "total_ms": (time.perf_counter() - started) * 1000}
-    _, app_head, app_remote = app_access
-    _, shared_head, shared_remote = shared_access
     if (not isinstance(task, str) or not task.strip() or len(task.encode("utf-8")) > 16384
             or not isinstance(hints, (list, tuple)) or len(hints) > 32
             or any(not isinstance(hint, str) for hint in hints)):
@@ -816,6 +807,7 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
     repos = ((Path(root), project, app_head, app_remote),
              (shared_root, shared_project, shared_head, shared_remote))
     hits, rows, ranking_ms = [], [], 0.0
+    fallback = False
     try:
         local_embedder = embedder or load_offline_embedder()
         for repo_root, repo, head, remote in repos:
@@ -824,10 +816,20 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
             rows.extend(decisions)
             ranking_ms += elapsed
     except (EmbedderUnavailableError, IndexCorruptError, sqlite3.Error, OSError, ValueError):
+        fallback = True
         try:
             rows = []
             for repo_root, repo, head, remote in repos:
                 rows.extend(_load_official_decisions(repo_root, repo, head, remote))
+        except Exception:
+            return {**retrieve.incomplete("Verified direct lookup is unavailable."),
+                    "hits": [], "mode": "direct-fallback",
+                    "warning": "Hybrid index unavailable; no cached results returned."}
+    if not any(row["id"].startswith("shared-db.") for row in rows):
+        return {**retrieve.incomplete("Company topics unavailable. Check the original authority."),
+                "hits": [], "mode": "incomplete"}
+    if fallback:
+        try:
             direct = retrieve.source_lookup(rows, task, hints, budget=budget, project=project)
             direct.update(mode="direct-fallback",
                           warning="Hybrid index unavailable; verified direct lookup used.",

@@ -14,6 +14,7 @@ from unittest import mock
 import numpy as np
 
 from tools.repo_knowledge import context, hybrid_index
+from tools.repo_knowledge.tests.test_hybrid_index import _decision
 
 
 class FakeEmbedder:
@@ -71,6 +72,12 @@ class HybridCliTests(unittest.TestCase):
         doc = root / "docs" / "textile-guide.md"
         doc.parent.mkdir()
         doc.write_text("# Textile dispatch\n\n" + body + "\n", encoding="utf-8")
+        if key == "shared-db":
+            rules = doc.parent / "decisions" / "rules.md"
+            rules.parent.mkdir()
+            rules.write_text(
+                "---\nsummary: Company policy\nkind: decision\nstatus: current\nread-when: Testing\n---\n"
+                "# Approval\n" + _decision("shared-db.policy", "Approval") + "\n", encoding="utf-8")
         subprocess.run(["git", "-C", str(root), "add", "docs"], check=True)
         subprocess.run(["git", "-C", str(root), "commit", "-qm", "fixture"], check=True)
         self.roots[key] = root
@@ -118,6 +125,7 @@ class HybridCliTests(unittest.TestCase):
         finally:
             os.chdir(previous)
         self.assertEqual("hybrid", result["mode"])
+        self.assertNotIn("query", result)
         self.assertEqual("matched", result["status"], result)
         self.assertIn("docs/textile-guide.md", [hit["rel_path"] for hit in result["hits"]])
 
@@ -211,17 +219,32 @@ class HybridCliTests(unittest.TestCase):
     def test_embedder_failure_falls_back_to_bounded_direct_result(self):
         app = self.make_repo("popcrm-web")
         shared = self.make_repo("shared-db")
-        expected = {"status": "matched", "decisions": [], "questions": []}
         with mock.patch.object(context, "official_head", side_effect=lambda root, key: (self.head(root, key)[1], self.head(root, key)[2])), \
                 mock.patch.object(hybrid_index, "load_offline_embedder", side_effect=hybrid_index.EmbedderUnavailableError("missing")), \
-                mock.patch.object(hybrid_index.retrieve, "source_lookup", return_value={"status": "incomplete", "questions": ["Hybrid index unavailable"], "decisions": []}), \
-                mock.patch.object(context, "_resolve_phase_one", return_value=expected) as direct:
-            result = context.resolve(app, "fabric", shared=shared)
+                mock.patch.object(context, "_resolve_phase_one", side_effect=AssertionError("unfiltered retry")):
+            result = context.resolve(app, "Approval", shared=shared)
+            self.assertEqual("incomplete", context.resolve(app, "fabric", shared=shared)["status"])
         self.assertEqual("matched", result["status"], result)
         self.assertEqual("direct-fallback", result["mode"])
         self.assertTrue(result["warning"])
         self.assertLessEqual(len(json.dumps(result, ensure_ascii=False).encode("utf-8")), 6144)
-        direct.assert_called_once_with(app, "fabric", (), "direct", False, shared)
+        self.assertEqual(["shared-db.policy"], [row["id"] for row in result["decisions"]])
+
+    def test_missing_company_decisions_withholds_matches(self):
+        app = self.make_repo("popcrm-web")
+        shared = self.make_repo("shared-db")
+        with mock.patch.object(context, "official_head", side_effect=lambda root, key: self.head(root, key)[1:]), \
+                mock.patch.object(hybrid_index, "load_offline_embedder", return_value=self.embedder), \
+                mock.patch.object(hybrid_index, "_load_official_decisions", return_value=[]), \
+                mock.patch.object(context, "_resolve_phase_one", side_effect=AssertionError("unfiltered retry")):
+            for indexed in (False, True):
+                if indexed:
+                    for root in (app, shared):
+                        hybrid_index.build_index(root, official_head_fn=self.official_head)
+                result = context.resolve(app, "textile", shared=shared)
+                self.assertEqual("incomplete", result["status"])
+                self.assertEqual([], result["hits"])
+                self.assertIn("Company topics unavailable", result["questions"][0])
 
 
 if __name__ == "__main__":
