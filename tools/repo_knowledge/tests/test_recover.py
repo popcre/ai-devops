@@ -79,6 +79,8 @@ class Recover(unittest.TestCase):
     def test_privacy_and_transcript_boundary(self):
         hostile = [
             payload(statement="Use password=example-secret for the request."),
+            payload(statement="Token " + "a1b2c3d4" * 6 + " must be rejected."),
+            payload(statement="Chained a1b2c3d4-e5f6-7890-abcd-ef1234567890-1234567890ab must be rejected."),
             payload(statement="Contact person@example.com for access."),
             payload(statement="Call 212-555-0198 before release."),
             payload(statement="This came from transcripts/session.jsonl."),
@@ -88,6 +90,26 @@ class Recover(unittest.TestCase):
         for item in hostile:
             with self.subTest(statement=item["statement"]), self.assertRaises(ValueError):
                 self._record(body=item)
+        long_doc = self.root / "docs" / "decisions" / "2026-07-15-rich-pdf-and-cacheable-batches-use-direct-api.md"
+        long_doc.parent.mkdir(parents=True, exist_ok=True)
+        long_doc.write_text(
+            "---\nsummary: Cacheable batches use the direct provider API.\nkind: decision\nstatus: current\n"
+            "read-when: Choosing batch transport\n---\n\n# Cacheable batches use the direct provider API\n",
+            encoding="utf-8",
+        )
+        long_result = self._record(
+            scope="rich-pdf-and-cacheable-batches-use-direct-api",
+            kind="decision",
+            title="Cacheable batches use the direct provider API",
+            into="docs/decisions/2026-07-15-rich-pdf-and-cacheable-batches-use-direct-api.md#Cacheable batches use the direct provider API",
+            body=payload(
+                subject="rich pdf and cacheable batches use direct api",
+                statement="High-volume batches with a repeated prefix use the provider direct API.",
+                evidence={"type": "engineering", "pointer": "docs/decisions/2026-07-15-rich-pdf-and-cacheable-batches-use-direct-api.md"},
+            ),
+        )
+        self.assertEqual(long_result["status"], "settled")
+        self.assertTrue(long_result["written"])
         for field in ("disposition", "ends_with", "review_by"):
             with self.subTest(field=field), self.assertRaisesRegex(
                     ValueError, "ai-kb note events cannot self-promote"):
