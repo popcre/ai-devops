@@ -1082,6 +1082,8 @@ def _rank(root: Path, project: str, head: str, remote: str, query: str, top_k: i
         decision_ids = json.loads(ids)
         is_demoted_path = bool(_DEMOTED_PATH.search(path)) and not decision_ids
         if is_demoted_path:
+            if path.lower().startswith(tiering.REFERENCE_ONLY_PREFIXES):
+                tier = tiering.REFERENCE
             score *= DEMOTED_REFERENCE_MULTIPLIER
         elif tier == tiering.AUTHORITATIVE or decision_ids:
             score *= AUTHORITATIVE_BOOST

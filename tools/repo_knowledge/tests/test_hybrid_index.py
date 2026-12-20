@@ -384,6 +384,8 @@ read-when: Decision checks
         paths = [h["rel_path"] for h in result["hits"]]
         self.assertIn("docs/guide.md", paths)
         self.assertIn("docs/bake-offs/2026-bake-off.md", paths)
+        bakeoff = result["hits"][paths.index("docs/bake-offs/2026-bake-off.md")]
+        self.assertEqual(tiering.REFERENCE, bakeoff["tier"])
         self.assertLess(paths.index("docs/guide.md"), paths.index("docs/bake-offs/2026-bake-off.md"))
 
     def test_bounded_batches(self):
