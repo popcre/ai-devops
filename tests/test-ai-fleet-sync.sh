@@ -24,7 +24,7 @@ has() { printf '%s' "$1" | grep -Eq -- "$2"; }
   launcher_repo 'echo nothing' >/dev/null && { echo "garbage accepted"; exit 1; }
   [ "$(win_path /D/repos/ai-devops)" = 'D:\repos\ai-devops' ] || { echo win_path; exit 1; }
   [ "$(win_path /c/x)" = 'C:\x' ] || { echo win_path2; exit 1; }
-  [ "$(select_hosts '' | cut -f1 | paste -sd, -)" = edge-dev,edge-dev4,hetz,4837,916 ] || { echo default-hosts; exit 1; }
+  [ "$(select_hosts '' | cut -f1 | paste -sd, -)" = edge-dev,edge-dev4,hetz,4837,916,t16 ] || { echo default-hosts; exit 1; }
   [ "$(select_hosts hetz | cut -f3,4)" = $'ai@hetz\t~/.ssh/916-alien' ] || { echo hetz-route; exit 1; }
   ( select_hosts edge-alien ) 2>/dev/null && { echo "edge-alien accepted"; exit 1; }
   ( select_hosts nosuch ) 2>/dev/null && { echo "unknown accepted"; exit 1; }
