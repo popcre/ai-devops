@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import types
 import unittest
 from contextlib import closing
 from unittest import mock
@@ -318,6 +319,38 @@ read-when: Decision checks
             hybrid.load_offline_embedder(model_dir=folder)
         tokenizer = tokenizers.Tokenizer.from_file.return_value
         tokenizer.enable_truncation.assert_called_once_with(max_length=512)
+
+    def test_onnx_truncates_manually_without_enable_truncation(self):
+        folder = self.home / "model-v1"
+        folder.mkdir()
+        (folder / "model.onnx").touch()
+        (folder / "tokenizer.json").touch()
+        enc_item = types.SimpleNamespace(ids=list(range(600)), attention_mask=[1] * 600)
+        tokenizer = types.SimpleNamespace(encode_batch=lambda texts: [enc_item for _ in texts])
+        tokenizers = types.SimpleNamespace(
+            Tokenizer=types.SimpleNamespace(from_file=lambda _path: tokenizer)
+        )
+        session = mock.Mock()
+        session.get_providers.return_value = ["CPUExecutionProvider"]
+        session.get_inputs.return_value = [
+            types.SimpleNamespace(name="input_ids"),
+            types.SimpleNamespace(name="attention_mask"),
+        ]
+
+        def fake_run(_outputs, feed):
+            self.assertEqual((1, 512), feed["input_ids"].shape)
+            self.assertEqual((1, 512), feed["attention_mask"].shape)
+            return [np.ones((1, 512, hybrid.EMBED_DIM), dtype=np.float32)]
+
+        session.run.side_effect = fake_run
+        runtime = mock.Mock()
+        runtime.InferenceSession.return_value = session
+        with mock.patch.dict("sys.modules", {"onnxruntime": runtime, "tokenizers": tokenizers}):
+            embedder = hybrid.load_offline_embedder(model_dir=folder)
+            vectors = embedder.embed(["long text"])
+        self.assertEqual((1, hybrid.EMBED_DIM), vectors.shape)
+        self.assertEqual(np.float32, vectors.dtype)
+        self.assertTrue(np.allclose(np.linalg.norm(vectors, axis=1), 1.0, atol=1e-4))
 
     def test_bounded_batches(self):
         root = self.make_repo(docs={f"docs/{i}.md": "# Guide\n\nEvidence"
