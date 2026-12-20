@@ -25,9 +25,36 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
+_SECRET_KEYWORD_RE = re.compile(
+    r"(?i)(password|api[_ -]?key|bearer\s|private key|authorization:|secret|"
+    r"gh[pousr]_|sk-|op://|://[^/ ]+@)"
+)
+
+
+def _is_safe_hyphenated_slug(token: str) -> bool:
+    if token.startswith("docs/") and "/" in token:
+        path_parts = token.split("/")
+        if any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", seg) or len(seg) > 20 for seg in path_parts[:-1]):
+            return False
+        token = path_parts[-1]
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+){3,}", token):
+        return False
+    parts = token.split("-")
+    return all(len(part) <= 20 for part in parts) and sum(part.isalpha() for part in parts) >= 4
+
+
+def _has_secret(text: str) -> bool:
+    for match in capture.SECRET.finditer(text):
+        token = match.group(0)
+        if len(token) >= 48 and _is_safe_hyphenated_slug(token) and not _SECRET_KEYWORD_RE.search(token):
+            continue
+        return True
+    return False
+
+
 def _reject(text: str) -> None:
     phone = any(sum(char.isdigit() for char in match.group()) >= 10 for match in PHONE.finditer(text))
-    if (capture.SECRET.search(text) or EMAIL.search(text) or phone or TRANSCRIPT.search(text)
+    if (_has_secret(text) or EMAIL.search(text) or phone or TRANSCRIPT.search(text)
             or CHAT_TURN.search(text) or SENSITIVE_LABEL.search(text)
             or tiering.PROMPT_INJECTION_RE.search(text)):
         raise ValueError("unsafe or non-durable input; Stage 8a accepts durable repository facts only")
