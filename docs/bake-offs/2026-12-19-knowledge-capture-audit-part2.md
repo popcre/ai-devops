@@ -49,19 +49,22 @@ Candidates were named by `plan_repository-knowledge.md` (lines 339–343).
 | Labeler | Exact ID / route | Runs |
 |---|---|---|
 | `placement_proxy` | Placement inferred from session note destination (`guide_or_decision` -> `lasting`, `handoff`/`issue_or_pr` -> `temporary`, else `chat_only`) | 2 deterministic |
+| `recording_agent` (live) | Fresh isolated Claude Code (`claude -p --model haiku --no-session-persistence --tools ""`) applying exact intake rules, 10 batches of 20 items per run with distinct permutations | 2 independent |
 | `simple_rules` | Local Python intake-rule lexical/topic heuristic (`audit_part2_core.py`) | 2 deterministic |
 | `deepseek-flash` | DeepSeek V4.1 Flash via `bin/ai-deepseek-agent` (OpenRouter `:floor`), 10 fresh 20-item batches per run | 2 independent |
 | `jev-1.13.0` | TypeSafe System One (`https://api.typesafe.ai/v1/systemone`) via `tools/lib/jev-client.sh`, `public_repository_only: true`, `max_calls_per_run: 200`, `rate_interval_seconds: 0.2` | 2 separate invocations |
 
 ## Results — Lifetime classification
 
-Scored on the same 200 boundary-verified notes (`× 2` runs = 1,600 labels) for
+Scored on the same 200 boundary-verified notes (`× 2` runs = 2,000 labels) for
 stability and against the 45-item blind Lead check for accuracy and false
 retention (`FP / predicted_lasting`).
 
 | Labeler | Accuracy (`n=45`) | κ vs Lead | Run 1 vs 2 (`n=200`) | Lasting P / R | False retention | Errors / abstains | Latency (p50 / total) | Cost / 1,000 notes |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | `placement_proxy` | 21/45 (46.7%) | -0.003 | 100.0% (κ=1.000) | 0.0% / 0.0% | 100.0% (2/2) | 0 / 0 | <0.1 ms / 0.03 s | $0 (local) |
+| `recording_agent` R1 (live) | 36/45 (80.0%) | 0.666 | 82.5% (κ=0.725) | 100.0% / 100.0% | 0.0% (0/6) | 0 / 0 (2 retries) | ~30 s batch / 115.2 s wall | $0.78 / 200 ($3.90 / 1,000) |
+| `recording_agent` R2 (live) | 34/45 (75.6%) | 0.595 | 82.5% (κ=0.725) | 100.0% / 100.0% | 0.0% (0/6) | 0 / 0 (0 retries) | ~31 s batch / 88.7 s wall | $0.35 / 200 ($1.73 / 1,000) |
 | `simple_rules` | 29/45 (64.4%) | 0.477 | 100.0% (κ=1.000) | 37.5% / 100.0% | 62.5% (10/16) | 0 / 0 | <0.2 ms / 0.03 s | $0 (local) |
 | `jev-1.13.0` (R1 / R2) | 32/45 (71.1%) | 0.545 | 97.5% (κ=0.958) | 71.4% / 83.3% | 28.6% (2/7) | 0 / 0 | 732 ms / 148–158 s API (362–395 s wall) | Managed key (~704 in + 42 out tok/note) |
 | `deepseek-flash` R1 | 36/45 (80.0%) | 0.687 | 88.0% (κ=0.818) | 60.0% / 100.0% | 40.0% (4/10) | 0 / 0 | ~77 s batch / 767 s | OpenRouter `:floor` (pennies/1,000) |
@@ -70,10 +73,16 @@ retention (`FP / predicted_lasting`).
 Pairwise Run-1 agreement (`n=200`):
 
 - `deepseek-flash` vs `jev-1.13.0`: **75.5%** (`κ=0.619`)
+- `recording_agent` (live) vs `deepseek-flash`: **67.5%** (`κ=0.511`)
+- `recording_agent` (live) vs `jev-1.13.0`: **63.0%** (`κ=0.438`)
 - `simple_rules` vs `deepseek-flash`: 56.0% (`κ=0.337`)
 - `simple_rules` vs `jev-1.13.0`: 49.5% (`κ=0.233`)
+- `recording_agent` (live) vs `simple_rules`: 48.5% (`κ=0.256`)
+- `recording_agent` (live) vs `placement_proxy`: 42.0% (`κ=0.018`)
 - `placement_proxy` vs `deepseek-flash` / `simple_rules` / `jev-1.13.0`:
   34.5% (`κ=0.038`) / 31.5% (`κ=0.082`) / 29.5% (`κ=0.004`)
+
+On the full 200-note pool, live `recording_agent` labeled **39** `lasting` / **75** `temporary` / **86** `chat_only` in Run 1 and **38** / **77** / **85** in Run 2.
 
 ## Results — Later find and apply (316 notes)
 
@@ -96,10 +105,12 @@ chat notes.
   only client compaction, so 33/36 sessions were multi-chunk, while only **1/36**
   sessions (7 notes; 5/7 unsaved) carried an explicit compaction/summary text
   marker. Across the **35 sessions without compaction markers** (309 notes),
-  **74.8%** (231/309) stayed unsaved (`chat_only`). The models evaluated only
-  200 of 226 public-permitted notes from the full sample. The overlap with
-  these 231 notes is unreported. Withhold lasting rates until the evaluated
-  subset and each model’s lasting count are verified.
+  **74.8%** (231/309) stayed unsaved (`chat_only`). Of those 231 unsaved
+  non-compacted notes, **139** appeared in the 200-note evaluated pool (plus 5
+  compacted unsaved notes = 144 unsaved total in the pool). Lasting counts on
+  those 139 notes: `placement_proxy` 0 (0.0%), `recording_agent` (live)
+  22/21 (15.8%/15.1%, R1/R2), `jev-1.13.0` 29/28 (20.9%/20.1%, R1/R2),
+  `deepseek-flash` 34/27 (24.5%/19.4%, R1/R2), and `simple_rules` 55 (39.6%).
 - **Duplicate rates:**
   - Cross-session exact anchor (316 notes): **6.3%** (20/316).
   - Cross-session subject + top-tokens Jaccard `>= 0.35`: **5.5%** (11/200;
@@ -116,6 +127,38 @@ chat notes.
   `popcre/shared-db#7852`, `u2giants/popdam3#2008`, `u2giants/popcrm-web#93`,
   `u2giants/theoracle#1913`), total elapsed time was **47.42 wall min**
   (**0.465 min/merged item**) and **10.16 script min** (**0.100 min/merged item**).
+
+## Stage 8b–8c candidate reconciliation (888 items)
+
+Stage 8b searched **1,246** source records across 6 repositories and dropped
+**358** during extraction (duplicates, already documented, temporary, and
+one-time events), leaving **888** private candidates in the Stage 8b queue.
+Every candidate is accounted for below (sum = `888`):
+
+| Repository | Stage 8b raw | PII / sensitive withheld | Duplicates collapsed (8c) | Promoted & merged (PR) | Withdrawn after review | Pending (private only) |
+|---|---:|---:|---:|---:|---:|---:|
+| `ai-devops` | 153 | 10 | 3 | 30 ([`#3810`](https://github.com/popcre/ai-devops/pull/3810), `25a71b6a`) | 110 | 0 |
+| `shared-db` | 107 | 22 | 2 | 25 ([`#7852`](https://github.com/popcre/shared-db/pull/7852), `c365deb3`) | 58 | 0 |
+| `popdam3` | 129 | 4 | 1 | 24 ([`#2008`](https://github.com/u2giants/popdam3/pull/2008), `a611de64`) | 100 | 0 |
+| `popcrm-web` | 109 | 5 | 0 | 12 ([`#93`](https://github.com/u2giants/popcrm-web/pull/93), `e4af1209`) | 92 | 0 |
+| `theoracle` (eng. only) | 205 | 10 | 0 | 11 ([`#1913`](https://github.com/u2giants/theoracle/pull/1913), `2b0743ec`) | 184 | 0 |
+| `dflow_plm` (private) | 185 | 17 | 6 | 0 | 0 | 162 |
+| **Total** | **888** | **68** | **12** | **102** | **544** | **162** |
+
+- **Review and promotion effort:** **47.42 wall min** (**0.465 min/merged item**)
+  and **10.16 script min** (**0.100 min/merged item**). Zero Oracle
+  employee-operations rulings were promoted.
+- **Flagged conflict pair disposition (1 pair, `oracle`):** Automated polarity
+  scanning flagged two December 17–18, 2026 `owner-decision` entries referencing
+  `theoracle` PRs `#1834`, `#1835`, and `#1841` (all `MERGED`). Lead inspection
+  against `origin/main` confirmed **no business contradiction**: both entries
+  restate the same settled ruling on starting production before licensor
+  approval already recorded in `#1835`; the polarity flag came from unrelated
+  negation wording in the earlier summary. No private transcript excerpts were
+  published.
+- **Pending private candidates:** All **162** deduplicated `dflow_plm`
+  candidates (plus the **68** PII/sensitive withheld items) stay strictly
+  outside public repositories and await authorized private DesignFlow sessions.
 
 ## Decisions
 
@@ -137,11 +180,12 @@ chat notes.
 
 ## Limits
 
-- The placement proxy cannot establish the recording agent's lifetime label.
-  The two-run comparison using actual labels on at least 200 notes remains open.
-  Placement was inferred from topic-cut summaries
-  (`prompt_version=v5`), which may miss silent file edits not named in the
-  summary text.
+- The original Part 2 archive recorded a `placement_proxy` inferred from
+  topic-cut summaries (`prompt_version=v5`). Live two-run `recording_agent`
+  lifetime labeling (`claude -p --model haiku`, 200 boundary-verified notes × 2)
+  has now been added above. Because it ran retrospectively on note snippets in
+  batches of 20 rather than inside the original live turn, it approximates
+  in-session recording-agent behavior.
 - DeepSeek Run 2 batch 6 hit one transient timeout (`rc=-1`) and was retried
   once cleanly (`20/20`, `rc=0`); both are recorded in the archived run log.
 - `transcript_store` chunks sessions by size, not solely on client compaction;
@@ -152,6 +196,11 @@ chat notes.
 
 ## Evidence archive
 
-1Password `vibe_coding` document `cx5qedp7kn7jdanlulry57tbie`, 26 files
-(`capture-audit-part2-evidence-2026-12-19.zip`, 376,705 bytes), SHA-256 prefix
-`534b59d0ab070ef9`, downloaded again and matched.
+- Original Part 2 archive: 1Password `vibe_coding` document
+  `cx5qedp7kn7jdanlulry57tbie`, 26 files
+  (`capture-audit-part2-evidence-2026-12-19.zip`, 376,705 bytes), SHA-256 prefix
+  `534b59d0ab070ef9`, downloaded again and matched.
+- Updated Part 2 archive (adds live 2×200 `recording_agent` runs and summary):
+  1Password `vibe_coding` document `4nf34tjvb6jlea236n3bonyjby`, 21 files
+  (`capture-audit-part2-evidence-2026-12-20.zip`, 365,967 bytes), SHA-256 prefix
+  `77f915ae3d06bb32`, downloaded again and matched.

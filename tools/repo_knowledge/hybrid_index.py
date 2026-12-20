@@ -444,7 +444,8 @@ def load_offline_embedder(model_id: str = MODEL_ID, model_dir: Path | None = Non
             os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
             from tokenizers import Tokenizer
             tokenizer = Tokenizer.from_file(str(tokenizer_file))
-            tokenizer.enable_truncation(max_length=MAX_TOKENS)
+            if hasattr(tokenizer, "enable_truncation"):
+                tokenizer.enable_truncation(max_length=MAX_TOKENS)
             opts = ort.SessionOptions()
             opts.intra_op_num_threads = min(4, os.cpu_count() or 1)
             opts.inter_op_num_threads = 1
@@ -458,12 +459,13 @@ def load_offline_embedder(model_id: str = MODEL_ID, model_dir: Path | None = Non
 
                 def embed(self, texts):
                     enc = tokenizer.encode_batch(texts)
-                    width = max((len(e.ids) for e in enc), default=0)
-                    ids = np.zeros((len(enc), width), dtype=np.int64)
+                    rows = [(item.ids[:MAX_TOKENS], item.attention_mask[:MAX_TOKENS]) for item in enc]
+                    width = max((len(r_ids) for r_ids, _ in rows), default=0)
+                    ids = np.zeros((len(rows), width), dtype=np.int64)
                     mask = np.zeros_like(ids)
-                    for i, item in enumerate(enc):
-                        ids[i, :len(item.ids)] = item.ids
-                        mask[i, :len(item.ids)] = item.attention_mask
+                    for i, (r_ids, r_mask) in enumerate(rows):
+                        ids[i, :len(r_ids)] = r_ids
+                        mask[i, :len(r_ids)] = r_mask
                     inputs = {x.name for x in session.get_inputs()}
                     feed = {"input_ids": ids}
                     if "attention_mask" in inputs:

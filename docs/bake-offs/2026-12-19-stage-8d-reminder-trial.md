@@ -50,9 +50,11 @@ before running any trial session:
   with zero arm outputs shown, then scored all 64 randomized, opaque-ID
   (`CASE-001`..`CASE-064`) outputs blinded to arm and reminder text (`3.33`
   review minutes, 0 failures, 0 retries).
-- **Downstream later correct use:** settled guide cards produced by each arm
+- **Downstream card retrieval:** settled guide cards produced by each arm
   were queried with `tools/repo_knowledge/retrieve.py` (`retrieve.select`)
-  against 16 unseen follow-up questions.
+  against 16 unseen follow-up questions. Retrieval alone does not demonstrate
+  later correct application; live downstream application was not re-run after
+  the reminder missed the primary `+15.0 pp` target.
 
 ## Results
 
@@ -66,7 +68,7 @@ before running any trial session:
 | Added tokens (reminder text) | 0 | 44.0/firing (22.0/session) | +44.0/firing | `<= 50`/firing (**PASS**) |
 | Claude raw input token delta | 846,379 ($1.08) | 427,516 ($0.78) | -418,863 | Prompt-cache artifact |
 | Second-reviewer time | — | — | **3.33 min** | Track separately |
-| Later correct use (`retrieve.select`, 16 follow-ups) | 8/16 (50.0%) | 8/16 (50.0%) | **0.0 pp** | Track separately |
+| Downstream card retrieval (`retrieve.select`, 16 follow-ups) | 8/16 (50.0%) | 8/16 (50.0%) | **0.0 pp** | Retrieval only; not application |
 
 Cross-OS checks on the candidate hook before removal passed everywhere:
 Windows PowerShell unit tests (`13/13`), Ubuntu `ai@hetz` unit tests
@@ -77,8 +79,8 @@ suite (`137/137`).
 
 **Not adopted — reminder removed.** Because the hook reminder missed the frozen
 `+15.0 pp` target (regressing blinded `complete_in_guide` by `-21.05 pp`, with
-only `+10.5 pp` on raw `record` actions and `0.0 pp` lift on downstream
-`later_correct_use`), the uncommitted hook code was discarded before merge.
+only `+10.5 pp` on raw `record` actions and `0.0 pp` lift on downstream card
+retrieval), the uncommitted hook code was discarded before merge.
 Sessions continue using the merged Stage 8c skill guidance
 (`session-docs-update` and `wrap-up`) and calling `ai-kb record` / `ai-kb note`
 directly. No pre-compaction save hook is added (deferred per the Part 2
@@ -86,15 +88,16 @@ capture audit).
 
 ## Diagnostic and limits
 
-- Single-turn `--tools ""` sessions primed Control with `ai-kb record` /
-  `ai-kb note` instructions in the system prompt, lifting Control's baseline
-  well above the real-world 14% figure from Part 1.
+- Single-turn `--tools ""` sessions gave both Control and Treatment the same
+  system-prompt instructions for `ai-kb record` / `ai-kb note`. Part 1's 14%
+  figure comes from a different population and is not a comparable baseline for
+  this controlled trial.
 - Without multi-turn destination lookup, both arms emitted `target_guide: null`
   on engineering fixes, and Treatment omitted existing decision file paths on
   4 explicit rulings (two `null`, two pointed at `application-map.md`, one
   marked `proposed`).
 - Even ignoring guide-path completeness, raw `record` actions (`+10.5 pp`) and
-  downstream `later_correct_use` (`0.0 pp`) did not clear the frozen target.
+  downstream card retrieval (`0.0 pp`) did not clear the frozen target.
 - Cold vs warm prompt caching drove the `-418,863` raw Claude input-token
   difference; exact reminder-text overhead is `44.0` tokens per firing.
 
