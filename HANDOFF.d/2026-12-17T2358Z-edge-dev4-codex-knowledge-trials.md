@@ -1,6 +1,6 @@
 ---
 issue: 3625
-status: OPEN
+status: CLOSED
 owner: Codex implementation lead for #3625
 ---
 

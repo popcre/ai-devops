@@ -159,9 +159,10 @@ temp cache profiles without touching live caches):
   (with regression test `test_onnx_truncates_manually_without_enable_truncation`)
   so both `tokenizers<1.0` and `tokenizers>=1.0` work safely.
 
-## Rollout decision and remaining external blockers
+## Rollout decision and live-proof closure
 
-**Phase II toolkit retrieval, scale, and 3-host verification all passed:**
+**Phase II toolkit retrieval, scale, 3-host verification, and both Phase I
+external application live-proof blockers are complete (December 20, 2026 EST):**
 Stage 10a reached **`22/23` (`95.7%`)** at 40,000 cards (`54/61` blind /
 `54/56 = 96.4%` active indexed, `0` stale/incomplete, vault
 `gngbzlwmrbciwtutrw46av2uoa`); Stage 10b reached **`60/60` (`100.0%`)** hybrid
@@ -171,13 +172,33 @@ startup in `hybrid` mode on a hybrid-only query without `--engine`, active
 hybrid `search`/`brief`, `pending`, `record` (with secret rejection), and both
 empty and corrupt rollback drills.
 
-Keep interim guards active and leave `- [ ] live proof` unchecked on `#3625`
-solely until both external Phase I application fixes ship and pass live proof
-(closing an issue without shipping and passing live verification does not
-retire safeguards):
+Both external Phase I application live-proof gates shipped and passed live
+verification on December 20, 2026 EST (closing `#446` and `#91`):
 
-- `popcre/designflow-item-master#446` (held behind `#441` on `sandbox-albert`),
-- `u2giants/popcrm-web#91` (atomic server-side buyer eligibility recheck).
+- **`popcre/designflow-item-master#446` (closed):** Read-only merchandise-group
+  workbook validation (zero DB changes) shipped through sandbox PR `#466`
+  (`26dce601`, Cloud Build `7f337827`, `https://alsand.designflow.app/` HTTP
+  `200`), develop PR `#467` (`2e1c3833`), and main/prod PR `#468` (`dcbf98d7`,
+  Cloud Build `4463bd14`, `10:34 AM EST`); 18/18 real-XLSX + full Jest suites
+  and 7/7 live read-only dual-source checks against `dflow_prod."merchGroup"`
+  and live ColdLion API passed.
+- **`u2giants/popcrm-web#91` (closed):** Atomic server-side buyer eligibility
+  recheck `api.crm_import_buyer_department` shipped via `popcre/shared-db` PR
+  `#7885` (`c882d924`, `20261226014102`, prod apply `50648254055`, resolving
+  finding `#7886` in `c0bc90e70`). Live proof caught that SQLSTATE `40001`
+  triggered PostgREST's automatic retry loop until timeout on deterministic
+  stale mismatches; forward fix PR `#7889` (`70bd737e`, `20261226014202`, prod
+  apply `50653196391`, `12:00 PM EST`) switched the stale error to `PT409`
+  (HTTP `409 Conflict`, no retry; 0 stuck queries confirmed). `popcrm-web`
+  shipped `de1eada8` and `ee3b8c0d` (live `https://crm.designflow.app/version.json`
+  matched `ee3b8c0d`, HTTP `200`, served JS bundles contain
+  `crm_import_buyer_department` and `PT409`). All 4 authenticated live
+  production RPC checks passed in `< 100 ms` (`23514` in `75 ms`, `PT409` in
+  `75 ms`, `23503` in `55 ms`, idempotent `200` in `60 ms` + stale repeat
+  `PT409` in `59 ms`).
+
+The 162 pending private `dflow_plm` candidates remain deferred to authorized
+private DesignFlow sessions (outside `#3625`).
 
 ## Evidence archive
 
