@@ -93,8 +93,46 @@ Cold sequential CPU build across all 12 repositories totaled `2,831.91 s` (47.2 
 | Incremental 1-card upsert incl. fp32 ONNX embed — real / 40k | `144.29 ms` / `193.91 ms` | `274.79 ms` / `310.35 ms` | Disclosed (~`92 ms` median 883-char CPU ONNX forward pass) |
 | Incremental 1-card upsert e2e incl. `git` verify — real / 40k | `335.18 ms` / `366.37 ms` | `460.35 ms` / `514.86 ms` | Disclosed (Windows subprocess overhead) |
 
+## December 20, 2026 rerun (bake-off, skill & template demotion fix)
+
+Following review finding `#3823`, two structural fixes were applied with **zero**
+RRF weight changes and the **untouched** frozen 70-question blind benchmark
+(`be4f8b134f322f95a1c8062f06eccd40b5dc7a9d76ebb1fd52bc1b2a3cc30b88`):
+
+1. `tools/repo_knowledge/tiering.py`: kept `docs/bake-offs/`, `evals/bakeoffs/`,
+   and `docs/app-migration-notes/` in `REFERENCE` even when frontmatter declares
+   `kind: decision, status: current`.
+2. `tools/repo_knowledge/hybrid_index.py`: added `_DEMOTED_PATH` to demote
+   `plan_*`, `docs/plans/`, `docs/bake-offs/`, `evals/bakeoffs/`,
+   `docs/app-migration-notes/`, `skills/`, and `templates/` below canonical
+   `docs/` guides when no `kb-decision` anchor is present (while keeping them
+   searchable), and preserved the closing `[SEP]` token on manual truncation for
+   `tokenizers>=1.0`.
+
+| Benchmark (Dec 20 rerun) | R@1 | R@3 (file-level) | R@5 | MRR | `stale@3` | `incomplete` | Warm p50 / p95 |
+|---|---|---|---|---|---|---|---|
+| `blind_70_hybrid` — full frozen (n=61 pos, 9 neg) | `48/61` (78.7%) | `54/61` (88.5%)* | `55/61` (90.2%) | `0.8311` | `0` | `0` | `12.77 ms` / `17.61 ms` |
+| `blind_70_hybrid` — active indexed targets (n=56) | — | `54/56` (96.4%) | — | — | `0` | `0` | — |
+| `stress_40k` (`ai-devops` + `shared-db`, n=23) | `21/23` (91.3%) | **`22/23` (95.7%)** | `22/23` (95.7%) | `0.9348` | `0` | `0` | `16.27 ms` / `17.73 ms` |
+
+\* Exact-anchor R@3: `52/61` (full frozen). Negative controls: `9/9` real, `1/1`
+at 40k. `ai-devops` reached `10/11` both real and at 40k (`s9b-013` moved from
+unranked to **rank #1**, exact anchor match); `shared-db` held `12/12` both real
+and at 40k (**0.0 pp drop** at 10× volume). The 3 `designflow-bff` targets remain
+on unmerged `sandbox-albert`.
+
+- **Updated private evidence archive:** 1Password vault `vibe_coding`, document
+  `gngbzlwmrbciwtutrw46av2uoa` (`stage-10a-rerun-2026-12-20.zip`, 2,337 bytes),
+  SHA-256 `aa32704c3684633ded366d98ee0a218bc72279f97d30a95183f17c00e2fbdc6d`,
+  downloaded again and matched.
+
 ## Decision
 
-Stage 10a is **complete and accepted with explicit disclosures** — all safety (`stale@3 = 0`, `bleed = 0`, `9/9` negative controls clean, `incomplete = 0`), warm ranking (`26.74 ms` real / `33.83 ms` 40k), storage-mutation (`51.71 ms` real / `96.38 ms` 40k), 10× volume invariance (`0.0 pp` drop), and `stage8_20_fresh` (`20/20 = 100%` at rank #1) targets pass, and hybrid retrieval outperforms direct lookup by **4.4×** (`86.9%` vs `19.7%`) on the frozen 70-question blind benchmark (`94.6%` on active indexed targets). The two disclosed gaps — 3 unmerged `designflow-bff` targets and fp32 CPU ONNX single-card forward-pass time (`~92 ms` median) — are recorded verbatim without altering the frozen benchmark.
+Stage 10a is **complete and passes the `>= 95%` 40,000-card Recall@3 gate**
+(`22/23 = 95.7%`, `0.0 pp` degradation vs real repos, `stale@3 = 0`,
+`bleed = 0`, `incomplete = 0`, `12.77 ms` real / `16.27 ms` 40k warm ranking
+p50). The December 19 baseline figures above (`53/61` real, `21/23` 40k,
+`26.74 ms` / `33.83 ms` warm p50, vault `ezhr5elrjstqmokqcbecmbjwwu`) remain
+preserved verbatim.
 
 **Next step:** Proceed to **Stage 10b** — blind fresh-session client trials across Claude Code, Codex, and Antigravity; protected fleet install + offline ONNX provisioning across `hetz`, `edge-dev`, and `edge-dev4`; active hybrid mode verification; rollback drill; and Phase I live-proof blocker checks (`designflow-item-master#446`, `popcrm-web#91`).

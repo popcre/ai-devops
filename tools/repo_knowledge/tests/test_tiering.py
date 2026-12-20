@@ -146,6 +146,9 @@ class Tiering(unittest.TestCase):
             self.assertEqual(t.classify_document("guide.md", {"kind": kind, "status": "active"}), t.AUTHORITATIVE)
         self.assertEqual(t.classify_document("guide.md", {"kind": "guide", "status": "current"}), t.REFERENCE)
         self.assertEqual(t.classify_document("docs/bake-offs/run.md", {"kind": "proof", "status": "current"}), t.REFERENCE)
+        self.assertEqual(t.classify_document("docs/bake-offs/run.md", {"kind": "decision", "status": "current"}), t.REFERENCE)
+        self.assertEqual(t.classify_document("evals/bakeoffs/run.md", {"kind": "decision", "status": "current"}), t.REFERENCE)
+        self.assertEqual(t.classify_document("docs/app-migration-notes/note.md", {"kind": "decision", "status": "current"}), t.REFERENCE)
         self.assertEqual(t.classify_document("plan_demo.md", {"status": "open"}), t.REFERENCE)
         self.assertEqual(t.classify_document("plan_demo.md", {"status": "done"}), t.HISTORICAL)
         text = (header() + "# Guide\n\nIntro\n\n```md\n# Not a heading\n```\n\n## Same\nfirst\n\n"
