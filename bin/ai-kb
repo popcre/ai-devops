@@ -63,6 +63,7 @@ def main():
     destination.add_argument("--new", action="store_true")
     record.add_argument("--supersedes")
     record.add_argument("--retire-old-file", choices=["auto", "in-place", "stale", "archive"], default="auto")
+    record.add_argument("--check-question", action="append", default=[])
     brief = commands.add_parser("brief")
     brief.add_argument("--repo", type=Path, default=Path.cwd())
     brief.add_argument("--shared", type=Path)
@@ -181,7 +182,8 @@ def main():
         payload = json.load(sys.stdin, object_pairs_hook=catalog.unique)
         result = recover.record(root, scope=args.scope, kind=args.kind, title=args.title,
                                 into=args.into, create_new=args.new, supersedes=args.supersedes,
-                                payload=payload, retire_old_file=args.retire_old_file)
+                                payload=payload, retire_old_file=args.retire_old_file,
+                                check_questions=args.check_question)
         print(json.dumps(result, ensure_ascii=False))
         return
     if args.action == "brief":
