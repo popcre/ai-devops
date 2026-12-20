@@ -744,6 +744,18 @@ reaches hetz as `ai@hetz` with the 916-alien key, and finishes each host with a
 live DeepSeek doctor. A release that needs the reviewed authorization route
 still stops at the installer's gate and is reported on that host's line.
 
+**The fleet sync does not change connectors.** It installs the toolkit only.
+After a change to the MCP lists in `setup-machine.ps1`, also run
+`setup-machine.ps1 -RepoPath <checkout> -ExpectedHead <SHA>` on each Windows
+host (`setup-secrets.sh` on hetz), from a one-time `schtasks /IT /RL LIMITED`
+task when working over SSH. If it stops with "Could not create the housekeeping
+scheduled task: Access is denied", an elevated install created
+`AiDevOps-Housekeeping`; from the elevated SSH session give the user full
+access to that task and `AiDevOps-CanonicalSync`, then rerun. The stop comes
+before the Codex connector step, so Claude looks updated while Codex is not
+(4837 and 916, 2026-12-19). Use a new log file name for a rerun: a leftover
+child process can hold the old log open, and the rerun then exits at once.
+
 **Update a Windows machine from another computer (verified 2026-11-24 on two
 machines, #2830).** Reach it over its SSH alias. On that machine, in Git Bash:
 fetch `origin main` in the installed checkout, add a candidate worktree at the
