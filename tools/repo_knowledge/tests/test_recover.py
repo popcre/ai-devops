@@ -81,6 +81,7 @@ class Recover(unittest.TestCase):
             payload(statement="Use password=example-secret for the request."),
             payload(statement="Token " + "a1b2c3d4" * 6 + " must be rejected."),
             payload(statement="Chained a1b2c3d4-e5f6-7890-abcd-ef1234567890-1234567890ab must be rejected."),
+            payload(statement="Suffix dead-beef-cafe-" + "0123456789abcdef" * 3 + " must be rejected."),
             payload(statement="Contact person@example.com for access."),
             payload(statement="Call 212-555-0198 before release."),
             payload(statement="This came from transcripts/session.jsonl."),
@@ -110,6 +111,47 @@ class Recover(unittest.TestCase):
         )
         self.assertEqual(long_result["status"], "settled")
         self.assertTrue(long_result["written"])
+        sub_doc = self.root / "docs" / "decisions" / "2026-07-31-coldlion-erp-canonical.md"
+        sub_doc.write_text(
+            "---\nsummary: ColdLion ERP data is canonical.\nkind: decision\nstatus: current\n"
+            "read-when: Syncing ERP data\n---\n\n# ColdLion ERP data is canonical\n\nBody.\n\n## Source\n\nRef.\n",
+            encoding="utf-8",
+        )
+        sub_result = self._record(
+            scope="coldlion-erp-canonical",
+            kind="decision",
+            title="ColdLion ERP data is canonical",
+            into="docs/decisions/2026-07-31-coldlion-erp-canonical.md#ColdLion ERP data is canonical",
+            body=payload(
+                subject="coldlion erp canonical",
+                statement="ColdLion ERP data is canonical for synced entities.",
+                evidence={"type": "engineering", "pointer": "docs/decisions/2026-07-31-coldlion-erp-canonical.md"},
+            ),
+        )
+        self.assertEqual(sub_result["status"], "settled")
+        sub_text = sub_doc.read_text(encoding="utf-8")
+        self.assertLess(sub_text.index("<!-- kb-decision "), sub_text.index("## Source"))
+        dash_doc = self.root / "docs" / "owner-rulings-test.md"
+        dash_doc.write_text(
+            "---\nsummary: Owner rulings test.\nkind: decision\nstatus: current\n"
+            "read-when: Checking rulings\n---\n\n# Rulings\n\n## 2026-09-28 — customer_status no separate reviewer identity\n\nBody.\n",
+            encoding="utf-8",
+        )
+        dash_result = self._record(
+            scope="customer-status-reviewer-identity",
+            kind="decision",
+            title="2026-09-28 — customer_status no separate reviewer identity",
+            into="docs/owner-rulings-test.md#2026-09-28 — customer_status no separate reviewer identity",
+            body=payload(
+                subject="customer status reviewer",
+                statement="No separate reviewer identity is needed for customer_status.",
+                evidence={"type": "engineering", "pointer": "docs/owner-rulings-test.md"},
+            ),
+        )
+        self.assertEqual(dash_result["status"], "settled")
+        self.assertTrue(dash_result["written"])
+        self._git_add_docs()
+        self.assertTrue(any(r["id"] == sub_result["id"] for r in catalog.load(self.root)))
         for field in ("disposition", "ends_with", "review_by"):
             with self.subTest(field=field), self.assertRaisesRegex(
                     ValueError, "ai-kb note events cannot self-promote"):
