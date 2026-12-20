@@ -43,18 +43,23 @@ def _is_safe_hyphenated_slug(token: str) -> bool:
     return all(len(part) <= 20 for part in parts) and sum(part.isalpha() for part in parts) >= 4
 
 
-def _has_secret(text: str) -> bool:
+def _has_secret(text: str, root: Path | None = None, generated: tuple[str, ...] = ()) -> bool:
     for match in capture.SECRET.finditer(text):
         token = match.group(0)
         if len(token) >= 48 and _is_safe_hyphenated_slug(token) and not _SECRET_KEYWORD_RE.search(token):
-            continue
+            if token in generated:
+                continue
+            if root and token.startswith("docs/") and re.match(r"\.md\b", text[match.end():]):
+                path = root / (token + ".md")
+                if not _linked_inside(root, path) and path.is_file() and path.resolve().is_relative_to(root):
+                    continue
         return True
     return False
 
 
-def _reject(text: str) -> None:
+def _reject(text: str, root: Path | None = None, generated: tuple[str, ...] = ()) -> None:
     phone = any(sum(char.isdigit() for char in match.group()) >= 10 for match in PHONE.finditer(text))
-    if (_has_secret(text) or EMAIL.search(text) or phone or TRANSCRIPT.search(text)
+    if (_has_secret(text, root, generated) or EMAIL.search(text) or phone or TRANSCRIPT.search(text)
             or CHAT_TURN.search(text) or SENSITIVE_LABEL.search(text)
             or tiering.PROMPT_INJECTION_RE.search(text)):
         raise ValueError("unsafe or non-durable input; Stage 8a accepts durable repository facts only")
@@ -265,7 +270,7 @@ def _proof(root: Path, evidence: dict, requested_authority: str | None) -> tuple
         raise ValueError("evidence fields are required outside kb-decision metadata")
     for value in evidence.values():
         if isinstance(value, str):
-            _reject(value)
+            _reject(value, root)
     kind = evidence["type"]
     if kind == "engineering":
         if requested_authority in {"owner", "company"}:
@@ -414,7 +419,9 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
     if not all(isinstance(v, str) and v.strip() for v in (subject, statement)):
         raise ValueError("stdin JSON requires subject and statement")
     text = json.dumps(payload, ensure_ascii=False)
-    _reject(text)
+    _reject(scope)
+    _reject(title)
+    _reject(text, root)
     existing = _all_records(root, project)
     if not into and not create_new:
         candidates = _duplicate_candidates(root, f"{subject} {statement}", existing)
@@ -439,7 +446,7 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
                           ("excludes", excludes), ("exception_to", exception_to)):
         if not isinstance(values, list) or any(not isinstance(v, str) or not v.strip() for v in values):
             raise ValueError(f"{label} must be an array of non-empty strings")
-        _reject(" ".join(values))
+        _reject(" ".join(values), root)
     if not terms or not includes:
         raise ValueError("terms and includes must not be empty")
     if decision_kind == "exception" and not exception_to:
@@ -482,7 +489,7 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
            "supersedes": [supersedes] if supersedes else []}
     meta = "<!-- kb-decision " + json.dumps(row, ensure_ascii=False, separators=(",", ":")) + " -->"
     visible = f"\n{statement.strip()}\n\nEvidence: {source_evidence}\n\n{meta}\n"
-    _reject(visible)
+    _reject(visible, root, (suffix, anchor, rel.removesuffix(".md")))
     candidates = _duplicate_candidates(root, f"{subject} {statement}", existing,
                                        exclude={old["source"]} if old else set())
     if create_new:
