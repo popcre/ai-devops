@@ -119,32 +119,9 @@ def resolve(root, task, hints=(), engine="hybrid", reviewer=False, shared=None, 
                     raise StaleLocalRevisionError("stale local revision")
                 return actual, head, remote
 
-            hybrid_result = hybrid_index.hybrid_resolve(
+            result = hybrid_index.hybrid_resolve(
                 root, task, hints, shared=shared, official_head_fn=verified_head)
-            if hybrid_result.get("mode") == "hybrid":
-                if len(json.dumps(hybrid_result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) <= 6144:
-                    result = hybrid_result
-                else:
-                    result = {**retrieve.incomplete("Hybrid result exceeded the task context budget."),
-                              "mode": "incomplete"}
-            elif hybrid_result.get("mode") in ("direct-fallback", "incomplete"):
-                questions_text = " ".join(hybrid_result.get("questions", [])).casefold()
-                disputed = "disputed" in questions_text or "authority is unresolved" in questions_text
-                if disputed:
-                    result = hybrid_result
-                else:
-                    fallback = _resolve_phase_one(root, task, hints, "direct", False, shared)
-                    if fallback.get("status") == "matched":
-                        result = {**fallback, "mode": "direct-fallback",
-                                  "warning": hybrid_result.get("warning") or
-                                  "Hybrid index unavailable; verified direct lookup used."}
-                        if len(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > 6144:
-                            result = {**retrieve.incomplete("Direct fallback exceeded the task context budget."),
-                                      "mode": "direct-fallback"}
-                    else:
-                        result = fallback
-            else:
-                result = hybrid_result
+            result.pop("query", None)  # Briefs and startup callbacks must not echo private prompts.
     else:
         result = _resolve_phase_one(root, task, hints, engine, False, shared)
     if task_id is None or reviewer:
