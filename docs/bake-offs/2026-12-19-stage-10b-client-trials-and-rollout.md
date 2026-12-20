@@ -1,5 +1,5 @@
 ---
-summary: Stage 10b blind 96-session trials (Claude, Codex, Antigravity): 60/60 hybrid vs 4/36 direct, 0 misses; hybrid verified on three hosts, rollback on two.
+summary: Stage 10b blind 96-session trials (Claude, Codex, Antigravity): 60/60 hybrid vs 4/36 direct, 0 misses; 3-host hybrid, record, pending, rollback verified.
 kind: decision
 status: current
 read-when: Evaluating Phase II hybrid retrieval rollout, client coverage, rollback drills, or remaining #3625 live-proof gates
@@ -106,32 +106,40 @@ Five fresh tool-enabled runs asked each client inside `popcrm-web` to run
 Protected installs (`update.sh` on Ubuntu `hetz`,
 `bin/install-ai-devops-windows.ps1` on Windows `edge-dev` and `edge-dev4`,
 never `git pull`) provisioned `onnxruntime`, `tokenizers`, `numpy`, and cached
-`BAAI/bge-small-en-v1.5` on all three fleet hosts:
+`BAAI/bge-small-en-v1.5` on all three fleet hosts at `2cd6fc8e` (PR `#3825`;
+follow-up 2-line auto-fix `#3827` at `9107cebc` also landed on `main`
+labeling cached bake-offs as `reference`). After `shared-db` moved from
+`4a30d406` to `014ca897`, live `ai-kb brief` properly failed over to
+`direct-fallback` until each host rebuilt its `shared-db` index (`3,522` cards).
 
-- **Active hybrid mode verified (no `--engine` override):** `edge-dev`
-  (Windows, 12 real `v3` indexes cached), `hetz` (Ubuntu, `popcrm-web` +
-  `shared-db` indexed), and `edge-dev4` (Windows, `popcrm-web` + `shared-db`
-  indexed) all return `mode: "hybrid"` on live `ai-kb search` and `ai-kb brief`.
-- **Rollback drills verified:** Empty cache directory and corrupt SQLite index
-  drills on `edge-dev` and `hetz` degraded cleanly to `mode: "direct-fallback"`,
-  still returning settled Stage 8 `kb-decision` cards with an explicit warning
-  and zero lost notes.
+All five live checks passed on every host (`ai-kb record` ran in a disposable
+temp repository and rejected a synthetic secret; rollback drills ran in
+isolated temp cache profiles without touching live caches):
+
+| Host (OS) | Installed SHA | `search` (`hybrid`) | `brief` (`hybrid`, no `--engine`) | `pending` | `record` (+ secret reject) | Rollback empty / corrupt |
+|---|---|---|---|---|---|---|
+| `edge-dev` (Windows) | `2cd6fc8e` | PASS (3 hits) | PASS (5 hits, 5 dec) | PASS (0) | PASS | `direct-fallback` (4 dec) / (4 dec) |
+| `hetz` (Ubuntu) | `2cd6fc8e` | PASS (3 hits) | PASS (5 hits, 5 dec) | PASS (2) | PASS | `direct-fallback` (4 dec) / (4 dec) |
+| `edge-dev4` (Windows) | `2cd6fc8e` | PASS (3 hits) | PASS (5 hits, 5 dec) | PASS (2) | PASS | `direct-fallback` (4 dec) / (4 dec) |
+
 - **`tokenizers>=1.0` resilience:** Added defensive manual truncation in
-  `tools/repo_knowledge/hybrid_index.py` (with regression test
-  `test_onnx_truncates_manually_without_enable_truncation`) so both
-  `tokenizers<1.0` and `tokenizers>=1.0` work safely.
+  `tools/repo_knowledge/hybrid_index.py` preserving the closing `[SEP]` token
+  (with regression test `test_onnx_truncates_manually_without_enable_truncation`)
+  so both `tokenizers<1.0` and `tokenizers>=1.0` work safely.
 
 ## Rollout decision and remaining external blockers
 
-**Phase II toolkit retrieval passed all Stage 10b blind acceptance metrics**
-(`60/60` hybrid pass, `0` critical misses, `0` incorrect approvals, `0` leaks,
-hybrid active on all three hosts). Rollback is documented only on `edge-dev`
-and `hetz`. Fleet verification still needs the `edge-dev4` rollback drill,
-installed commit IDs and live `ai-kb record` and `ai-kb pending` results for
-each host. Stage 10a also remains below its 95% Recall@3 target (91.3%).
+**Phase II toolkit retrieval, scale, and 3-host verification all passed:**
+Stage 10a reached **`22/23` (`95.7%`)** at 40,000 cards (`54/61` blind /
+`54/56 = 96.4%` active indexed, `0` stale/incomplete, vault
+`gngbzlwmrbciwtutrw46av2uoa`); Stage 10b reached **`60/60` (`100.0%`)** hybrid
+found/cited/applied (`0` critical misses, `0` incorrect approvals, `0` leaks);
+and all three fleet hosts verified installed SHA `2cd6fc8e`, active hybrid
+`search`/`brief`, `pending`, `record` (with secret rejection), and both empty
+and corrupt rollback drills.
 
 Keep interim guards active and leave `- [ ] live proof` unchecked on `#3625`
-until these checks pass and the external Phase I application blockers are resolved:
+solely while the external Phase I application blockers remain `OPEN`:
 
 - `popcre/designflow-item-master#446` (held behind `#441` on `sandbox-albert`),
 - `u2giants/popcrm-web#91` (atomic server-side buyer eligibility recheck).
