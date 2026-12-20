@@ -49,6 +49,7 @@ Read the summary; open a document only when it matches your task.
 
 | File | Status | Summary | Read when |
 |---|---|---|---|
+| [docs/chrome-lockout-guard.md](chrome-lockout-guard.md) | current | Why automated Chrome runs can lock a Windows account, the Node preload that prevents it, how to check or remove it, and when to retire it. | A Windows account locks out, event 4625 names chrome.exe, a Node program fails to start because of NODE_OPTIONS, or pw-chrome-seed.cjs turns up |
 | [docs/codex-skills-usage-guide.md](codex-skills-usage-guide.md) | current | Guide to repo-owned Codex skills, how to install them and how to invoke them. | Installing or invoking Codex skills |
 | [docs/deployment.md](deployment.md) | current | Procedure for installing the toolkit onto a host, including live-review statuses and installer behavior. | Installing or updating the toolkit on a machine |
 | [docs/development.md](development.md) | current | How to work on the toolkit itself - prerequisites, testing, CI rules and conventions. | Editing or testing toolkit scripts and docs |

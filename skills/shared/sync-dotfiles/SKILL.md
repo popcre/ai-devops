@@ -44,6 +44,7 @@ defaults, **and the secret/MCP/SSH plumbing** (Phase 2 of
 | Secret plumbing (1Password token file, `mcp.env`), MCP launchers + token-free MCP wiring, SSH aliases, 916-alien key, Codex PATH | repo → machine, **checked every run (step 2)**; installed by the per-OS script when missing | `bin/setup-machine.ps1` (Windows) / `bin/setup-secrets.sh` (Ubuntu) |
 | GLM server (pinned OpenCode, agents, service, `ai-glm` on PATH) | repo → machine, **checked every run (step 2b)** via `ai-glm doctor`; installed/repaired when it fails | `bin/setup-opencode-glm.ps1` (Windows) / `bin/setup-opencode-glm.sh` (Ubuntu) |
 | Standalone ZCode CLI | repo → machine, **checked every run (step 2c)**; installs the pinned build when missing or outdated | `bin/setup-zcode-cli.sh` (Windows Git Bash and Ubuntu) |
+| Chrome account-lockout guard (Windows) | repo → machine, installed by the Windows installer in step 1; verify with `-Check` | `bin/ai-chrome-lockout-guard.ps1` ([why](../../../docs/chrome-lockout-guard.md)) |
 | Dropbox scripts | **retired — not a config source.** Never send anyone there | — |
 
 ## The installed copy is a build output — never edit it
