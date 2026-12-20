@@ -19,6 +19,7 @@ MAX_META_CHARS = 512
 HISTORICAL_STATUSES = frozenset({"done", "stale", "archived", "retired", "superseded", "closed"})
 HISTORICAL_KINDS = frozenset({"archive", "handoff"})
 AUTHORITATIVE_PREFIXES = ("docs/business-rules/", "docs/decisions/")
+REFERENCE_ONLY_PREFIXES = ("docs/bake-offs/", "evals/bakeoffs/", "docs/app-migration-notes/")
 AUTHORITATIVE_KINDS = frozenset({"decision", "policy", "rule"})
 ACTIVE_STATUSES = frozenset({"current", "open", "active", "settled"})
 PROMPT_INJECTION_RE = re.compile(
@@ -81,6 +82,8 @@ def classify_document(rel_path: str, frontmatter: dict[str, str] | None = None) 
     kind = str(fm.get("kind", "")).strip().lower()
     if status in HISTORICAL_STATUSES or kind in HISTORICAL_KINDS:
         return HISTORICAL
+    if low.startswith(REFERENCE_ONLY_PREFIXES):
+        return REFERENCE
     if low.startswith(AUTHORITATIVE_PREFIXES):
         return AUTHORITATIVE
     if kind in AUTHORITATIVE_KINDS and status in ACTIVE_STATUSES:

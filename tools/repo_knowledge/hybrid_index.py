@@ -43,6 +43,10 @@ INDEXABLE_REPOS = frozenset({
 })
 _SHA = re.compile(r"[0-9a-f]{40}\Z")
 _DEMOTED = re.compile(r"(?:^|/)plan[_-]|(?:^|/)docs/plans/|bake-off|bakeoff|migration[-_ ]note", re.I)
+_DEMOTED_PATH = re.compile(
+    r"(?:^|/)plan[_-]|(?:^|/)docs/plans/|(?:^|/)docs/bake-offs/|(?:^|/)evals/bakeoffs/|(?:^|/)docs/app-migration-notes/|(?:^|/)skills/|(?:^|/)templates/",
+    re.I,
+)
 _VERIFIED_CACHE_MAX = 16
 _VERIFIED_CACHE: OrderedDict[str, tuple] = OrderedDict()
 _SECURED_DIRS: set[tuple[str, int, int]] = set()
@@ -459,7 +463,9 @@ def load_offline_embedder(model_id: str = MODEL_ID, model_dir: Path | None = Non
 
                 def embed(self, texts):
                     enc = tokenizer.encode_batch(texts)
-                    rows = [(item.ids[:MAX_TOKENS], item.attention_mask[:MAX_TOKENS]) for item in enc]
+                    def _trunc(seq):
+                        return seq if len(seq) <= MAX_TOKENS else list(seq[:MAX_TOKENS - 1]) + [seq[-1]]
+                    rows = [(_trunc(item.ids), _trunc(item.attention_mask)) for item in enc]
                     width = max((len(r_ids) for r_ids, _ in rows), default=0)
                     ids = np.zeros((len(rows), width), dtype=np.int64)
                     mask = np.zeros_like(ids)
@@ -1074,21 +1080,24 @@ def _rank(root: Path, project: str, head: str, remote: str, query: str, top_k: i
         if not score:
             continue
         decision_ids = json.loads(ids)
-        if tier == tiering.AUTHORITATIVE or decision_ids:
+        is_demoted_path = bool(_DEMOTED_PATH.search(path)) and not decision_ids
+        if is_demoted_path:
+            score *= DEMOTED_REFERENCE_MULTIPLIER
+        elif tier == tiering.AUTHORITATIVE or decision_ids:
             score *= AUTHORITATIVE_BOOST
-        if tier == tiering.REFERENCE and _DEMOTED.search(f"{path} {title} {section}"):
+        elif tier == tiering.REFERENCE and _DEMOTED.search(f"{path} {title} {section}"):
             score *= DEMOTED_REFERENCE_MULTIPLIER
         candidates.append({"card_id": cid, "repo": repo, "rel_path": path, "anchor": anchor,
                            "title": title, "section": section, "tier": tier, "kind": kind,
                            "status": status, "kb_decision_ids": decision_ids, "digest": digest,
-                           "source_link": link, "_score": score})
+                           "source_link": link, "_score": score, "_demoted_path": is_demoted_path})
     candidates.sort(key=lambda h: (-h["_score"], h["rel_path"], h["anchor"]))
     dedup, sources, seen_ref_paths = [], set(), set()
     for hit in candidates:
         source = (hit["rel_path"].casefold(), hit["anchor"].casefold())
         if source in sources:
             continue
-        is_plain_ref = hit["tier"] != tiering.AUTHORITATIVE and not hit["kb_decision_ids"]
+        is_plain_ref = hit["_demoted_path"] or (hit["tier"] != tiering.AUTHORITATIVE and not hit["kb_decision_ids"])
         path_key = hit["rel_path"].casefold()
         if is_plain_ref and path_key in seen_ref_paths:
             continue

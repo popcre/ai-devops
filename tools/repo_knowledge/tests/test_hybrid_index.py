@@ -325,7 +325,10 @@ read-when: Decision checks
         folder.mkdir()
         (folder / "model.onnx").touch()
         (folder / "tokenizer.json").touch()
-        enc_item = types.SimpleNamespace(ids=list(range(600)), attention_mask=[1] * 600)
+        enc_item = types.SimpleNamespace(
+            ids=[101] + list(range(1000, 1598)) + [102],
+            attention_mask=[1] * 600,
+        )
         tokenizer = types.SimpleNamespace(encode_batch=lambda texts: [enc_item for _ in texts])
         tokenizers = types.SimpleNamespace(
             Tokenizer=types.SimpleNamespace(from_file=lambda _path: tokenizer)
@@ -340,6 +343,8 @@ read-when: Decision checks
         def fake_run(_outputs, feed):
             self.assertEqual((1, 512), feed["input_ids"].shape)
             self.assertEqual((1, 512), feed["attention_mask"].shape)
+            self.assertEqual(101, int(feed["input_ids"][0, 0]))
+            self.assertEqual(102, int(feed["input_ids"][0, -1]))
             return [np.ones((1, 512, hybrid.EMBED_DIM), dtype=np.float32)]
 
         session.run.side_effect = fake_run
@@ -351,6 +356,35 @@ read-when: Decision checks
         self.assertEqual((1, hybrid.EMBED_DIM), vectors.shape)
         self.assertEqual(np.float32, vectors.dtype)
         self.assertTrue(np.allclose(np.linalg.norm(vectors, axis=1), 1.0, atol=1e-4))
+
+    def test_bakeoff_decision_frontmatter_is_demoted_below_guide(self):
+        root = self.make_repo(docs={
+            "docs/guide.md": (
+                "---\nsummary: Active guide.\nkind: living\nstatus: current\nread-when: Lookup\n---\n"
+                "# Cobalt routing\n\nCobalt routing policy guide.\n"
+            ),
+            "docs/bake-offs/2026-bake-off.md": (
+                "---\nsummary: Bake-off record.\nkind: decision\nstatus: current\nread-when: History\n---\n"
+                "# Cobalt routing\n\nCobalt routing policy guide.\n"
+            ),
+        })
+        self.build(root)
+        # Even if an older v3 partition cached the bake-off as authoritative, _rank still demotes it.
+        head = self.head_fn(root, "ai-devops")[1]
+        part = hybrid.partition_dir("ai-devops", head)
+        with closing(__import__("sqlite3").connect(part / "index.sqlite")) as db:
+            db.execute("UPDATE cards_meta SET tier='authoritative' WHERE rel_path='docs/bake-offs/2026-bake-off.md'")
+            db.commit()
+        manifest = json.loads((part / "manifest.json").read_text(encoding="utf-8"))
+        manifest["sqlite_sha256"] = hybrid._sha_file(part / "index.sqlite")
+        (part / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        hybrid._VERIFIED_CACHE.pop(str(part), None)
+        result = hybrid.search_repo(root, "cobalt routing policy guide", top_k=5,
+                                    embedder=FakeEmbedder(), official_head_fn=self.head_fn)
+        paths = [h["rel_path"] for h in result["hits"]]
+        self.assertIn("docs/guide.md", paths)
+        self.assertIn("docs/bake-offs/2026-bake-off.md", paths)
+        self.assertLess(paths.index("docs/guide.md"), paths.index("docs/bake-offs/2026-bake-off.md"))
 
     def test_bounded_batches(self):
         root = self.make_repo(docs={f"docs/{i}.md": "# Guide\n\nEvidence"
