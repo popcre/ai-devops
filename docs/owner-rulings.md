@@ -22,6 +22,12 @@ Current rule: no human approval is ever requested; assigned AI reviewers gate
 technical actions through an explicit exact-input APPROVE; AI performs every
 manual step itself; only business-meaning questions go to Albert.
 
+Never ask a human to approve technical steps; AI performs manual steps and asks Albert only business-meaning questions.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.no-human-approval-2026-09-28-no-human-approval","kind":"rule","scope":"no-human-approval","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-09-28--no-human-approval","terms":["human approval","no manual steps"],"bindings":["docs/owner-rulings.md"],"includes":["Never ask a human to approve technical steps; AI performs manual steps and asks Albert only business-meaning questions."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-09-28 — no separate production reviewer identity (popcre/shared-db#3656)
 
 Verbatim: "i don't need an independent production reviewer. remove that
@@ -30,6 +36,12 @@ requirement"
 Current rule: shared-db manual production recovery needs no separately
 registered reviewer identity; the allocator-assigned exact-head APPROVE and
 every other evidence gate still apply.
+
+Shared-db production recovery requires no separately registered reviewer identity.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.no-separate-prod-reviewer-2026-09-28-no-separate-production-reviewer-identity-popcre-shared-db","kind":"rule","scope":"no-separate-prod-reviewer","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-09-28--no-separate-production-reviewer-identity-popcreshared-db3656","terms":["production reviewer identity"],"bindings":["docs/owner-rulings.md"],"includes":["Shared-db production recovery requires no separately registered reviewer identity."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
 
 ## 2026-10-02 — AI may launch the shared-db promotion workflow
 
@@ -40,6 +52,12 @@ automatic migration promotion workflow for an approved, merged change after
 `ai-task-gates check --before shared-db-promotion` passes. It authorizes no
 manual production command, other repository, or bypass of the workflow's
 checks.
+
+AI sessions may launch the merged-preview run of the shared-db automatic migration promotion workflow after gate checks.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.ai-launch-shared-db-promotion-2026-10-02-ai-may-launch-the-shared-db-promotion-workflow","kind":"rule","scope":"ai-launch-shared-db-promotion","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-10-02--ai-may-launch-the-shared-db-promotion-workflow","terms":["shared-db promotion","automatic migration"],"bindings":["docs/owner-rulings.md"],"includes":["AI sessions may launch the merged-preview run of the shared-db automatic migration promotion workflow after gate checks."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
 
 ## 2026-10-13 — discretionary review is shared-db-only (popcre/ai-devops#1714)
 
@@ -56,6 +74,12 @@ Current rule: no assigned AI reviewer APPROVE is required for a database
 write. Every other gate stays: task declaration, class escalation,
 protected-class seals, target identity proof, claim rules, and live proof.
 `ai-task-gates check --before database` opens without `--reviewer-approval`.
+
+Database writes require no second AI APPROVE verdict; identity, target, claim and live-proof gates still apply.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.db-writes-skip-second-ai-2026-10-14-database-writes-skip-the-second-ai","kind":"rule","scope":"db-writes-skip-second-ai","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-10-14--database-writes-skip-the-second-ai","terms":["database write approval","second AI"],"bindings":["docs/owner-rulings.md"],"includes":["Database writes require no second AI APPROVE verdict; identity, target, claim and live-proof gates still apply."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
 
 ## 2026-10-15 — review is required only in popcre/shared-db
 
@@ -80,6 +104,12 @@ in the background; the explicit `--timeout-minutes` flag is optional. This
 supersedes the #1183 child 3 requirement that every `ai-pr-wait` call name an
 explicit deadline. A lone `sleep` is legitimate; sleep-in-a-loop shapes are
 refused by the pr-poll-guard hook, not by a blanket permission deny (#1962).
+
+bin/ai-pr-wait defaults to a 60-minute deadline in the background; add no new wait tooling.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.ai-pr-wait-60m-default-2026-10-21-ai-pr-wait-defaults-to-60-minutes-no-new-wait-tooling","kind":"rule","scope":"ai-pr-wait-60m-default","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-10-21--ai-pr-wait-defaults-to-60-minutes-no-new-wait-tooling","terms":["ai-pr-wait","wait tooling","60 minutes"],"bindings":["docs/owner-rulings.md"],"includes":["bin/ai-pr-wait defaults to a 60-minute deadline in the background; add no new wait tooling."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
 
 ## 2026-10-21 — reviewed install authorized for the edge-dev repair release
 
@@ -135,6 +165,12 @@ leave it. The AI provider processing the session and the private backups of its
 transcript do not count as publication; redact the backups too. Published
 values still rotate.
 
+Credentials exposed only on this computer are redacted in place and never rotated; published credentials rotate.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.local-credential-redact-only-2026-11-02-on-machine-exposure-is-never-a-rotation","kind":"rule","scope":"local-credential-redact-only","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-11-02--on-machine-exposure-is-never-a-rotation","terms":["credential exposure","redact not rotate"],"bindings":["docs/owner-rulings.md"],"includes":["Credentials exposed only on this computer are redacted in place and never rotated; published credentials rotate."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-10-29 — reviewer system rebuilt simply, four reviewers
 
 Verbatim, from Albert's chat: "rebuild it simply, but with 4 reviewers, not
@@ -160,6 +196,12 @@ is removed per the REVISION section of `plan_simple-reviewer-rebuild.md`.
 Production keeps owner authorization only. This supersedes earlier rulings
 that require an exact-head APPROVE.
 
+AI review is advisory only and never blocks a merge; findings become review-finding issues.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.review-advisory-never-gate-2026-10-29-afternoon-review-is-advisory-never-a-gate","kind":"rule","scope":"review-advisory-never-gate","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-10-29-afternoon--review-is-advisory-never-a-gate","terms":["advisory review","never blocks merge"],"bindings":["docs/owner-rulings.md"],"includes":["AI review is advisory only and never blocks a merge; findings become review-finding issues."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-10-29 (evening) — production promotion is automatic, never the owner's
 
 Verbatim, from Albert's chat: "the owner (me) is non-technical and not
@@ -171,6 +213,12 @@ Current rule:
 - An AI agent promotes merged shared-db changes to production automatically once the preview rehearsal and tests pass and the advisory review has no open real findings (any `review-finding` issue on that change is resolved).
 - This is the only point where a review result is checked. Merging still never waits.
 
+AI automatically promotes merged shared-db changes to production once preview rehearsal, tests and review-finding checks pass.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.auto-prod-promotion-2026-10-29-evening-production-promotion-is-automatic-never-the-owne","kind":"rule","scope":"auto-prod-promotion","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-10-29-evening--production-promotion-is-automatic-never-the-owners","terms":["automatic promotion","production promotion"],"bindings":["docs/owner-rulings.md"],"includes":["AI automatically promotes merged shared-db changes to production once preview rehearsal, tests and review-finding checks pass."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-11-20 — a closed review finding never holds production
 
 Verbatim, from Albert's chat: "nothing should be allowed to hold other work
@@ -179,6 +227,12 @@ back for 20 hours."
 Current rule:
 - Only an open `review-finding` issue holds a change out of production. Closing it, for any reason, releases promotion at once.
 - The former 24-hour hold after a "not planned" close is removed (popcre/shared-db#6909). It had stopped every later migration behind one closed finding.
+
+Only an open review-finding issue holds promotion; closing it releases promotion immediately with no 24-hour wait.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.closed-finding-no-hold-2026-11-20-a-closed-review-finding-never-holds-production","kind":"rule","scope":"closed-finding-no-hold","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-11-20--a-closed-review-finding-never-holds-production","terms":["closed review finding","24 hour hold"],"bindings":["docs/owner-rulings.md"],"includes":["Only an open review-finding issue holds promotion; closing it releases promotion immediately with no 24-hour wait."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
 
 ## 2026-10-29 (night) — freeze off; reviewers preferred, never required
 
@@ -194,6 +248,12 @@ Current rule (issue #2041):
   infrastructure. Test checks and non-review production safety gates stay.
 - This supersedes every earlier ruling that required an exact-head APPROVE.
 
+Reviewers are preferred but never required to merge, deploy, install or touch infrastructure.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.freeze-off-reviewers-preferred-2026-10-29-night-freeze-off-reviewers-preferred-never-required","kind":"rule","scope":"freeze-off-reviewers-preferred","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-10-29-night--freeze-off-reviewers-preferred-never-required","terms":["reviewers preferred","not required"],"bindings":["docs/owner-rulings.md"],"includes":["Reviewers are preferred but never required to merge, deploy, install or touch infrastructure."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-10-30 — lean required checks (issue #2172)
 
 Verbatim, Albert's chat: "can we bypass/eliminate some or all of the automatic
@@ -208,6 +268,12 @@ Current rule:
 - A required check that hangs or flakes is dropped from the required set at
   once, then repaired.
 - Curated Master Data loads may cover any number of licensors in one change.
+
+Only checks preventing production-data damage or credential leaks may block a merge; multi-licensor Master Data loads are allowed.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.lean-required-checks-2026-10-30-lean-required-checks-issue-2172","kind":"rule","scope":"lean-required-checks","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-10-30--lean-required-checks-issue-2172","terms":["lean required checks","merge blocking checks","one licensor"],"bindings":["docs/owner-rulings.md"],"includes":["Only checks preventing production-data damage or credential leaks may block a merge; multi-licensor Master Data loads are allowed."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
 
 ## 2026-10-31 — Entire Gates stays connected, advisory only
 
@@ -233,6 +299,12 @@ work (the owner-authorization route, carrying Albert's quoted authorization,
 applies as for backend). The closed qualified-Linux source-release lane is no
 longer required for these three repositories.
 
+DesignFlow sandbox releases may deploy from any authorized working machine via sandbox-albert.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.dflow-sandbox-any-host-2026-11-03-designflow-sandbox-releases-are-not-confined-to-one-compute","kind":"rule","scope":"dflow-sandbox-any-host","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-11-03--designflow-sandbox-releases-are-not-confined-to-one-computer","terms":["designflow sandbox","release confinement"],"bindings":["docs/owner-rulings.md"],"includes":["DesignFlow sandbox releases may deploy from any authorized working machine via sandbox-albert."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-11-03 — Oracle keeps the recall-ai meeting recorder
 
 Verbatim, from Albert's chat: "Oracle still needs the meeting recorder" — said
@@ -242,6 +314,12 @@ Linux.
 Current rule: recall-ai stays retired from the machine-wide catalog, but the
 Oracle project's own tracked `.mcp.json` entry is authorized on every machine.
 The Linux remote launcher allows its `op://` reference (#2324).
+
+recall-ai stays retired globally but remains authorized inside Oracle project configuration.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.oracle-keeps-recall-ai-2026-11-03-oracle-keeps-the-recall-ai-meeting-recorder","kind":"rule","scope":"oracle-keeps-recall-ai","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-11-03--oracle-keeps-the-recall-ai-meeting-recorder","terms":["recall-ai","meeting recorder","oracle"],"bindings":["docs/owner-rulings.md"],"includes":["recall-ai stays retired globally but remains authorized inside Oracle project configuration."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
 
 ## 2026-11-17 — Sol reasoning default; lead-and-helper plans
 
@@ -259,6 +337,12 @@ gpt-6.1 low + Luna high". Plans mark steps `lead-only` or `helper-ok` and
 never name a model; the pairs live in
 `templates/system/model-tier-delegation.md`.
 
+Latest Sol defaults to low reasoning (medium allowed); plans mark steps lead-only or helper-ok.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.sol-default-low-lead-helper-2026-11-17-sol-reasoning-default-lead-and-helper-plans","kind":"rule","scope":"sol-default-low-lead-helper","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-11-17--sol-reasoning-default-lead-and-helper-plans","terms":["sol reasoning default","lead-only","helper-ok"],"bindings":["docs/owner-rulings.md"],"includes":["Latest Sol defaults to low reasoning (medium allowed); plans mark steps lead-only or helper-ok."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-11-22 — DesignFlow: AI merges once GATEKEEPER.md rules are met
 
 Albert, in chat: "we're no longer waiting for uma to merge. as long as you
@@ -269,6 +353,12 @@ the six `popcre/designflow-*` repos. The AI may merge `sandbox-albert` →
 evidenced on the PR. Still binding: Uma's prior approval for any change in the
 `designflow` database area; PROD data changes rehearsed on DEV and agreed with
 a second AI reviewer. Supersedes the 2026-10-26 "develop PR simply stays open".
+
+AI merges DesignFlow PRs to develop and main once GATEKEEPER.md rules are satisfied and evidenced on the PR.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.dflow-gatekeeper-ai-merge-2026-11-22-designflow-ai-merges-once-gatekeeper-md-rules-are-met","kind":"rule","scope":"dflow-gatekeeper-ai-merge","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-11-22--designflow-ai-merges-once-gatekeepermd-rules-are-met","terms":["designflow merge","GATEKEEPER.md","Uma"],"bindings":["docs/owner-rulings.md"],"includes":["AI merges DesignFlow PRs to develop and main once GATEKEEPER.md rules are satisfied and evidenced on the PR."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
 
 ## 2026-11-23 — Muse caching on by default
 
@@ -289,6 +379,12 @@ runners"
 Current rule: CI runs only on the self-hosted runners edge-runn-envy,
 edge-runn-xps and edge-dev3, plus GitHub-hosted runners. The open
 Blacksmith-versus-WarpBuild cost choice is settled: neither is used.
+
+CI runs only on POP self-hosted runners and GitHub-hosted runners; neither Blacksmith nor WarpBuild is used.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.no-blacksmith-or-warpbuild-2026-11-24-no-blacksmith-or-warpbuild","kind":"rule","scope":"no-blacksmith-or-warpbuild","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-11-24--no-blacksmith-or-warpbuild","terms":["Blacksmith","WarpBuild","CI runners"],"bindings":["docs/owner-rulings.md"],"includes":["CI runs only on POP self-hosted runners and GitHub-hosted runners; neither Blacksmith nor WarpBuild is used."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
 
 ## 2026-12-07 — Codex gpt-6.2-astra (light) for all reviews
 
@@ -345,6 +441,12 @@ Current rule:
   as follow-up issues, pass the prior report on re-review, and stop and report
   after two rounds without APPROVE (global instructions).
 
+Report all findings in one pass, fix only Blocking findings with minimal code, and stop after two rounds without APPROVE.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.review-rounds-smallest-fix-review-rounds-one-complete-pass-smallest-fix-2026-12-07","kind":"rule","scope":"review-rounds-smallest-fix","authority":"application","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#review-rounds-one-complete-pass-smallest-fix-2026-12-07","terms":["review rounds","Blocking findings","smallest fix"],"bindings":["docs/owner-rulings.md"],"includes":["Report all findings in one pass, fix only Blocking findings with minimal code, and stop after two rounds without APPROVE."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-12-08 — Direct DeepSeek account retired
 
 Verbatim, from Albert's chat (relayed by the coordinating session): "deprecate
@@ -360,6 +462,12 @@ unused. `ai-deepseek-agent` modes that needed the direct account (`--review`,
 `--governed-verdict`, `--system`, `--repo-tools`, `balance`) are retired;
 implementation runs use `ai-second-opinion deepseek implement`. Setup checks the
 OpenRouter route and treats a failure as a warning.
+
+All DeepSeek calls route through OpenRouter using the live cheapest provider (:floor); the direct account is retired.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.direct-deepseek-retired-2026-12-08-direct-deepseek-account-retired","kind":"rule","scope":"direct-deepseek-retired","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-12-08--direct-deepseek-account-retired","terms":["DeepSeek retired","OpenRouter floor"],"bindings":["docs/owner-rulings.md"],"includes":["All DeepSeek calls route through OpenRouter using the live cheapest provider (:floor); the direct account is retired."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
 
 ## 2026-12-08 — Five reviewers only; Qwen dropped
 
@@ -406,6 +514,12 @@ evaluation directory or `evals/bakeoffs/`. Record inputs, expected answers,
 settings, results, and decisions. Put sensitive source material and raw outputs
 in approved private storage and record only safe evidence in the repository.
 
+Every repository records model and tool comparisons in its evaluation directory or evals/bakeoffs/.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.bakeoff-evidence-every-repo-2026-12-10-bake-off-evidence-in-every-repository","kind":"rule","scope":"bakeoff-evidence-every-repo","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-12-10--bake-off-evidence-in-every-repository","terms":["bake-off evidence","evals/bakeoffs"],"bindings":["docs/owner-rulings.md"],"includes":["Every repository records model and tool comparisons in its evaluation directory or evals/bakeoffs/."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-12-11 — Luna/Terra high–max reasoning; Neon High Codex handoff & non-blocking third opinion
 
 Verbatim, from Albert's chat: "unblock high and extra-high/max reasoning for Luna and Terra. update the Codex handoff skill to make sure Neon High gives it clear, concrete steps and verifies the result. If the executor instead needs to handle looser coding work on its own, let it use GPT-6.2-Sol at low reasoning. make sure this is all in the Skill. If Neon wants/needs a third opinion, it can ask-glm 5.4 high. but if GLM gets stuck or very slow, drop it or replace it with Muse Spark 1.3 contributor, DON'T let a reviewer bgog down or stop work."
@@ -436,6 +550,12 @@ Current rule:
   execution block are the default for all future Antigravity sessions via
   `templates/system/global-overrides/antigravity.append` and
   `templates/system/AGENTS-global-antigravity.md`.
+
+Astra models are blocked for helper and execution work and reserved strictly for read-only reviews and second opinions.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.luna-terra-high-astra-blocked-2026-12-11-follow-up-block-astra-for-helper-execution-make-neon-hig","kind":"rule","scope":"luna-terra-high-astra-blocked","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-12-11-follow-up--block-astra-for-helperexecution-make-neon-high-default-in-antigravity","terms":["Astra blocked","helper execution","Luna high"],"bindings":["docs/owner-rulings.md"],"includes":["Astra models are blocked for helper and execution work and reserved strictly for read-only reviews and second opinions."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
 
 ## 2026-12-12 — Muse reviewer mothballed
 
@@ -506,6 +626,12 @@ direct API access, and never report exhausted direct credit as a problem.
 When a step is slow or times out on Straitly, fix the step (its time limit,
 its route handling) to work on Straitly.
 
+OpenAI and Anthropic calls go direct until period credit runs out, then fall back to Straitly; exhausted direct credit is normal.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.ai-credit-straitly-fallback-2026-12-11-ai-calls-direct-credit-first-then-straitly","kind":"rule","scope":"ai-credit-straitly-fallback","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-12-11--ai-calls-direct-credit-first-then-straitly","terms":["Straitly fallback","direct credit exhausted","Haiku Batch"],"bindings":["docs/owner-rulings.md"],"includes":["OpenAI and Anthropic calls go direct until period credit runs out, then fall back to Straitly; exhausted direct credit is normal."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-12-18 — Default Codex reviewer updated to gpt-6.3-astra; Muse fail-closed
 
 The default Codex reviewer and second-opinion model is `gpt-6.3-astra` at
@@ -521,6 +647,12 @@ fail closed with exit 3. `store-key` and local session inspection and cleanup
 remain available for installer compatibility. Revival removes the mothball
 entry after restoring the Muse capability.
 
+Default Codex reviewer model is gpt-6.3-astra at medium effort; four active reviewers are Codex, GLM, Antigravity and DeepSeek.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.codex-reviewer-63-astra-2026-12-18-default-codex-reviewer-updated-to-gpt-6-3-astra-muse-fail","kind":"rule","scope":"codex-reviewer-63-astra","authority":"application","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-12-18--default-codex-reviewer-updated-to-gpt-63-astra-muse-fail-closed","terms":["gpt-6.3-astra","default Codex reviewer","four active reviewers"],"bindings":["docs/owner-rulings.md"],"includes":["Default Codex reviewer model is gpt-6.3-astra at medium effort; four active reviewers are Codex, GLM, Antigravity and DeepSeek."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-12-18 — Antigravity Codex helper safeguards (skip quick setup, one-timeout fallback)
 
 Verbatim, from Albert's chat: "1) update the standing Antigravity rules with those two safeguards" (approving: quick setup tasks run directly instead of calling Codex, and any helper that times out once immediately falls back to direct execution).
@@ -530,6 +662,12 @@ Current rule:
 - If a Codex helper times out or fails to make progress once on a step, immediately stop retrying the helper and fall back to direct execution; never chain repeated helper timeouts on the same step.
 - Recorded in `templates/system/global-overrides/antigravity.append` and rendered into `templates/system/AGENTS-global-antigravity.md`.
 
+Short single-host setup tasks run directly and any Codex helper that times out once falls back immediately to direct execution.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.antigravity-codex-safeguards-2026-12-18-antigravity-codex-helper-safeguards-skip-quick-setup-one","kind":"rule","scope":"antigravity-codex-safeguards","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-12-18--antigravity-codex-helper-safeguards-skip-quick-setup-one-timeout-fallback","terms":["quick setup skip Codex","one-timeout fallback"],"bindings":["docs/owner-rulings.md"],"includes":["Short single-host setup tasks run directly and any Codex helper that times out once falls back immediately to direct execution."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->
+
 ## 2026-12-18 — Remove Dec 12/13 Orchestrator Codex rule; Orchestrator uses Antigravity settings
 
 Verbatim, from Albert's chat: "remove that December 13 rule so Orchestrator mode uses the Antigravity settings"
@@ -538,3 +676,9 @@ Current rule (supersedes the 2026-12-12 / PR #3494 Orchestrator Codex guardrail)
 - When Antigravity's built-in plan-and-execute (Orchestrator) mode is active, let the execution model configured in Antigravity's Orchestrator settings (for example, Hydrogen or whatever Antigravity is set to) execute the plan directly rather than forcing work through Codex.
 - Codex helpers (`codex-handoff` / `ai-codex-exec`) apply only outside Orchestrator mode (standard single-model sessions) or when explicitly requested, subject to the 2026-12-18 quick-setup and one-timeout fallback safeguards.
 - Recorded in `templates/system/global-overrides/antigravity.append` and rendered into `templates/system/AGENTS-global-antigravity.md`.
+
+When Antigravity Orchestrator mode is active, use the configured Antigravity execution model instead of forcing Codex.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.orchestrator-uses-agy-settings-2026-12-18-remove-dec-12-13-orchestrator-codex-rule-orchestrator-uses","kind":"rule","scope":"orchestrator-uses-agy-settings","authority":"owner","date":"2026-12-19","status":"settled","source":"docs/owner-rulings.md#2026-12-18--remove-dec-1213-orchestrator-codex-rule-orchestrator-uses-antigravity-settings","terms":["Orchestrator mode","Antigravity settings"],"bindings":["docs/owner-rulings.md"],"includes":["When Antigravity Orchestrator mode is active, use the configured Antigravity execution model instead of forcing Codex."],"excludes":["Superseded older owner rulings remain only as history."],"exception_to":[],"supersedes":[]} -->

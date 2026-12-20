@@ -39,6 +39,30 @@ Do not change because:
 Committing real `.env` files would leak machine-specific config and risk secrets;
 having scripts read from the repo would make `update.sh` overwrite local tuning.
 
+edge-dev4 runner status uses the shared Git note refs/runner-status/edge-dev4 instead of per-repo variables.
+
+Evidence: plan_heartbeat-shared-note.md
+
+<!-- kb-decision {"id":"ai-devops.runner-heartbeat-shared-note-shared-runner-heartbeat-note","kind":"incident","scope":"runner-heartbeat-shared-note","authority":"application","date":"2026-12-19","status":"settled","source":"docs/design-decisions.md#config-lives-in-etc-not-in-the-repo","terms":["edge-dev4 heartbeat","refs/runner-status/edge-dev4"],"bindings":["plan_heartbeat-shared-note.md"],"includes":["edge-dev4 runner status uses the shared Git note refs/runner-status/edge-dev4 instead of per-repo variables."],"excludes":["Do not bypass fail-closed checks or compare Windows paths as raw strings."],"exception_to":[],"supersedes":[]} -->
+
+Always compare file-system paths with ai_same_path from tools/lib/path-identity.sh instead of raw string equality on Windows Git Bash.
+
+Evidence: tools/lib/path-identity.sh
+
+<!-- kb-decision {"id":"ai-devops.path-identity-git-bash-git-bash-path-identity-helper","kind":"incident","scope":"path-identity-git-bash","authority":"application","date":"2026-12-19","status":"settled","source":"docs/design-decisions.md#config-lives-in-etc-not-in-the-repo","terms":["ai_same_path","path-identity.sh","Git Bash paths"],"bindings":["tools/lib/path-identity.sh"],"includes":["Always compare file-system paths with ai_same_path from tools/lib/path-identity.sh instead of raw string equality on Windows Git Bash."],"excludes":["Do not bypass fail-closed checks or compare Windows paths as raw strings."],"exception_to":[],"supersedes":[]} -->
+
+tools/repo_knowledge/boundary.py recognizes Git ucrt64 layout while keeping Bash confined inside the Git installation and failing closed for unknown layouts.
+
+Evidence: tools/repo_knowledge/boundary.py
+
+<!-- kb-decision {"id":"ai-devops.boundary-ucrt64-layout-windows-git-ucrt64-boundary-layout","kind":"incident","scope":"boundary-ucrt64-layout","authority":"application","date":"2026-12-19","status":"settled","source":"docs/design-decisions.md#config-lives-in-etc-not-in-the-repo","terms":["ucrt64","boundary.py","Windows Git Bash"],"bindings":["tools/repo_knowledge/boundary.py"],"includes":["tools/repo_knowledge/boundary.py recognizes Git ucrt64 layout while keeping Bash confined inside the Git installation and failing closed for unknown layouts."],"excludes":["Do not bypass fail-closed checks or compare Windows paths as raw strings."],"exception_to":[],"supersedes":[]} -->
+
+ai-kb brief defaults to local hybrid search with --engine direct rollback and keeps --reviewer strictly on direct lookup.
+
+Evidence: tools/repo_knowledge/context.py
+
+<!-- kb-decision {"id":"ai-devops.ai-kb-hybrid-default-rollback-ai-kb-hybrid-default-with-direct-rollback","kind":"incident","scope":"ai-kb-hybrid-default-rollback","authority":"application","date":"2026-12-19","status":"settled","source":"docs/design-decisions.md#config-lives-in-etc-not-in-the-repo","terms":["ai-kb brief","hybrid default","direct rollback"],"bindings":["tools/repo_knowledge/context.py"],"includes":["ai-kb brief defaults to local hybrid search with --engine direct rollback and keeps --reviewer strictly on direct lookup."],"excludes":["Do not bypass fail-closed checks or compare Windows paths as raw strings."],"exception_to":[],"supersedes":[]} -->
+
 ## Model CLI flags are configurable, not hard-coded
 
 Looks like:
