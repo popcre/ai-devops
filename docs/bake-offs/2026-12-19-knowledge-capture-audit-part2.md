@@ -7,7 +7,7 @@ read-when: Planning or reviewing Stage 8d capture reminders, pre-compaction hook
 
 # Remaining knowledge capture audit (Part 2)
 
-Completes the [capture audit](../../plan_repository-knowledge.md#capture-audit)
+Reports partial results for the [capture audit](../../plan_repository-knowledge.md#capture-audit)
 required before Stage 8d (issue `#3625`), following
 [Part 1](2026-12-18-knowledge-capture-audit.md) (390 discoveries from 31
 edge-dev4 sessions).
@@ -19,7 +19,7 @@ classifier, Stage 8d needed measurements on fresh sessions across multiple
 computers for:
 
 1. whether saved knowledge is later found and applied;
-2. how the recording agent's own placement compares against simple
+2. how the recording agent's own lifetime label compares against simple
    deterministic rules, an independent LLM (`deepseek-flash`), and TypeSafe Jev
    (`jev-1.13.0`, public-only policy) on real notes run twice;
 3. duplicate rate, false retention, candidates per day, and real review and
@@ -48,7 +48,7 @@ Candidates were named by `plan_repository-knowledge.md` (lines 339–343).
 
 | Labeler | Exact ID / route | Runs |
 |---|---|---|
-| `recording_agent` | Placement inferred from session note destination (`guide_or_decision` -> `lasting`, `handoff`/`issue_or_pr` -> `temporary`, else `chat_only`) | 2 deterministic |
+| `placement_proxy` | Placement inferred from session note destination (`guide_or_decision` -> `lasting`, `handoff`/`issue_or_pr` -> `temporary`, else `chat_only`) | 2 deterministic |
 | `simple_rules` | Local Python intake-rule lexical/topic heuristic (`audit_part2_core.py`) | 2 deterministic |
 | `deepseek-flash` | DeepSeek V4.1 Flash via `bin/ai-deepseek-agent` (OpenRouter `:floor`), 10 fresh 20-item batches per run | 2 independent |
 | `jev-1.13.0` | TypeSafe System One (`https://api.typesafe.ai/v1/systemone`) via `tools/lib/jev-client.sh`, `public_repository_only: true`, `max_calls_per_run: 200`, `rate_interval_seconds: 0.2` | 2 separate invocations |
@@ -61,7 +61,7 @@ retention (`FP / predicted_lasting`).
 
 | Labeler | Accuracy (`n=45`) | κ vs Lead | Run 1 vs 2 (`n=200`) | Lasting P / R | False retention | Errors / abstains | Latency (p50 / total) | Cost / 1,000 notes |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
-| `recording_agent` | 21/45 (46.7%) | -0.003 | 100.0% (κ=1.000) | 0.0% / 0.0% | 100.0% (2/2) | 0 / 0 | <0.1 ms / 0.03 s | $0 (local) |
+| `placement_proxy` | 21/45 (46.7%) | -0.003 | 100.0% (κ=1.000) | 0.0% / 0.0% | 100.0% (2/2) | 0 / 0 | <0.1 ms / 0.03 s | $0 (local) |
 | `simple_rules` | 29/45 (64.4%) | 0.477 | 100.0% (κ=1.000) | 37.5% / 100.0% | 62.5% (10/16) | 0 / 0 | <0.2 ms / 0.03 s | $0 (local) |
 | `jev-1.13.0` (R1 / R2) | 32/45 (71.1%) | 0.545 | 97.5% (κ=0.958) | 71.4% / 83.3% | 28.6% (2/7) | 0 / 0 | 732 ms / 148–158 s API (362–395 s wall) | Managed key (~704 in + 42 out tok/note) |
 | `deepseek-flash` R1 | 36/45 (80.0%) | 0.687 | 88.0% (κ=0.818) | 60.0% / 100.0% | 40.0% (4/10) | 0 / 0 | ~77 s batch / 767 s | OpenRouter `:floor` (pennies/1,000) |
@@ -72,7 +72,7 @@ Pairwise Run-1 agreement (`n=200`):
 - `deepseek-flash` vs `jev-1.13.0`: **75.5%** (`κ=0.619`)
 - `simple_rules` vs `deepseek-flash`: 56.0% (`κ=0.337`)
 - `simple_rules` vs `jev-1.13.0`: 49.5% (`κ=0.233`)
-- `recording_agent` vs `deepseek-flash` / `simple_rules` / `jev-1.13.0`:
+- `placement_proxy` vs `deepseek-flash` / `simple_rules` / `jev-1.13.0`:
   34.5% (`κ=0.038`) / 31.5% (`κ=0.082`) / 29.5% (`κ=0.004`)
 
 ## Results — Later find and apply (316 notes)
@@ -96,8 +96,10 @@ chat notes.
   only client compaction, so 33/36 sessions were multi-chunk, while only **1/36**
   sessions (7 notes; 5/7 unsaved) carried an explicit compaction/summary text
   marker. Across the **35 sessions without compaction markers** (309 notes),
-  **74.8%** (231/309) stayed unsaved (`chat_only`), and 20.9% (Jev) to 24.5%
-  (DeepSeek) of those unsaved items were `lasting`.
+  **74.8%** (231/309) stayed unsaved (`chat_only`). The models evaluated only
+  200 of 226 public-permitted notes from the full sample. The overlap with
+  these 231 notes is unreported. Withhold lasting rates until the evaluated
+  subset and each model’s lasting count are verified.
 - **Duplicate rates:**
   - Cross-session exact anchor (316 notes): **6.3%** (20/316).
   - Cross-session subject + top-tokens Jaccard `>= 0.35`: **5.5%** (11/200;
@@ -117,7 +119,7 @@ chat notes.
 
 ## Decisions
 
-1. **Stage 8d reminder — GO.** Build one short, non-blocking
+1. **Stage 8d reminder — proposed pending the audit and 8c.** Build one short, non-blocking
    moment-of-discovery reminder pointing to `ai-kb record` or `ai-kb note`
    using lightweight offline deterministic rules (`$0`, covers both public and
    private repos, 100% lasting recall on the 45-item sample, tuned to limit
@@ -135,7 +137,9 @@ chat notes.
 
 ## Limits
 
-- Recording-agent placement was inferred from topic-cut summaries
+- The placement proxy cannot establish the recording agent's lifetime label.
+  The two-run comparison using actual labels on at least 200 notes remains open.
+  Placement was inferred from topic-cut summaries
   (`prompt_version=v5`), which may miss silent file edits not named in the
   summary text.
 - DeepSeek Run 2 batch 6 hit one transient timeout (`rc=-1`) and was retried
