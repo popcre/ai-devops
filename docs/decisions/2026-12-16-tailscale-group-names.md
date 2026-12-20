@@ -20,3 +20,9 @@ Owner rulings, 2026-12-16 (EST):
 
 Design, member lists and how to add a device:
 [`../tailscale-network-segmentation.md`](../tailscale-network-segmentation.md).
+
+Settled decision: Owner names for the four Tailscale groups (fileservers, employees, mydev, devinfra) and the device placements decided on 2026-12-16.
+
+Evidence: docs/decisions/2026-12-16-tailscale-group-names.md
+
+<!-- kb-decision {"id":"ai-devops.tailscale-group-names-tailscale-group-names-and-placements-2026-12-16","kind":"rule","scope":"tailscale-group-names","authority":"application","date":"2026-12-19","status":"settled","source":"docs/decisions/2026-12-16-tailscale-group-names.md#tailscale-group-names-and-placements-2026-12-16","terms":["tailscale group names","Adding, moving or naming a device in a Tailscale group, or changing the tailnet policy"],"bindings":["docs/decisions/2026-12-16-tailscale-group-names.md"],"includes":["Owner names for the four Tailscale groups (fileservers, employees, mydev, devinfra) and the device placements decided on 2026-12-16."],"excludes":["Do not override this settled decision without a newer equal-or-higher authority ruling."],"exception_to":[],"supersedes":[]} -->
