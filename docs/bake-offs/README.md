@@ -13,6 +13,7 @@ approved private storage; these records hold the scores, settings and decision.
 
 | Date | Record | Compared | Decision |
 |---|---|---|---|
+| 2026-12-19 | [Stage 8d capture reminder trial](2026-12-19-stage-8d-reminder-trial.md) | 32 control vs 32 treatment live Claude Code sessions (blind DeepSeek second reviewer + downstream retrieval) | Not adopted (removed): missed frozen +15pp gate (-21.1pp complete in guide, 0pp later use, 0% false reminders); keep Stage 8c skills only |
 | 2026-12-19 | [Remaining knowledge capture audit (Part 2)](2026-12-19-knowledge-capture-audit-part2.md) | 36 fresh sessions (3 computers), later find/apply, 4-way lifetime bake-off (200 notes × 2 runs + 45-item blind Lead check), duplicates & Stage 8c effort | Build Stage 8d short non-blocking reminder only; defer pre-compaction save; no live second-model discard (keep Jev optional public-only offline) |
 | 2026-12-18 | [Knowledge capture audit](2026-12-18-knowledge-capture-audit.md) | 390 discoveries from 31 real sessions against current documents | Placement is the main gap, not compaction. Filter before adding volume |
 | 2026-12-18 | [Knowledge retention classifier](2026-12-18-knowledge-retention-classifier.md) | Jev, ScaleDown and Haiku on 72 made-up notes | Feasible: 70, 67 and 71 correct. Repeat on real notes before adoption |
