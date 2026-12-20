@@ -403,38 +403,20 @@ def _check_findability(root: Path, project: str, row_id: str,
     misses = 0
     try:
         rows = _all_records(root, project)
-        # Ensure every row has revision/link keys expected by retrieve.matching_rows
-        for item in rows:
-            item.setdefault("revision", "local")
-            item.setdefault("link", item.get("source", ""))
         for raw_q in questions:
             q = str(raw_q).strip()
             if not q:
                 continue
-            top_ids: list[str] = []
-            try:
-                selected, _ = retrieve.matching_rows(rows, q, (), "direct", project)
-                top_ids = [str(r["id"]) for r in selected[:3]]
-            except Exception:
-                top_ids = []
-            if not top_ids:
-                # Keyword overlap fallback (also covers proposed cards)
-                q_toks = set(re.findall(r"[a-z0-9]{2,}", q.casefold()))
-                scored = []
-                for item in rows:
-                    if item.get("status") == "superseded":
-                        continue
-                    blob = " ".join([
-                        str(item.get("scope", "")),
-                        " ".join(item.get("terms") or []),
-                        " ".join(item.get("includes") or []),
-                    ]).casefold()
-                    i_toks = set(re.findall(r"[a-z0-9]{2,}", blob))
-                    overlap = len(q_toks & i_toks)
-                    if overlap > 0:
-                        scored.append((overlap, str(item["id"])))
-                scored.sort(key=lambda pair: (-pair[0], pair[1]))
-                top_ids = [rid for _, rid in scored[:3]]
+            selected, _ = retrieve.matching_rows(rows, q, (), "direct", project)
+            # Direct lookup returns unranked matches. Rank only its settled
+            # results by the number of matching search terms, preserving ties.
+            tokens = retrieve.words(q) - retrieve.GENERIC
+            ranked = sorted(
+                (row for row in selected if row["status"] == "settled"),
+                key=lambda row: len(tokens & retrieve.words(" ".join(row["terms"] + [row["scope"]]))),
+                reverse=True,
+            )
+            top_ids = [row["id"] for row in ranked[:3]]
             hit = row_id in top_ids
             if not hit:
                 misses += 1
