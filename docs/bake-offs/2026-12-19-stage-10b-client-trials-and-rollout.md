@@ -1,5 +1,5 @@
 ---
-summary: Stage 10b blind 96-session trials (Claude, Codex, Antigravity): 60/60 hybrid vs 4/36 direct, 0 misses; 3-host rollout and rollback verified.
+summary: Stage 10b blind 96-session trials (Claude, Codex, Antigravity): 60/60 hybrid vs 4/36 direct, 0 misses; hybrid verified on three hosts, rollback on two.
 kind: decision
 status: current
 read-when: Evaluating Phase II hybrid retrieval rollout, client coverage, rollback drills, or remaining #3625 live-proof gates
@@ -125,9 +125,13 @@ never `git pull`) provisioned `onnxruntime`, `tokenizers`, `numpy`, and cached
 
 **Phase II toolkit retrieval passed all Stage 10b blind acceptance metrics**
 (`60/60` hybrid pass, `0` critical misses, `0` incorrect approvals, `0` leaks,
-active hybrid + rollback verified on all 3 fleet hosts). Keep interim guards
-active and leave `- [ ] live proof` unchecked on `#3625` while external Phase I
-application blockers remain `OPEN`:
+hybrid active on all three hosts). Rollback is documented only on `edge-dev`
+and `hetz`. Fleet verification still needs the `edge-dev4` rollback drill,
+installed commit IDs and live `ai-kb record` and `ai-kb pending` results for
+each host. Stage 10a also remains below its 95% Recall@3 target (91.3%).
+
+Keep interim guards active and leave `- [ ] live proof` unchecked on `#3625`
+until these checks pass and the external Phase I application blockers are resolved:
 
 - `popcre/designflow-item-master#446` (held behind `#441` on `sandbox-albert`),
 - `u2giants/popcrm-web#91` (atomic server-side buyer eligibility recheck).
