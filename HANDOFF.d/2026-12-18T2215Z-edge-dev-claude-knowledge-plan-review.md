@@ -1,6 +1,6 @@
 ---
 issue: 3625
-status: OPEN
+status: CLOSED
 owner: next #3625 lead session
 ---
 

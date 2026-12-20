@@ -1,6 +1,6 @@
 ---
 issue: 3625
-status: OPEN
+status: CLOSED
 owner: Antigravity lead for #3625 scale-up
 ---
 
