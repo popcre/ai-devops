@@ -36,8 +36,9 @@ touches the caller's checkout. A named session keeps its OpenCode session, so
 session name is a one-shot question. State lives under
 ${AI_SECOND_OPINION_HOME:-~/.local/state/ai-devops/second-opinion}. On Windows,
 Codex's repository copy goes in a protected ai-review-work-* folder under the
-temp folder instead, because Codex's sandbox accounts may be unable to enter the
-user's home (#3846); delete removes both. An explicit AI_SECOND_OPINION_HOME
+temp folder instead: Codex grants its sandbox accounts the copy itself but not
+its private parent folders, so commands using the full path were refused
+(#3846); delete removes both. An explicit AI_SECOND_OPINION_HOME
 keeps the copy inside it, so that folder must already admit those accounts.
 
 Exit codes: 0 answered, 1 usage or local error, 3 provider unavailable
