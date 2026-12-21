@@ -40,6 +40,10 @@ from code, data shape or an old workbook.
   2026-12-20: "if a Merchgroup (MG) value exists and is turned on in coldlion,
   and we have items tied to it, it is always active in our system." The nightly
   copy does this. Never ask him whether to switch such a value on.
+- **After every nightly copy our MG list matches ColdLion's** ([rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/merchandise-and-product-taxonomy.md#designflow-never-contradicts-coldlion-on-mg-values--settled-owner-ruling-by-albert-hazan-2026-12-21)).
+  A value ColdLion does not have is off here. A difference the copy does not explain
+  is a fault in the copy: fix the copy. Never leave it, fix single rows by hand, or
+  ask Albert about it. Only the parent tree is ours; nothing is hard-deleted here.
 - **Getting rid of a value happens in ColdLion.** For a duplicate, add workbook
   rows that move the items to the most-used value, then delete the other. Do
   not switch it off in DesignFlow.
