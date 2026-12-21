@@ -99,7 +99,7 @@ usage: ai-task-gates <command> [options]
   version
 
 ACTION is one of: review code-only-review pr-wait ship deploy database database-read infrastructure production
-  shared-db-promotion application-workflow
+  shared-db-promotion application-workflow oracle-answer-model-read
 
 shared-db-promotion is the one owner-authorized (Albert, 2026-10-02) launch of
 shared-db's merged-preview run that starts its automatic production promotion
@@ -1647,6 +1647,11 @@ cmd_check(){
   # later archive check. A scan that cannot classify (no repository yet)
   # falls through to the same checks it would have mirrored in `prepare`.
   refuse_raw_archives "$action" "$(check_change_set "$action" "$base")"
+  if [ "$action" = oracle-answer-model-read ]; then
+    resolve_repo
+    [ "$IDENTITY" = u2giants/theoracle ] \
+      || blocked 'ai-task-gates: STOP. The Oracle answer-model read is only available in u2giants/theoracle.'
+  fi
   if [ "$action" = scoped-skills-install ]; then
     [ -n "$scoped_skills_plan" ] \
       && [ -z "$base$acknowledge$small_entry$small_rows$small_quote$target_head$installed_checkout$installed_launcher$application_release_target$application_workflow_target" ] \
@@ -2181,7 +2186,7 @@ sys.stdout.buffer.write(("\n".join(names) + "\n").encode("utf-8", "surrogateesca
   if [ "$application_release_ready" -eq 0 ] \
      && printf '%s\n' "$required" | tr ',' '\n' | grep -qx current-chat-resource-and-action-authorization; then
     case "$action" in
-      review|code-only-review|pr-wait|database-read) ;;
+      review|code-only-review|pr-wait|database-read|oracle-answer-model-read) ;;
       *)
         [ "$action_manifest_stdin" -eq 0 ] || [ "$pgss_restart_authorized" -eq 1 ] \
           || blocked "$(printf 'ai-task-gates: STOP before "%s". A bounded stdin action cannot take the owner-authorization route.' "$action")"

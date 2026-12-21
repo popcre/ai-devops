@@ -135,6 +135,11 @@ The gate records admission; it does not execute SQL or enforce the connection.
 Keep credentials and private rows out of public output. Use `database` for mutations;
 all existing mutation prohibitions remain in force. Never reclassify a write as a read.
 
+In `u2giants/theoracle`, use `oracle-answer-model-read` to verify the configured
+production answer model. Albert granted standing authorization for this read
+only. Use authenticated `GET /models` on Oracle Brain and report only the
+effective answer model. Changes to model settings use the normal production gate.
+
 For the exact Item Master #691 sandbox release, use the committed application
 release target with `--item-master-hts-sandbox`. The source and live column
 checks are described in [the sandbox release rules](context-spec.md).

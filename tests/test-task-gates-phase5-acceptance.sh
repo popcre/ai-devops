@@ -137,6 +137,8 @@ check 'Oracle production retains owner resource-and-action authorization' "jq -e
 check 'Oracle production also retains deployment release review and owner authorization' "jq -e '([\"managed-platform-release-review\",\"exact-owner-action-authorization\",\"local-tests\"]- (.required_gates + .unchecked_gates)|length==0)' <<<\"\$oracle_json\""
 # #2041: production waits for the owner's authorization, never a reviewer.
 check 'Oracle fixture is refused production without owner authorization' "rc '$TMP/oracle' 3 check --before production"
+check 'Oracle answer-model read uses standing authorization' "rc '$TMP/oracle' 0 check --before oracle-answer-model-read"
+check 'Other repositories cannot use the Oracle answer-model read' "rc '$TMP/infra' 3 check --before oracle-answer-model-read"
 check 'Oracle fixture opens production with owner authorization, no reviewer' "rc '$TMP/oracle' 0 check --before production --acknowledge 'Albert: run the release'"
 
 # Owner-authorized overrides are recorded, never silent (#996).
