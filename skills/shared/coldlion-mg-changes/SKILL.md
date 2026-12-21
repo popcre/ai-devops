@@ -36,6 +36,13 @@ from code, data shape or an old workbook.
 
 - **ColdLion owns every MG code, name and active flag.** DesignFlow only mirrors
   them (nightly) and never writes them, except an exact copy of ColdLion.
+- **A used value that is on in ColdLion is always on in DesignFlow.** Albert,
+  2026-12-20: "if a Merchgroup (MG) value exists and is turned on in coldlion,
+  and we have items tied to it, it is always active in our system." The nightly
+  copy does this. Never ask him whether to switch such a value on.
+- **Getting rid of a value happens in ColdLion.** For a duplicate, add workbook
+  rows that move the items to the most-used value, then delete the other. Do
+  not switch it off in DesignFlow.
 - **DesignFlow owns only the MG01 > MG02 > MG03 parent tree.** Changes go
   through `popcre/shared-db` (load `shared-db-change`); the DesignFlow login
   cannot insert rows.
@@ -80,7 +87,8 @@ workspace, stationery, floor, garden; EH001 = generic, all categories).
   type, category, code. EDGEHOME only; never touch UCI.
 - Item rows start from the item's **current** live codes. Codes on items created
   before 2025-05-14 carry pre-rebuild meanings: show them, never copy them.
-- Never delete; switch off (Active = N). Never re-create a code that exists.
+- Switch off (Active = N) rather than delete, unless Albert asks for a delete.
+  Never re-create a code that exists.
 - After Jamielynn works a tab, re-run the checker; rows now DONE come off.
 - Record what you sent and why on the work issue, and add any new lesson to the
   lessons doc in the same change (see its "How to add a lesson").
