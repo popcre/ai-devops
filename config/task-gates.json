@@ -36,6 +36,7 @@
     "deploy",
     "database",
     "database-read",
+    "oracle-answer-model-read",
     "infrastructure",
     "production",
     "shared-db-promotion",
