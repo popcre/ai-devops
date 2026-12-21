@@ -24,7 +24,7 @@ read, decide, implement, verify, and explain outcomes in plain English.
 8. For git work, verify the commit is pushed to GitHub. Local git state is not
    enough.
 9. For deploy work, verify CI, image/build artifact, and live app state.
-10. For secrets, use 1Password references. Never print or commit secret values.
+10. For secrets, use 1Password references. Never print or commit secret values. 1Password is for credentials only (never files, notes, or messaging; private non-credential files go in `Dropbox/ai/`).
 11. If the plan is wrong, stop and explain the mismatch instead of improvising a
     broad redesign.
 12. End substantial sessions with docs/handoff/git/verification state safe.

@@ -46,6 +46,7 @@ required_phrases=(
   "excluded from the 120-word cap"
   "Process rules never override this** (except the wrap-up prompt above)."
   "Skills and procedures govern the work and what goes into files"
+  "1Password is for credentials only"
 )
 
 for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL"; do
@@ -103,6 +104,21 @@ grep -qF "record a rotation plan on the tracking issue" "$SECRETS_SKILL" \
 grep -qF "Exposed only on this computer: redact and leave it" "$SECRETS_SKILL" \
   || fail "secrets-to-1password lost the on-machine redact-and-leave rule"
 grep -qF "hetzner_vps" "$SECRETS_SKILL" || fail "secrets-to-1password lost the standing no-rotation exception"
+grep -qF "1Password is for credentials only" "$SECRETS_SKILL" \
+  || fail "secrets-to-1password lost the 2026-12-21 credentials-only rule"
+! grep -qF "handoff mechanism between AI sessions" "$SECRETS_SKILL" \
+  || fail "secrets-to-1password still calls 1Password a handoff mechanism"
+! grep -qF "Information entry" "$SECRETS_SKILL" \
+  || fail "secrets-to-1password restored the non-secret Information entry mode"
+! grep -qF "pure information entry" "$SECRETS_SKILL" \
+  || fail "secrets-to-1password restored pure information entries"
+BAKEOFF_SKILL="$REPO_ROOT/skills/shared/bake-off-log/SKILL.md"
+grep -qF "Dropbox/ai/bake-offs/" "$BAKEOFF_SKILL" \
+  || fail "bake-off-log lost the Dropbox/ai/bake-offs/ archive path"
+! grep -qF '1Password `vibe_coding` document' "$BAKEOFF_SKILL" \
+  || fail "bake-off-log still tells sessions to upload bake-off zips to 1Password"
+! grep -qF "secret or not" "$REPO_ROOT/skills/shared/shared-db-handover/SKILL.md" \
+  || fail "shared-db-handover still instructs storing non-secret notes in 1Password"
 grep -qF "supersedes every reviewer-approval rule" "$DETAILS" \
   || fail "standing-rules-details lost the 2026-10-29 advisory-review ruling"
 

@@ -12,7 +12,7 @@ read-when: Evaluating or tuning hybrid repository knowledge retrieval scale, lat
 - **Test harness:** `tools/repo_knowledge/tests/test_scale_pilot.py`
 - **Embedder:** `OnnxEmbedder:BAAI/bge-small-en-v1.5` (offline CPU, 384-dim fp32, `MODEL_ID` pinned)
 - **Frozen blind benchmark:** 70 unseen questions across all 12 repositories and 6 categories (SHA-256 `be4f8b134f322f95a1c8062f06eccd40b5dc7a9d76ebb1fd52bc1b2a3cc30b88`, kept strictly private outside Git)
-- **Private evidence archive:** 1Password vault `vibe_coding`, document `ezhr5elrjstqmokqcbecmbjwwu`, SHA-256 `14fe86814035243b3404654c2f1ca5b00fc3addd41ede32e583986bb38127a9f` (contains `stage-10a-raw-results.json` and `stage-10a-benchmark-summary.json`; re-downloaded and hash-verified)
+- **Private evidence archive:** `Dropbox/ai/bake-offs/ai-devops/stage-10a-scale-benchmark-evidence.zip` (migrated from 1Password `vibe_coding` document `ezhr5elrjstqmokqcbecmbjwwu` on 2026-12-21; 3,683 bytes, 2 files, SHA-256 prefix `14fe86814035243b`, integrity and hash verified; contains `stage-10a-raw-results.json` and `stage-10a-benchmark-summary.json`)
 - **Privacy boundary:** `boundary.scan_payload` passed on the sanitized aggregate scorecard. No raw blind question text, private queries, or transcript excerpts appear in this record.
 
 ## What was compared
@@ -121,10 +121,11 @@ unranked to **rank #1**, exact anchor match); `shared-db` held `12/12` both real
 and at 40k (**0.0 pp drop** at 10× volume). The 3 `designflow-bff` targets remain
 on unmerged `sandbox-albert`.
 
-- **Updated private evidence archive:** 1Password vault `vibe_coding`, document
-  `gngbzlwmrbciwtutrw46av2uoa` (`stage-10a-rerun-2026-12-20.zip`, 2,337 bytes),
-  SHA-256 `aa32704c3684633ded366d98ee0a218bc72279f97d30a95183f17c00e2fbdc6d`,
-  downloaded again and matched.
+- **Updated private evidence archive:**
+  `Dropbox/ai/bake-offs/ai-devops/stage-10a-rerun-2026-12-20.zip` (migrated from
+  1Password `vibe_coding` document `gngbzlwmrbciwtutrw46av2uoa` on 2026-12-21;
+  2,337 bytes, 1 file, SHA-256 prefix `aa32704c3684633d`, integrity and hash
+  verified).
 
 ## Decision
 

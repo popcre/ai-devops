@@ -700,3 +700,38 @@ Never ask any human, staff included, for what AI can do or find itself; ask peop
 Evidence: docs/owner-rulings.md
 
 <!-- kb-decision {"id":"ai-devops.never-ask-human-what-ai-can-do-2026-12-20","kind":"rule","scope":"never-ask-human-what-ai-can-do","authority":"owner","date":"2026-12-20","status":"settled","source":"docs/owner-rulings.md#2026-12-20--never-ask-a-human-for-what-ai-can-do","terms":["never ask a human","work AI can do","asking staff"],"bindings":["docs/owner-rulings.md"],"includes":["Never ask any human, staff included, for what AI can do or find itself; ask people only for their own judgment or decision."],"excludes":["Staff judgment or decisions, and a sign-in only Albert can complete, may still be asked for."],"exception_to":[],"supersedes":[]} -->
+
+## 2026-12-21 — 1Password is for credentials only (never file storage or messaging)
+
+Verbatim, from Albert's chat: "1password is an app for passwords. it's crazy
+that i have to even say that. take all the HTS files or non-credential
+information out of 1password immediately, make a place for it in dropbox and add
+EVERYWHERE that 1password is not a file storage service or messaging platform.
+it is for credentials"
+
+Current rule:
+- **Allowed in 1Password (`vibe_coding`):** credentials only — passwords,
+  logins, API keys, tokens, SSH/signing/encryption keys, TLS certs and private
+  keys, and service accounts — plus operational warnings or guardrails attached
+  directly in a credential's own Notes field, and rare credential-locator
+  pointer entries that prevent duplicate keys or point a credential lookup to a
+  machine-local auth file.
+- **Forbidden in 1Password:** never use 1Password as file storage, a document
+  archive, a backup store, a general reference wiki, or a session-to-session
+  messaging or handoff platform. Do not upload `Document` files, HTS files,
+  bake-off evidence zips, database backups, base64-chunked archives, audit
+  records, session handoffs, historical logs, or standalone non-credential notes.
+- **Where non-credential content belongs instead:**
+  - Durable public rules and decisions: `popcre/ai-devops` (or the relevant app repo).
+  - Durable private host/network topology: `u2giants/ai-devops-private-config`.
+  - Private app-specific operational lessons: that application's private repo.
+  - Private binary/zip archives, bake-off raw outputs (`Dropbox/ai/bake-offs/<repo>/`),
+    database backups (`Dropbox/ai/backups/<repo>/`), blind auditor records and
+    recovery zips (`Dropbox/ai/oracle-private/`), and closed historical logs
+    (`Dropbox/ai/private-archives/`).
+
+1Password is strictly for credentials (never file storage, document archives, backups, or session-to-session messaging); private non-credential files go in Dropbox/ai/ and durable docs go in their repository.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.1password-credentials-only-2026-12-21","kind":"rule","scope":"1password-credentials-only","authority":"owner","date":"2026-12-21","status":"settled","source":"docs/owner-rulings.md#2026-12-21--1password-is-for-credentials-only-never-file-storage-or-messaging","terms":["1Password credentials only","never file storage","never messaging","Dropbox/ai/bake-offs"],"bindings":["docs/owner-rulings.md","templates/system/AGENTS-global-codex.md","templates/system/CLAUDE-global.md","skills/shared/secrets-to-1password/SKILL.md","skills/shared/bake-off-log/SKILL.md"],"includes":["1Password is strictly for credentials (never file storage, document archives, backups, or session-to-session messaging); private non-credential files go in Dropbox/ai/ and durable docs go in their repository."],"excludes":["Operational warnings folded into a credential's own Notes field, rare credential-locator pointer entries preventing duplicates or pointing to a local CLI login, and entries the owner explicitly keeps for personal reference."],"exception_to":[],"supersedes":[]} -->

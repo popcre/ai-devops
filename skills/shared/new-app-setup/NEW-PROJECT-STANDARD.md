@@ -416,7 +416,8 @@ Do not scatter model IDs throughout the codebase.
 Give the repository a discoverable home for bake-off test data under
 `evals/bakeoffs/` or its existing evaluation directory. Record the test inputs,
 expected answers, settings, scores, and decision. Keep sensitive inputs and raw
-outputs in approved private storage, and put only safe evidence in the repository.
+outputs in `Dropbox/ai/bake-offs/<repo>/` (never 1Password — owner ruling
+2026-12-21), and put only safe evidence in the repository.
 
 ### Never modify a running container
 

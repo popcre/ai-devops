@@ -180,7 +180,12 @@ A passing check grants no send permission.
   from a UTC log line, and never quote a time later than now.
 - **Secrets:** 1Password vault `vibe_coding`, values only through pipes or
   protected files — never chat, arguments, output, logs, or commits. Load
-  `secrets-to-1password`. A value exposed only on this computer is never rotated: redact it wherever it appeared and leave it. Treat a value published off this computer as compromised; the AI rotates it itself; no rotation happens for a credential under a standing
+  `secrets-to-1password`. **1Password is for credentials only (owner ruling
+  2026-12-21):** never use 1Password as file storage or a messaging/handoff
+  platform (no `Document` files, HTS files, bake-off zips, backups, handoffs, or
+  general reference notes); attach credential warnings to the credential's own
+  notes, put durable non-secret docs in the right repo (or private config), and
+  put private files/archives in `Dropbox/ai/`. A value exposed only on this computer is never rotated: redact it wherever it appeared and leave it. Treat a value published off this computer as compromised; the AI rotates it itself; no rotation happens for a credential under a standing
   owner no-rotation directive.
 - **Destructive actions:** make each recoverable first — inspect the exact
   target; keep a commit, backup, or reviewed preview. No broad staging or
@@ -262,7 +267,7 @@ A passing check grants no send permission.
 - Reuse the repository's shared plans, workflows, harnesses, and provider
   helpers before adding another copy. Any new shared artifact needs an explicit owner, necessity, and consolidation or retirement path.
 
-- **Bake-off evidence:** each repository keeps a discoverable home for model or tool comparisons. Reuse the existing evaluation directory or use `evals/bakeoffs/`. Record the inputs, expected answers, scores, settings, and decision. Keep sensitive inputs and raw outputs in approved private storage. Log every bake-off with the `bake-off-log` skill.
+- **Bake-off evidence:** each repository keeps a discoverable home for model or tool comparisons. Reuse the existing evaluation directory or use `evals/bakeoffs/`. Record the inputs, expected answers, scores, settings, and decision. Keep sensitive inputs and raw outputs in `Dropbox/ai/bake-offs/<repo>/` (never 1Password — owner ruling 2026-12-21). Log every bake-off with the `bake-off-log` skill.
 
 ## Work discipline
 

@@ -216,7 +216,8 @@ session; those are not symmetric, so err long.
 7. **Constraints and gotchas in force** — standing rules (branch policy, no
    band-aids, concurrency, file-date preservation, etc.) and traps specific to this work.
 8. **Access and environment** — which CLIs/MCPs are authenticated, which
-   env/branch/URL, where secrets live (1Password vault name — NEVER the values).
+   env/branch/URL, where secrets live (1Password vault name — NEVER the values;
+   1Password is for credentials only, never handoffs or files).
 9. **Open questions and risks** — what's uncertain, what could break, decisions
    made and why, each dated so a later session can't unknowingly contradict them.
 

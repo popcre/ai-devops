@@ -53,5 +53,7 @@ repository material only, so a privacy decision must precede real chat notes.
 
 ## Evidence archive
 
-1Password `vibe_coding` document `wsrbjpalhogtayx2ysig2s6y5q`, 6 files, SHA-256 prefix `ded4870be97d8581`,
-downloaded again and matched.
+`Dropbox/ai/bake-offs/ai-devops/2026-12-18-knowledge-retention-classifier.zip`
+(migrated from 1Password `vibe_coding` document `wsrbjpalhogtayx2ysig2s6y5q` on
+2026-12-21; 6 files, 17,634 bytes, SHA-256 prefix `ded4870be97d8581`, integrity
+and hash verified).

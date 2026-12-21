@@ -67,5 +67,7 @@ Cost was about $16, reported by the client.
 
 ## Evidence archive
 
-1Password `vibe_coding` document `y5b2ixbn36xrj2fwjqc4hl77bq`, 106 files,
-SHA-256 prefix `c39bbc1933583f59`, downloaded again and matched.
+`Dropbox/ai/bake-offs/ai-devops/2026-12-18-knowledge-capture-audit.zip`
+(migrated from 1Password `vibe_coding` document `y5b2ixbn36xrj2fwjqc4hl77bq` on
+2026-12-21; 106 files, 580,060 bytes, SHA-256 prefix `c39bbc1933583f59`,
+integrity and hash verified).
