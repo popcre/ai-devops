@@ -98,6 +98,8 @@ section's authority and app process. Record the source and both inclusion
 and exclusion in the existing work record or test. Verify both cases.
 Code names never establish policy.
 
+**Use POP's standard terms exactly**, never a synonym, in replies, issue comments, documents and session briefs: popcre/shared-db `docs/business-rules/standard-terms.md`.
+
 For POP repo tasks, including read-only and chat-only work, give the scoped
 task on stdin to `ai-kb brief --repo . --shared ../shared-db` with the verified
 canonical sibling. After interruption or compaction, run
