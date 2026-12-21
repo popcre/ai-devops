@@ -9,7 +9,8 @@ read-when: Before running, citing or repeating a model or tool comparison
 
 Every model or tool comparison in this repository lives in this folder. Log new
 runs here with the `bake-off-log` skill. Raw outputs and sensitive inputs stay in
-approved private storage; these records hold the scores, settings and decision.
+`Dropbox/ai/bake-offs/ai-devops/` (never 1Password — owner ruling 2026-12-21);
+these records hold the scores, settings and decision.
 
 | Date | Record | Compared | Decision |
 |---|---|---|---|

@@ -81,7 +81,8 @@ to this work.
 
 ## 12. Access and environment
 Authenticated CLIs/MCPs, target branch/env/URL, test logins by 1Password
-vault + item title (NEVER values), how to run it locally.
+vault + item title (NEVER values; 1Password is for credentials only — private
+non-credential files go in `Dropbox/ai/`), how to run it locally.
 
 ## 13. Definition of done + risks and open questions
 Code, tests, commit, push, CI green, deployed SHA verified, docs updated.

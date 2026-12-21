@@ -166,6 +166,24 @@ private-tooling licensed-row seals are unchanged.
 during a review, reviewer state never leaves its home drive, and reviewer paths
 never grow with names.
 
+## 1Password is for credentials only (owner ruling 2026-12-21)
+
+1Password (`vibe_coding`) stores **credentials only** (passwords, logins, API
+keys, tokens, SSH/signing/encryption keys, TLS certs/private keys, service
+accounts), warnings folded directly into a credential's own Notes field, and
+rare credential-locator pointers (preventing duplicate keys or pointing to a
+machine-local CLI login). Never store files (`Document` uploads), HTS files,
+bake-off zips, database backups, chunked archives, audit records, session
+handoffs, historical logs, or general reference notes in 1Password.
+
+Non-credential homes:
+- Durable public rules/decisions: `popcre/ai-devops` (or the app repo).
+- Durable private host/network topology: `u2giants/ai-devops-private-config`.
+- Private app-specific operational lessons: that app's private repo.
+- Private files/archives: `Dropbox/ai/bake-offs/<repo>/`,
+  `Dropbox/ai/backups/<repo>/`, `Dropbox/ai/oracle-private/`, and
+  `Dropbox/ai/private-archives/`.
+
 ## DesignFlow sandbox releases (owner ruling 2026-11-03)
 
 Ruling: "get rid of that rule" — the rule that DesignFlow sandbox updates may

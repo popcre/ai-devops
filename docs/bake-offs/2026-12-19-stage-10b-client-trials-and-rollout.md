@@ -202,6 +202,7 @@ private DesignFlow sessions (outside `#3625`).
 
 ## Evidence archive
 
-1Password `vibe_coding` document `jbngrrlpafxs6zvnhmebedc32a`, 10 files
-(`stage-10b-trials-evidence-2026-12-20.zip`, 121,040 bytes), SHA-256 prefix
-`10e84bf33eb137a5`, downloaded again and matched.
+`Dropbox/ai/bake-offs/ai-devops/stage-10b-trials-evidence-2026-12-20.zip`
+(migrated from 1Password `vibe_coding` document `jbngrrlpafxs6zvnhmebedc32a` on
+2026-12-21; 10 files, 121,040 bytes, SHA-256 prefix `10e84bf33eb137a5`,
+integrity and hash verified).

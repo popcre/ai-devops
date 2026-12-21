@@ -109,6 +109,10 @@ the routing table; traffic matches the IPsec policy instead. That is normal.
 - Tailscale is not part of this path: ironcurtain advertises no subnet routes
   and is not an exit node. A Tailscale-interface rule allows SSH (TCP 22) to
   the firewall itself.
+- **Security add-ons (owner decision 2026-12-18):** do not turn the intrusion
+  detector or threat blocker back on. State read 2026-12-17: Snort settings and
+  cron entries remain, but the package is not installed; pfBlockerNG is
+  installed but switched off.
 
 ## Proof it was working when recorded
 

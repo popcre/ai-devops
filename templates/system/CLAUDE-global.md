@@ -163,7 +163,12 @@ A passing check grants no send permission.
   from a UTC log line, and never quote a time later than now.
 - **Secrets** live in 1Password `vibe_coding`, never in chat, arguments,
   output, logs, or commits; serialize 1Password access and load
-  `secrets-to-1password`. A value exposed
+  `secrets-to-1password`. **1Password is for credentials only (owner ruling
+  2026-12-21):** never use 1Password as file storage or a messaging/handoff
+  platform (no `Document` files, HTS files, bake-off zips, backups, handoffs, or
+  general reference notes); attach credential warnings to the credential's own
+  notes, put durable non-secret docs in the right repo (or private config), and
+  put private files/archives in `Dropbox/ai/`. A value exposed
   only on this computer is never rotated: redact it wherever it appeared and
   leave it. A value published off this computer is compromised; the AI rotates
   it itself (skill).
@@ -228,7 +233,7 @@ A passing check grants no send permission.
 - Reuse the repository's shared plans, workflows, harnesses, and provider
   helpers before adding another copy. Any new shared artifact needs an explicit owner, necessity, and consolidation or retirement path.
 
-- **Bake-off evidence:** each repository keeps a discoverable home for model or tool comparisons. Reuse the existing evaluation directory or use `evals/bakeoffs/`. Record the inputs, expected answers, scores, settings, and decision. Keep sensitive inputs and raw outputs in approved private storage. Log every bake-off with the `bake-off-log` skill.
+- **Bake-off evidence:** each repository keeps a discoverable home for model or tool comparisons. Reuse the existing evaluation directory or use `evals/bakeoffs/`. Record the inputs, expected answers, scores, settings, and decision. Keep sensitive inputs and raw outputs in `Dropbox/ai/bake-offs/<repo>/` (never 1Password — owner ruling 2026-12-21). Log every bake-off with the `bake-off-log` skill.
 
 ## Work discipline
 

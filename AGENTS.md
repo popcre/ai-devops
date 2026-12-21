@@ -115,6 +115,12 @@ with [`docs/ghost-run-escape.md`](docs/ghost-run-escape.md) (drain, bump `LANE_E
 - Custom code belongs in `bin/`, lifecycle scripts, `config/`, `templates/`,
   `docs/`, `skills/`, `tools/`, `mcp/`, `memory/`, or `tests/`. Runtime config
   belongs under `/etc/ai-devops/`; never commit `.env` files or secrets.
+- **1Password is for credentials only (owner ruling 2026-12-21):** never use
+  1Password as file storage, a backup store, a general reference wiki, or a
+  session-to-session messaging/handoff platform. Attach credential warnings to
+  the credential's own notes, put durable non-secret docs in the right repo (or
+  `u2giants/ai-devops-private-config`), and store private non-credential files
+  and bake-off archives in `Dropbox/ai/`.
 - This repository is public. Never open or commit raw transcript `.jsonl`,
   licensed data, secrets, or private artifacts. The private `transcripts/`
   submodule and ignored chat archives stay outside normal AI context.

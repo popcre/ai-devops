@@ -1,17 +1,37 @@
 ---
 name: secrets-to-1password
-description: Store or update secrets and reference notes in Albert's vibe_coding 1Password vault with durable titles, tags, and context. Use for every 1Password create/edit, "secrets sweep", "put this in 1Password", saving credentials or keys, or before writing a secret to a file.
+description: Store or update credentials (passwords, API keys, tokens, keys) in Albert's vibe_coding 1Password vault with durable titles, tags, and context. 1Password is strictly for credentials — never file storage, non-secret notes, backups, or session-to-session messaging (use repos or Dropbox/ai/ for non-credential material). Use for every 1Password create/edit, "secrets sweep", "put this in 1Password", saving credentials or keys, or before writing a secret to a file.
 ---
 
 # secrets-to-1password
 
-Albert's vault is not a junk drawer — it's the handoff mechanism between AI
-sessions. An entry is only worth creating if a session six months from now, with
-zero knowledge of today's conversation, can **find it, understand what it is, and
-use it without asking Albert a single question.** That standard is the whole
-point of this skill. A bare title and a pasted token is a failure; it forces a
-future session to either guess or interrupt Albert, which is exactly the cost
-this vault exists to avoid.
+**1Password is for credentials only (owner ruling 2026-12-21).** Never use
+1Password as file storage, a document archive, a backup store, a general
+reference wiki, or a session-to-session messaging or handoff platform. Do not
+upload `Document` files, HTS files, bake-off evidence zips, database backups,
+chunked archives, audit records, session handoffs, historical logs, or
+standalone non-credential notes.
+
+What belongs where instead:
+- **1Password (`vibe_coding`):** credentials only (passwords, logins, API keys,
+  tokens, SSH/signing/encryption keys, TLS certs/private keys, service
+  accounts), operational warnings folded directly into a credential's own Notes
+  field, and rare credential-locator pointer entries (pointing to a single
+  shared key to prevent duplicates, or to a machine-local CLI auth file).
+- **`Dropbox/ai/`:** private binary/zip archives, bake-off raw outputs
+  (`Dropbox/ai/bake-offs/<repo>/`), database backups
+  (`Dropbox/ai/backups/<repo>/`), blind auditor records/recovery zips
+  (`Dropbox/ai/oracle-private/`), and closed historical logs
+  (`Dropbox/ai/private-archives/`).
+- **Repositories:** durable public rules (`popcre/ai-devops`), private
+  host/network topology (`u2giants/ai-devops-private-config`), app-specific
+  operational lessons (that app's repo), and active handoffs (`HANDOFF.d/` or
+  GitHub issues).
+
+An entry you DO store in 1Password must be usable six months from now by a
+session with zero knowledge of today's conversation — able to **find it,
+understand what it is, and use it safely without guessing.** A bare title and a
+pasted token is a failure.
 
 The vault already shows both outcomes. `Supabase Runtime Keys - shared POP
 database (production)` is findable and self-explanatory. `coolify-secrets`, with
@@ -22,11 +42,11 @@ Shared by Claude and Codex/ChatGPT — the standard is identical in both. Claude
 loads this skill automatically on the triggers above; Codex auto-loads nothing,
 so read this file whenever a task will write to the 1Password MCP.
 
-## Three ways in
+## Two ways in
 
-This skill runs in any of these modes; the title/tags/notes standard below is
-identical for all three, and applies to **every** create or update you make
-through the MCP. If you are about to call `note_create`, `password_create`, or
+This skill runs in either mode; the title/tags/notes standard below is
+identical for both, and applies to **every** create or update you make through
+the MCP. If you are about to call `note_create`, `password_create`, or
 `item_edit`, you are in this skill — there is no "quick save" path that skips
 the standard.
 
@@ -38,13 +58,9 @@ the standard.
   silent — "no secrets found" is a real result; silence reads as a skipped step.
 - **Single entry** ("save this key"): you already have the one credential. Skip
   the scan and go straight to the rules.
-- **Information entry** ("add this to the vault"): a note with no secret in it at
-  all — a host layout, an account map, an endpoint list, "how service X is
-  wired". These earn exactly the same discipline. Non-secret does not mean
-  low-effort: an untitled, untagged, note-less info blob is just as useless to a
-  future session as a mystery credential. The only difference is that the
-  value-safety rules (3–5 below) have nothing to bite on, and every field can be
-  plaintext `text` rather than `concealed`.
+
+Non-credential notes, files, handoffs, and archives do **not** go in 1Password —
+put them in their repository or `Dropbox/ai/`.
 
 ## Moving a secret VALUE safely
 
@@ -238,7 +254,6 @@ Good, from the vault:
   project ref with `ai-private-config value supabase_oracle_prod_ref` when needed.
 - `Designflow - Azure Graph client secret (AZURE_CLIENT_SECRET)`
 - `logo.dev publishable token - popcrm-web`
-- Info entry: `Hetz server layout - which apps run where (Coolify vs Ansible)`
 
 Bad: `backend-secrets`, `api key`, `token`, `notes`, `new entry` — no app, no
 environment, nothing to search on.
@@ -302,16 +317,11 @@ Each block earns its place:
 - **Provenance** with an absolute date explains why it exists and how stale it
   might be. "Recently" or "last session" is meaningless to a stranger.
 
-For a **pure information entry**, use the same shape minus the concealed fields:
-what it is, the identifiers, what a future session would use it for, ownership,
-and provenance. The "use cases" block matters most here — an info note nobody can
-tell the purpose of is the fastest thing in the vault to rot.
-
-Put non-secret values in plaintext `text` fields (they're readable via
-`item_get` without `reveal`, so future sessions can orient without exposing
-anything). Put every actual secret in a `concealed` field. Name fields after the
-env var they populate — `SUPABASE_SERVICE_ROLE_KEY`, not `key2` — so a session
-rebuilding a `.env` can map them mechanically.
+Put non-secret metadata attached directly to a credential in plaintext `text`
+fields (they're readable via `item_get` without `reveal`, so future sessions
+can orient without exposing anything). Put every actual secret in a `concealed`
+field. Name fields after the env var they populate — `SUPABASE_SERVICE_ROLE_KEY`,
+not `key2` — so a session rebuilding a `.env` can map them mechanically.
 
 ## Worked example
 

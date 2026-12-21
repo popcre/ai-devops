@@ -103,6 +103,7 @@ capture audit).
 
 ## Evidence archive
 
-1Password `vibe_coding` document `ohvnavzlixk27zriqp2hqpobp4`, 8 files
-(`stage-8d-reminder-trial-evidence-2026-12-19.zip`, 44,647 bytes), SHA-256
-prefix `6ef929bea6cd6088`, downloaded again and matched.
+`Dropbox/ai/bake-offs/ai-devops/2026-12-19-stage-8d-reminder-trial.zip`
+(migrated from 1Password `vibe_coding` document `ohvnavzlixk27zriqp2hqpobp4` on
+2026-12-21; 8 files, 44,647 bytes, SHA-256 prefix `6ef929bea6cd6088`, integrity
+and hash verified).

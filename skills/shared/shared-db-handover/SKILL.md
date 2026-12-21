@@ -483,10 +483,12 @@ the closing report is a wrap-up failure, not a disclosure item.
    string in a scratch file, an `.env` written "just for now". Check the diff and
    any untracked files too, not only your memory of the session.
 
-   - Store what you find per the **`secrets-to-1password`** skill — vault
+   - Store **credentials only** per the **`secrets-to-1password`** skill — vault
      `vibe_coding` only, descriptive title, tags, and notes detailed enough for a
-     future session that has never seen the entry. Fetch and write **serially**;
-     never fan out `op` calls in parallel.
+     future session that has never seen the entry. **Never store files, backups,
+     non-secret notes, or handoffs in 1Password (owner ruling 2026-12-21)**; put
+     private non-credential files in `Dropbox/ai/` and handoffs in the repo or
+     GitHub issues. Fetch and write **serially**; never fan out `op` calls in parallel.
    - **A clean sweep is a RESULT, not a skip.** Say "swept, nothing new" in the
      handover. "I don't think any secrets came up" is not a sweep.
    - Credentials are referenced in the handoff by **1Password item ID only** —
@@ -605,7 +607,8 @@ silent skip and a clean result look identical, and only one of them is finished.
   closeout stays one step. Read it for the detail; it remains the authority on
   *how*.
 - `secrets-to-1password` — the standing skill for EVERY create or update in the
-  1Password vault, secret or not, used constantly outside handovers. **Inside a
+  1Password vault (**credentials only** — owner ruling 2026-12-21; never store
+  files, non-secret notes, or handoffs in 1Password), used constantly outside handovers. **Inside a
   shared-db handover you do not invoke it as a separate step** — step 6 performs
   the sweep here. It remains the authority on how to write a vault entry a future
   session can use without asking a question.

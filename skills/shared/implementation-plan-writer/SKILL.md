@@ -114,7 +114,8 @@ thin plan costs a whole session of rediscovery and a wrong build.
     has read the global rules.
 12. **Access and environment** — which CLIs/MCPs are authenticated, the target
     branch/env/URL, test logins by 1Password location (vault + item title,
-    **never values**), and how to run/serve the thing locally.
+    **never values**; 1Password is for credentials only — private non-credential
+    files go in `Dropbox/ai/`), and how to run/serve the thing locally.
 
 ### Part 4 — Landing it
 

@@ -37,9 +37,13 @@ For the do-this-now steps, see the **"Set up a new machine"** section of
 
 ## The design in four ideas
 
-1. **One source of truth for secrets = 1Password.** Real values live only in the
-   `vibe_coding` vault. Repos and config files contain **references**
-   (`op://vibe_coding/<item>/<field>`), never values.
+1. **One source of truth for secrets = 1Password (credentials only).** Real
+   values live only in the `vibe_coding` vault. Repos and config files contain
+   **references** (`op://vibe_coding/<item>/<field>`), never values.
+   **Owner ruling 2026-12-21:** 1Password is strictly for credentials (never
+   file storage, document archives, backups, non-secret reference notes, or
+   session-to-session messaging/handoffs). Put private non-credential files and
+   bake-off archives in `Dropbox/ai/`, and durable non-secret docs in their repo.
 
 2. **One shared token per shared account.** There is ONE Supabase Personal
    Access Token item that *all* apps reference — not one token per app. Same for

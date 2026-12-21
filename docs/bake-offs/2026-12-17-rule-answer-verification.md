@@ -105,7 +105,9 @@ retrieval alone, when the lookup changes again.
 
 ## Evidence archive
 
-1Password `vibe_coding` document `fr3apwn6ozhsgxptacagugxjta`, 2,601 files,
-SHA-256 prefix `84ab4b60720f74ff`, downloaded again and matched. It holds the
-keys, harness, rule copies, raw sessions, grades and corrections. It stays
-private because some sessions read confidential contract data.
+`Dropbox/ai/bake-offs/ai-devops/2026-12-17-rule-answer-verification.zip`
+(migrated from 1Password `vibe_coding` document `fr3apwn6ozhsgxptacagugxjta` on
+2026-12-21; 2,601 files, 24,785,113 bytes, SHA-256 prefix `84ab4b60720f74ff`,
+integrity and hash verified). It holds the keys, harness, rule copies, raw
+sessions, grades and corrections. It stays private because some sessions read
+confidential contract data.

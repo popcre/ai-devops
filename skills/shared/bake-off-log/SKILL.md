@@ -46,11 +46,15 @@ skill is how that happens. A bake-off that is not logged is unfinished work.
    If the result replaces an earlier one, mark the older record `status: superseded`
    and link the new one from it.
 3. **Evidence archive.** Zip the harness, frozen sample, labels, raw responses, and
-   scores. Store the zip as a 1Password `vibe_coding` document, tagged
-   `bake-off,<repo>`. Load `secrets-to-1password` for vault conventions. Download it
-   again, check its SHA-256, and record the document ID, file count, and the first 16
-   hex characters of the digest. Keep licensed artwork, customer data, signed links,
-   and row-level outputs out of the repository. Publish only aggregate results there.
+   scores. Store the zip in `Dropbox/ai/bake-offs/<repo>/` (for example,
+   `Dropbox/ai/bake-offs/ai-devops/`, `Dropbox/ai/bake-offs/popdam3/`, or
+   `Dropbox/ai/bake-offs/designflow-backend-hts/`). **Never store bake-off
+   archives, HTS files, or any non-credential files in 1Password (owner ruling
+   2026-12-21).** Verify the saved zip's integrity and SHA-256 on disk, and
+   record the Dropbox relative path (`Dropbox/ai/bake-offs/<repo>/<file>.zip`),
+   file count, and the first 16 hex characters of the digest. Keep licensed
+   artwork, customer data, signed links, and row-level outputs out of the
+   repository. Publish only aggregate results there.
 4. **Index.** If the repository has `docs/INDEX.md`, add the record to it.
 5. **Ship.** Commit the record on a branch and open a PR in the same session. A
    model switch that the bake-off justifies can ship in the same PR.
@@ -77,7 +81,7 @@ Check this register before repeating a test. Every run is logged by the shared
 ## Done when
 
 The record file and the register row exist on a PR (or are merged). The evidence
-archive is stored, downloaded again, and its digest checked. The final report names
-the winner and the record.
+archive is stored in `Dropbox/ai/bake-offs/<repo>/`, verified intact, and its
+digest checked. The final report names the winner and the record.
 
 Example: popdam's `docs/bake-offs/README.md`.

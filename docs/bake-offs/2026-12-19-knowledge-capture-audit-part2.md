@@ -196,11 +196,13 @@ Every candidate is accounted for below (sum = `888`):
 
 ## Evidence archive
 
-- Original Part 2 archive: 1Password `vibe_coding` document
-  `cx5qedp7kn7jdanlulry57tbie`, 26 files
-  (`capture-audit-part2-evidence-2026-12-19.zip`, 376,705 bytes), SHA-256 prefix
-  `534b59d0ab070ef9`, downloaded again and matched.
+- Original Part 2 archive:
+  `Dropbox/ai/bake-offs/ai-devops/capture-audit-part2-evidence-2026-12-19.zip`
+  (migrated from 1Password `vibe_coding` document `cx5qedp7kn7jdanlulry57tbie`
+  on 2026-12-21; 26 files, 376,705 bytes, SHA-256 prefix `534b59d0ab070ef9`,
+  integrity and hash verified).
 - Updated Part 2 archive (adds live 2×200 `recording_agent` runs and summary):
-  1Password `vibe_coding` document `4nf34tjvb6jlea236n3bonyjby`, 21 files
-  (`capture-audit-part2-evidence-2026-12-20.zip`, 365,967 bytes), SHA-256 prefix
-  `77f915ae3d06bb32`, downloaded again and matched.
+  `Dropbox/ai/bake-offs/ai-devops/capture-audit-part2-evidence-2026-12-20.zip`
+  (migrated from 1Password `vibe_coding` document `4nf34tjvb6jlea236n3bonyjby`
+  on 2026-12-21; 21 files, 365,967 bytes, SHA-256 prefix `77f915ae3d06bb32`,
+  integrity and hash verified).

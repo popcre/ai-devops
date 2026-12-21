@@ -292,8 +292,9 @@ preservation, etc.) and any traps specific to this work.
 
 ## 8. Access and environment
 Which CLIs/MCPs are authenticated, which env/branch/URL, where secrets live
-(1Password vault name — NEVER the values). Enough that the stranger can act
-without asking for logins.
+(1Password vault name — NEVER the values; 1Password is for credentials only,
+never handoffs, files, or session-to-session messaging). Enough that the
+stranger can act without asking for logins.
 
 ## 9. Open questions and risks
 What's uncertain, what could go wrong, decisions made and why (with dates, so a

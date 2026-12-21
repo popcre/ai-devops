@@ -235,7 +235,9 @@ completeness gate above does not pass without it.
    never only into a handoff. A decision that replaces one moves the old file to
    `docs/archive/decisions/`.
 
-1. **Secrets sweep** — run the `secrets-to-1password` skill.
+1. **Secrets sweep** — run the `secrets-to-1password` skill (credentials only;
+   never store files, handoffs, or non-secret notes in 1Password — owner ruling
+   2026-12-21).
 2. **Handoff-safe state** — no repo may be left with mystery untracked files
    (especially shared-db). If work is complete: run checks, commit/push per repo
    rules, confirm a clean tree. If not complete: write your own `HANDOFF.d/` file
