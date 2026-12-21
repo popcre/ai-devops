@@ -142,13 +142,15 @@ swap. Never ask Albert
 to approve it. **Exception:** `1Password Service Account Token - hetzner_vps` is
 under a standing owner no-rotation directive (accepted residual risk, 2026-08-10;
 `docs/transcript-leak-audit-2026-07-19.md`); do not rotate it, and a reviewer
-must refuse any plan that does, until Albert withdraws that directive.
+must refuse any plan that does, until Albert withdraws that directive. On
+2026-12-21 1Password reported that service account as deleted, and the entry was
+archived in the owner-approved vault cleanup; do not restore it for use.
 
 ## Hard rules
 
 1. **Vault is always `vibe_coding`** — the only vault the service account can
    reach. Resolve its ID with `vault_list` rather than hardcoding; today it is
-   `b2dsir4jze3wfygdxixoaasdeq`, and reading it live costs one call and survives
+   `pimcaogmxxzoafh7lsluj6uxkq`, and reading it live costs one call and survives
    a vault rebuild.
 2. **Search before creating.** Run `item_lookup` on the vault for the service
    name, the app name, and the secret type. If a matching entry exists, `item_edit`
@@ -216,12 +218,9 @@ same change. Never add a value, address, or project identifier.
   Personal Access Token`, `Supabase Preview Branch Credentials - shared POP
   database (shared-db-schema-rehearsal)`
 - Reviewer/model keys: `deepseek API key for reviewer only`, `GLM z.ai API`,
-  `Meta ai Muse Spark API Key`, `Anthropic Claude API for shared-db`,
-  `ai provider api keys openai deepseek chatgpt qwen` (vault title; Qwen itself
-  is retired)
-- GitHub: `GitHub App - pop-ai-watchers`, `GitHub PAT - u2giants repo push
-  access`, `GitHub PAT ai-devops RUNNER pool read token`
-- Revoked public trial recovery: `REVOKED - Buildkite agent token - Entire #2022 XPS one-job 2026-11-01`
+  `Meta ai Muse Spark API Key tied to hello@popcre.com`,
+  `ai provider api keys openai deepseek claude` (holds the per-app Claude keys)
+- GitHub: `GitHub App - pop-ai-watchers`, `GitHub PAT ai-devops RUNNER pool read token`
 - Hosting: `Railway API`, `Coolify API Token - Hetz production VPS`,
   `cloudflare token`, `cloudflare-tunnel-tokens`,
   `Cloudflare API Token - AI DNS manager (all zones, DNS and Zone edit)`,
