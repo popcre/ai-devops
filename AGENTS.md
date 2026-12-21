@@ -1,6 +1,7 @@
 # AGENTS.md — AI DevOps Toolkit router
 
 For repository knowledge capture, recovery or retrieval work, read the [pilot STATUS](plan_repository-knowledge.md) first. Do not re-plan.
+For normal-session Claude and Codex adoption across all twelve repositories, continue at the [acceptance plan STATUS](plan_knowledge-normal-use.md#status).
 
 The complete document index is [`docs/INDEX.md`](docs/INDEX.md), generated from document headers. Search it for your topic's keywords (or read it) before opening or searching any other document. Open a document only when its summary matches your task.
 
