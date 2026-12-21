@@ -761,9 +761,9 @@ def _force_rmtree(path):
 
 
 # Windows: create a Codex review-copy folder with a fixed ACL in one call.
-# Full control: this user, SYSTEM, Administrators. Read only: Codex's local
-# sandbox accounts and group (by SID). Nobody else, whatever the temp folder
-# grants. Works in Windows PowerShell 5.1 and PowerShell 7.
+# Full control: this user, SYSTEM, Administrators. AI_REVIEW_WORK_RIGHTS (read
+# only, or Modify for an implement copy): Codex's local sandbox accounts and
+# group (by SID). Nobody else, whatever the temp folder grants. Works in Windows PowerShell 5.1 and PowerShell 7.
 _CREATE_REVIEW_DIR_PS = r"""
 $ErrorActionPreference = 'Stop'
 $sec = [Security.AccessControl.DirectorySecurity]::new()
@@ -777,7 +777,7 @@ function Grant($sid, $rights) {
 foreach ($sid in @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-18', 'S-1-5-32-544')) { Grant $sid 'FullControl' }
 $codex = 0
 foreach ($n in @('CodexSandboxUsers', 'CodexSandboxOffline', 'CodexSandboxOnline')) {
-  try { Grant ([Security.Principal.NTAccount]::new($env:COMPUTERNAME, $n).Translate([Security.Principal.SecurityIdentifier]).Value) 'ReadAndExecute'; $codex++ } catch { }
+  try { Grant ([Security.Principal.NTAccount]::new($env:COMPUTERNAME, $n).Translate([Security.Principal.SecurityIdentifier]).Value) $env:AI_REVIEW_WORK_RIGHTS; $codex++ } catch { }
 }
 if ($codex -eq 0) { throw 'no Codex sandbox accounts on this machine; run Codex once to set up its sandbox' }
 $dir = [IO.DirectoryInfo]::new($env:AI_REVIEW_WORK_DIR)
@@ -787,12 +787,13 @@ if ($ext) { $ext::Create($dir, $sec) } else { $dir.Create($sec) }
 """
 
 
-def create_review_dir(path):
+def create_review_dir(path, writable=False):
     """Create `path` atomically with the review-copy ACL described above."""
     shell = shutil.which("pwsh") or shutil.which("powershell")
     if not shell:
         raise OSError("PowerShell is required to create the Windows review copy")
-    env = dict(os.environ, AI_REVIEW_WORK_DIR=path)
+    env = dict(os.environ, AI_REVIEW_WORK_DIR=path,
+               AI_REVIEW_WORK_RIGHTS="Modify" if writable else "ReadAndExecute")
     try:
         proc = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", _CREATE_REVIEW_DIR_PS],
                               env=env, capture_output=True, text=True, timeout=120)
@@ -803,7 +804,10 @@ def create_review_dir(path):
                       + (proc.stderr or proc.stdout or "").strip()[-300:])
 
 
-def sandbox_work_dir(spec):
+WORK_DIR_PREFIX = "ai-review-work-"
+
+
+def sandbox_work_dir(spec, writable=False):
     """A separate review copy folder for Windows Codex; None means keep it in tmp.
 
     On Windows, Python 3.13+ gives mkdtemp an owner-only ACL. The Codex
@@ -813,24 +817,25 @@ def sandbox_work_dir(spec):
     Windows refuses the working directory with error 267). So the checkout goes
     directly under the temp folder, created in one call with a fixed ACL:
     full control for this user, SYSTEM and Administrators, read-only for the
-    Codex sandbox accounts, nothing for anyone else. Codex's answer file and home stay in the
+    Codex sandbox accounts (Modify when `writable`, for ai-second-opinion
+    implement), nothing for anyone else. Codex's answer file and home stay in the
     private mkdtemp folder. The caller keeps the returned path and removes it.
     """
     if os.name != "nt" or spec.get("engine") != "codex":
         return None
     root = os.path.realpath(tempfile.gettempdir())
     for _ in range(100):
-        path = os.path.join(root, "ai-review-work-" + secrets.token_hex(8))
+        path = os.path.join(root, WORK_DIR_PREFIX + secrets.token_hex(8))
         if os.path.exists(path):
             continue
         try:
-            create_review_dir(path)
+            create_review_dir(path, writable=writable)
         except OSError as exc:
             # A fresh machine: Codex creates its sandbox accounts on its first
             # sandboxed run, not at install. Make that run once, then retry.
             if "no Codex sandbox accounts" not in str(exc) or not provision_codex_sandbox():
                 raise
-            create_review_dir(path)
+            create_review_dir(path, writable=writable)
         return path
     raise FileExistsError("no unused review checkout name")
 

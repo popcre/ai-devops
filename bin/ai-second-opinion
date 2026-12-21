@@ -34,7 +34,12 @@ with file edits allowed and no shell; it prints the resulting diff and never
 touches the caller's checkout. A named session keeps its OpenCode session, so
 `ask NAME` continues the same conversation. `ask` with text and no known
 session name is a one-shot question. State lives under
-${AI_SECOND_OPINION_HOME:-~/.local/state/ai-devops/second-opinion}.
+${AI_SECOND_OPINION_HOME:-~/.local/state/ai-devops/second-opinion}. On Windows,
+Codex's repository copy goes in a protected ai-review-work-* folder under the
+temp folder instead: Codex grants its sandbox accounts the copy itself but not
+its private parent folders, so commands using the full path were refused
+(#3846); delete removes both. An explicit AI_SECOND_OPINION_HOME
+keeps the copy inside it, so that folder must already admit those accounts.
 
 Exit codes: 0 answered, 1 usage or local error, 3 provider unavailable
 (missing key, out of credit, timeout, no answer), 4 review answered
@@ -222,6 +227,31 @@ def save_meta(sdir, meta):
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(meta, fh, indent=1)
     os.replace(tmp, os.path.join(sdir, "meta.json"))
+
+
+def new_work_dir(sdir, spec, writable):
+    """Where this session's private repository copy goes (#3846)."""
+    outside = None if os.environ.get("AI_SECOND_OPINION_HOME") else ars.sandbox_work_dir(spec, writable=writable)
+    return outside or os.path.join(sdir, "work")
+
+
+def remove_session(sdir, work=None):
+    """Remove a session and its copy; False when anything is left behind.
+
+    The copy goes first, so a partial failure keeps the record that names it.
+    Outside the session, only a folder this tool names is ever removed."""
+    if work and os.path.basename(work).startswith(ars.WORK_DIR_PREFIX):
+        if os.path.lexists(work):
+            ars._force_rmtree(work)
+        if os.path.lexists(work):
+            return False
+    ars._force_rmtree(sdir)
+    return not os.path.lexists(sdir)
+
+
+def require_copy(meta):
+    if not os.path.isdir(meta["work"]):
+        die(f"session {meta['name']} lost its private copy (temp cleanup?); delete it and start a new one.")
 
 
 def copy_repo(repo, work, writable, knowledge=None):
@@ -1091,26 +1121,30 @@ def start(provider, name, repo, writable, base=None, route=None, billing_id=None
     sdir = session_dir(provider, name)
     if os.path.exists(sdir):
         die(f"session {name} already exists; use ask, or delete it first.")
-    os.makedirs(sdir)
-    work = os.path.join(sdir, "work")
-    try:
-        top = copy_repo(repo, work, writable, **({"knowledge": knowledge} if knowledge else {}))
-    except ValueError as exc:
-        shutil.rmtree(sdir, ignore_errors=True)
-        die(str(exc))
-    except subprocess.CalledProcessError as exc:
-        shutil.rmtree(sdir, ignore_errors=True)
-        detail = exc.stderr or ""
-        if isinstance(detail, bytes):
-            detail = detail.decode(errors="replace")
-        die("could not copy the repository: " + detail[:300])
-    agent = "implement" if writable else "second-opinion"
     known_routes = RR.routes()
     initial_route = ("muse-meta" if route == "auto" and provider == "muse"
                      else route if route in known_routes else None)
     spec = ars.spec_for(provider, initial_route)
     if provider == "deepseek" and writable:
         spec = ars.DEEPSEEK_IMPLEMENT
+    os.makedirs(sdir)
+    work = None
+    try:
+        work = new_work_dir(sdir, spec, writable)
+        top = copy_repo(repo, work, writable, **({"knowledge": knowledge} if knowledge else {}))
+    except (ValueError, OSError) as exc:
+        remove_session(sdir, work)
+        die(str(exc))
+    except subprocess.CalledProcessError as exc:
+        remove_session(sdir, work)
+        detail = exc.stderr or ""
+        if isinstance(detail, bytes):
+            detail = detail.decode(errors="replace")
+        die("could not copy the repository: " + detail[:300])
+    except BaseException:  # interrupted: nothing records the copy yet
+        remove_session(sdir, work)
+        raise
+    agent = "implement" if writable else "second-opinion"
     cache = RR.cache_fields(initial_route, top, name) if initial_route else None
     affinity_id = billing_id or RR.cache_affinity_id(initial_route or spec.get("route"), top, name)
     if spec.get("engine") in ars.NO_PROFILE_ENGINES:
@@ -1226,6 +1260,7 @@ def main(argv):
                 die(f"session {name} is {meta.get('mode')}; use "
                     f"{'implement' if meta.get('mode') == 'implement' else 'ask'} to continue it, "
                     "or start a new name.", 2)
+            require_copy(meta)
             if billing_id and billing_id != meta.get("billing_id"):
                 die("the billing probe is bound to its original session identifier", 2)
         else:
@@ -1324,6 +1359,7 @@ def main(argv):
             with open(os.path.join(sdir, "transcript.md"), encoding="utf-8") as fh:
                 sys.stdout.write(fh.read())
         elif cmd == "diff":
+            require_copy(meta)
             git(meta["work"], "add", "-A", check=False)
             sys.stdout.write(git(meta["work"], "diff", "--cached", "HEAD"))
         elif cmd == "abort":
@@ -1369,13 +1405,8 @@ def main(argv):
             if not stopped:
                 return 1
         elif cmd == "delete":
-            for d, dirs, files in os.walk(sdir):
-                for x in dirs + files:
-                    try:
-                        os.chmod(os.path.join(d, x), stat.S_IRWXU)
-                    except OSError:
-                        pass
-            shutil.rmtree(sdir)
+            if not remove_session(sdir, meta.get("work")):
+                die(f"{args.text[0]}: some files could not be removed; stop the session and delete it again.")
             print(f"{args.text[0]}: deleted")
         return 0
 
@@ -1510,6 +1541,7 @@ def main(argv):
                         started = time.monotonic()
                         errors = io.StringIO()
                         exit_code = 0
+                        sdir = None
                         try:
                             with contextlib.redirect_stderr(errors):
                                 sdir, meta = start(p, f"doctor{attempt}", tmp, False, route=doc_route)
@@ -1517,6 +1549,9 @@ def main(argv):
                         except SystemExit as error:
                             ans = ""
                             exit_code = error.code if type(error.code) is int else 1
+                        finally:
+                            if sdir:  # the copy can sit outside scratch
+                                remove_session(sdir, meta["work"])
                         problem = ars.redact(errors.getvalue(), ars.read_key(p))[-4000:]
                         outcome = "ready" if "READY" in ans.upper() else "timeout" if "no answer within" in problem else "provider_unavailable" if exit_code else "unexpected_reply"
                         attempts.append({"attempt": attempt + 1, "outcome": outcome, "exit_code": exit_code,
