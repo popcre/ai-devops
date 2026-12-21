@@ -152,7 +152,7 @@ class RuleTests(unittest.TestCase):
         for provisioned in (True, False):
             made = []
 
-            def create(path, _first=[True]):
+            def create(path, writable=False, _first=[True]):
                 if _first[0]:
                     _first[0] = False
                     raise missing
@@ -250,6 +250,19 @@ class RuleTests(unittest.TestCase):
                 self.assertEqual(int(r) & write_bits, 0, sid)
         finally:
             ars._force_rmtree(parent)
+
+    @unittest.skipUnless(CODEX_SANDBOX, "Windows host with Codex sandbox accounts")
+    def test_only_a_writable_work_dir_grants_the_sandbox_modify(self):
+        for writable in (False, True):
+            path = ars.sandbox_work_dir({"engine": "codex"}, writable=writable)
+            try:
+                acl = subprocess.run(["icacls", path], capture_output=True, text=True, check=True).stdout
+                grants = [x.strip() for x in acl.splitlines() if "CodexSandbox" in x]
+                self.assertTrue(grants, acl)
+                for grant in grants:
+                    self.assertTrue(grant.endswith("(M)" if writable else "(RX)"), grant)
+            finally:
+                ars._force_rmtree(path)
 
     @unittest.skipUnless(os.name == "nt" and os.environ.get("AI_REVIEW_LIVE_CODEX") == "1",
                          "live Windows Codex sandbox check; set AI_REVIEW_LIVE_CODEX=1")

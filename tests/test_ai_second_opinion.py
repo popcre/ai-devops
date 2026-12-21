@@ -19,6 +19,9 @@ use_opencode_engines()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "bin", "ai-second-opinion")
 
+CODEX_SANDBOX = os.name == "nt" and subprocess.run(
+    ["net", "localgroup", "CodexSandboxUsers"], capture_output=True).returncode == 0
+
 # Every first turn needs a complete brief (tools/brief_check.py). The question
 # is both the first and the last line; the fake engines echo one of them.
 BRIEF_BODY = "".join(f"\n\n## {h}\n{h} for the test: enough real words to count as content."
@@ -740,6 +743,123 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.assertIn("sandbox_workspace_write.network_access=false", args)
         self.assertEqual(self.run_tool("codex", "ask", "imp1", "follow up").returncode, 2)
         self.assertEqual(len(self.calls()), 1)
+
+    def default_home(self):
+        """Unset the override; home and temp stay inside this test's folder."""
+        temp = os.path.join(self.tmp, "temp")
+        os.makedirs(temp)
+        self.env.pop("AI_SECOND_OPINION_HOME")
+        self.env.update(HOME=self.tmp, USERPROFILE=self.tmp, TEMP=temp, TMP=temp, TMPDIR=temp)
+        return temp, os.path.join(self.tmp, ".local", "state", "ai-devops", "second-opinion", "codex")
+
+    def copies(self, temp):
+        return [x for x in os.listdir(temp) if x.startswith("ai-review-work-")]
+
+    @unittest.skipIf(os.name == "nt" and not CODEX_SANDBOX, "Windows host without Codex sandbox accounts")
+    def test_default_home_copy_is_outside_the_profile_on_windows_and_deleted(self):
+        # #3846: the sandbox accounts cannot enter the user's home on Windows.
+        temp, state = self.default_home()
+        expected = 1 if os.name == "nt" else 0
+        for command, name in (("new", "ro"), ("implement", "rw")):
+            with open(os.path.join(self.state, "mode"), "w") as fh:
+                fh.write("write" if command == "implement" else "ok")
+            r = self.run_tool("codex", command, name, B("question"))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(len(self.copies(temp)), expected)
+            sdir = os.path.join(state, name)
+            with open(os.path.join(sdir, "meta.json"), encoding="utf-8") as fh:
+                work = json.load(fh)["work"]
+            self.assertTrue(os.path.isfile(os.path.join(work, "a.txt")))
+            self.assertTrue(os.path.isfile(os.path.join(sdir, "transcript.md")))
+            self.assertEqual(os.path.isdir(os.path.join(sdir, "work")), os.name != "nt")
+            if command == "implement":
+                self.assertIn("CODEX_NEW.txt", self.run_tool("codex", "diff", name).stdout)
+            r = self.run_tool("codex", "delete", name)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertFalse(os.path.exists(sdir))
+            self.assertFalse(os.path.exists(work))
+        with open(os.path.join(self.state, "mode"), "w") as fh:
+            fh.write("ok")
+        self.run_tool("codex", "doctor", "--live")
+        self.assertEqual(self.copies(temp), [])
+
+    def in_process(self, body):
+        """Run `body` against the loaded tool with a stand-in outside copy folder,
+        so the cleanup rules are proven on every OS."""
+        temp, state = self.default_home()
+        code = """import os, runpy, sys
+ns = runpy.run_path(sys.argv[1]); g = ns['main'].__globals__; ars = g['ars']
+temp, state = sys.argv[2:4]
+work = os.path.join(temp, ars.WORK_DIR_PREFIX + 'x')
+def outside(spec, writable=False):
+    os.mkdir(work)
+    return work
+ars.sandbox_work_dir = outside
+""" + body
+        r = subprocess.run([sys.executable, "-c", code, TOOL, temp, state], cwd=self.repo,
+                           env=self.env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_failed_start_removes_the_outside_copy(self):
+        for index, error in enumerate(("ValueError('x')", "OSError('x')", "KeyboardInterrupt()",
+                                       "g['subprocess'].CalledProcessError(1, 'git')")):
+            with self.subTest(error=error):
+                shutil.rmtree(os.path.join(self.tmp, "temp"), ignore_errors=True)
+                self.env["AI_SECOND_OPINION_HOME"] = "reset"
+                self.in_process(f"""
+def fail(repo, dest, *a, **k):
+    open(os.path.join(dest, 'partial'), 'w').close()
+    raise {error}
+g['copy_repo'] = fail
+try:
+    g['start']('codex', 's{index}', '.', False)
+except (SystemExit, KeyboardInterrupt):
+    pass
+else:
+    raise AssertionError('start must fail')
+assert not os.path.exists(work)
+assert not os.path.exists(os.path.join(state, 's{index}'))
+""")
+
+    def test_delete_keeps_the_record_when_the_copy_cannot_be_removed(self):
+        self.in_process("""
+sdir, meta = g['start']('codex', 's', '.', False)
+real = ars._force_rmtree
+ars._force_rmtree = lambda path: None
+try:
+    g['main'](['codex', 'delete', 's'])
+except SystemExit as exc:
+    assert exc.code == 1
+else:
+    raise AssertionError('must report the leftover copy')
+assert os.path.isfile(os.path.join(sdir, 'meta.json'))
+ars._force_rmtree = real
+assert g['main'](['codex', 'delete', 's']) == 0
+assert not os.path.exists(work) and not os.path.exists(sdir)
+""")
+
+    def test_missing_copy_is_reported_and_delete_still_works(self):
+        self.in_process("""
+sdir, meta = g['start']('codex', 's', '.', False)
+ars._force_rmtree(work)
+for argv in (['codex', 'ask', 's', 'more'], ['codex', 'diff', 's']):
+    try:
+        g['main'](argv)
+    except SystemExit as exc:
+        assert exc.code == 1
+    else:
+        raise AssertionError(argv)
+assert g['main'](['codex', 'delete', 's']) == 0
+assert not os.path.exists(sdir)
+""")
+
+    def test_delete_never_touches_a_foreign_folder(self):
+        self.in_process("""
+foreign = os.path.join(temp, 'someone-elses'); os.mkdir(foreign)
+sdir = os.path.join(state, 's'); os.makedirs(sdir)
+assert g['remove_session'](sdir, foreign)
+assert os.path.isdir(foreign) and not os.path.exists(sdir)
+""")
 
     def test_effort_defaults_medium_and_refuses_high(self):
         self.assertEqual(self.run_tool("codex", "ask", B("hello")).returncode, 0)
