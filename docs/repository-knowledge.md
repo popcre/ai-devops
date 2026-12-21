@@ -7,6 +7,8 @@ read-when: Adding a decision, regenerating an application guide or investigating
 
 # Repository knowledge
 
+For normal-session adoption and the Claude/Codex proof across all twelve repositories, read the [acceptance plan STATUS](../plan_knowledge-normal-use.md#status).
+
 The section owner maintains the decision in its original Markdown topic.
 The generated guide is a navigation aid. A repository identity identifies a
 source and grants no new access. Oracle engineering records are separate
