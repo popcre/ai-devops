@@ -277,11 +277,12 @@ def unreachable_docs(repo: Path) -> list[str]:
 
 
 def handoff_date(name: str) -> dt.date | None:
-    match = re.match(r"(\d{4})-(\d{2})-(\d{2})", posixpath.basename(name))
+    # YYYY-MM-DD or the compact YYYYMMDD; the separators must agree.
+    match = re.match(r"(\d{4})(-?)(\d{2})\2(\d{2})(?!\d)", posixpath.basename(name))
     if not match:
         return None
     try:
-        return dt.date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        return dt.date(int(match.group(1)), int(match.group(3)), int(match.group(4)))
     except ValueError:
         return None
 
