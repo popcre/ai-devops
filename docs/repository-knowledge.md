@@ -64,7 +64,8 @@ offline ONNX model; searches and briefs never download it.
 An index belongs to one official revision. When that revision moves, the next
 startup lookup reuses the stored vectors of unchanged text and embeds only what
 changed, up to 48 sections. A first build or a larger change falls back to
-verified direct lookup and rebuilds in the background. The newest three indexes
+verified direct lookup and rebuilds in the background. One build runs at a
+time on each computer; the others wait up to 10 minutes and reuse its result. The newest three indexes
 of a repository are kept.
 
 ## Startup hook

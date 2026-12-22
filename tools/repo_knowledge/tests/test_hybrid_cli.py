@@ -1,4 +1,5 @@
 """CLI wiring tests for the local hybrid repository index."""
+import contextlib
 import hashlib
 import io
 import json
@@ -168,6 +169,32 @@ class HybridCliTests(unittest.TestCase):
             second = self.call_cli(["index", "--repo", str(repo), "--incremental"])
         self.assertEqual("up-to-date", second["results"][0]["status"])
         self.assertEqual(count, self.embedder.calls)
+
+    def test_simultaneous_builds_share_one_result(self):
+        repo = self.make_repo("popcrm-web")
+        real = hybrid_index.build_index
+
+        def finished_by_the_build_ahead(wait=0, pause=0):
+            @contextlib.contextmanager
+            def lock():
+                real(repo)
+                yield True
+            return lock()
+
+        with mock.patch.object(hybrid_index, "official_repo_head", side_effect=self.official_head), \
+                mock.patch.object(hybrid_index, "load_offline_embedder", return_value=self.embedder), \
+                mock.patch.object(hybrid_index, "one_builder", side_effect=finished_by_the_build_ahead), \
+                mock.patch.object(hybrid_index, "build_index", side_effect=AssertionError("built twice")):
+            waited = self.call_cli(["index", "--repo", str(repo), "--incremental"])
+        self.assertEqual("up-to-date", waited["results"][0]["status"])
+
+    def test_only_one_build_holds_the_computer(self):
+        with hybrid_index.one_builder() as first:
+            self.assertTrue(first)
+            with hybrid_index.one_builder(wait=0, pause=0) as second:
+                self.assertFalse(second)
+        with hybrid_index.one_builder(wait=0) as after:
+            self.assertTrue(after)
 
     def test_index_all_discovers_nested_and_prefers_canonical(self):
         base = self.make_repo("popcrm-web")
