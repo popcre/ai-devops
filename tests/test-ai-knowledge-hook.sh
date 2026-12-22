@@ -21,6 +21,26 @@ done
 out="$(printf '{}' | AI_KB_STARTUP=off PATH="$TMP/bin:$PATH" bash "$HOOK")"
 check "off switch prints nothing" '[[ -z "$out" ]]'
 
+# A lookup that could not run says so in a POP repository and stays silent elsewhere.
+mkdir -p "$TMP/pop" "$TMP/other" "$TMP/slowbin"; git -C "$TMP/pop" init -q; git -C "$TMP/other" init -q
+git -C "$TMP/pop" remote add origin https://github.com/popcre/example
+git -C "$TMP/other" remote add origin https://github.com/someone/example
+line='does not mean no rule exists'
+out="$(cd "$TMP/pop" && printf '{}' | KB_RC=1 PATH="$TMP/bin:$PATH" bash "$HOOK")"
+check "a crash is reported in a POP repository" '[[ "$out" == *"$line"* ]]'
+out="$(cd "$TMP/other" && printf '{}' | KB_RC=1 PATH="$TMP/bin:$PATH" bash "$HOOK")"
+check "a crash stays silent elsewhere" '[[ "$out" != *"$line"* ]]'
+out="$(cd "$TMP/pop" && printf '{}' | PATH="$TMP/bin:$PATH" bash "$HOOK")"
+check "a normal lookup adds no failure line" '[[ "$out" != *"$line"* ]]'
+printf '#!/usr/bin/env bash\nexec sleep 20\n' > "$TMP/slowbin/ai-kb"; chmod +x "$TMP/slowbin/ai-kb"
+out="$(cd "$TMP/pop" && printf '{}' | AI_KB_HOOK_TIMEOUT=1 PATH="$TMP/slowbin:$PATH" bash "$HOOK")"; rc=$?
+check "a timeout is reported and never blocks" '[[ "$out" == *"$line"* && $rc == 0 ]]'
+bare="$(dirname "$(command -v git)"):/usr/bin:/bin"
+if ! PATH="$bare" command -v ai-kb >/dev/null; then
+  out="$(cd "$TMP/pop" && printf '{}' | PATH="$bare" bash "$HOOK")"
+  check "a missing ai-kb is reported in a POP repository" '[[ "$out" == *"$line"* ]]'
+fi
+
 for client in claude codex; do
   home="$TMP/$client"; mkdir -p "$home"
   file="$home/settings.json"; [[ $client == codex ]] && file="$home/hooks.json"

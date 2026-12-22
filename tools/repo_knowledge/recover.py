@@ -45,9 +45,27 @@ def _is_safe_hyphenated_slug(token: str) -> bool:
     return all(len(part) <= 24 for part in parts) and alpha_words >= 3
 
 
+def _is_repository_file(text: str, match: re.Match, root: Path | None) -> bool:
+    """A long source path looks like a key. Accept it only when it names a real file here."""
+    if root is None or _SECRET_KEYWORD_RE.search(match.group(0)):
+        return False
+    start, end = match.span()
+    while start and re.match(r"[\w./-]", text[start - 1]):
+        start -= 1
+    while end < len(text) and re.match(r"[\w./-]", text[end]):
+        end += 1
+    name = text[start:end].rstrip(".")
+    if "/" not in name or name.startswith("/") or ".." in name:
+        return False
+    path = root / name
+    return not _linked_inside(root, path) and path.is_file() and path.resolve().is_relative_to(root.resolve())
+
+
 def _has_secret(text: str, root: Path | None = None, generated: tuple[str, ...] = ()) -> bool:
     for match in capture.SECRET.finditer(text):
         token = match.group(0)
+        if len(token) >= 48 and _is_repository_file(text, match, root):
+            continue
         if len(token) >= 48 and _is_safe_hyphenated_slug(token) and not _SECRET_KEYWORD_RE.search(token):
             if token in generated:
                 continue
@@ -61,10 +79,15 @@ def _has_secret(text: str, root: Path | None = None, generated: tuple[str, ...] 
 
 def _reject(text: str, root: Path | None = None, generated: tuple[str, ...] = ()) -> None:
     phone = any(sum(char.isdigit() for char in match.group()) >= 10 for match in PHONE.finditer(text))
-    if (_has_secret(text, root, generated) or EMAIL.search(text) or phone or TRANSCRIPT.search(text)
-            or CHAT_TURN.search(text) or SENSITIVE_LABEL.search(text)
-            or tiering.PROMPT_INJECTION_RE.search(text)):
-        raise ValueError("unsafe or non-durable input; Stage 8a accepts durable repository facts only")
+    reasons = [reason for found, reason in (
+        (_has_secret(text, root, generated), "a possible password, key or token"),
+        (EMAIL.search(text), "an email address"), (phone, "a possible phone number"),
+        (TRANSCRIPT.search(text) or CHAT_TURN.search(text), "chat or transcript text"),
+        (SENSITIVE_LABEL.search(text), "a confidentiality or personal-data label"),
+        (tiering.PROMPT_INJECTION_RE.search(text), "instruction-like text")) if found]
+    if reasons:  # Name the rule, never the matched text.
+        raise ValueError("unsafe or non-durable input: it contains " + " and ".join(reasons)
+                         + ". Reword the fact without it and record again.")
     if any(ord(char) < 32 and char not in "\n\r\t" for char in text):
         raise ValueError("invalid control character")
 

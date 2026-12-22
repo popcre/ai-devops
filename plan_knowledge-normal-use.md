@@ -16,15 +16,19 @@ Implementation so far: Claude chat 6fb9f9c3. This revision: Claude, December 22,
 | Step | State, December 22, 2026 EST | Evidence |
 |---|---|---|
 | 0. Delivered foundation | Done | [#3856](https://github.com/popcre/ai-devops/pull/3856) `cd88b513`, [#3858](https://github.com/popcre/ai-devops/pull/3858) `7618f82e`, [#3859](https://github.com/popcre/ai-devops/pull/3859) `03ba9696`; [matrix](evals/bakeoffs/repo-knowledge/normal-use.md) |
-| 1. Say when a lookup failed | ⬜ open | |
-| 2. Read official decisions in one batch | ⬜ open | |
-| 3. Look up again after a failure or a new task | ⬜ open | |
-| 4. Correct the shared instruction | ⬜ open | |
-| 5. Release and roll out | ⬜ open; `2bbd3d9d` runs on edge-dev4 | |
-| 6. Codex hook trust | ⬜ open; owner's one-time approval per machine | |
-| 7. Rerun the 24 cells | ⬜ open; Claude 10 of 12 on `03ba9696`, Codex 0 of 12 run | [matrix](evals/bakeoffs/repo-knowledge/normal-use.md#status) |
+| 1. Say when a lookup failed | Built; live drill passed on edge-dev4 | Network cut: "did not complete", `brief` exits 3; nonsense question: "no match" |
+| 2. Read official decisions in one batch | Done | [#3867](https://github.com/popcre/ai-devops/pull/3867) `c982c7f7` |
+| 3. Look up again after a failure or a new task | Built; live drill passed on edge-dev4 | Same session: failure, then full note; "yes go ahead" silent; vessel-arrival prompt got its own pointers |
+| 4. Correct the shared instruction | Built | Five templates; parity and required-phrase tests pass |
+| 5. Release and roll out | ⬜ open; `c982c7f7` runs on edge-dev4 and hetz | |
+| 6. Codex hook trust | edge-dev4 done December 22; ⬜ open on hetz and the rollout hosts | |
+| 7. Prove all 72 cells | ⬜ open; round 4 found four faults, repaired with Steps 1 to 4; round 5 reruns every cell | [matrix](evals/bakeoffs/repo-knowledge/normal-use.md#status) |
 
-A fresh session starts at Step 1. Check #3625 first: another session may have claimed a step.
+**Owner bar, December 22, 2026:** 100%, on at least 35 cases per client. This replaces the
+24-cell size everywhere below: 36 cases for each client, 72 cells. Coverage of every settled
+entry must also be 100% (`tools/repo_knowledge/coverage_check.py`).
+
+A fresh session starts at the first open step. Check #3625 first: another session may have claimed it.
 
 ## 1. Ultimate goal
 

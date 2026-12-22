@@ -19,7 +19,6 @@ class IndependentReview(unittest.TestCase):
                     patch.object(context, "resolve", return_value=dict(status="matched", decisions=[])) as lookup:
                 self.assertIsNone(context.prompt_context(root, dict(event, cwd=str(root.parent))))
                 self.assertIsNone(context.prompt_context(root, dict(event, hook_event_name="Stop")))
-                self.assertIsNone(context.prompt_context(root, dict(event, prompt="a"*16385)))
                 with patch.object(context, "startup_project", return_value=None):
                     self.assertIsNone(context.prompt_context(root, event))
                 self.assertIsNone(context.prompt_context(root, dict(event, prompt="ok go")))
@@ -33,6 +32,8 @@ class IndependentReview(unittest.TestCase):
                     with patch.object(context.capture, "pending_count", return_value=count):
                         result = context.prompt_context(root, event)
                         self.assertNotIn("Pending private recovery notes", result)
+                    context.prompt_context(root, dict(event, prompt="buyer export dates " * 1000))
+                    self.assertEqual(4000, len(lookup.call_args.args[1]))  # long prompts are searched, not skipped
 
     def test_stale_local_revision_is_incomplete_without_reading_stale_files(self):
         with tempfile.TemporaryDirectory() as directory:

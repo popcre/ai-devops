@@ -74,8 +74,20 @@ runs `ai-kb prompt` when a task opens in any of the twelve repositories. The
 nine application repositories and PopPIM also read Shared DB; AI DevOps and
 Shared DB read their own official revision. The hook adds source pointers only,
 never blocks a prompt, and stays silent elsewhere. Records added in the same
-working tree but not merged yet are listed separately and labelled unmerged. It repeats in one session
-only for a long new request. Codex blocks network access inside its command
+working tree but not merged yet are listed separately and labelled unmerged.
+
+The first note ranks the closest sections, then names every settled entry and every
+current decision file, so ranking cannot hide the one that governs. A later prompt
+that names a new subject is looked up again and adds only pointers the session has not
+been given. Replies such as "yes, go ahead" are not looked up. Session state keeps
+hashes, never the prompt.
+
+"No verified section match" means the lookup ran and nothing matched. "The knowledge
+lookup did not complete" means it could not check, and says nothing about whether a rule
+exists. A failed lookup is tried again on the next prompt; after three failures in a row
+it waits five minutes between attempts. `ai-kb brief` exits 3 when it could not check.
+
+Codex blocks network access inside its command
 sandbox, so its sessions rely on this hook. Codex also asks its owner to trust
 the hook once; the installer never writes that trust.
 Set `AI_KB_STARTUP=off` for one session, or run the installer with `--remove`.

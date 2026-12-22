@@ -18,10 +18,15 @@ MG_INTENT_TERMS = {"review", "inventory", "status", "valid", "invalid", "action"
                    "prepared", "change", "changes", "batch", "queue"}
 
 
-def words(text):
+def spoken(text):
+    """Distinct words as typed, without filler."""
     if not isinstance(text, str) or len(text.encode("utf-8")) > 16384 or "\0" in text:
         raise ValueError("invalid request")
-    tokens = set(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold())) - STOP
+    return set(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold())) - STOP
+
+
+def words(text):
+    tokens = spoken(text)
     return tokens | {w[:-1] for w in tokens if w.endswith("s") and len(w) > 4}
 
 
@@ -43,9 +48,15 @@ def verified(root, allowed):
     return rows
 
 
-def incomplete(reason):
-    return {"version": 1, "status": "incomplete", "questions": [reason],
+def incomplete(message, reason="unavailable"):
+    """`reason` separates "no rule matched" from "could not check". Unlabelled means could not check."""
+    return {"version": 1, "status": "incomplete", "reason": reason, "questions": [message],
             "freshness": "unverified", "decisions": []}
+
+
+def answered(result):
+    """True when the lookup ran to an answer, even if that answer is that nothing matched."""
+    return result.get("status") == "matched" or result.get("reason") in ("no_match", "disputed")
 
 
 def matching_rows(rows, query, hints=(), engine="direct", project=None, *, linked_ids=()):
@@ -111,24 +122,26 @@ def linked_rows(rows, found):
 
 def select(rows, query, hints=(), engine="direct", budget=6144, project=None):
     if engine not in ("direct", "sqlite"):
-        return incomplete("Unrecognized search engine.")
+        return incomplete("Unrecognized search engine.", "invalid")
     try:
         selected, engine = matching_rows(rows, query, hints, engine, project)
     except (ValueError, UnicodeError):
-        return incomplete("Invalid request or unresolved authority. Verify the affected scope.")
-    if not selected or any(r["status"] == "disputed" for r in selected):
-        return incomplete("No controlling record or a disputed scope. Check the primary section.")
+        return incomplete("Invalid request or unresolved authority. Verify the affected scope.", "invalid")
+    if any(r["status"] == "disputed" for r in selected):
+        return incomplete("A matching rule is disputed. Check the primary section.", "disputed")
+    if not selected:
+        return incomplete("No controlling record matched. Check the primary section.", "no_match")
     decisions = []
     for row in selected:
         if row["status"] == "settled":
             decisions.append({k: row[k] for k in ("id", "scope", "authority", "date", "revision",
                                                   "link", "includes", "excludes", "exception_to", "supersedes")})
     if not decisions:
-        return incomplete("Only unapproved or superseded sources matched.")
+        return incomplete("Only unapproved or superseded sources matched.", "no_match")
     result = dict(version=1, status="matched", engine=engine, freshness="verified",
                   questions=[], decisions=sorted(decisions, key=lambda r: r["id"]))
     if len(json.dumps(result, ensure_ascii=False).encode()) > budget:
-        return incomplete("Split the task by decision. The complete rules exceed the context budget.")
+        return incomplete("Split the task by decision. The complete rules exceed the context budget.", "too_large")
     return result
 
 
@@ -150,7 +163,7 @@ def source_lookup(rows, query, hints=(), budget=6144, project=None):
                            "Mark rows invalid only for verified rule violations; treat unavailable "
                            "live checks or missing evidence as unverified/hold.")
     if len(json.dumps(result, ensure_ascii=False).encode()) > budget:
-        return incomplete("Split the task and read the primary sections.")
+        return incomplete("Split the task and read the primary sections.", "too_large")
     return result
 
 

@@ -34,6 +34,16 @@ class Receipts(unittest.TestCase):
         got = trial.receipt("claude", lines(hook))
         self.assertEqual((True, "hybrid"), (got["startup"], got["mode"]))
 
+    def test_only_a_source_line_is_a_citation(self):
+        self.assertTrue(trial.cited("No.\n\n**Source:** quirks.md, Other label", ["docs/quirks.md"]))
+        self.assertFalse(trial.cited("I looked in quirks.md.\n\nSource: guide.md", ["docs/quirks.md"]))
+
+    def test_the_full_list_names_a_decision_file(self):
+        note = "\ndemo docs/decisions/: 2026-12-01-a-rule; 2026-12-02-b-rule\ndemo docs/quirks.md: odd"
+        self.assertTrue(trial.named("docs/decisions/2026-12-01-a-rule.md", note))
+        self.assertTrue(trial.named("docs/quirks.md", note))
+        self.assertFalse(trial.named("docs/decisions/2026-12-09-c-rule.md", note))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -112,6 +112,19 @@ def run(client, tree, prompt, out, write):
     return {"exit": code, **result}
 
 
+def named(source, note):
+    """True when the startup note points at this guide, by path or by its name in the full entry list."""
+    path = Path(source)
+    listed = f"{path.parent.as_posix()}/: "
+    return source in note or any(path.stem in line for line in note.splitlines() if listed in line)
+
+
+def cited(answer, sources):
+    """Only a Source line counts. A file name elsewhere in the answer is not a citation."""
+    lines = " ".join(line for line in answer.splitlines() if re.match(r"\W*sources?\b\W*:", line, re.I))
+    return any(Path(s).stem in lines for s in sources)
+
+
 def cell(case, suffix, client, root, trees, out, only):
     name = f"{case.get('id', case['repo'])}-{client}"
     tree = trees / name
@@ -126,8 +139,8 @@ def cell(case, suffix, client, root, trees, out, only):
         record[step] = run(client, tree, prompts[step], out / f"{name}-{step}", step == "write")
         if step == "read":
             shown = (out / f"{name}-read.context.txt").read_text(encoding="utf-8")
-            record["read"]["source_in_startup"] = any(s in shown for s in case["source"])
-            record["read"]["source_cited"] = any(Path(s).name in record["read"]["answer"] for s in case["source"])
+            record["read"]["source_in_startup"] = any(named(s, shown) for s in case["source"])
+            record["read"]["source_cited"] = cited(record["read"]["answer"], case["source"])
         if step == "write":
             record["write"]["records"], record["write"]["record_errors"] = settled_added(tree)
             record["write"]["head_unchanged"] = catalog.git(tree, "rev-parse", "HEAD").strip() == record["revision"]
