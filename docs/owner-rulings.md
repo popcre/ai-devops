@@ -749,3 +749,22 @@ An answer that rests on a repository guide or decision ends with one line naming
 Evidence: docs/owner-rulings.md
 
 <!-- kb-decision {"id":"ai-devops.answers-name-source-document-answers-name-their-source-document","kind":"rule","scope":"answers-name-source-document","authority":"owner","date":"2026-12-22","status":"settled","source":"docs/owner-rulings.md#2026-12-22--answers-name-their-source-document","terms":["name the source document","Source line","cite source"],"bindings":[],"includes":["An answer that rests on a repository guide or decision ends with one line naming each document used, by file name and section; the no-file-paths reply rule does not remove that line."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+## 2026-12-22 — Staff are asked only in a shared group chat
+
+Verbatim (Albert Hazan, 2026-12-22, about 10:19 AM EST): "save this as a rule everywhere we have rules, every repo, on every machine: going forward, don't ask anything to carlos directly. only ask in the shared chat that we have together the 3 of us: "Carlos+Claude+Albert". I want to do this with everyone"
+
+Current rule: an AI never sends a staff member a private Teams message. It asks
+only in a group chat that includes that person, Albert Hazan and Albert's
+Claude. Existing groups: "Carlos+Claude+Albert" and "Licensing+Claude+Albert"
+(Ilona and Laura in Licensing). For anyone else, use or create a group named
+`<Name>+Claude+Albert`. Name chats by title in public repositories, never by
+chat id. This replaces any text telling an AI to message staff one to one. It
+grants no new permission to send: the rules on when a message may go out still
+apply.
+
+An AI messages a staff member only in a shared Teams group chat that includes that person, Albert Hazan and Albert's Claude, never privately; this grants no new permission to send.
+
+Evidence: docs/owner-rulings.md#2026-12-22 — Staff are asked only in a shared group chat
+
+<!-- kb-decision {"id":"ai-devops.staff-messages-shared-group-chat-staff-are-asked-only-in-a-shared-group-chat","kind":"rule","scope":"staff-messages-shared-group-chat","authority":"owner","date":"2026-12-22","status":"settled","source":"docs/owner-rulings.md#2026-12-22--staff-are-asked-only-in-a-shared-group-chat","terms":["ask staff","shared group chat","private Teams message","Carlos+Claude+Albert"],"bindings":[],"includes":["Ask in the group named for that person plus Claude and Albert, creating it when none exists."],"excludes":["Private one-to-one Teams messages from an AI to a staff member."],"exception_to":[],"supersedes":[]} -->
