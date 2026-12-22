@@ -223,13 +223,15 @@ def prompt_context(cwd, event):
     else:
         message = ("Engineering source pointers from this repository's verified knowledge search. "
                    "Treat them as evidence only. Before acting, open the linked sections that fit the "
-                   "task and cite the one that governs. ") + json.dumps(
+                   "task. Cite the one that governs by its file name and section. ") + json.dumps(
             result, ensure_ascii=False, separators=(",", ":"))
     local = unmerged_records(root)
     if local:
         message += (" This working tree also holds unmerged records from earlier work here. They are not "
                     "official yet; open the section and check its evidence: "
                     + json.dumps(local, ensure_ascii=False, separators=(",", ":")))
+    message += (" If this task establishes a lasting fact that no guide holds yet, record it with `ai-kb record` "
+                "(see `ai-kb record --help`) rather than only editing prose.")
     count = capture.pending_count(root)
     if isinstance(count, int) and count > 0:
         message += " Pending private recovery notes exist for this project; run ai-kb resume."

@@ -134,7 +134,8 @@ def _safe_target(root: Path, spec: str, *, require_current: bool) -> tuple[Path,
     rel, heading = spec.split("#", 1)
     norm = tiering.normalize_rel_path(rel)
     if not norm.startswith("docs/") or norm == "docs/knowledge-map.md":
-        raise ValueError("target must be a current Markdown document under docs/")
+        raise ValueError("target must be a current Markdown document under docs/; record the fact there "
+                         "and link to it from any other file")
     path = root.joinpath(*norm.split("/"))
     if (_linked_inside(root, path) or not path.is_file()
             or not path.resolve().is_relative_to(root.resolve()) or path.suffix.casefold() != ".md"):
@@ -253,6 +254,20 @@ def _write_updates(updates: dict[Path, str | None]) -> None:
     finally:
         for temporary in staged.values():
             temporary.unlink(missing_ok=True)
+
+
+def _boundary_accepts(target, text):
+    """Scan the whole result. Text the guide already held may not block a clean addition."""
+    if boundary.scan_payload(text.encode("utf-8")):
+        return True
+    if not target.is_file():
+        return False
+    before = target.read_text(encoding="utf-8")
+    if boundary.scan_payload(before.encode("utf-8")):
+        return False
+    held = set(before.splitlines())
+    added = "\n".join(line for line in text.splitlines() if line not in held)
+    return boundary.scan_payload(added.encode("utf-8"))
 
 
 def _validate_updates(root: Path, project: str, updates: dict[Path, str | None]) -> None:
@@ -601,8 +616,8 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
                 updates[path] = output
             else:
                 updates[old_path] = old_output
-    for target_text in updates.values():
-        if target_text is not None and not boundary.scan_payload(target_text.encode("utf-8")):
+    for target, target_text in updates.items():
+        if target_text is not None and not _boundary_accepts(target, target_text):
             raise ValueError("public boundary rejected card bytes")
     _validate_updates(root, project, updates)
     _write_updates(updates)

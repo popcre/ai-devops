@@ -634,6 +634,17 @@ class Recover(unittest.TestCase):
                         result = context.resolve(self.root, 'prompt mentions "issue-10"', task_id=invalid)
                         self.assertNotIn("task_notes", result)
 
+    def test_old_guide_text_cannot_block_or_hide_an_addition(self):
+        def scan(data):
+            return b"FLAGGED" not in data
+        held = self.guide.read_text(encoding="utf-8") + "Old FLAGGED line\n"
+        with patch.object(recover.boundary, "scan_payload", side_effect=scan):
+            self.assertFalse(recover._boundary_accepts(self.guide, held))
+            self.guide.write_text(held, encoding="utf-8")
+            self.assertTrue(recover._boundary_accepts(self.guide, held + "Clean new fact\n"))
+            self.assertFalse(recover._boundary_accepts(self.guide, held + "New FLAGGED fact\n"))
+            self.assertFalse(recover._boundary_accepts(self.root / "docs" / "new.md", "FLAGGED"))
+
     def test_record_check_question_is_advisory_only(self):
         with patch.object(catalog, "identity", return_value=("ai-devops", "popcre/ai-devops")):
             res = recover.record(
