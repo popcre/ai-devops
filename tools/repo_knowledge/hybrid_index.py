@@ -739,6 +739,7 @@ def build_index(root: Path, *, embedder=None, known=None, max_new: int | None = 
                 verify_live: bool = True, official_head_fn=None) -> dict:
     started = time.perf_counter()
     project, head, remote = _head(root, verify_live, official_head_fn)
+    context.ensure_commit(Path(root), head)
     cards = _read_official_cards(Path(root), project, head)
     embedder = embedder or load_offline_embedder()
     if np is None:
