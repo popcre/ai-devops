@@ -76,7 +76,34 @@ Negative controls: no read or recover session recorded anything; a stated hunch 
 declined and changed no file; without credentials for private `designflow-bff`, the
 hook exited 0 and returned no source.
 
-Codex: 12 cells not run. They wait for the owner's one-time hook trust.
+Round 3, same cases on release `2bbd3d9d`: 12 of 12 Codex cells pass the mechanical
+checks after the owner trusted the hook. Of the two Claude reruns, both cited their
+source; PopDAM failed because the session added a sub-heading above its new entry and
+the catalog then refused it. The catalog now accepts an entry inside a sub-section of
+its named section.
+
+## Coverage of every settled entry
+
+Owner bar (2026-12-22): 100%, on at least 35 cases per client. `coverage_check.py`
+asks a question for every settled entry in all 12 repositories, and asks the company
+entries again from all 10 applications. It refuses to run when an entry has no question.
+
+| Startup note | Question set | Entries shown |
+|---|---|---|
+| Ranked results only | A | 140 of 141 |
+| Ranked results only, packing repaired | B, everyday wording | 127 of 141 |
+| Ranked results plus the full entry list | B | 141 of 141, 541 of 541 lookups |
+
+The knowledge base is small, so the startup note now lists every settled entry after
+the ranked ones (largest note 5,920 characters; limit 7,000). Given only that note and
+a set B question, a reader model chose the governing entry for 141 of 141. Sets A and B
+were written by two different models that never saw the lookup results.
+
+## Round 4 cases
+
+Cases v3 `aee84618` holds 36 cases, three for each repository, run on both clients
+(72 cells). It keeps the 12 v2 cases and adds 24. The lead checked each new value
+against the code and each new source against its guide before the first run.
 
 Issue [#3625](https://github.com/popcre/ai-devops/issues/3625) stays open until all
 24 pass.

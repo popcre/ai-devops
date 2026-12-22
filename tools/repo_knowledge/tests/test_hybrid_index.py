@@ -510,7 +510,7 @@ read-when: Decision checks
                 mock.patch.object(capture, "pending_count", return_value=0):
             message = context.prompt_context(root, event)
             self.assertEqual(1, len(lookup.call_args.args[1:]))
-            self.assertEqual({}, lookup.call_args.kwargs)
+            self.assertEqual(["collect"], list(lookup.call_args.kwargs))  # never a task or scope
             self.assertNotIn("issue-9", message)
             self.assertIsNone(context.prompt_context(root, dict(event, prompt="now carry on please")))
             self.assertIsNotNone(context.prompt_context(root, dict(event, session_id="s2")))

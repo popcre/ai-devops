@@ -882,18 +882,13 @@ def _load_official_decisions(root: Path, project: str, head_sha: str, remote_nam
     rows = []
     with tempfile.TemporaryDirectory(prefix="repo-knowledge-decisions-") as temp:
         stage = Path(temp)
-        for entry in paths.stdout.decode("utf-8").split("\0"):
-            if not entry:
-                continue
+        names = [entry for entry in paths.stdout.decode("utf-8").split("\0") if entry]
+        for entry, data in zip(names, catalog.blobs(root, names)):
             rel = entry.removeprefix(head_sha + ":")
             if ".." in rel or "\\" in rel or ":" in rel:
                 raise ValueError("invalid source")
             if not rel.startswith("docs/") or is_excluded_path(project, rel):
                 continue
-            data = subprocess.check_output(
-                ["git", "-C", str(root), "show", entry],
-                timeout=15, stderr=subprocess.PIPE,
-            )
             file = stage / rel
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(data)
@@ -993,8 +988,11 @@ def _json_len(obj: dict) -> int:
     return len(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
 
 
+NEAR_FIRST = 1000  # larger than any possible count of shared words
+
+
 def _serialize_hits(hits: list[dict], decisions: list[dict], budget: int, query: str,
-                    started: float, ranking_ms: float, *, mode="hybrid", warning=None, hints=()) -> dict:
+                    started: float, ranking_ms: float, *, mode="hybrid", warning=None, hints=(), near=()) -> dict:
     pointers = [{k: h[k] for k in ("repo", "rel_path", "anchor", "title", "section", "tier", "status", "source_link")}
                 for h in hits]
     all_decs = [_format_decision(r) for r in decisions]
@@ -1032,6 +1030,8 @@ def _serialize_hits(hits: list[dict], decisions: list[dict], budget: int, query:
             for r in comp
         ]
         max_ov = max(overlaps, default=0)
+        if any(r["id"] in near for r in comp):
+            max_ov += NEAR_FIRST  # Ranked by meaning in its own repository, even if its pointer was trimmed.
         tot_ov = sum(overlaps)
         min_id = min(r["id"] for r in comp)
         optional_scored.append(((max_ov, tot_ov, -len(comp), min_id), comp))
@@ -1273,7 +1273,8 @@ def search_multi(roots: list[Path], query: str, *, top_k: int = 5, budget: int =
 
 
 def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = None,
-                   budget: int = DEFAULT_BUDGET_BYTES, embedder=None, official_head_fn=None) -> dict:
+                   budget: int = DEFAULT_BUDGET_BYTES, embedder=None, official_head_fn=None,
+                   collect: list | None = None) -> dict:
     started = time.perf_counter()
     try:
         app_root = Path(root)
@@ -1325,6 +1326,8 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
     if project != "ai-devops" and not any(row["id"].startswith("shared-db.") for row in rows):
         return {**retrieve.incomplete("Company topics unavailable. Check the original authority."),
                 "hits": [], "mode": "incomplete"}
+    if collect is not None:  # Only after every required repository proved current read access.
+        collect.extend(rows)
     if fallback:
         try:
             direct = retrieve.source_lookup(rows, task, hints, budget=budget, project=project)
@@ -1345,4 +1348,5 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
                 "mode": "hybrid", "ranking_ms": ranking_ms,
                 "total_ms": (time.perf_counter() - started) * 1000}
     hits.sort(key=lambda h: (-h["_score"], h["repo"], h["rel_path"], h["anchor"]))
-    return _serialize_hits(hits[:5], closed, budget, query, started, ranking_ms, hints=hints)
+    near = {ident for hit in hits[5:] for ident in hit.get("kb_decision_ids", ())}
+    return _serialize_hits(hits[:5], closed, budget, query, started, ranking_ms, hints=hints, near=near)

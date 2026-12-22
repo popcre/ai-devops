@@ -19,6 +19,26 @@ def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args], timeout=20).decode()
 
 
+def blobs(root, names):
+    """Read many REVISION:PATH files through one Git process; one process per file made lookups slow."""
+    if not names:
+        return []
+    done = subprocess.run(["git", "-C", str(root), "cat-file", "--batch"], capture_output=True, timeout=60,
+                          input="".join(name + "\n" for name in names).encode())
+    if done.returncode != 0:
+        raise ValueError("unavailable revision")
+    out, position = [], 0
+    for _ in names:
+        end = done.stdout.index(b"\n", position)
+        fields = done.stdout[position:end].split()
+        if len(fields) != 3 or fields[1] != b"blob":
+            raise ValueError("unavailable source")
+        size = int(fields[2])
+        out.append(done.stdout[end + 1:end + 1 + size])
+        position = end + 2 + size
+    return out
+
+
 def identity(root):
     urls = git(root, "remote", "get-url", "--all", "origin").splitlines()
     if len(urls) != 1:
@@ -40,7 +60,8 @@ def unique(pairs):
     return dict(pairs)
 
 
-def parse(line, project, source):
+def parse(line, project, source, enclosing=()):
+    """The named section must hold the record, directly or through sub-headings inside it."""
     m = re.fullmatch(r"<!-- kb-decision (.*) -->", line)
     if not m or len(line.encode()) > 8192:
         raise ValueError("invalid or oversized decision")
@@ -51,10 +72,12 @@ def parse(line, project, source):
         if key in ARRAYS and (not isinstance(value, list) or len(value) > 48):
             raise ValueError("decision list")
         for text in value if key in ARRAYS else [value]:
-            if not isinstance(text, str) or not text.strip() or len(text) > 512 or UNSAFE.search(text):
+            if isinstance(text, str) and len(text) > 512:
+                raise ValueError(f"{key} text is {len(text)} characters; the limit is 512, so shorten it")
+            if not isinstance(text, str) or not text.strip() or UNSAFE.search(text):
                 raise ValueError("unsafe decision value")
     if (not re.fullmatch(re.escape(project) + r"\.[a-z0-9][a-z0-9.-]{0,110}", obj["id"])
-            or obj["source"] != source or not obj["terms"] or not obj["includes"]
+            or obj["source"] not in (source, *enclosing) or not obj["terms"] or not obj["includes"]
             or obj["kind"] not in {"rule", "exception", "contract", "incident", "delivery"}
             or obj["authority"] not in {"owner", "company", "application"}
             or obj["status"] not in {"settled", "proposed", "disputed", "superseded"}
@@ -81,7 +104,7 @@ def source_records(root, path, project):
     if len(data) > 2_000_000 or HEADER["header_problem"](header, error):
         raise ValueError(f"invalid document header or size {rel}")
     section = fence = None
-    counts = {}
+    counts, open_sections = {}, []
     for line in data.decode("utf-8-sig").splitlines():
         match = re.match(r"^ {0,3}(\x60{3,}|~{3,})", line)
         if match:
@@ -92,19 +115,22 @@ def source_records(root, path, project):
             continue
         if fence:
             continue
-        heading = re.fullmatch(r"#{1,6}\s+(.+)", line)
+        heading = re.fullmatch(r"(#{1,6})\s+(.+)", line)
         if heading:
-            title = heading[1]
+            title = heading[2]
             slug = heading_slug(title)
             index = counts.get(slug, 0)
             counts[slug] = index + 1
             section = slug + (f"-{index}" if index else "")
+            level = len(heading[1])
+            open_sections = [item for item in open_sections if item[0] < level] + [(level, section)]
         if "<!-- kb-decision" in line:
             if not section:
                 raise ValueError("missing heading")
             expected = rel.as_posix() + "#" + section
             try:
-                record = parse(line, project, expected)
+                record = parse(line, project, expected,
+                               [f"{rel.as_posix()}#{name}" for _, name in open_sections[:-1]])
             except (ValueError, TypeError) as exc:
                 raise ValueError(
                     f"malformed decision under {expected}: {exc}. Remove the hand-written kb-decision "
