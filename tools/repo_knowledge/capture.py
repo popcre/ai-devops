@@ -483,7 +483,8 @@ def resume(root, task, scope=None, revision=None, delivery=None, *, today=None, 
 
 def first_task_prompt(root, session, prompt):
     """Look up knowledge when a task opens, not on every short reply in the same session."""
-    if len(prompt.split()) < 3:
+    # Finished-job and monitor events arrive as prompts; they never open a task.
+    if len(prompt.split()) < 3 or re.match(r"\s*(?:\[SYSTEM NOTIFICATION|<[a-z-]+-(?:notification|event)\b)", prompt):
         return False
     if not isinstance(session, str) or not session:
         return True
