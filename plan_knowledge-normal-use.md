@@ -11,18 +11,18 @@ Fresh Claude and Codex sessions should find the decisions that govern their work
 
 ## STATUS
 
-Execution owner: `codex/knowledge-normal-use-plan` until a successor claims the work on [#3625](https://github.com/popcre/ai-devops/issues/3625).
+Execution owner: Claude chat 6fb9f9c3 on [#3625](https://github.com/popcre/ai-devops/issues/3625).
 Parent: [repository knowledge pilot](plan_repository-knowledge.md#status). [Execution handoff](HANDOFF.d/2026-12-21T2140Z-edge-dev4-codex-knowledge-normal-use.md).
 
-| Step | State on December 21, 2026 EST | Evidence required |
+| Step | State on December 22, 2026 EST | Evidence required |
 |---|---|---|
-| 1. Qualify clients and baseline | Open | Normal tool-call receipts and frozen case manifest |
-| 2. Repair recording | Open | Item Master and Oracle regressions and clean recorder receipts |
-| 3. Wire normal startup and capture | Open | Twelve-repository routing tests and client integration receipts |
-| 4. Install and verify | Open | Installed release identities and checks on both OS families |
-| 5. Rerun Claude and Codex | Open | Verified 24-cell acceptance evidence, plus negative controls |
+| 1. Qualify clients and baseline | Done: both clients run on edge-dev4 and hetz; cases frozen in the [matrix](evals/bakeoffs/repo-knowledge/normal-use.md) | Normal tool-call receipts and frozen case manifest |
+| 2. Repair recording | Done: #3856, #3859; 12 of 12 clean records, Oracle and Item Master included | Item Master and Oracle regressions and clean recorder receipts |
+| 3. Wire normal startup and capture | Claude done: #3856, #3858. Codex hook installed, waits for owner trust | Twelve-repository routing tests and client integration receipts |
+| 4. Install and verify | `03ba9696` on edge-dev4 and hetz; t16, 916-alien and 4837 open | Installed release identities and checks on both OS families |
+| 5. Rerun Claude and Codex | Claude 10 of 12, two citation misses; Codex 0 of 12 run | Verified 24-cell acceptance evidence, plus negative controls |
 
-A fresh session starts at Step 1. Preserve the existing Stage 5 and 6 independent delivery work in the parent plan.
+A fresh session continues Steps 3 to 5 from the matrix status. Preserve the existing Stage 5 and 6 independent delivery work in the parent plan.
 
 ## 1. Ultimate goal
 
