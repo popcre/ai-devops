@@ -104,6 +104,12 @@
       "bin/ai-pr-poll-guard-hook*": [
         "test-ai-pr-poll-guard-hook.sh"
       ],
+      "bin/ai-knowledge-hook*": [
+        "test-ai-knowledge-hook.sh"
+      ],
+      "bin/ai-install-knowledge-hook*": [
+        "test-ai-knowledge-hook.sh"
+      ],
       "bin/ai-install-pr-poll-guard-hook*": [
         "test-ai-pr-poll-guard-hook.sh"
       ],

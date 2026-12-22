@@ -1546,6 +1546,23 @@ if ($true) {
 
 Install-PostMergeHook -Root $RepoPath -Bash $installBash
 
+# Repository knowledge at task opening (#3625). Codex still asks its owner to
+# trust the hook once; nothing here writes that trust.
+Write-Step "Registering the repository knowledge hook"
+if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
+    Write-Note "Test mode: not touching this computer's Claude or Codex hooks."
+} elseif ($installBash) {
+    $knowledgeTool = (Join-Path $RepoPath 'bin\ai-install-knowledge-hook') -replace '\\', '/'
+    foreach ($knowledgeClient in @('claude', 'codex')) {
+        $knowledgeExit = Invoke-BashGate -Bash $installBash -CommandText "'$knowledgeTool' --client $knowledgeClient"
+        if ($knowledgeExit -ne 0) {
+            $script:InstallIncomplete += "Repository knowledge hook for ${knowledgeClient}: exit $knowledgeExit"
+        }
+    }
+} else {
+    $script:InstallIncomplete += "Repository knowledge hook: Git Bash not found"
+}
+
 # Blocker notices and session wake-ups only happen on a machine that runs the
 # tick, so every machine installs the task. `schedule` replaces the existing
 # task with the expected launcher, cadence, and reliability settings.

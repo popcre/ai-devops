@@ -244,6 +244,59 @@ class Recover(unittest.TestCase):
         self.assertEqual(by_id[first["id"]]["status"], "settled")
         self.assertEqual(by_id[exception["id"]]["exception_to"], [first["id"]])
 
+    def test_duplicate_scan_handles_invalid_reference_only(self):
+        proof = self.root / "docs" / "stage1.md"
+        proof.write_bytes(b"# Proof\n\n## Raw output\n\nread\x00failure capture\n\n"
+                          b"## Cache note\n\nThe verified behavior remains available after a read failure.\n")
+        before = proof.read_bytes()
+        result = self._record()
+        self.assertTrue(result["written"])
+        self.assertEqual("settled", result["status"])
+        self.assertEqual(["docs/stage1.md#raw-output"], result["skipped_references"])
+        self.assertIn("docs/stage1.md#cache-note", [c["section"] for c in result["duplicate_candidates"]])
+        self.assertEqual(before, proof.read_bytes())
+
+    def test_malformed_decision_reports_path_without_partial_write(self):
+        self._record()
+        good = self.guide.read_text(encoding="utf-8")
+        for broken in (good.replace("docs/guide.md#knowledge", "docs/guide.md#wrong-anchor"),
+                       good.replace('<!-- kb-decision {', '<!-- kb-decision {"id":"dup",'),
+                       good.replace('"status":"settled"', '"status":"approved"')):
+            self.assertNotEqual(good, broken)
+            self.guide.write_text(broken, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "docs/guide.md#knowledge.*ai-kb record"):
+                self._record(scope="second", title="Second fact")
+            self.assertEqual(broken, self.guide.read_text(encoding="utf-8"))
+        self.guide.write_text(good, encoding="utf-8")
+        self.assertTrue(self._record(scope="second", title="Second fact")["written"])
+
+    def test_record_catalog_anchor_round_trip(self):
+        headings = ["Cache & read: `failure`", "Repeat", "Repeat", "Caf\u00e9 rules (2026)"]
+        self.guide.write_text(self.guide.read_text(encoding="utf-8")
+                              + "".join(f"## {h}\n\ntext\n\n" for h in headings), encoding="utf-8")
+        for number, anchor in enumerate(("cache--read-failure", "repeat-1", "caf\u00e9-rules-2026")):
+            result = self._record(scope=f"scope-{number}", title=f"Fact {number}", into="docs/guide.md#" + anchor)
+            self.assertEqual("docs/guide.md#" + anchor, result["source"])
+            self.assertIn(result["id"], [r["id"] for r in recover._all_records(self.root, "ai-devops")])
+
+    def test_record_rejects_outside_target(self):
+        for target in ("docs/../README.md#Knowledge", "../other/docs/guide.md#Knowledge", "README.md#Knowledge",
+                       "docs/knowledge-map.md#Knowledge", "docs/guide.md"):
+            before = self.guide.read_bytes()
+            with self.assertRaises(ValueError):
+                self._record(into=target)
+            self.assertEqual(before, self.guide.read_bytes())
+
+    def test_normal_session_without_evidence_does_not_record(self):
+        before = self.guide.read_bytes()
+        for evidence in ({}, {"type": "engineering"}, {"type": "engineering", "pointer": "tests/absent.py"},
+                         {"type": "observation", "pointer": "tests/test_cache.py"}):
+            body = payload()
+            body["evidence"] = evidence
+            with self.assertRaises(ValueError):
+                self._record(body=body)
+        self.assertEqual(before, self.guide.read_bytes())
+
     def test_record_refuses_temporary_and_uncertain(self):
         for life in ("temporary", "uncertain", "chat-only"):
             with self.subTest(life=life), self.assertRaisesRegex(ValueError, "refuses temporary"):

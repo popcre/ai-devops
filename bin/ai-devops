@@ -605,6 +605,19 @@ cmd_doctor() {
     c_warn "Claude not present; completion-check hook not checked"
   fi
 
+  c_head "Repository knowledge hook"
+  for kb_client in claude codex; do
+    [ -d "$HOME/.$kb_client" ] || continue
+    if kb_state="$("$AI_DEVOPS_HOME/bin/ai-install-knowledge-hook" --check --client "$kb_client" 2>&1)"; then
+      case "$kb_state" in
+        *NOTE*) c_warn "knowledge hook registered for $kb_client but not trusted yet (trust it once in Codex)" ;;
+        *) c_ok "knowledge hook registered for $kb_client" ;;
+      esac
+    else
+      c_warn "knowledge hook missing for $kb_client (fix: $AI_DEVOPS_HOME/bin/ai-install-knowledge-hook --client $kb_client)"
+    fi
+  done
+
   c_head "Private memory and schedule"
   check_memory_and_schedule
 

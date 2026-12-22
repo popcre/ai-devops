@@ -28,6 +28,8 @@ MODEL_ID = "BAAI/bge-small-en-v1.5"
 EMBED_DIM = 384
 POLICY_VERSION = 3  # Exclude vendored shared-db/ copies in non-shared-db repos.
 EMBED_BATCH_SIZE = 16
+KEEP_PARTITIONS = 3
+INLINE_REFRESH_CARDS = 48  # about five seconds of local embedding inside a startup hook
 MAX_TOKENS = 512
 MIN_SEMANTIC_SIMILARITY = 0.6
 RRF_K = 40
@@ -684,7 +686,57 @@ def _read_official_cards(root: Path, project: str, head: str, path: str | None =
     return [c for c in cards if c.tier != tiering.HISTORICAL and not is_excluded_path(project, c.rel_path)]
 
 
-def build_index(root: Path, *, embedder=None, verify_live: bool = True, official_head_fn=None) -> dict:
+def _reusable_vectors(project: str, head: str, model_id: str) -> dict[str, np.ndarray]:
+    """Vectors of unchanged text from this principal's newest verified index of the same repository."""
+    wanted = partition_dir(project, head, model_id)
+    base = wanted.parent.parent
+    if not base.is_dir():
+        return {}
+    older = []
+    for entry in base.iterdir():
+        if _SHA.fullmatch(entry.name):
+            try:  # an index left by an elevated process can be unreadable here
+                older.append(((entry / wanted.name / "manifest.json").stat().st_mtime, entry))
+            except OSError:
+                continue
+    for _, entry in sorted(older, key=lambda item: item[0], reverse=True):
+        part = entry / wanted.name
+        try:
+            _, vectors, row_ids = _verify_with_rows(part, project, entry.name, model_id)
+            with closing(sqlite3.connect(f"file:{(part / 'index.sqlite').as_posix()}?mode=ro", uri=True)) as db:
+                texts = {row[0]: "\n".join(row[1:])
+                         for row in db.execute("SELECT card_id, title, section, body FROM cards_fts")}
+            return {hashlib.sha256(texts[cid].encode("utf-8")).hexdigest(): vectors[ix]
+                    for ix, cid in enumerate(row_ids) if cid in texts}
+        except (IndexCorruptError, sqlite3.Error, OSError):
+            continue
+    return {}
+
+
+def _prune_partitions(project: str, head: str, model_id: str) -> None:
+    """Keep the newest indexes only. A day of grace protects sessions still reading one."""
+    base = partition_dir(project, head, model_id).parent.parent
+    entries = sorted((e for e in base.iterdir() if _SHA.fullmatch(e.name) and not e.is_symlink()),
+                     key=lambda e: e.stat().st_mtime, reverse=True)
+    for entry in entries[KEEP_PARTITIONS:]:
+        if entry.name != head and time.time() - entry.stat().st_mtime > 86400:
+            shutil.rmtree(entry, ignore_errors=True)
+
+
+def refresh_if_small(root: Path, project: str, head: str, embedder, official_head_fn=None) -> bool:
+    """Bring a slightly stale index to the live revision inline; leave a first or large build alone."""
+    if (partition_dir(project, head, embedder.model_id) / "manifest.json").is_file():
+        return False
+    known = _reusable_vectors(project, head, embedder.model_id)
+    if not known:
+        return False
+    build_index(root, embedder=embedder, official_head_fn=official_head_fn, known=known,
+                max_new=INLINE_REFRESH_CARDS)
+    return True
+
+
+def build_index(root: Path, *, embedder=None, known=None, max_new: int | None = None,
+                verify_live: bool = True, official_head_fn=None) -> dict:
     started = time.perf_counter()
     project, head, remote = _head(root, verify_live, official_head_fn)
     cards = _read_official_cards(Path(root), project, head)
@@ -693,7 +745,18 @@ def build_index(root: Path, *, embedder=None, verify_live: bool = True, official
         raise EmbedderUnavailableError("NumPy is unavailable")
     vectors = np.empty((len(cards), EMBED_DIM), dtype=np.float32)
     texts = [_card_text(c) for c in cards]
-    order = sorted(range(len(cards)), key=lambda i: len(texts[i]))
+    if known is None:
+        known = _reusable_vectors(project, head, embedder.model_id)
+    fresh = []
+    for ix, text in enumerate(texts):
+        vector = known.get(hashlib.sha256(text.encode("utf-8")).hexdigest())
+        if vector is None:
+            fresh.append(ix)
+        else:
+            vectors[ix] = vector
+    if max_new is not None and len(fresh) > max_new:
+        raise EmbedderUnavailableError("index refresh is too large for startup")
+    order = sorted(fresh, key=lambda i: len(texts[i]))
     for start in range(0, len(order), EMBED_BATCH_SIZE):
         batch_ix = order[start:start + EMBED_BATCH_SIZE]
         batch_vecs = _validated_vectors(embedder, [texts[i] for i in batch_ix])
@@ -701,7 +764,12 @@ def build_index(root: Path, *, embedder=None, verify_live: bool = True, official
             vectors[idx] = batch_vecs[pos]
     part = partition_dir(project, head, embedder.model_id)
     _VERIFIED_CACHE.pop(str(part), None)
-    part.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "nt":
+        # Inherit the private base ACL. Mode 0o700 grants only the creating token's
+        # owner, which locks this user out after an elevated or SSH build.
+        part.mkdir(parents=True, exist_ok=True)
+    else:
+        part.mkdir(mode=0o700, parents=True, exist_ok=True)
     _private_tree(part)
     fd, db_temp_name = tempfile.mkstemp(prefix=".index.sqlite.", dir=part)
     os.close(fd)
@@ -719,7 +787,8 @@ def build_index(root: Path, *, embedder=None, verify_live: bool = True, official
     manifest = _manifest(part, principal=capture.principal(), repo=project, head_sha=head,
                          model_id=embedder.model_id, card_count=len(cards))
     _atomic_write(part / "manifest.json", json.dumps(manifest, sort_keys=True).encode())
-    return {"repo": project, "head_sha": head, "card_count": len(cards),
+    _prune_partitions(project, head, embedder.model_id)
+    return {"repo": project, "head_sha": head, "card_count": len(cards), "embedded": len(fresh),
             "build_ms": (time.perf_counter() - started) * 1000, "partition_dir": str(part)}
 
 
@@ -1208,14 +1277,17 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
     try:
         app_root = Path(root)
         project, _ = catalog.identity(app_root)
-        if project not in context.APPS:
-            raise PermissionError("repository is not an application caller")
+        if project not in context.APPS and project not in context.STARTUP_EXTRA:
+            raise PermissionError("repository is not a registered startup caller")
         _, app_head, app_remote = _head(app_root, True, official_head_fn)
-        shared_root = Path(shared) if shared is not None else context.company_root(app_root)
-        shared_project, _ = catalog.identity(shared_root)
-        if shared_project != "shared-db":
-            raise PermissionError("shared source is not shared-db")
-        _, shared_head, shared_remote = _head(shared_root, True, official_head_fn)
+        repos = [(app_root, project, app_head, app_remote)]
+        if context.needs_company(project):
+            shared_root = Path(shared) if shared is not None else context.company_root(app_root)
+            shared_project, _ = catalog.identity(shared_root)
+            if shared_project != "shared-db":
+                raise PermissionError("shared source is not shared-db")
+            _, shared_head, shared_remote = _head(shared_root, True, official_head_fn)
+            repos.append((shared_root, shared_project, shared_head, shared_remote))
     except context.StaleLocalRevisionError:
         return {**retrieve.incomplete("Local checkout is behind origin HEAD. Fetch the repository and retry."),
                 "hits": [], "mode": "incomplete"}
@@ -1229,13 +1301,12 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
     query = " ".join([task, *hints])
     if len(query.encode("utf-8")) > 16384:
         return {**retrieve.incomplete("Invalid task or hints."), "hits": [], "mode": "incomplete"}
-    repos = ((Path(root), project, app_head, app_remote),
-             (shared_root, shared_project, shared_head, shared_remote))
     hits, rows, ranking_ms = [], [], 0.0
     fallback = False
     try:
         local_embedder = embedder or load_offline_embedder()
         for repo_root, repo, head, remote in repos:
+            refresh_if_small(repo_root, repo, head, local_embedder, official_head_fn)
             found, decisions, elapsed = _rank(repo_root, repo, head, remote, query, 5, budget, local_embedder)
             hits.extend(found)
             rows.extend(decisions)
@@ -1250,7 +1321,7 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
             return {**retrieve.incomplete("Verified direct lookup is unavailable."),
                     "hits": [], "mode": "direct-fallback",
                     "warning": "Hybrid index unavailable; no cached results returned."}
-    if not any(row["id"].startswith("shared-db.") for row in rows):
+    if project != "ai-devops" and not any(row["id"].startswith("shared-db.") for row in rows):
         return {**retrieve.incomplete("Company topics unavailable. Check the original authority."),
                 "hits": [], "mode": "incomplete"}
     if fallback:

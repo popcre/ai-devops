@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 from tools.repo_knowledge import catalog
@@ -117,7 +118,7 @@ def official_revision(root):
 def company_revision(root, project):
     # An application note can include company material regardless of its label.
     from tools.repo_knowledge import context
-    if project not in context.APPS:
+    if not context.needs_company(project):
         return None
     try:
         return context.official_head(context.company_root(root), "shared-db")[0]
@@ -478,6 +479,27 @@ def resume(root, task, scope=None, revision=None, delivery=None, *, today=None, 
                if company != "" and verified_at_save(r, company) else {"id": r["id"]} for r in pending]
     return {"status": "incomplete" if problems else "local", "problems": sorted(problems),
             "pending": sorted(pending, key=lambda r: r["id"])}
+
+
+def first_task_prompt(root, session, prompt):
+    """Look up knowledge when a task opens, not on every short reply in the same session."""
+    if len(prompt.split()) < 3:
+        return False
+    if not isinstance(session, str) or not session:
+        return True
+    try:
+        base = private_base().parent / "pop-repo-knowledge" / "startup-seen"
+        base.mkdir(mode=0o700, parents=True, exist_ok=True)
+        marker = base / sha(f"{session}\0{root}".encode())
+        if marker.exists():
+            return len(prompt) >= 160
+        for old in base.iterdir():
+            if time.time() - old.stat().st_mtime > 7 * 86400:
+                old.unlink(missing_ok=True)
+        marker.touch(mode=0o600)
+    except OSError:
+        pass
+    return True
 
 
 def pending_count(root):

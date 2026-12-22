@@ -100,9 +100,14 @@ Code names never establish policy.
 
 **Use POP's standard terms exactly**, never a synonym, in replies, issue comments, documents and session briefs: popcre/shared-db `docs/business-rules/standard-terms.md`.
 
-For POP repo tasks, including read-only and chat-only work, give the scoped
+For POP repo tasks, including read-only and chat-only work, start from verified
+knowledge: use the source pointers the startup hook supplies, else give the
 task on stdin to `ai-kb brief --repo . --shared ../shared-db` with the verified
-canonical sibling. After interruption or compaction, run
+canonical sibling. Open the governing section and cite it. When the work proves
+a new lasting engineering fact (a file, test or commit shows it), record it once
+in its owning guide with `ai-kb record` before finishing (`ai-kb record --help`
+shows the input). Never hand-write `kb-decision` lines, and record nothing when
+nothing lasting was proved. After interruption or compaction, run
 `ai-kb resume --task TASK --scope SCOPE`.
 Before presenting or using actionable business output, check the final bytes
 and authorized destination with `ai-kb delivery` as the skill directs.
