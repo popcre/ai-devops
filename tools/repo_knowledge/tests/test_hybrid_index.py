@@ -411,6 +411,21 @@ read-when: Decision checks
         np.testing.assert_allclose(vectors, FakeEmbedder().embed([hybrid._card_text(cards[i]) for i in ids]),
                                    atol=1e-6)
 
+    def test_refresh_skips_an_unreadable_older_index(self):
+        root = self.make_repo()
+        blocked = Path(self.build(root)["partition_dir"]) / "manifest.json"
+        self._commit(root, "docs/new.md", "# New\n\nAnother policy.")
+        real = Path.stat
+
+        def stat(path, **kwargs):
+            if path == blocked:
+                raise PermissionError("denied")
+            return real(path, **kwargs)
+
+        with mock.patch.object(Path, "stat", stat):
+            rebuilt = self.build(root)
+        self.assertEqual(rebuilt["card_count"], rebuilt["embedded"])
+
     def test_refresh_never_reuses_a_tampered_index(self):
         root = self.make_repo()
         first = self.build(root)
@@ -469,6 +484,23 @@ read-when: Decision checks
         result = hybrid.hybrid_resolve(root, "evidence policies retrieval card", embedder=FakeEmbedder(),
                                        official_head_fn=self.head_fn)
         self.assertNotIn(built["head_sha"], json.dumps(result))
+
+    def test_unmerged_records_are_labelled_and_bound_to_their_worktree(self):
+        root = self.make_repo()
+        head = self.head_fn(root, "ai-devops")[1]
+        record = _decision("ai-devops.sandbox", "Sandbox rule").replace("docs/decisions/rules.md", "docs/new.md")
+        text = ("---\nsummary: New\nkind: decision\nstatus: current\nread-when: x\n---\n\n# New\n\n"
+                "## Sandbox rule\n\nText.\n\n" + record + "\n")
+        with mock.patch.object(context, "official_head", return_value=(head, "github.com/popcre/ai-devops")):
+            self.assertEqual([], context.unmerged_records(root))
+            (root / "docs/new.md").write_text(text, encoding="utf-8")
+            self.assertEqual([{"scope": "sandbox-rule", "section": "docs/new.md#sandbox-rule"}],
+                             context.unmerged_records(root))
+            (root / "docs/new.md").write_text(text.replace('"status":"settled"', '"status":"proposed"'),
+                                              encoding="utf-8")
+            self.assertEqual([], context.unmerged_records(root))
+        with mock.patch.object(context, "official_head", side_effect=PermissionError("revoked")):
+            self.assertEqual([], context.unmerged_records(root))
 
     def test_startup_prompt_cannot_change_authority_or_task_scope(self):
         root = self.make_repo()

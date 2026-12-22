@@ -692,9 +692,14 @@ def _reusable_vectors(project: str, head: str, model_id: str) -> dict[str, np.nd
     base = wanted.parent.parent
     if not base.is_dir():
         return {}
-    older = [entry for entry in base.iterdir()
-             if _SHA.fullmatch(entry.name) and (entry / wanted.name / "manifest.json").is_file()]
-    for entry in sorted(older, key=lambda e: (e / wanted.name / "manifest.json").stat().st_mtime, reverse=True):
+    older = []
+    for entry in base.iterdir():
+        if _SHA.fullmatch(entry.name):
+            try:  # an index left by an elevated process can be unreadable here
+                older.append(((entry / wanted.name / "manifest.json").stat().st_mtime, entry))
+            except OSError:
+                continue
+    for _, entry in sorted(older, key=lambda item: item[0], reverse=True):
         part = entry / wanted.name
         try:
             _, vectors, row_ids = _verify_with_rows(part, project, entry.name, model_id)
@@ -759,7 +764,12 @@ def build_index(root: Path, *, embedder=None, known=None, max_new: int | None = 
             vectors[idx] = batch_vecs[pos]
     part = partition_dir(project, head, embedder.model_id)
     _VERIFIED_CACHE.pop(str(part), None)
-    part.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "nt":
+        # Inherit the private base ACL. Mode 0o700 grants only the creating token's
+        # owner, which locks this user out after an elevated or SSH build.
+        part.mkdir(parents=True, exist_ok=True)
+    else:
+        part.mkdir(mode=0o700, parents=True, exist_ok=True)
     _private_tree(part)
     fd, db_temp_name = tempfile.mkstemp(prefix=".index.sqlite.", dir=part)
     os.close(fd)

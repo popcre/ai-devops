@@ -73,7 +73,8 @@ of a repository are kept.
 runs `ai-kb prompt` when a task opens in any of the twelve repositories. The
 nine application repositories and PopPIM also read Shared DB; AI DevOps and
 Shared DB read their own official revision. The hook adds source pointers only,
-never blocks a prompt, and stays silent elsewhere. It repeats in one session
+never blocks a prompt, and stays silent elsewhere. Records added in the same
+working tree but not merged yet are listed separately and labelled unmerged. It repeats in one session
 only for a long new request. Codex blocks network access inside its command
 sandbox, so its sessions rely on this hook. Codex also asks its owner to trust
 the hook once; the installer never writes that trust.

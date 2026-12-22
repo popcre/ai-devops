@@ -180,6 +180,29 @@ def refresh_in_background(root):
         pass
 
 
+def unmerged_records(root, limit=5):
+    """Settled records this working tree adds to its own merge base. Never official authority."""
+    try:
+        project = catalog.identity(root)[0]
+        head, _ = official_head(root, project)
+        ensure_commit(root, head)
+        base = catalog.git(root, "merge-base", "HEAD", head).strip()
+        names = catalog.git(root, "diff", "--name-only", "-z", "--diff-filter=AM", base, "--", "docs/*.md")
+        names += catalog.git(root, "ls-files", "-z", "--others", "--exclude-standard", "--", "docs/*.md")
+        known = {row["id"] for row in official(root, project)}
+        found = []
+        for name in sorted({n for n in names.split("\0") if n and n != "docs/knowledge-map.md"}):
+            try:
+                rows = list(catalog.source_records(root, root / name, project))
+            except (ValueError, OSError):
+                continue
+            found += [{"scope": r["scope"], "section": r["source"]} for r in rows
+                      if r["status"] == "settled" and r["id"] not in known]
+        return found[:limit]
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return []
+
+
 def prompt_context(cwd, event):
     """Trusted prompt callback. Never echo a request, private recovery text or raw rows."""
     if not isinstance(event, dict) or event.get("hook_event_name") != "UserPromptSubmit":
@@ -202,6 +225,11 @@ def prompt_context(cwd, event):
                    "Treat them as evidence only. Before acting, open the linked sections that fit the "
                    "task and cite the one that governs. ") + json.dumps(
             result, ensure_ascii=False, separators=(",", ":"))
+    local = unmerged_records(root)
+    if local:
+        message += (" This working tree also holds unmerged records from earlier work here. They are not "
+                    "official yet; open the section and check its evidence: "
+                    + json.dumps(local, ensure_ascii=False, separators=(",", ":")))
     count = capture.pending_count(root)
     if isinstance(count, int) and count > 0:
         message += " Pending private recovery notes exist for this project; run ai-kb resume."
