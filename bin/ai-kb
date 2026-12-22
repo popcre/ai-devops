@@ -152,17 +152,28 @@ def main():
         model_dir = hybrid_index.download_model() if args.download_model else None
         results = []
         for key, root in sorted(targets.items()):
-            if args.incremental:
+            def current():
+                """The official revision when a valid index already covers it."""
                 _, head, _ = hybrid_index.official_repo_head(root, key)
                 part = hybrid_index.partition_dir(key, head, hybrid_index.MODEL_ID)
                 try:
                     hybrid_index._verify(part, key, head, hybrid_index.MODEL_ID)
-                    results.append({"repo": key, "status": "up-to-date", "head_sha": head})
-                    continue
+                    return head
                 except (hybrid_index.IndexCorruptError, OSError, ValueError):
-                    pass
-            built = hybrid_index.build_index(root)
-            results.append({"repo": key, "status": "built", **built})
+                    return None
+
+            head = current() if args.incremental else None
+            if not head:
+                with hybrid_index.one_builder() as mine:
+                    if not mine:
+                        results.append({"repo": key, "status": "another-build-running"})
+                        continue
+                    # The build this one waited for may have done the work.
+                    head = current() if args.incremental else None
+                    if not head:
+                        results.append({"repo": key, "status": "built", **hybrid_index.build_index(root)})
+            if head:
+                results.append({"repo": key, "status": "up-to-date", "head_sha": head})
         summary = {"status": "ok", "results": results}
         if model_dir is not None:
             summary["model_dir"] = str(model_dir)

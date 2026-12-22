@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from datetime import datetime, timezone
-from contextlib import closing
+from contextlib import closing, contextmanager
 import hashlib
 import json
 import os
@@ -17,6 +17,8 @@ import tempfile
 import time
 from typing import Protocol
 
+# NumPy otherwise reserves about 0.7 GB per process for threads this small search never uses.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 try:
     import numpy as np
 except ImportError:
@@ -138,6 +140,38 @@ def cache_base() -> Path:
     _secure_directory(base.parent)
     _secure_directory(base)
     return base
+
+
+@contextmanager
+def one_builder(wait: float = 600, pause: float = 1):
+    """Yield True to the only index build on this computer, or False after waiting.
+
+    Each build holds about 1.5 GB. When an index goes out of date, every open session
+    asks for a rebuild at once. The system releases the lock when its holder exits.
+    """
+    with open(cache_base() / "build.lock", "a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+            take = lambda: (handle.seek(0), msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1))
+            free = lambda: (handle.seek(0), msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1))
+        else:
+            import fcntl
+            take = lambda: fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            free = lambda: fcntl.flock(handle, fcntl.LOCK_UN)
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                take()
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    yield False
+                    return
+                time.sleep(pause)
+        try:
+            yield True
+        finally:
+            free()
 
 
 def _model_slug(model_id: str) -> str:

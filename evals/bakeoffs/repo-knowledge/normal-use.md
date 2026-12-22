@@ -142,5 +142,18 @@ resumed session (same session ID, new pointers, new fact recorded), an unrelated
 with the same answer with lookup on and off, a stated hunch left unrecorded, and a
 repository without credentials reported as not checked.
 
-Every cell runs again on the repaired release as round 6, eight sessions at a time. Issue
+## Round 6
+
+Release `48fd4704`, cases v4, December 22, 2026. Stopped, so it does not count. The memory
+shortage came back with eight sessions, and 29 Claude and 22 Codex cells had run. All 29
+Claude cells that ran saved their fact; five Codex write sessions crashed or stalled in the shortage.
+
+- Cause: when an index went out of date, every open session rebuilt it at the same time.
+  Eight simultaneous builds held 17.3 GB and left 0.1 GB free. One build now runs at a time
+  and the others reuse it. NumPy also reserved about 0.7 GB in every lookup for threads the
+  search never used. The same eight now peak at 1.9 GB.
+- Several cells never started because the trial script did not fetch a repository's newest
+  revision before copying it. It does now.
+
+Every cell runs again on the repaired release as round 7. Issue
 [#3625](https://github.com/popcre/ai-devops/issues/3625) stays open until all 72 pass.
