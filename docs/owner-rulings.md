@@ -735,3 +735,17 @@ Current rule:
 Evidence: docs/owner-rulings.md
 
 <!-- kb-decision {"id":"ai-devops.1password-credentials-only-2026-12-21","kind":"rule","scope":"1password-credentials-only","authority":"owner","date":"2026-12-21","status":"settled","source":"docs/owner-rulings.md#2026-12-21--1password-is-for-credentials-only-never-file-storage-or-messaging","terms":["1Password credentials only","never file storage","never messaging","Dropbox/ai/bake-offs"],"bindings":["docs/owner-rulings.md","templates/system/AGENTS-global-codex.md","templates/system/CLAUDE-global.md","skills/shared/secrets-to-1password/SKILL.md","skills/shared/bake-off-log/SKILL.md"],"includes":["1Password is strictly for credentials (never file storage, document archives, backups, or session-to-session messaging); private non-credential files go in Dropbox/ai/ and durable docs go in their repository."],"excludes":["Operational warnings folded into a credential's own Notes field, rare credential-locator pointer entries preventing duplicates or pointing to a local CLI login, and entries the owner explicitly keeps for personal reference."],"exception_to":[],"supersedes":[]} -->
+
+## 2026-12-22 — Answers name their source document
+
+Verbatim: "yes, name the source document in answers"
+
+Current rule: an answer that rests on a repository guide or decision ends with
+one line naming each document used, by file name and section. The rule against
+file paths in replies does not remove that line.
+
+An answer that rests on a repository guide or decision ends with one line naming each document used, by file name and section; the no-file-paths reply rule does not remove that line.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.answers-name-source-document-answers-name-their-source-document","kind":"rule","scope":"answers-name-source-document","authority":"owner","date":"2026-12-22","status":"settled","source":"docs/owner-rulings.md#2026-12-22--answers-name-their-source-document","terms":["name the source document","Source line","cite source"],"bindings":[],"includes":["An answer that rests on a repository guide or decision ends with one line naming each document used, by file name and section; the no-file-paths reply rule does not remove that line."],"excludes":[],"exception_to":[],"supersedes":[]} -->
