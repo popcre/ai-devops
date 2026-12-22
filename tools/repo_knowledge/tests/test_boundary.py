@@ -9,6 +9,7 @@ import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import boundary
 from boundary import SCANNER, Uninspectable, bash_path, scan_payload
 
 
@@ -154,6 +155,24 @@ class TestBoundary(unittest.TestCase):
                                encoding="utf-8", newline="\n")
             scanner.chmod(0o755)
             self.assertFalse(scan_payload(b"hello world", scanner=scanner))
+
+    def test_checker_that_cannot_run_is_retried_and_never_called_a_refusal(self):
+        def attempt(answers, check):
+            with patch.object(boundary, "scan_payload", side_effect=answers):
+                boundary.require(check, "the entry", pauses=(0, 0, 0))
+
+        down_then_up = iter([False, True])
+        attempt([False], lambda: next(down_then_up))
+        blip = iter([False, True])
+        attempt([True], lambda: next(blip))
+        with self.assertRaisesRegex(ValueError, "could not run on this computer"):
+            attempt([False] * 3, lambda: False)
+        with self.assertRaisesRegex(ValueError, "rejected the entry"):
+            attempt([True], lambda: False)
+        text = secret().encode()
+        with self.assertRaisesRegex(ValueError, "rejected the entry") as refused:
+            boundary.require(lambda: scan_payload(text), "the entry")
+        self.assertNotIn(secret(), str(refused.exception))
 
     def test_stdin_prompt_and_comment(self):
         safe = explicit("--stdin", payload=b"Which qualifying contact belongs in the book?")

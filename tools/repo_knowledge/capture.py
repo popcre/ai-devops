@@ -373,8 +373,7 @@ def save(root, task, scope, session, payload, *, share=False, issue_poster=None)
 
     def publish(body):
         from tools.repo_knowledge import boundary
-        if not boundary.scan_payload(body.encode("utf-8")):
-            raise ValueError("public boundary rejected shared note")
+        boundary.require(lambda: boundary.scan_payload(body.encode("utf-8")), "the shared note")
         poster = issue_poster or (lambda repo, number, text: _post_issue(root, repo, number, text))
         poster(owner_repo, int(issue.group(1)), body)
 

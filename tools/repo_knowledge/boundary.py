@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
@@ -242,6 +243,21 @@ def scan_payload(payload: bytes, filename: str | Path | None = None, *,
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError, ET.ParseError,
             zipfile.BadZipFile, struct.error, zlib.error):
         return False
+
+
+def require(check, what: str, *, pauses: tuple[float, ...] = (0, 2, 5)) -> None:
+    """Raise unless check() passes. A checker that could not run is never called a refusal."""
+    for pause in pauses:
+        time.sleep(pause)
+        if check():
+            return
+        if scan_payload(b"Public text."):  # The checker works, so ask it once more.
+            if check():
+                return
+            raise ValueError(f"public boundary rejected {what}: it may name a credential, a private server or "
+                             "address, or a private project. Reword it and run the command again.")
+    raise ValueError(f"public boundary check could not run on this computer, so {what} was not saved. "
+                     "The text was not refused: wait a minute and run the same command again.")
 
 
 def read_file(path: Path) -> tuple[bytes, str]:
