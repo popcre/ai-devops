@@ -72,6 +72,31 @@ Windows can reclaim memory from Ubuntu on a different schedule.
   sync. To roll back, disable and stop the user controller first (restores
   all managed services), verify listeners, then retire timer, hooks and transport.
 
+### Runner sign-ins
+
+The edge-dev4 Linux runners all run as user `ai`, so they share one home and one
+`~/.codex/auth.json`. That sign-in must be the runners' own: run `codex login`
+in WSL as `ai`. The same applies to the GLM (`zcode-cli login zai --no-browser`)
+and Antigravity (`agy`) sign-ins.
+
+- **Never copy `auth.json` from another computer or from the Windows desktop.**
+  Codex refresh tokens are single-use. A copy works until the original
+  refreshes, then fails with "refresh token was already used"
+  ([#3873](https://github.com/popcre/ai-devops/issues/3873): copied 2026-12-08
+  and again 12-17; each copy died when the desktop refreshed it).
+- **On a copied file, do not run `codex logout` or `codex login`.** Both revoke
+  the stored token first, which can sign out the computer it was copied from.
+  Rename the copy away, then sign in.
+- Codex takes no lock between processes when it refreshes. `ai-review` and
+  `review-fixer` therefore run `tools/ci/codex-auth-keepfresh.py` first: under
+  one file lock it refreshes when less than a day remains.
+
+Linux runner Codex sign-ins must be their own codex login, never a copied auth.json: refresh tokens are single-use, so a copy fails once the original refreshes.
+
+Evidence: tools/ci/codex-auth-keepfresh.py
+
+<!-- kb-decision {"id":"ai-devops.runner-codex-signin-runner-codex-sign-in","kind":"incident","scope":"runner-codex-signin","authority":"application","date":"2026-12-22","status":"settled","source":"docs/deployment.md#runner-sign-ins","terms":["codex sign-in","refresh token was already used","auth.json","runner"],"bindings":[],"includes":["Linux runner Codex sign-ins must be their own codex login, never a copied auth.json: refresh tokens are single-use, so a copy fails once the original refreshes."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Verify a runner wake-up
 
 1. Confirm the receiver, tunnel, user controller and recovery timer are
