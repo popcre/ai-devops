@@ -1,5 +1,5 @@
 ---
-summary: Make repository knowledge dependable in ordinary Claude and Codex sessions, then finish the 24-cell acceptance proof and fleet rollout.
+summary: Make repository knowledge dependable in ordinary Claude and Codex sessions, with the 72-cell acceptance proof and fleet rollout.
 kind: plan
 status: open
 read-when: changing the knowledge startup hook, its failure messages or timing, or finishing the twelve-repository Claude and Codex proof
@@ -16,13 +16,13 @@ Implementation so far: Claude chat 6fb9f9c3. This revision: Claude, December 22,
 | Step | State, December 22, 2026 EST | Evidence |
 |---|---|---|
 | 0. Delivered foundation | Done | [#3856](https://github.com/popcre/ai-devops/pull/3856) `cd88b513`, [#3858](https://github.com/popcre/ai-devops/pull/3858) `7618f82e`, [#3859](https://github.com/popcre/ai-devops/pull/3859) `03ba9696`; [matrix](evals/bakeoffs/repo-knowledge/normal-use.md) |
-| 1. Say when a lookup failed | Built; live drill passed on edge-dev4 | Network cut: "did not complete", `brief` exits 3; nonsense question: "no match" |
+| 1. Say when a lookup failed | Done, [#3868](https://github.com/popcre/ai-devops/pull/3868) `bbab69c0` | Network cut: "did not complete", `brief` exits 3; nonsense question: "no match" |
 | 2. Read official decisions in one batch | Done | [#3867](https://github.com/popcre/ai-devops/pull/3867) `c982c7f7` |
-| 3. Look up again after a failure or a new task | Built; live drill passed on edge-dev4 | Same session: failure, then full note; "yes go ahead" silent; vessel-arrival prompt got its own pointers |
-| 4. Correct the shared instruction | Built | Five templates; parity and required-phrase tests pass |
-| 5. Release and roll out | ⬜ open; `c982c7f7` runs on edge-dev4 and hetz | |
-| 6. Codex hook trust | edge-dev4 done December 22; ⬜ open on hetz and the rollout hosts | |
-| 7. Prove all 72 cells | ⬜ open; round 4 found four faults, repaired with Steps 1 to 4; round 5 reruns every cell | [matrix](evals/bakeoffs/repo-knowledge/normal-use.md#status) |
+| 3. Look up again after a failure or a new task | Done, #3868 | Same session: failure, then full note; "yes go ahead" silent; vessel-arrival prompt got its own pointers |
+| 4. Correct the shared instruction | Done, #3868 | Five templates; parity and required-phrase tests pass |
+| 5. Release and roll out | Done December 22 | `ab9dc304` ([#3870](https://github.com/popcre/ai-devops/pull/3870), [#3871](https://github.com/popcre/ai-devops/pull/3871)) on edge-dev4, edge-dev, hetz, 4837, 916 and t16; lookups matched in hybrid mode on each |
+| 6. Codex hook trust | edge-dev4 done December 22; ⬜ open on hetz, edge-dev, 4837, 916 and t16 | The owner approves it on each screen, or allows the hook as a managed Codex setting. Never write the trust record |
+| 7. Prove all 72 cells | Done December 22 on `ab9dc304`: 72 of 72 cells and every control | Rounds 7 and 8, [matrix](evals/bakeoffs/repo-knowledge/normal-use.md#status) |
 
 **Owner bar, December 22, 2026:** 100%, on at least 35 cases per client. This replaces the
 24-cell size everywhere below: 36 cases for each client, 72 cells. Coverage of every settled

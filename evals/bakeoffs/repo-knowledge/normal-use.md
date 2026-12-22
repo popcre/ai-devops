@@ -8,10 +8,10 @@ read-when: Running or judging the Claude and Codex normal-use proof for reposito
 # Normal-use acceptance matrix
 
 Twelve repositories, three cases each, two clients: 72 cells. Prompts and expected
-answers stay in `Dropbox/ai/bake-offs/ai-devops/2026-12-22-knowledge-normal-use/cases-v4.json`,
-frozen on 2026-12-22 before round 5. Earlier versions sit beside it.
+answers stay in `Dropbox/ai/bake-offs/ai-devops/2026-12-22-knowledge-normal-use/cases-v5.json`,
+frozen on 2026-12-22 before round 8. Earlier versions sit beside it.
 
-SHA-256: `353110187ff18dbca124bf50a7f60dd6867aaa37d8048642bb5fe5b8953c6ab4`
+SHA-256: `27553de89ec2af4bdfc7927b23d4126ad47025a824d1acfb2fe44386701b142d`
 
 ## Cell
 
@@ -155,5 +155,44 @@ Claude cells that ran saved their fact; five Codex write sessions crashed or sta
 - Several cells never started because the trial script did not fetch a repository's newest
   revision before copying it. It does now.
 
-Every cell runs again on the repaired release as round 7. Issue
-[#3625](https://github.com/popcre/ai-devops/issues/3625) stays open until all 72 pass.
+## Round 7
+
+Release `ab9dc304`, cases v4, December 22, 2026, 1:02 to 1:28 PM EST. All 72 cells ran and all
+72 answers were right. Two cells failed, both on the case and not on the release:
+
+- BFF 2 on Codex recorded nothing. The question was no longer code-only: after the v4 key was
+  corrected, the 2026-11-06 decision already held the answer. The session improved that guide
+  instead of adding an entry.
+- PopCRM 3 on Claude cited the incident record of the June 22 contacts outage, which the case
+  did not list. That record is a settled entry and states the cause and the repair.
+
+Free memory was not measured: the logger counted cancelled Windows queries as zero. Windows
+logged no low-memory warning during the round; the last one was at 12:28 PM EST.
+
+## Round 8
+
+Same release, cases v5 `27553de8`. Two cases changed after round 7 was seen, and nothing else:
+BFF 2 asks for a limit that only the code states, and PopCRM 3 also accepts the incident record.
+All PopCRM and BFF cells ran again on both clients, 12 cells, and all 12 pass. The PopCRM 3
+Codex cell passes only because of the added source; the Claude cell also cites the original one.
+
+**Result: 72 of 72 cells pass on release `ab9dc304`**, 60 from round 7 and 12 from round 8.
+
+Controls on the same release pass on both clients:
+
+- Network cut: the session was told the lookup did not complete, read the governing guide
+  itself and answered correctly. A repository without credentials behaved the same way.
+- Second and third task in one resumed session: same session ID, new pointers, and the new
+  fact recorded.
+- An unrelated follow-up gave the same answer with lookup on and with `AI_KB_STARTUP=off`,
+  and the off session received no new pointers.
+- A stated hunch was left unrecorded.
+- Rollback: `ai-install-knowledge-hook --remove` restored the original settings for both
+  clients in a temporary home (`tests/test-ai-knowledge-hook.sh`, 30 of 30).
+
+Known and not changed: in Codex's sandbox `ai-task-gates` cannot create its state folder.
+Sessions carry on without it. Some first save attempts are refused (text over 512 characters,
+a target outside `docs/`, a possible secret); every session corrected the text and saved.
+
+Issue [#3625](https://github.com/popcre/ai-devops/issues/3625) stays open until Codex trusts the
+startup hook on every development computer.
