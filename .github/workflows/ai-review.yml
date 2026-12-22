@@ -102,6 +102,10 @@ jobs:
           script="$GITHUB_WORKSPACE/toolkit/bin/ai-review-simple"
           base="$(git -C pr merge-base "$BASE_SHA" "$HEAD_SHA")"
           mkdir -p results; : > results/order
+          # Jobs on one host share one Codex sign-in; refresh it under a lock
+          # before any review starts (#3873). Advisory: never stops the review.
+          python3 toolkit/tools/ci/codex-auth-keepfresh.py || \
+            echo "::warning::Codex sign-in on this runner needs attention"
           # The fixed five-reviewer order (owner ruling 2026-12-08) expands
           # into the candidate route plan (muse -> muse-meta then
           # muse-openrouter same-model failover, deepseek -> deepseek-openrouter;

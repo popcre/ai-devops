@@ -123,6 +123,10 @@ jobs:
           if [ "$RETIRE" != false ]; then
             python3 toolkit/tools/ci/review-fixer-state.py retire "$TARGET" || exit 1
           fi
+          # Jobs on one host share one Codex sign-in; refresh it under a lock
+          # before any agent run (#3873).
+          python3 toolkit/tools/ci/codex-auth-keepfresh.py || \
+            echo "::warning::Codex sign-in on this runner needs attention"
           todo="$(jq -r '.[]' <<< "$ISSUES")"
           status=0
           for n in $todo; do
