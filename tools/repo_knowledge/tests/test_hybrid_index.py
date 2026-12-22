@@ -514,6 +514,10 @@ read-when: Decision checks
             self.assertNotIn("issue-9", message)
             self.assertIsNone(context.prompt_context(root, dict(event, prompt="now carry on please")))
             self.assertIsNotNone(context.prompt_context(root, dict(event, session_id="s2")))
+            for automated in ("[SYSTEM NOTIFICATION - NOT USER INPUT] a job finished",
+                              "<task-notification> a job has now finished </task-notification>"):
+                self.assertIsNone(context.prompt_context(root, dict(event, session_id="s3", prompt=automated)))
+            self.assertIsNotNone(context.prompt_context(root, dict(event, session_id="s3")))
 
     def test_bounded_batches(self):
         root = self.make_repo(docs={f"docs/{i}.md": "# Guide\n\nEvidence"
