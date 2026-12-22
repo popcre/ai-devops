@@ -113,14 +113,14 @@ def run(client, tree, prompt, out, write):
 
 
 def cell(case, suffix, client, root, trees, out, only):
-    name = f"{case['repo']}-{client}"
+    name = f"{case.get('id', case['repo'])}-{client}"
     tree = trees / name
     head = catalog.git(root, "ls-remote", "origin", "HEAD").split()[0]
     if not tree.exists():
         # A large repository checks out more slowly than the catalog's short git limit allows.
         subprocess.run(["git", "-C", str(root), "worktree", "add", "--quiet", "--detach", str(tree), head],
                        check=True, capture_output=True, timeout=600)
-    record = {"repo": case["repo"], "client": client, "revision": catalog.git(tree, "rev-parse", "HEAD").strip()}
+    record = {"case": case.get("id", case["repo"]), "repo": case["repo"], "client": client, "revision": catalog.git(tree, "rev-parse", "HEAD").strip()}
     prompts = {"read": case["read"], "write": case["write"] + suffix, "recover": case["recover"]}
     for step in only:
         record[step] = run(client, tree, prompts[step], out / f"{name}-{step}", step == "write")
@@ -161,8 +161,8 @@ def main():
         try:
             r = cell(*item)
         except Exception as error:  # one broken cell must not hide the others
-            return f"{item[0]['repo']} {item[2]} UNRUN {type(error).__name__}: {error}"
-        bits = [r["repo"], r["client"]]
+            return f"{item[0].get('id', item[0]['repo'])} {item[2]} UNRUN {type(error).__name__}: {error}"
+        bits = [r["case"], r["client"]]
         for step in steps:
             s = r[step]
             bits.append(f"{step}[exit={s['exit']} startup={s['startup']} mode={s['mode']} calls="

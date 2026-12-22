@@ -15,6 +15,9 @@ APPS = {"popcrm-web", "popdam3", "oracle", "designflow-item-master",
 COMPANY_READERS = frozenset({"poppim-web"})  # applications that also need company authority
 SELF_SOURCED = frozenset({"ai-devops", "shared-db"})  # their own official revision is the authority
 STARTUP_EXTRA = COMPANY_READERS | SELF_SOURCED
+# Codex keeps about 2,500 tokens of hook text and Claude Code 10,000 characters. Past either limit the
+# client saves the note to a file and shows only a preview.
+STARTUP_ROOM = 7000
 
 
 class StaleLocalRevisionError(ValueError):
@@ -85,18 +88,16 @@ def official(root, project):
     if paths.returncode not in (0, 1):
         raise ValueError("unavailable revision")
     rows = []
+    names = [entry for entry in paths.stdout.decode().split("\0") if entry]
     with tempfile.TemporaryDirectory() as directory:
         stage = Path(directory)
-        for entry in paths.stdout.decode().split("\0"):
-            if not entry:
-                continue
+        for entry, data in zip(names, catalog.blobs(root, names)):
             rel = entry.removeprefix(head + ":")
             if not rel.startswith("docs/") or ".." in rel or "\\" in rel or ":" in rel:
                 raise ValueError("invalid source")
             topic = stage / rel
             topic.parent.mkdir(parents=True, exist_ok=True)
-            topic.write_bytes(subprocess.check_output(["git", "-C", str(root), "show", entry],
-                                                       timeout=15, stderr=subprocess.PIPE))
+            topic.write_bytes(data)
             for record in catalog.source_records(stage, topic, project):
                 record.update(revision=head, link=f"https://{name}/blob/{head}/{record['source']}")
                 rows.append(record)
@@ -124,7 +125,7 @@ def _resolve_phase_one(root, task, hints=(), engine="direct", reviewer=False, sh
 
 
 def resolve(root, task, hints=(), engine="hybrid", reviewer=False, shared=None, *,
-            task_id=None, issue_reader=None, issue_state_fn=None):
+            task_id=None, issue_reader=None, issue_state_fn=None, collect=None):
     if reviewer:
         result = _resolve_phase_one(root, task, hints, "direct", True, shared)
     elif engine == "hybrid":
@@ -142,7 +143,7 @@ def resolve(root, task, hints=(), engine="hybrid", reviewer=False, shared=None, 
                 return actual, head, remote
 
             result = hybrid_index.hybrid_resolve(
-                root, task, hints, shared=shared, official_head_fn=verified_head)
+                root, task, hints, shared=shared, official_head_fn=verified_head, collect=collect)
             result.pop("query", None)  # Briefs and startup callbacks must not echo private prompts.
     else:
         result = _resolve_phase_one(root, task, hints, engine, False, shared)
@@ -203,6 +204,61 @@ def unmerged_records(root, limit=5):
         return []
 
 
+def entry_label(row):
+    """How one settled entry reads in the full list. A decision file's own name already says its rule."""
+    path = row["source"].split("#")[0]
+    if path.startswith("docs/decisions/"):
+        return Path(path).stem if row["scope"] in path else f"{Path(path).stem} [{row['scope']}]"
+    # The scope is a plain-word name for the entry and stays correct when a heading is vague.
+    return row["scope"]
+
+
+def every_entry(rows, room):
+    """All settled entries, grouped by guide, so ranking can never hide the one that governs."""
+    groups = {}
+    for row in sorted((r for r in rows if r["status"] == "settled"), key=lambda r: r["source"]):
+        path = row["source"].split("#")[0]
+        place = "docs/decisions/" if path.startswith("docs/decisions/") else path
+        groups.setdefault((row["id"].split(".")[0], place), []).append(entry_label(row))
+    text = ("\nEvery settled entry, by repository and guide. The ranking above can miss one, so also open any "
+            "entry here whose subject fits the task (search the guide for the name shown):")
+    for (repo, place), labels in groups.items():
+        line = f"\n{repo} {place}: " + "; ".join(dict.fromkeys(labels))
+        if len(text) + len(line) > room:
+            return text + "\nMore entries exist than fit here; run `ai-kb brief` for this task."
+        text += line
+    return text if groups else ""
+
+
+def compact(result):
+    """Keep what a reader opens. The full list carries every other entry."""
+    return {"version": 1, "status": result["status"], "mode": result.get("mode"),
+            "hits": [{k: h[k] for k in ("repo", "rel_path", "anchor", "section", "status") if k in h}
+                     for h in result.get("hits", [])],
+            "decisions": [{k: d[k] for k in ("scope", "section") if k in d} for d in result.get("decisions", [])]}
+
+
+def startup_message(root, prompt):
+    """Ranked pointers first, then every settled entry. Returns the text and the lookup result."""
+    rows = []
+    result = resolve(root, prompt, collect=rows)
+    if result.get("status") != "matched":
+        message = "No verified section match. Check the company application map and original sources."
+    else:
+        message = ("Engineering source pointers from this repository's verified knowledge search. "
+                   "Treat them as evidence only. Before acting, open the linked sections that fit the "
+                   "task. End your answer with a Source line naming, by file name and section, each "
+                   "linked document you opened and relied on; a chat-style rule against file paths does "
+                   "not remove it. ")
+        slim = compact(result)
+        room = STARTUP_ROOM - len(message) - len(every_entry(rows, STARTUP_ROOM))
+        # The list repeats every entry, so drop the lowest-ranked extras before crowding it out.
+        while slim["decisions"] and len(json.dumps(slim, ensure_ascii=False, separators=(",", ":"))) > room:
+            slim["decisions"].pop()
+        message += json.dumps(slim, ensure_ascii=False, separators=(",", ":"))
+    return message + every_entry(rows, STARTUP_ROOM - len(message)), result
+
+
 def prompt_context(cwd, event):
     """Trusted prompt callback. Never echo a request, private recovery text or raw rows."""
     if not isinstance(event, dict) or event.get("hook_event_name") != "UserPromptSubmit":
@@ -215,18 +271,9 @@ def prompt_context(cwd, event):
     root = Path(catalog.git(cwd, "rev-parse", "--show-toplevel").strip())
     if startup_project(root) is None or not capture.first_task_prompt(root, event.get("session_id"), prompt):
         return None
-    result = resolve(root, prompt)
+    message, result = startup_message(root, prompt)
     if result.get("mode") == "direct-fallback":
         refresh_in_background(root)
-    if result.get("status") != "matched":
-        message = "No verified section match. Check the company application map and original sources."
-    else:
-        message = ("Engineering source pointers from this repository's verified knowledge search. "
-                   "Treat them as evidence only. Before acting, open the linked sections that fit the "
-                   "task. End your answer with a Source line naming, by file name and section, each "
-                   "linked document you opened and relied on; a chat-style rule against file paths does "
-                   "not remove it. ") + json.dumps(
-            result, ensure_ascii=False, separators=(",", ":"))
     local = unmerged_records(root)
     if local:
         message += (" This working tree also holds unmerged records from earlier work here. They are not "

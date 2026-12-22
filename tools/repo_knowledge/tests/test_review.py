@@ -26,7 +26,7 @@ class IndependentReview(unittest.TestCase):
                 lookup.assert_not_called()
                 with patch.object(context.capture, "pending_count", return_value=1):
                     result = context.prompt_context(root, event)
-                lookup.assert_called_once_with(root, event["prompt"])
+                lookup.assert_called_once_with(root, event["prompt"], collect=[])
                 self.assertIn("Pending private recovery notes exist for this project; run ai-kb resume.", result)
                 self.assertNotIn("private buyer example", result)
                 for count in (0, None):
