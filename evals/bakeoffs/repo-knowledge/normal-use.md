@@ -124,5 +124,23 @@ cited, and 71 write sessions recorded a settled entry. It does not pass:
 Coverage after that repair, question set C (set B plus one question for each added
 decision): 304 of 304 entries shown, 744 of 744 lookups, largest note 5,930 characters.
 
-Every cell runs again on the repaired release as round 5. Issue
+## Round 5
+
+Release `bbab69c0`, cases v4 `35311018`, December 22, 2026. It does not pass:
+
+- Claude: 36 of 36 cells pass.
+- Codex: 29 of the 30 cells that ran pass. Six cells (Data Syncing, Item Master and
+  Tracking, 2 and 3) never started: the computer ran out of memory while twelve trial
+  sessions ran at once.
+- BFF 2 on Codex answered correctly but lost its record. The recorder said the safety check
+  had refused the text. The same command saved the same fact minutes later, so the check had
+  most likely failed to run in that memory shortage. The recorder now tests the checker,
+  tries again, and says which of the two happened.
+
+Controls on that release passed on both clients: network cut, second and third task in one
+resumed session (same session ID, new pointers, new fact recorded), an unrelated follow-up
+with the same answer with lookup on and off, a stated hunch left unrecorded, and a
+repository without credentials reported as not checked.
+
+Every cell runs again on the repaired release as round 6, eight sessions at a time. Issue
 [#3625](https://github.com/popcre/ai-devops/issues/3625) stays open until all 72 pass.

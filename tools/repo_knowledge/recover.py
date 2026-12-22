@@ -640,8 +640,8 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
             else:
                 updates[old_path] = old_output
     for target, target_text in updates.items():
-        if target_text is not None and not _boundary_accepts(target, target_text):
-            raise ValueError("public boundary rejected card bytes")
+        if target_text is not None:
+            boundary.require(lambda: _boundary_accepts(target, target_text), "the entry")
     _validate_updates(root, project, updates)
     _write_updates(updates)
     result = {"status": status, "id": row_id, "source": source,
