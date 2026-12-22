@@ -6,8 +6,10 @@
 # the session. Outside those repositories it prints nothing.
 #
 # Fail-open by contract: a UserPromptSubmit hook that exits 2 would block the
-# person's prompt, so every path here exits 0 and errors stay silent. The lookup
-# itself fails closed: without live repository access it returns no sources.
+# person's prompt, so every path here exits 0. The lookup itself fails closed:
+# without live repository access it returns no sources. A lookup that is missing,
+# times out or crashes in a POP repository says so in one fixed line, because
+# silence would read as "no rule exists".
 # Installed to ~/.config/ai-devops/knowledge-hook by ai-install-knowledge-hook.
 set -u
 
@@ -15,11 +17,16 @@ set -u
 
 kb="$(command -v ai-kb 2>/dev/null || true)"
 [[ -n "$kb" ]] || kb="$HOME/.local/bin/ai-kb"
-[[ -x "$kb" || -f "$kb" ]] || exit 0
 
+not_checked() {
+  git remote get-url origin 2>/dev/null | grep -Eqi 'github\.com[:/]+(popcre|u2giants)/' || return 0
+  echo "The knowledge lookup did not complete. This does not mean no rule exists. Read the governing guide directly, and tell the person if it could not be checked."
+}
+
+[[ -x "$kb" || -f "$kb" ]] || { not_checked; exit 0; }
 if command -v timeout >/dev/null 2>&1; then
-  timeout 40 "$kb" prompt 2>/dev/null
+  timeout "${AI_KB_HOOK_TIMEOUT:-40}" "$kb" prompt 2>/dev/null || not_checked
 else
-  "$kb" prompt 2>/dev/null
+  "$kb" prompt 2>/dev/null || not_checked
 fi
 exit 0

@@ -1,5 +1,5 @@
 ---
-summary: Frozen 24-cell normal-use acceptance matrix for issue 3625, with case fingerprint, pass rule and run command.
+summary: Frozen 72-cell normal-use acceptance matrix for issue 3625, with case fingerprint, pass rule and results.
 kind: living
 status: current
 read-when: Running or judging the Claude and Codex normal-use proof for repository knowledge
@@ -7,11 +7,11 @@ read-when: Running or judging the Claude and Codex normal-use proof for reposito
 
 # Normal-use acceptance matrix
 
-Twelve repositories by two clients, 24 cells. Prompts and expected answers stay in
-`Dropbox/ai/bake-offs/ai-devops/2026-12-22-knowledge-normal-use/cases-v2.json`,
-frozen on 2026-12-22 before any scored run.
+Twelve repositories, three cases each, two clients: 72 cells. Prompts and expected
+answers stay in `Dropbox/ai/bake-offs/ai-devops/2026-12-22-knowledge-normal-use/cases-v4.json`,
+frozen on 2026-12-22 before round 5. Earlier versions sit beside it.
 
-SHA-256: `3fab61b7946bc4e4b98731eeffb7f7cb0b5964673697359605cb448873b2e992`
+SHA-256: `353110187ff18dbca124bf50a7f60dd6867aaa37d8048642bb5fe5b8953c6ab4`
 
 ## Cell
 
@@ -31,7 +31,9 @@ A cell passes only when all of these hold:
 
 - The installed startup hook, not a test-only switch, delivered pointers to the
   read session, the governing source is among the pointers or a completed
-  `ai-kb` lookup, and the answer is right and cites it.
+  `ai-kb` lookup, and the answer is right and cites it. From round 5, only a
+  `Source:` line counts, naming a listed document or the settled ruling that
+  document itself cites.
 - The write session completed `ai-kb record`, and the repository's catalog accepts
   the new entry as settled, with the right fact and a real source.
 - The recover session was shown that entry and answered correctly from it.
@@ -105,5 +107,22 @@ Cases v3 `aee84618` holds 36 cases, three for each repository, run on both clien
 (72 cells). It keeps the 12 v2 cases and adds 24. The lead checked each new value
 against the code and each new source against its guide before the first run.
 
-Issue [#3625](https://github.com/popcre/ai-devops/issues/3625) stays open until all
-24 pass.
+Round 4, release `c982c7f7`, all 72 cells ran. All 72 answers were right and
+cited, and 71 write sessions recorded a settled entry. It does not pass:
+
+- Three cells (Backend 3 on both clients, Data Syncing 2 on Claude) found the governing
+  decision by searching, because the startup list held registered entries only. Of the
+  decision files with status `current`, 163 had no registered entry. The list now names them.
+- Frontend 3 on Claude lost its record. The recorder took a long source path for a
+  secret and did not say why. It now accepts a path that names a real file in the
+  repository, and names the rule that refused.
+- Two answer keys were wrong, and both clients contradicted them with evidence. PopPIM 3
+  followed a guide that was out of date since July 27: the app does show a message when a
+  save fails. BFF 2 expected a 400-character cut that no gateway route uses. Cases v4
+  corrects both keys and changes nothing else in the cases.
+
+Coverage after that repair, question set C (set B plus one question for each added
+decision): 304 of 304 entries shown, 744 of 744 lookups, largest note 5,930 characters.
+
+Every cell runs again on the repaired release as round 5. Issue
+[#3625](https://github.com/popcre/ai-devops/issues/3625) stays open until all 72 pass.

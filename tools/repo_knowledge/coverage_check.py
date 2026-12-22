@@ -14,10 +14,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.repo_knowledge import context, hybrid_index
 
 
+def governing(root, repo):
+    """Registered entries, plus current decision files that hold none."""
+    rows = context.official(root, repo)
+    return rows + context.decision_documents(root, repo, context.official_head(root, repo)[0], rows)
+
+
 def entries(roots):
     return [{"repo": repo, "id": row["id"], "source": row["source"], "title": row["title"],
              "includes": row["includes"], "label": context.entry_label(row)}
-            for repo, root in roots.items() for row in context.official(Path(root), repo)
+            for repo, root in roots.items() for row in governing(Path(root), repo)
             if row["status"] == "settled"]
 
 
@@ -44,7 +50,7 @@ def score(roots, questions, jobs=6, startup=context.startup_message, part=(0, 1)
         row, caller = item
         text, result = startup(Path(roots[caller]), questions[row["id"]])
         ranked = shown(result, row)
-        listed = text.partition("\nEvery settled entry")[2]
+        listed = text.partition("\nEvery settled entry and decision")[2]
         return {"id": row["id"], "caller": caller, "mode": result.get("mode"), "ranked": ranked,
                 "shown": row["label"] in listed, "size": len(text)}
 

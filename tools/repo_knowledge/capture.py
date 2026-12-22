@@ -12,7 +12,7 @@ import tempfile
 import time
 import uuid
 
-from tools.repo_knowledge import catalog
+from tools.repo_knowledge import catalog, retrieve
 
 SECRET = re.compile(r"(?i)(password|api[_ -]?key|bearer\s|private key|authorization:|secret|"
                     r"gh[pousr]_|sk-|op://|://[^/ ]+@|[a-z0-9+/=_-]{48,})")
@@ -481,45 +481,86 @@ def resume(root, task, scope=None, revision=None, delivery=None, *, today=None, 
             "pending": sorted(pending, key=lambda r: r["id"])}
 
 
-def first_task_prompt(root, session, prompt):
-    """Look up knowledge when a task opens, not on every short reply in the same session."""
+REPLY = set("yes no ok okay go ahead do it please thanks continue proceed now".split())
+RETRY_WAIT = 300  # seconds between attempts after three failures in a row
+
+
+def topic_hashes(prompt):
+    """Hashes of the words that name a subject. The prompt itself is never kept."""
+    try:
+        return {sha(word.encode())[:16] for word in retrieve.spoken(prompt) - REPLY}
+    except (ValueError, UnicodeError):
+        return set()
+
+
+def lookup_due(root, session, prompt):
+    """Return this session's lookup state when the prompt needs a lookup, else None.
+
+    The attempt is saved as a failure before the lookup runs, because the hook can be killed while it waits.
+    """
     # Finished-job and monitor events arrive as prompts; they never open a task.
     if len(prompt.split()) < 3 or re.match(r"\s*(?:\[SYSTEM NOTIFICATION|<[a-z-]+-(?:notification|event)\b)", prompt):
-        return False
+        return None
     if not isinstance(session, str) or not session:
-        return True
+        return {}
     try:
         base = private_base().parent / "pop-repo-knowledge" / "startup-seen"
         base.mkdir(mode=0o700, parents=True, exist_ok=True)
-        marker = base / sha(f"{session}\0{root}".encode())
-        if marker.exists():
-            return len(prompt) >= 160
+        path = base / sha(f"{session}\0{root}".encode())
         for old in base.iterdir():
             if time.time() - old.stat().st_mtime > 7 * 86400:
                 old.unlink(missing_ok=True)
-        marker.touch(mode=0o600)
+    except (OSError, ValueError):
+        return {}
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(state, dict) or not isinstance(state["failures"], int):
+            raise ValueError("unreadable state")
+    except (OSError, ValueError, KeyError):
+        state = {"failures": 0}  # Unreadable means nothing was tried or given.
+    if state["failures"] >= 3 and 0 <= time.time() - state.get("tried", 0) < RETRY_WAIT:
+        return None
+    if state.get("answered") and not state["failures"]:
+        topic = topic_hashes(prompt)
+        if len(topic) < 3 or topic <= set(state.get("words", ())):
+            return None
+    state.update(failures=state["failures"] + 1, tried=time.time())
+    save_lookup(path, state)
+    return {**state, "path": path}
+
+
+def lookup_done(state, prompt, answered, given):
+    """Record the outcome. A lookup that failed keeps the failure saved by lookup_due."""
+    if answered and state.get("path"):
+        save_lookup(state["path"], {
+            "failures": 0, "tried": state["tried"], "answered": True,
+            "words": sorted(set(state.get("words", ())) | topic_hashes(prompt)),
+            "given": sorted(set(state.get("given", ())) | set(given))})
+
+
+def save_lookup(path, state):
+    try:
+        path.touch(mode=0o600)
+        path.write_text(json.dumps(state), encoding="utf-8")
     except OSError:
         pass
-    return True
 
 
 def pending_count(root):
     """Return only an opaque count after repository and company authority checks."""
     try:
         project = catalog.identity(root)[0]
+        base = private_base()
+        project_dir = base / project
+        if not base.exists() or not project_dir.exists():
+            return 0  # No notes, so there is nothing to check authority for.
         revision = official_revision(root)
         company = company_revision(root, project)
         if (revision is None or company == ""
                 or (company is not None and (not isinstance(company, str)
                                              or not re.fullmatch(r"[a-f0-9]{40}", company)))):
             return None
-        base = private_base()
-        project_dir = base / project
-        if not base.exists():
-            return 0
         check_private_dir(base)
-        if not project_dir.exists():
-            return 0
         check_private_dir(project_dir)
         owner = principal()
         count = 0

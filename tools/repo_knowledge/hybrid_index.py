@@ -921,7 +921,7 @@ def _direct_fallback(root: Path, project: str, head: str, remote: str, query: st
         result = retrieve.source_lookup(rows, query, budget=budget, project=project)
         result.update(mode="direct-fallback", warning=f"Hybrid index unavailable; verified direct lookup used ({reason}).")
         if len(json.dumps(result, ensure_ascii=False).encode("utf-8")) > budget:
-            return {"version": 1, "status": "incomplete", "mode": "direct-fallback",
+            return {"version": 1, "status": "incomplete", "reason": "too_large", "mode": "direct-fallback",
                     "warning": "Verified controlling pointers exceed the context budget."}
         return result
     except Exception:
@@ -1002,6 +1002,8 @@ def _serialize_hits(hits: list[dict], decisions: list[dict], budget: int, query:
         "hits": pointers, "decisions": all_decs, "ranking_ms": ranking_ms,
         "total_ms": (time.perf_counter() - started) * 1000,
     }
+    if not pointers and not all_decs:
+        base_result["reason"] = "no_match"
     if warning:
         base_result["warning"] = warning
     if _json_len(base_result) <= budget:
@@ -1078,12 +1080,12 @@ def _serialize_hits(hits: list[dict], decisions: list[dict], budget: int, query:
         if _json_len(cand) <= budget:
             return cand
 
-    small = {"version": 1, "status": "incomplete", "mode": mode,
+    small = {"version": 1, "status": "incomplete", "reason": "too_large", "mode": mode,
              "warning": "Controlling pointers exceed the context budget."}
     if warning:
         small["warning"] += " " + warning
     return small if len(json.dumps(small, ensure_ascii=False).encode("utf-8")) <= budget else {
-        "version": 1, "status": "incomplete"}
+        "version": 1, "status": "incomplete", "reason": "too_large"}
 
 
 def _rank(root: Path, project: str, head: str, remote: str, query: str, top_k: int,
@@ -1190,7 +1192,7 @@ def search_repo(root: Path, query: str, *, top_k: int = 5, budget: int = DEFAULT
     try:
         project, head, remote = _head(root, True, official_head_fn)
     except Exception:
-        return {**retrieve.incomplete("Repository access is unavailable or revoked."), "hits": [],
+        return {**retrieve.incomplete("Repository access is unavailable or revoked.", "access"), "hits": [],
                 "mode": "incomplete", "total_ms": (time.perf_counter() - started) * 1000}
     try:
         if not isinstance(query, str) or not query.strip() or len(query.encode("utf-8")) > 16384:
@@ -1201,7 +1203,7 @@ def search_repo(root: Path, query: str, *, top_k: int = 5, budget: int = DEFAULT
         hits, decisions, ranking_ms = _rank(root, project, head, remote, query, top_k, budget, embedder)
         closed, disputed = _apply_decision_closure(hits, decisions, query, project=project)
         if disputed:
-            return {**retrieve.incomplete("A linked decision is disputed; scope withheld."), "hits": [],
+            return {**retrieve.incomplete("A linked decision is disputed; scope withheld.", "disputed"), "hits": [],
                     "mode": "hybrid", "ranking_ms": ranking_ms,
                     "total_ms": (time.perf_counter() - started) * 1000}
         return _serialize_hits(hits, closed, budget, query, started, ranking_ms)
@@ -1225,10 +1227,10 @@ def search_multi(roots: list[Path], query: str, *, top_k: int = 5, budget: int =
             except Exception:
                 denied.append(str(root))
     if not isinstance(query, str) or not query.strip() or len(query.encode("utf-8")) > 16384 or not 1 <= top_k <= 100 or not 128 <= budget <= 1_000_000:
-        return {**retrieve.incomplete("Invalid query or search bounds."), "hits": [],
+        return {**retrieve.incomplete("Invalid query or search bounds.", "invalid"), "hits": [],
                 "denied_repos": denied, "mode": "incomplete"}
     if not authorized:
-        return {**retrieve.incomplete("No requested repository is accessible."), "hits": [],
+        return {**retrieve.incomplete("No requested repository is accessible.", "access"), "hits": [],
                 "denied_repos": denied, "mode": "incomplete"}
     all_hits, all_decisions = [], []
     rank_ms = 0.0
@@ -1253,7 +1255,7 @@ def search_multi(roots: list[Path], query: str, *, top_k: int = 5, budget: int =
         all_hits, all_decisions, query,
         project="designflow-item-master" if "designflow-item-master" in projects else None)
     if disputed:
-        return {**retrieve.incomplete("Decision authority is unresolved; scope withheld."), "hits": [],
+        return {**retrieve.incomplete("Decision authority is unresolved; scope withheld.", "disputed"), "hits": [],
                 "denied_repos": denied, "mode": "incomplete", "ranking_ms": rank_ms,
                 "total_ms": (time.perf_counter() - started) * 1000}
     all_hits.sort(key=lambda h: (-h["_score"], h["repo"], h["rel_path"], h["anchor"]))
@@ -1267,7 +1269,7 @@ def search_multi(roots: list[Path], query: str, *, top_k: int = 5, budget: int =
                              warning=" ".join(warnings) or None)
     result["denied_repos"] = denied
     if len(json.dumps(result, ensure_ascii=False).encode("utf-8")) > budget:
-        return {"version": 1, "status": "incomplete", "mode": result["mode"],
+        return {"version": 1, "status": "incomplete", "reason": "too_large", "mode": result["mode"],
                 "denied_repos": denied[:12]}
     return result
 
@@ -1285,24 +1287,26 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
         repos = [(app_root, project, app_head, app_remote)]
         if context.needs_company(project):
             shared_root = Path(shared) if shared is not None else context.company_root(app_root)
+            if not shared_root.is_dir():
+                return {**retrieve.incomplete(context.NO_COMPANY, "company_missing"), "hits": [], "mode": "incomplete"}
             shared_project, _ = catalog.identity(shared_root)
             if shared_project != "shared-db":
                 raise PermissionError("shared source is not shared-db")
             _, shared_head, shared_remote = _head(shared_root, True, official_head_fn)
             repos.append((shared_root, shared_project, shared_head, shared_remote))
     except context.StaleLocalRevisionError:
-        return {**retrieve.incomplete("Local checkout is behind origin HEAD. Fetch the repository and retry."),
+        return {**retrieve.incomplete("Local checkout is behind origin HEAD. Fetch the repository and retry.", "stale"),
                 "hits": [], "mode": "incomplete"}
     except Exception:
-        return {**retrieve.incomplete("Application or company repository access is unavailable or revoked."),
+        return {**retrieve.incomplete("Application or company repository access is unavailable or revoked.", "access"),
                 "hits": [], "mode": "incomplete", "total_ms": (time.perf_counter() - started) * 1000}
     if (not isinstance(task, str) or not task.strip() or len(task.encode("utf-8")) > 16384
             or not isinstance(hints, (list, tuple)) or len(hints) > 32
             or any(not isinstance(hint, str) for hint in hints)):
-        return {**retrieve.incomplete("Invalid task or hints."), "hits": [], "mode": "incomplete"}
+        return {**retrieve.incomplete("Invalid task or hints.", "invalid"), "hits": [], "mode": "incomplete"}
     query = " ".join([task, *hints])
     if len(query.encode("utf-8")) > 16384:
-        return {**retrieve.incomplete("Invalid task or hints."), "hits": [], "mode": "incomplete"}
+        return {**retrieve.incomplete("Invalid task or hints.", "invalid"), "hits": [], "mode": "incomplete"}
     hits, rows, ranking_ms = [], [], 0.0
     fallback = False
     try:
@@ -1324,10 +1328,12 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
                     "hits": [], "mode": "direct-fallback",
                     "warning": "Hybrid index unavailable; no cached results returned."}
     if project != "ai-devops" and not any(row["id"].startswith("shared-db.") for row in rows):
-        return {**retrieve.incomplete("Company topics unavailable. Check the original authority."),
+        return {**retrieve.incomplete("Company topics unavailable. Check the original authority.", "company_missing"),
                 "hits": [], "mode": "incomplete"}
     if collect is not None:  # Only after every required repository proved current read access.
         collect.extend(rows)
+        for repo_root, repo, head, _ in repos:
+            collect.extend(context.decision_documents(repo_root, repo, head, rows))
     if fallback:
         try:
             direct = retrieve.source_lookup(rows, task, hints, budget=budget, project=project)
@@ -1335,7 +1341,7 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
                           warning="Hybrid index unavailable; verified direct lookup used.",
                           total_ms=(time.perf_counter() - started) * 1000)
             if len(json.dumps(direct, ensure_ascii=False).encode("utf-8")) > budget:
-                return {"version": 1, "status": "incomplete", "mode": "direct-fallback",
+                return {"version": 1, "status": "incomplete", "reason": "too_large", "mode": "direct-fallback",
                         "warning": "Verified controlling pointers exceed the context budget."}
             return direct
         except Exception:
@@ -1344,9 +1350,13 @@ def hybrid_resolve(root: Path, task: str, hints=(), *, shared: Path | None = Non
                     "warning": "Hybrid index unavailable; no cached results returned."}
     closed, disputed = _apply_decision_closure(hits, rows, task, hints, project)
     if disputed:
-        return {**retrieve.incomplete("Decision authority is unresolved; scope withheld."), "hits": [],
+        return {**retrieve.incomplete("Decision authority is unresolved; scope withheld.", "disputed"), "hits": [],
                 "mode": "hybrid", "ranking_ms": ranking_ms,
                 "total_ms": (time.perf_counter() - started) * 1000}
     hits.sort(key=lambda h: (-h["_score"], h["repo"], h["rel_path"], h["anchor"]))
     near = {ident for hit in hits[5:] for ident in hit.get("kb_decision_ids", ())}
-    return _serialize_hits(hits[:5], closed, budget, query, started, ranking_ms, hints=hints, near=near)
+    result = _serialize_hits(hits[:5], closed, budget, query, started, ranking_ms, hints=hints, near=near)
+    if collect is not None:  # Startup compares section bodies to tell a changed section from a repeated one.
+        for shown, hit in zip(result.get("hits", ()), hits):
+            shown["digest"] = hit.get("digest")
+    return result

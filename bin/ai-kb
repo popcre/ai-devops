@@ -27,12 +27,14 @@ ruling needs type business-ruling with its exact quote, author, date and source.
 
 def main():
     if sys.argv[1:] == ["prompt"]:
-        raw = sys.stdin.buffer.read(65537)
-        if len(raw) <= 65536:
+        raw = sys.stdin.buffer.read(context.MAX_EVENT + 1)
+        if len(raw) <= context.MAX_EVENT:
             event = json.loads(raw, object_pairs_hook=catalog.unique)
             result = context.prompt_context(Path.cwd(), event)
-            if result:
-                sys.stdout.buffer.write((result + "\n").encode())
+        else:
+            result = context.NOT_CHECKED if context.startup_project(Path.cwd()) else None
+        if result:
+            sys.stdout.buffer.write((result + "\n").encode())
         return
     if sys.argv[1:] == ["supported"]:
         sys.exit(0 if context.supported(Path.cwd()) else 1)
@@ -214,6 +216,8 @@ def main():
         result = context.resolve(root, task, args.path + args.symbol, engine,
                                  args.reviewer, args.shared, task_id=args.task)
         print(json.dumps(result, ensure_ascii=False))
+        if not context.retrieve.answered(result):
+            sys.exit(3)  # Could not check. That is not "no rule".
         return
     if args.action in ("note", "reconcile", "resume"):
         if args.action == "resume":

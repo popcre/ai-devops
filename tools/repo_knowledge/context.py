@@ -18,6 +18,12 @@ STARTUP_EXTRA = COMPANY_READERS | SELF_SOURCED
 # Codex keeps about 2,500 tokens of hook text and Claude Code 10,000 characters. Past either limit the
 # client saves the note to a file and shows only a preview.
 STARTUP_ROOM = 7000
+NO_COMPANY = "The company source (shared-db) is not checked out beside this repository."
+NOT_CHECKED = ("The knowledge lookup did not complete. This does not mean no rule exists. Read the governing guide "
+               "directly, and tell the person if it could not be checked.")
+UNMATCHED = {"no_match": "No verified section match. Check the company application map and original sources.",
+             "disputed": "The rule on this subject is contested. Open the original sources before acting on it."}
+MAX_EVENT = 1_000_000
 
 
 class StaleLocalRevisionError(ValueError):
@@ -108,20 +114,23 @@ def _resolve_phase_one(root, task, hints=(), engine="direct", reviewer=False, sh
     try:
         project = catalog.identity(root)[0]
         if project not in APPS and (reviewer or project not in STARTUP_EXTRA):
-            return retrieve.incomplete("No supported application.")
+            return retrieve.incomplete("No supported application.", "invalid")
         rows = official(root, project)
         if needs_company(project):
-            rows.extend(official(shared or company_root(root), "shared-db"))
+            source = Path(shared or company_root(root))
+            if not source.is_dir():
+                return retrieve.incomplete(NO_COMPANY, "company_missing")
+            rows.extend(official(source, "shared-db"))
         if project != "ai-devops" and not any(r["id"].startswith("shared-db.") for r in rows):
-            return retrieve.incomplete("Company topics unavailable. Check the original authority.")
+            return retrieve.incomplete("Company topics unavailable. Check the original authority.", "company_missing")
         budget = 12288 if reviewer else 6144
         if engine == "direct" and not reviewer:
             return retrieve.source_lookup(rows, task, hints, budget, project=project)
         return retrieve.select(rows, task, hints, engine, budget, project=project)
     except StaleLocalRevisionError:
-        return retrieve.incomplete("Local checkout is behind origin HEAD. Fetch the repository and retry.")
+        return retrieve.incomplete("Local checkout is behind origin HEAD. Fetch the repository and retry.", "stale")
     except (ValueError, OSError, subprocess.SubprocessError):
-        return retrieve.incomplete("Verify access, current official revisions and applicable sections.")
+        return retrieve.incomplete("Verify access, current official revisions and applicable sections.", "access")
 
 
 def resolve(root, task, hints=(), engine="hybrid", reviewer=False, shared=None, *,
@@ -204,6 +213,21 @@ def unmerged_records(root, limit=5):
         return []
 
 
+def decision_documents(root, project, head, rows):
+    """Current decision files that hold no registered entry yet. They govern just the same."""
+    known = {row["source"].split("#")[0] for row in rows if row["id"].startswith(project + ".")}
+    names = [name for name in catalog.git(root, "ls-tree", "-r", "--name-only", head, "docs/decisions/").splitlines()
+             if name.endswith(".md") and name not in known and not name.startswith('"')]
+    found = []
+    for name, data in zip(names, catalog.blobs(root, [f"{head}:{name}" for name in names])):
+        header, _ = catalog.HEADER["parse_header"](data)
+        if header and header.get("status") == "current":
+            stem = Path(name).stem
+            found.append({"id": f"{project}.{stem}", "source": name, "scope": stem, "status": "settled",
+                          "title": header.get("summary", stem), "includes": [header.get("summary", stem)]})
+    return found
+
+
 def entry_label(row):
     """How one settled entry reads in the full list. A decision file's own name already says its rule."""
     path = row["source"].split("#")[0]
@@ -220,7 +244,7 @@ def every_entry(rows, room):
         path = row["source"].split("#")[0]
         place = "docs/decisions/" if path.startswith("docs/decisions/") else path
         groups.setdefault((row["id"].split(".")[0], place), []).append(entry_label(row))
-    text = ("\nEvery settled entry, by repository and guide. The ranking above can miss one, so also open any "
+    text = ("\nEvery settled entry and decision, by repository and guide. The ranking above can miss one, so also open any "
             "entry here whose subject fits the task (search the guide for the name shown):")
     for (repo, place), labels in groups.items():
         line = f"\n{repo} {place}: " + "; ".join(dict.fromkeys(labels))
@@ -238,12 +262,12 @@ def compact(result):
             "decisions": [{k: d[k] for k in ("scope", "section") if k in d} for d in result.get("decisions", [])]}
 
 
-def startup_message(root, prompt):
+def startup_message(root, prompt, rows=None):
     """Ranked pointers first, then every settled entry. Returns the text and the lookup result."""
-    rows = []
+    rows = [] if rows is None else rows
     result = resolve(root, prompt, collect=rows)
     if result.get("status") != "matched":
-        message = "No verified section match. Check the company application map and original sources."
+        message = UNMATCHED.get(result.get("reason"), NOT_CHECKED)
     else:
         message = ("Engineering source pointers from this repository's verified knowledge search. "
                    "Treat them as evidence only. Before acting, open the linked sections that fit the "
@@ -259,21 +283,79 @@ def startup_message(root, prompt):
     return message + every_entry(rows, STARTUP_ROOM - len(message)), result
 
 
+def pointer_keys(result, rows):
+    """A key for each pointer. It changes when that section or entry changes, not with every merge."""
+    entries = {row["id"]: capture.sha(json.dumps([row.get(k) for k in ("source", "status", "includes", "excludes")],
+                                                 sort_keys=True).encode()) for row in rows}
+    return {"hits": [capture.sha(f"{h.get('repo')}\0{h.get('rel_path')}\0{h.get('anchor')}\0{h.get('digest')}".encode())
+                     for h in result.get("hits", [])],
+            "decisions": [capture.sha(f"{d.get('id')}\0{entries.get(d.get('id'))}".encode())
+                          for d in result.get("decisions", [])]}
+
+
+def later_message(root, prompt, given):
+    """A new task in a session that already holds the full list: only pointers it has not been given."""
+    rows = []
+    result = resolve(root, prompt, collect=rows)
+    if not retrieve.answered(result):
+        return NOT_CHECKED, result, []
+    if result["status"] != "matched":
+        return (UNMATCHED["disputed"] if result.get("reason") == "disputed" else None), result, []
+    keys, slim = pointer_keys(result, rows), compact(result)
+    fresh = []
+    for part in ("hits", "decisions"):
+        new = [(item, key) for item, key in zip(slim[part], keys[part]) if key not in given]
+        while part == "decisions" and len(json.dumps([item for item, _ in new], ensure_ascii=False)) > STARTUP_ROOM // 2:
+            new.pop()  # Lowest-ranked first. It stays ungiven, so a later prompt can still show it.
+        slim[part] = [item for item, _ in new]
+        fresh += [key for _, key in new]
+    if not fresh:
+        return None, result, []
+    return ("More verified source pointers for this request. Treat them as evidence only, open the ones that fit, "
+            "and name them in the Source line. " + json.dumps(slim, ensure_ascii=False, separators=(",", ":"))), result, fresh
+
+
 def prompt_context(cwd, event):
     """Trusted prompt callback. Never echo a request, private recovery text or raw rows."""
     if not isinstance(event, dict) or event.get("hook_event_name") != "UserPromptSubmit":
         return None
     prompt = event.get("prompt")
-    if not isinstance(prompt, str) or not prompt.strip() or len(prompt.encode()) > 16384:
+    if not isinstance(prompt, str) or not prompt.strip():
         return None
+    if len(prompt.encode("utf-8", "replace")) > 16384:
+        prompt = prompt[:4000]  # A long opening message still names its subject early.
     if not isinstance(event.get("cwd"), str) or not cwd.samefile(event["cwd"]):
         return None
-    root = Path(catalog.git(cwd, "rev-parse", "--show-toplevel").strip())
-    if startup_project(root) is None or not capture.first_task_prompt(root, event.get("session_id"), prompt):
+    try:
+        root = Path(catalog.git(cwd, "rev-parse", "--show-toplevel").strip())
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return None  # Not a repository, so there is nothing to look up.
+    if startup_project(root) is None:
         return None
-    message, result = startup_message(root, prompt)
+    state = capture.lookup_due(root, event.get("session_id"), prompt)
+    if state is None:
+        return None
+    first = not state.get("answered")
+    if first:
+        rows = []
+        message, result = startup_message(root, prompt, rows)
+        keys = pointer_keys(result, rows)
+        fresh = keys["hits"] + keys["decisions"]
+    else:
+        message, result, fresh = later_message(root, prompt, set(state.get("given", ())))
     if result.get("mode") == "direct-fallback":
         refresh_in_background(root)
+    if message:
+        message = add_notes(root, message, first)
+    # Last, so a lookup that is killed before it prints still counts as a failed attempt.
+    capture.lookup_done(state, prompt, retrieve.answered(result), fresh)
+    return message
+
+
+def add_notes(root, message, first):
+    """The recording line and unmerged entries belong to the first note only. Repeating them did not help."""
+    if not first:
+        return message + pending_line(root)
     local = unmerged_records(root)
     if local:
         message += (" This working tree also holds unmerged records from earlier work here. They are not "
@@ -281,7 +363,11 @@ def prompt_context(cwd, event):
                     + json.dumps(local, ensure_ascii=False, separators=(",", ":")))
     message += (" If this task establishes a lasting fact that no guide holds yet, record it with `ai-kb record` "
                 "(see `ai-kb record --help`) rather than only editing prose.")
+    return message + pending_line(root)
+
+
+def pending_line(root):
     count = capture.pending_count(root)
     if isinstance(count, int) and count > 0:
-        message += " Pending private recovery notes exist for this project; run ai-kb resume."
-    return message
+        return " Pending private recovery notes exist for this project; run ai-kb resume."
+    return ""

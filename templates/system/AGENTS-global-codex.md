@@ -106,8 +106,8 @@ Code names never establish policy.
 
 For POP repo tasks, including read-only and chat-only work, start from verified
 knowledge: use the source pointers the startup hook supplies, else give the
-task on stdin to `ai-kb brief --repo . --shared ../shared-db` with the verified
-canonical sibling. Open the governing section and cite it. When the work proves
+task on stdin to `ai-kb brief --repo .`. If a lookup did not complete, say so; it
+does not mean no rule exists. Open the governing section and cite it. When the work proves
 a new lasting engineering fact (a file, test or commit shows it), record it once
 in its owning guide with `ai-kb record` before finishing (`ai-kb record --help`
 shows the input). Never hand-write `kb-decision` lines, and record nothing when
