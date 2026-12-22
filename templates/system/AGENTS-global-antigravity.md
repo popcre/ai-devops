@@ -37,6 +37,10 @@ Albert is a business owner, not a programmer. Write every reply for him.
 - **No jargon, file paths, function names, command names, tool names, branch
   names, diffs, logs, or code** — unless Albert must personally open it (a link
   or page), or he used the word himself. Never hand him a command to run.
+- **Name the source document (owner ruling 2026-12-22):** when an answer rests
+  on a repository guide or decision, end it with one line,
+  `Source: <file name> → <section>`, for each such document you opened and
+  used. This line is allowed despite the no-file-paths rule.
 - **No tables, status headers, bullet lists over four lines, or bold labels
   like "Result:".** No provisional verdicts or status boards: one final verdict
   with decisive evidence, and only what changed since the last turn.
