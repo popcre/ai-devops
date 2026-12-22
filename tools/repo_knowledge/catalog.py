@@ -64,6 +64,11 @@ def parse(line, project, source):
     return obj
 
 
+def heading_slug(title):
+    """The one anchor rule shared by the recorder and the reader."""
+    return re.sub(r"[^\w -]", "", title.strip().lower()).replace(" ", "-")
+
+
 def source_records(root, path, project):
     rel = path.relative_to(root)
     if (any((root / p).is_symlink() for p in [rel, *rel.parents])
@@ -90,14 +95,21 @@ def source_records(root, path, project):
         heading = re.fullmatch(r"#{1,6}\s+(.+)", line)
         if heading:
             title = heading[1]
-            slug = re.sub(r"[^\w -]", "", title.strip().lower()).replace(" ", "-")
+            slug = heading_slug(title)
             index = counts.get(slug, 0)
             counts[slug] = index + 1
             section = slug + (f"-{index}" if index else "")
         if "<!-- kb-decision" in line:
             if not section:
                 raise ValueError("missing heading")
-            record = parse(line, project, rel.as_posix() + "#" + section)
+            expected = rel.as_posix() + "#" + section
+            try:
+                record = parse(line, project, expected)
+            except (ValueError, TypeError) as exc:
+                raise ValueError(
+                    f"malformed decision under {expected}: {exc}. Remove the hand-written kb-decision "
+                    f"line and record it with ai-kb record, or correct it so its source is exactly "
+                    f"{expected}") from exc
             if record["status"] == "settled" and header["status"] != "current":
                 raise ValueError("inactive source")
             yield {**record, "title": title, "digest": hashlib.sha256(data).hexdigest()}

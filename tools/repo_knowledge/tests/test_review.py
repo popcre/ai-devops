@@ -15,13 +15,14 @@ class IndependentReview(unittest.TestCase):
             root = Path(directory)
             event = dict(hook_event_name="UserPromptSubmit", prompt="private buyer example", cwd=directory)
             with patch.object(catalog, "git", return_value=directory), \
-                    patch.object(context, "supported", return_value=True), \
+                    patch.object(context, "startup_project", return_value="popcrm-web"), \
                     patch.object(context, "resolve", return_value=dict(status="matched", decisions=[])) as lookup:
                 self.assertIsNone(context.prompt_context(root, dict(event, cwd=str(root.parent))))
                 self.assertIsNone(context.prompt_context(root, dict(event, hook_event_name="Stop")))
                 self.assertIsNone(context.prompt_context(root, dict(event, prompt="a"*16385)))
-                with patch.object(context, "supported", return_value=False):
+                with patch.object(context, "startup_project", return_value=None):
                     self.assertIsNone(context.prompt_context(root, event))
+                self.assertIsNone(context.prompt_context(root, dict(event, prompt="ok go")))
                 lookup.assert_not_called()
                 with patch.object(context.capture, "pending_count", return_value=1):
                     result = context.prompt_context(root, event)
@@ -39,6 +40,10 @@ class IndependentReview(unittest.TestCase):
             head = "a" * 40
 
             def absent_commit(command, **kwargs):
+                if "fetch" in command:  # objects only: no branch, tag or FETCH_HEAD update
+                    self.assertIn("--no-write-fetch-head", command)
+                    self.assertEqual(command[-1], head)
+                    return type("Result", (), {"returncode": 1})()
                 self.assertIn("cat-file", command)
                 self.assertIn(f"{head}^{{commit}}", command)
                 self.assertEqual(kwargs["timeout"], 15)

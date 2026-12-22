@@ -12,6 +12,7 @@ from . import boundary, catalog, capture, retrieve, tiering
 
 DOC_KINDS = {"decision", "living", "ops", "spec"}
 DECISION_KINDS = {"rule", "exception", "contract", "incident", "delivery"}
+MAX_SKIPPED = 10
 AUTHORITY = {"owner", "company", "application"}
 NOTE_EVENT_FIELDS = {"disposition", "event_id", "id", "ends_with", "review_by", "resolves",
                      "delivery", "principal", "company_revision"}
@@ -81,8 +82,7 @@ def _linked_inside(root: Path, path: Path) -> bool:
                if candidate == root or candidate.is_relative_to(root))
 
 
-def _heading_slug(heading: str) -> str:
-    return re.sub(r"[^\w -]", "", heading.strip().lower()).replace(" ", "-")
+_heading_slug = catalog.heading_slug
 
 
 def _section_bounds(path: Path, heading: str) -> tuple[str, str, int, int, int, str]:
@@ -165,7 +165,9 @@ def _all_records(root: Path, project: str) -> list[dict]:
 
 
 def _duplicate_candidates(root: Path, text: str, existing_records: list[dict] | None = None,
-                          *, exclude: set[str] = frozenset(), threshold: float = 0.30) -> list[dict]:
+                          *, exclude: set[str] = frozenset(), threshold: float = 0.30,
+                          skipped: set[str] | None = None) -> list[dict]:
+    """Suggest similar sections. Unreadable plain prose is skipped and reported, never trusted."""
     query = retrieve.words(text)
     if not query:
         return []
@@ -177,19 +179,27 @@ def _duplicate_candidates(root: Path, text: str, existing_records: list[dict] | 
         if query & structured:
             found.append({"match_type": "direct-decision", "id": row["id"], "scope": row["scope"],
                           "section": row["source"], "status": row["status"]})
+    project = catalog.identity(root)[0]
     for path in sorted((root / "docs").rglob("*.md")):
         if path.is_symlink() or not path.is_file():
             continue
+        rel = path.relative_to(root).as_posix()
         try:
-            cards = tiering.split_section_cards(catalog.identity(root)[0], path,
-                                                path.relative_to(root).as_posix(), root=root)
+            cards = tiering.split_section_cards(project, path, rel, root=root)
         except (OSError, ValueError):
+            if skipped is not None:
+                skipped.add(rel)
             continue
         for card in cards:
             location = card.rel_path + "#" + card.anchor
             if location in exclude:
                 continue
-            candidate = retrieve.words(card.section + " " + card.body)
+            try:
+                candidate = retrieve.words(card.section + " " + card.body)
+            except ValueError:
+                if skipped is not None:
+                    skipped.add(location)
+                continue
             score = len(query & candidate) / max(1, min(len(query), len(candidate)))
             if score >= threshold:
                 found.append({"match_type": "section-text", "section": location,
@@ -466,13 +476,15 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
     _reject(title)
     _reject(text, root)
     existing = _all_records(root, project)
+    skipped: set[str] = set()
     if not into and not create_new:
-        candidates = _duplicate_candidates(root, f"{subject} {statement}", existing)
+        candidates = _duplicate_candidates(root, f"{subject} {statement}", existing, skipped=skipped)
         suggestions = candidates
         if not suggestions:
             suggestions = _duplicate_candidates(root, f"{subject} {statement}", existing, threshold=0)
         return {"status": "choose-destination", "suggested_sections": suggestions,
                 "duplicate_candidates": candidates, "written": False,
+                "skipped_references": sorted(skipped)[:MAX_SKIPPED],
                 "elapsed_ms": round((time.perf_counter() - started) * 1000, 2)}
     authority, status, source_evidence, downgraded_reason = _proof(root, payload.get("evidence"), payload.get("authority"))
     decision_kind = payload.get("decision_kind", "incident" if kind == "living" else "rule")
@@ -534,7 +546,7 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
     visible = f"\n{statement.strip()}\n\nEvidence: {source_evidence}\n\n{meta}\n"
     _reject(visible, root, (suffix, anchor, rel.removesuffix(".md")))
     candidates = _duplicate_candidates(root, f"{subject} {statement}", existing,
-                                       exclude={old["source"]} if old else set())
+                                       exclude={old["source"]} if old else set(), skipped=skipped)
     if create_new:
         output = contents + visible
     else:
@@ -597,6 +609,8 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
     result = {"status": status, "id": row_id, "source": source,
               "supersedes": [supersedes] if supersedes else [], "duplicate_candidates": candidates,
               "written": True, "elapsed_ms": round((time.perf_counter() - started) * 1000, 2)}
+    if skipped:
+        result["skipped_references"] = sorted(skipped)[:MAX_SKIPPED]
     if downgraded_reason:
         result["downgraded_reason"] = downgraded_reason
     if check_questions:

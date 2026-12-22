@@ -12,6 +12,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.repo_knowledge import catalog, capture, context, recover, retrieve, tiering
 
 
+RECORD_HELP = """stdin is one JSON object. An engineering fact needs a repository file, test or commit as proof:
+
+  {"subject":"cache refresh","statement":"The cache keeps the prior snapshot on read failure.",
+   "evidence":{"type":"engineering","pointer":"src/cache.py"},"terms":["cache refresh","read failure"]}
+
+  ai-kb record --repo . --scope cache-refresh-failure --kind living \\
+    --title "Cache refresh failure" --into "docs/architecture.md#caching" < fact.json
+
+Leave out --into to list the closest existing sections without writing anything.
+Use --new --kind decision only when no current guide owns the subject. An owner or company
+ruling needs type business-ruling with its exact quote, author, date and source."""
+
+
 def main():
     if sys.argv[1:] == ["prompt"]:
         raw = sys.stdin.buffer.read(65537)
@@ -52,7 +65,10 @@ def main():
     search.add_argument("--top", type=int, default=5)
     search.add_argument("--budget", type=int)
     search.add_argument("--query")
-    record = commands.add_parser("record")
+    record = commands.add_parser(
+        "record", formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Record one verified lasting fact in the guide that owns it.",
+        epilog=RECORD_HELP)
     record.add_argument("--repo", type=Path, default=Path.cwd())
     record.add_argument("--scope", required=True)
     record.add_argument("--kind", required=True,
@@ -87,13 +103,13 @@ def main():
 
         def candidates(base):
             seen = set()
-            if base.parent.name in ("popcrm", "dflow_plm") and base.parent.parent != base.parent:
+            if base.parent.name in ("popcrm", "dflow_plm", "popPIM") and base.parent.parent != base.parent:
                 repos_root = base.parent.parent
             else:
                 repos_root = base.parent
             scan_dirs = [base]
             if repos_root != repos_root.parent:
-                for container in (repos_root, repos_root / "popcrm", repos_root / "dflow_plm"):
+                for container in (repos_root, repos_root / "popcrm", repos_root / "dflow_plm", repos_root / "popPIM"):
                     if not container.is_dir():
                         continue
                     try:

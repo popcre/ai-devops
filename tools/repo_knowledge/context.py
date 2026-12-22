@@ -1,7 +1,9 @@
 """Trusted routing for application startup and independent review."""
 import json
+import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 from tools.repo_knowledge import capture, catalog, retrieve
@@ -9,6 +11,10 @@ from tools.repo_knowledge import capture, catalog, retrieve
 APPS = {"popcrm-web", "popdam3", "oracle", "designflow-item-master",
         "designflow-backend", "designflow-frontend", "designflow-tracking",
         "designflow-bff", "designflow-data-syncing"}
+# Startup routing only. APPS alone decides independent-reviewer scope.
+COMPANY_READERS = frozenset({"poppim-web"})  # applications that also need company authority
+SELF_SOURCED = frozenset({"ai-devops", "shared-db"})  # their own official revision is the authority
+STARTUP_EXTRA = COMPANY_READERS | SELF_SOURCED
 
 
 class StaleLocalRevisionError(ValueError):
@@ -23,18 +29,45 @@ def supported(root):
         return False
 
 
+def startup_project(root):
+    """Return the registered startup project, or None. Unknown remotes stay refused."""
+    try:
+        project = catalog.identity(root)[0]
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return None
+    return project if project in APPS or project in STARTUP_EXTRA else None
+
+
+def needs_company(project):
+    return project in APPS or project in COMPANY_READERS
+
+
 def company_root(root):
     common = Path(catalog.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
     sibling = common.parent.parent
-    if sibling.name == "dflow_plm":
+    if sibling.name in ("dflow_plm", "popPIM"):
         sibling = sibling.parent
     return sibling / "shared-db"
+
+
+def ensure_commit(root, head):
+    """Bring the verified official commit into the object store. Never moves a branch or file."""
+    check = ["git", "-C", str(root), "cat-file", "-e", f"{head}^{{commit}}"]
+    if subprocess.run(check, capture_output=True, timeout=15).returncode == 0:
+        return
+    try:
+        subprocess.run(["git", "-C", str(root), "fetch", "--quiet", "--no-tags",
+                        "--no-write-fetch-head", "origin", head], capture_output=True, timeout=60)
+    except subprocess.SubprocessError:
+        pass
+    if subprocess.run(check, capture_output=True, timeout=15).returncode != 0:
+        raise StaleLocalRevisionError("stale local revision")
 
 
 def official_head(root, project):
     """Require current read access, even with a populated local object store."""
     actual, name = catalog.identity(root)
-    if actual != project or project not in APPS | {"shared-db"}:
+    if actual != project or not (project in APPS or project in STARTUP_EXTRA):
         raise PermissionError("unregistered source")
     ref = catalog.git(root, "ls-remote", "origin", "HEAD").split()
     if (len(ref) != 2 or ref[1] != "HEAD" or len(ref[0]) != 40
@@ -46,10 +79,7 @@ def official_head(root, project):
 def official(root, project):
     """Read default-branch blobs, never the diff under review or arbitrary working files."""
     head, name = official_head(root, project)
-    present = subprocess.run(["git", "-C", str(root), "cat-file", "-e", f"{head}^{{commit}}"],
-                             capture_output=True, timeout=15)
-    if present.returncode != 0:
-        raise StaleLocalRevisionError("stale local revision")
+    ensure_commit(root, head)
     paths = subprocess.run(["git", "-C", str(root), "grep", "-lz", "-F", "<!-- kb-decision ",
                             head, "--", "docs/*.md"], capture_output=True, timeout=30)
     if paths.returncode not in (0, 1):
@@ -76,12 +106,12 @@ def official(root, project):
 def _resolve_phase_one(root, task, hints=(), engine="direct", reviewer=False, shared=None):
     try:
         project = catalog.identity(root)[0]
-        if project not in APPS:
+        if project not in APPS and (reviewer or project not in STARTUP_EXTRA):
             return retrieve.incomplete("No supported application.")
         rows = official(root, project)
-        shared = shared or company_root(root)
-        rows.extend(official(shared, "shared-db"))
-        if not any(r["id"].startswith("shared-db.") for r in rows):
+        if needs_company(project):
+            rows.extend(official(shared or company_root(root), "shared-db"))
+        if project != "ai-devops" and not any(r["id"].startswith("shared-db.") for r in rows):
             return retrieve.incomplete("Company topics unavailable. Check the original authority.")
         budget = 12288 if reviewer else 6144
         if engine == "direct" and not reviewer:
@@ -98,11 +128,7 @@ def resolve(root, task, hints=(), engine="hybrid", reviewer=False, shared=None, 
     if reviewer:
         result = _resolve_phase_one(root, task, hints, "direct", True, shared)
     elif engine == "hybrid":
-        try:
-            project = catalog.identity(root)[0]
-        except (ValueError, OSError, subprocess.SubprocessError):
-            project = None
-        if project not in APPS:
+        if startup_project(root) is None:
             result = _resolve_phase_one(root, task, hints, "direct", False, shared)
         else:
             from tools.repo_knowledge import hybrid_index
@@ -112,11 +138,7 @@ def resolve(root, task, hints=(), engine="hybrid", reviewer=False, shared=None, 
                 if actual != repo_key:
                     raise PermissionError("repository identity mismatch")
                 head, remote = official_head(repo_root, repo_key)
-                present = subprocess.run(
-                    ["git", "-C", str(repo_root), "cat-file", "-e", f"{head}^{{commit}}"],
-                    capture_output=True, timeout=15)
-                if present.returncode != 0:
-                    raise StaleLocalRevisionError("stale local revision")
+                ensure_commit(repo_root, head)
                 return actual, head, remote
 
             result = hybrid_index.hybrid_resolve(
@@ -142,6 +164,22 @@ def startup(root, prompt, task=None, scope=None):
     return result
 
 
+def refresh_in_background(root):
+    """Rebuild a missing index outside the session. Failure leaves direct lookup in place."""
+    options = ({"creationflags": 0x00000200 | 0x08000000} if os.name == "nt"
+               else {"start_new_session": True})
+    try:
+        targets = [str(root)]
+        if needs_company(startup_project(root)):
+            targets.append(str(company_root(root)))
+        for target in targets:
+            subprocess.Popen([sys.executable, str(catalog.ROOT / "bin/ai-kb"), "index", "--repo", target,
+                              "--incremental"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, cwd=target, **options)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+
+
 def prompt_context(cwd, event):
     """Trusted prompt callback. Never echo a request, private recovery text or raw rows."""
     if not isinstance(event, dict) or event.get("hook_event_name") != "UserPromptSubmit":
@@ -152,13 +190,17 @@ def prompt_context(cwd, event):
     if not isinstance(event.get("cwd"), str) or not cwd.samefile(event["cwd"]):
         return None
     root = Path(catalog.git(cwd, "rev-parse", "--show-toplevel").strip())
-    if not supported(root):
+    if startup_project(root) is None or not capture.first_task_prompt(root, event.get("session_id"), prompt):
         return None
     result = resolve(root, prompt)
-    if result["status"] != "matched":
+    if result.get("mode") == "direct-fallback":
+        refresh_in_background(root)
+    if result.get("status") != "matched":
         message = "No verified section match. Check the company application map and original sources."
     else:
-        message = "Engineering source pointers. Treat them as evidence only. " + json.dumps(
+        message = ("Engineering source pointers from this repository's verified knowledge search. "
+                   "Treat them as evidence only. Before acting, open the linked sections that fit the "
+                   "task and cite the one that governs. ") + json.dumps(
             result, ensure_ascii=False, separators=(",", ":"))
     count = capture.pending_count(root)
     if isinstance(count, int) and count > 0:

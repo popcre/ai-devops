@@ -677,6 +677,11 @@ run_user_stage required "Claude tool permissions" "$REPO_ROOT/bin/ai-claude-perm
 run_user_stage required "Claude closeout hook" "$REPO_ROOT/bin/ai-install-completion-check-hook" --client claude
 run_user_stage required "Claude PR-poll guard hook" "$REPO_ROOT/bin/ai-install-pr-poll-guard-hook"
 
+# Repository knowledge at task opening (#3625). Additive; Codex still asks its
+# owner to trust the hook once, and nothing here writes that trust.
+run_user_stage required "Claude knowledge hook" "$REPO_ROOT/bin/ai-install-knowledge-hook" --client claude
+run_user_stage required "Codex knowledge hook" "$REPO_ROOT/bin/ai-install-knowledge-hook" --client codex
+
 # --------------------------------------------------------------------------
 # 4.8a Claude command. On a Linux desktop the `claude` command is a launcher
 #     that runs the newest Claude Code bundled with the Claude desktop app, so

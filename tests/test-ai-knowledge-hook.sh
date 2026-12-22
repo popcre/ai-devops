@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Offline tests for bin/ai-knowledge-hook and bin/ai-install-knowledge-hook.
+set -u
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+pass=0; fail=0
+check() { if eval "$2"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; fi; }
+
+export HOME="$TMP/home"; mkdir -p "$HOME/.config" "$TMP/bin"
+unset CODEX_HOME
+HOOK="$ROOT/bin/ai-knowledge-hook"; INSTALL="$ROOT/bin/ai-install-knowledge-hook"
+
+# The hook passes the event through and can never block a prompt.
+printf '#!/usr/bin/env bash\ncat\necho " $1"\nexit "${KB_RC:-0}"\n' > "$TMP/bin/ai-kb"; chmod +x "$TMP/bin/ai-kb"
+out="$(printf '{"a":1}' | PATH="$TMP/bin:$PATH" bash "$HOOK")"; rc=$?
+check "event reaches ai-kb prompt" '[[ "$out" == *"{\"a\":1}"*prompt* && $rc == 0 ]]'
+for code in 1 2 124; do
+  printf '{}' | KB_RC=$code PATH="$TMP/bin:$PATH" bash "$HOOK" >/dev/null; rc=$?
+  check "ai-kb exit $code does not block the prompt" '[[ $rc == 0 ]]'
+done
+out="$(printf '{}' | AI_KB_STARTUP=off PATH="$TMP/bin:$PATH" bash "$HOOK")"
+check "off switch prints nothing" '[[ -z "$out" ]]'
+
+for client in claude codex; do
+  home="$TMP/$client"; mkdir -p "$home"
+  file="$home/settings.json"; [[ $client == codex ]] && file="$home/hooks.json"
+  printf '%s' '{"keep":1,"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"other"}]}],"Stop":[{"hooks":[]}]}}' > "$file"
+  cp "$file" "$TMP/original"
+  bash "$INSTALL" --client $client --client-home "$home" > "$TMP/out"; rc=$?
+  check "$client install succeeds" '[[ $rc == 0 ]]'
+  check "$client keeps other settings and hooks" 'jq -e ".keep == 1 and .hooks.Stop and ([.hooks.UserPromptSubmit[].hooks[].command] | index(\"other\") != null and length == 2)" "$file" >/dev/null'
+  check "$client backs up the original" 'cmp -s "$TMP/original" "$file.aidevops.bak"'
+  bash "$INSTALL" --client $client --client-home "$home" >/dev/null
+  check "$client install is idempotent" 'jq -e "[.hooks.UserPromptSubmit[].hooks[]] | length == 2" "$file" >/dev/null'
+  check "$client check passes" 'bash "$INSTALL" --check --client $client --client-home "$home" >/dev/null'
+  jq '(.hooks.UserPromptSubmit[].hooks[] | select(.command | contains("knowledge-hook")) | .command) |= . + " --old"' "$file" > "$file.n" && mv "$file.n" "$file"
+  check "$client drift is detected" '! bash "$INSTALL" --check --client $client --client-home "$home" >/dev/null'
+  bash "$INSTALL" --client $client --client-home "$home" >/dev/null
+  check "$client drift is repaired in place" 'jq -e "[.hooks.UserPromptSubmit[].hooks[]] | length == 2" "$file" >/dev/null && bash "$INSTALL" --check --client $client --client-home "$home" >/dev/null'
+  bash "$INSTALL" --remove --client $client --client-home "$home" >/dev/null
+  check "$client remove restores the original" '[[ "$(jq -S . "$file")" == "$(jq -S . "$TMP/original")" ]]'
+  printf '{broken' > "$file"
+  check "$client refuses broken settings" '! bash "$INSTALL" --client $client --client-home "$home" >/dev/null 2>&1 && [[ "$(cat "$file")" == "{broken" ]]'
+done
+mkdir -p "$TMP/fresh"
+bash "$INSTALL" --client codex --client-home "$TMP/fresh" > "$TMP/out"
+check "codex reports that trust is still needed" 'grep -q "until its owner trusts it" "$TMP/out"'
+check "codex trust is never written" '[[ ! -e "$TMP/fresh/config.toml" ]] && ! grep -rq trusted_hash "$TMP/fresh"'
+
+echo "passed=$pass failed=$fail"
+[[ $fail == 0 ]]

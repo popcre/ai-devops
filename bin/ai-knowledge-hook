@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# ai-knowledge-hook — UserPromptSubmit hook for Claude Code and Codex.
+#
+# Hands the event to `ai-kb prompt`, which looks up verified repository knowledge
+# when a task opens in a registered POP repository and prints source pointers for
+# the session. Outside those repositories it prints nothing.
+#
+# Fail-open by contract: a UserPromptSubmit hook that exits 2 would block the
+# person's prompt, so every path here exits 0 and errors stay silent. The lookup
+# itself fails closed: without live repository access it returns no sources.
+# Installed to ~/.config/ai-devops/knowledge-hook by ai-install-knowledge-hook.
+set -u
+
+[[ "${AI_KB_STARTUP:-on}" == off ]] && exit 0
+
+kb="$(command -v ai-kb 2>/dev/null || true)"
+[[ -n "$kb" ]] || kb="$HOME/.local/bin/ai-kb"
+[[ -x "$kb" || -f "$kb" ]] || exit 0
+
+if command -v timeout >/dev/null 2>&1; then
+  timeout 40 "$kb" prompt 2>/dev/null
+else
+  "$kb" prompt 2>/dev/null
+fi
+exit 0

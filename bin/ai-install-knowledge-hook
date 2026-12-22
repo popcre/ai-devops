@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# ai-install-knowledge-hook — register the repository-knowledge startup hook.
+#
+# Copies bin/ai-knowledge-hook to ~/.config/ai-devops/knowledge-hook and registers
+# it for UserPromptSubmit in the client's user config:
+#
+#   --client claude (default)  ~/.claude/settings.json
+#   --client codex             ~/.codex/hooks.json
+#
+# Codex runs a user hook only after its owner trusts it once in Codex. This tool
+# never writes that trust or bypasses it: it registers the hook and says so.
+#
+# Idempotent and strictly additive. Backs the file up before its first change and
+# refuses to touch a file that is not a valid JSON object. --remove undoes only
+# this registration.
+#
+# Exit status: 0 = installed or already present, 1 = failure, 2 = usage.
+set -u
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+client="claude"
+client_home=""
+mode="install"
+
+while (($#)); do
+  case "$1" in
+    --client) client="${2:-}"; shift 2 ;;
+    --client-home) client_home="${2:-}"; shift 2 ;;
+    --check) mode="check"; shift ;;
+    --remove) mode="remove"; shift ;;
+    -h|--help) echo "usage: ai-install-knowledge-hook [--check|--remove] [--client claude|codex] [--client-home DIR]"; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+case "$client" in
+  claude|codex) ;;
+  *) echo "ERROR unknown --client: $client (accepted: claude, codex)" >&2; exit 2 ;;
+esac
+
+windows=0
+case "${OSTYPE:-}" in msys*|cygwin*) windows=1 ;; esac
+if [[ -z "$client_home" ]]; then
+  profile="$HOME"
+  if (( windows )); then
+    [[ -n "${USERPROFILE:-}" ]] || { echo "ERROR USERPROFILE is unset" >&2; exit 1; }
+    profile="$(cygpath -u "$USERPROFILE")"
+  fi
+  client_home="$profile/.$client"
+  [[ "$client" == codex && -n "${CODEX_HOME:-}" ]] && client_home="$CODEX_HOME"
+fi
+
+src="$repo_root/bin/ai-knowledge-hook"
+cfg_dir="$HOME/.config/ai-devops"
+dest="$cfg_dir/knowledge-hook"
+marker="ai-devops/knowledge-hook"
+
+if [[ "$client" == claude ]]; then
+  settings="$client_home/settings.json"
+  cmd='bash "$HOME/.config/ai-devops/knowledge-hook"'
+else
+  settings="$client_home/hooks.json"
+  if (( windows )); then
+    # Codex does not start hooks from Git Bash, and a bare `bash` can be WSL.
+    cmd="& '$(cygpath -m "$(command -v bash)")' '$(cygpath -m "$dest")'"
+  else
+    cmd="bash \"$dest\""
+  fi
+fi
+
+command -v jq >/dev/null 2>&1 || { echo "ERROR jq is required to edit $settings safely" >&2; exit 1; }
+
+registered() {
+  jq -e --arg m "$marker" --arg c "$cmd" '[(.hooks.UserPromptSubmit // [])[] | (.hooks // [])[]
+      | (.command // "") | select(contains($m))] == [$c]' "$settings" >/dev/null 2>&1
+}
+
+codex_note() {
+  [[ "$client" == codex ]] || return 0
+  if grep -qiF "user_prompt_submit" "$client_home/config.toml" 2>/dev/null; then return 0; fi
+  echo "NOTE Codex will not run this hook until its owner trusts it once in Codex"
+}
+
+if [[ "$mode" == check ]]; then
+  [[ -f "$dest" ]] && cmp -s "$src" "$dest" || { echo "ERROR knowledge hook script missing or outdated"; exit 1; }
+  registered || { echo "ERROR knowledge hook not registered in $settings"; exit 1; }
+  echo "OK knowledge hook registered for $client"; codex_note
+  exit 0
+fi
+
+if [[ "$mode" == remove && ! -f "$settings" ]]; then echo "OK nothing to remove"; exit 0; fi
+if [[ "$mode" == install ]]; then
+  mkdir -p "$cfg_dir" "$client_home" || exit 1
+  cp "$src" "$dest" || { echo "ERROR could not install $dest" >&2; exit 1; }
+  chmod +x "$dest" 2>/dev/null || true
+  [[ -f "$settings" ]] || printf '{}\n' > "$settings"
+fi
+if ! jq -e 'type == "object"' "$settings" >/dev/null 2>&1; then
+  echo "ERROR $settings is not a valid JSON object - refusing to touch it" >&2
+  exit 1
+fi
+if [[ "$mode" == install ]] && registered; then
+  echo "OK knowledge hook already registered for $client"; codex_note
+  exit 0
+fi
+
+backup="$settings.aidevops.bak"
+[[ -f "$backup" ]] || cp "$settings" "$backup"
+tmp="$settings.tmp.$$"
+# Drop only our own older registration, then add the current one when installing.
+if ! jq --arg m "$marker" --arg c "$cmd" --arg mode "$mode" '
+      .hooks //= {} |
+      .hooks.UserPromptSubmit = ([(.hooks.UserPromptSubmit // [])[]
+        | if any((.hooks // [])[]; (.command // "") | contains($m))
+          then (.hooks |= map(select((.command // "") | contains($m) | not)) | select(.hooks | length > 0))
+          else . end]
+        + (if $mode == "install"
+           then [{hooks: [{type: "command", command: $c, timeout: 45,
+                           statusMessage: "checking repository knowledge"}]}]
+           else [] end)) |
+      if .hooks.UserPromptSubmit == [] then del(.hooks.UserPromptSubmit) else . end' "$settings" > "$tmp" \
+   || ! jq -e 'type == "object"' "$tmp" >/dev/null 2>&1; then
+  rm -f "$tmp"; echo "ERROR could not build the updated $settings" >&2; exit 1
+fi
+mv "$tmp" "$settings"
+if [[ "$mode" == remove ]]; then echo "OK knowledge hook removed from $settings"; exit 0; fi
+echo "OK knowledge hook registered for $client in $settings"; codex_note

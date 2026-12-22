@@ -61,6 +61,24 @@ to hybrid retrieval, with `--engine direct` as the rollback and `--reviewer`
 remaining on direct lookup. Only `ai-kb index --download-model` downloads the
 offline ONNX model; searches and briefs never download it.
 
+An index belongs to one official revision. When that revision moves, the next
+startup lookup reuses the stored vectors of unchanged text and embeds only what
+changed, up to 48 sections. A first build or a larger change falls back to
+verified direct lookup and rebuilds in the background. The newest three indexes
+of a repository are kept.
+
+## Startup hook
+
+`ai-install-knowledge-hook --client claude|codex` registers a prompt hook that
+runs `ai-kb prompt` when a task opens in any of the twelve repositories. The
+nine application repositories and PopPIM also read Shared DB; AI DevOps and
+Shared DB read their own official revision. The hook adds source pointers only,
+never blocks a prompt, and stays silent elsewhere. It repeats in one session
+only for a long new request. Codex blocks network access inside its command
+sandbox, so its sessions rely on this hook. Codex also asks its owner to trust
+the hook once; the installer never writes that trust.
+Set `AI_KB_STARTUP=off` for one session, or run the installer with `--remove`.
+
 ## Recovery notes
 
 ```text
@@ -121,6 +139,11 @@ Proposal, which stays proposed until its named authority answers:
 ```powershell
 '{"subject":"sample workflow","statement":"Observed behavior may indicate an intended restriction.","evidence":{"type":"proposal","observed":"The current check rejects this synthetic case.","question":"Is this behavior required?","authority":"the application owner"},"terms":["sample workflow"],"includes":["Proposed interpretation pending authority"]}' | ai-kb record --repo . --scope sample-workflow-question --kind living --title "Workflow question" --into 'docs/repository-knowledge.md#Record durable knowledge'
 ```
+
+Prose that cannot be read during the duplicate search is skipped and listed under
+`skipped_references`; it never blocks a valid record. A malformed `kb-decision`
+line does block recording. The message names its path and section: remove the
+hand-written line and record it with `ai-kb record`.
 
 To replace an existing settled decision, pass its ID with `--supersedes` and
 keep the same scope. The command marks the old metadata `superseded`, links the
