@@ -126,7 +126,7 @@ Phase A is Steps 1 to 4 in one pull request. Phase B is Steps 5 to 7. Take a new
 ### Phase A: make lookup dependable
 
 **1. Say when a lookup failed. `lead-only`: it separates "no rule" from "could not check".**
-Add a `reason` to every incomplete result in `context._resolve_phase_one`, `hybrid_index.hybrid_resolve` and `retrieve.select`. `select` returns one message for "nothing found" and "disputed" today, and the fallback uses it when the index is broken, so split the two there. Use a fixed set: `no_match`, `disputed`, `access`, `company_missing`, `stale`, `unavailable`, `too_large`, `invalid`.
+Add a `reason` to every incomplete result in `context._resolve_phase_one`, `hybrid_index.hybrid_resolve` and `retrieve.select`. `select` returns one message for "nothing found" and "disputed" today, and the fallback uses it when the index is broken, so split the two there. `hybrid_resolve` labels every result it returns, including those from `_serialize_hits`. A result with no reason is treated as a failed lookup, never as no match. Use a fixed set: `no_match`, `disputed`, `access`, `company_missing`, `stale`, `unavailable`, `too_large`, `invalid`.
 
 - `prompt_context` keeps today's text for `no_match` only. `disputed` says the rule is contested and to open the sources. Every other reason says the lookup did not complete, that this does not mean no rule exists, and to read the governing guide directly and tell the person if it could not be checked.
 - `company_missing` covers a Shared DB folder that is not there. It no longer says access was revoked.
@@ -139,17 +139,18 @@ Add a `reason` to every incomplete result in `context._resolve_phase_one`, `hybr
 **2. Read official decisions in one batch. `lead-only`: it reads the authority itself.**
 Move the existing batch loop in `hybrid_index._read_official_cards` into a small shared blob reader, and call it from there, `context.official` and `hybrid_index._load_official_decisions`. It cannot stay in `hybrid_index`, which imports `context`. Share only the blob read, not record selection. The loop skips a missing or short object today, which suits index building; the two decision callers must raise instead. The two select different files today: only the second applies `is_excluded_path`. Keep each caller's own selection. `unmerged_records` keeps using the complete official set through `context.official`; giving it the filtered set would mislabel official rules as unmerged. Keep every existing check: path rules, header rules, revision, catalog validation, and a live head check per lookup. Add no cache. Bound the total bytes and time, and fail closed on a missing or short object: `catalog.validate` does not notice a dropped record unless another record points at it.
 
-*You'll know it worked when* each caller returns records identical to its own old output for all twelve repositories at the same revisions, a PopCRM `resolve` starts 20 Git processes or fewer, and in at least five alternating runs the median time of the whole `ai-kb prompt` command is no more than 60% of the old one's. Measure the hook command, not `ai-kb brief`: it makes further live checks in `unmerged_records` and `pending_count`. If it misses, reuse the heads already verified in that run.
+*You'll know it worked when* each caller returns records identical to its own old output for all twelve repositories at the same revisions, and a PopCRM `resolve` starts 20 Git processes or fewer. Those two decide the step. Also report old and new times for the whole `ai-kb prompt` command from at least five alternating runs; they depend on machine load, so they inform Step 3 and do not hold this step.
 
 **3. Look up again after a failure or a new task. `lead-only`: it sets how often every session waits.** Needs Steps 1 and 2.
 In `capture.first_task_prompt`, split the check from the marker.
 
 - Record the attempt before the lookup and its outcome after it. The hook kills a stalled lookup at 40 seconds, so an attempt with no outcome counts as a failure. A match, `no_match` or `disputed` counts as success. An unreadable marker means nothing was tried or given.
 - After a failure, the next real prompt tries again. After three failures in a row, wait five minutes between attempts, so an outage does not slow every prompt but the session still recovers.
-- After a success, a later prompt gets a new lookup when at least three words remain after removing `retrieve.STOP` and a short fixed list of reply words (yes, no, ok, go, ahead, do, it, please, thanks, continue, proceed, now). "Fix vessel arrival dates" qualifies; "yes go ahead and do it now" does not.
+- After a success, a later prompt gets a new lookup when at least three distinct words remain, counted before `retrieve.words` adds singular forms, after removing `retrieve.STOP` and a short fixed list of reply words (yes, no, ok, go, ahead, do, it, please, thanks, continue, proceed, now). "Fix vessel arrival dates" qualifies; "yes go ahead and do it now" does not. Skip the lookup too when every remaining word was already in a prompt this session looked up. Keep only hashes of those words in the session's state file, and never the prompt.
+- The wait on such a prompt, several seconds and more on a busy machine, is accepted: it is the price of the right rule for a new task. Report how often it happens in Step 7.
 - A later lookup that fails says so, like the first.
-- Remember each pointer given by repository, path, anchor and a hash of its section text. Print only new ones, and nothing if none are new. A changed section counts as new; an unrelated merge does not.
-- A later lookup prints pointers only. It does not repeat the recording, unmerged-record or pending-note lines. A repeated recording line would act as the save reminder that failed its trial.
+- Remember each pointer given by repository, path, anchor and a hash of its section body. A direct-lookup pointer has no body, so use its record's file digest. Print only new ones, and nothing if none are new. A changed section counts as new; an unrelated merge does not.
+- A later lookup prints new pointers and, if private notes are waiting, the pending-note line. It does not run `unmerged_records` or repeat the recording line, which would act as the save reminder that failed its trial. Make `pending_count` look for the notes folder before its live checks, so it costs nothing when there are none.
 - Notifications and plain replies stay ignored.
 
 *You'll know it worked when* a session whose first lookup failed gets pointers on its next prompt, the vessel-arrival example gets its own pointers, "yes go ahead" gets nothing, an identical repeated question prints nothing new, and a session with four failures recovers once GitHub is back.
@@ -206,6 +207,8 @@ Keep green: `python -m unittest discover -s tools/repo_knowledge/tests`, `tests/
 | Contested rule | Index broken, decision disputed | `test_disputed_rule_is_not_no_match_in_fallback` |
 | Stalled lookup | Process killed before it reports | `test_killed_lookup_counts_as_a_failed_attempt` |
 | Session marker | Failure, then success; a fourth failure, then recovery | `test_failed_lookup_is_retried_and_recovers_after_three` |
+| Missing reason | A result returned without one, or over the size budget | `test_unlabelled_result_is_never_no_match` |
+| Session state | Prompt text or readable words written to disk | `test_session_state_holds_no_prompt_text` |
 | Pointer memory | Section text changed; only the revision changed | `test_only_changed_sections_are_shown_again` |
 | Trial scoring | File name mentioned outside the `Source:` line | `test_source_cited_reads_the_source_line` |
 | Later prompts | New short task, brief reply, notification, repeated question | `test_later_task_gets_new_pointers_only` |
@@ -234,7 +237,15 @@ GitHub account `u2giants`, already signed in, and the existing Claude and Codex 
 
 **Rollback:** `ai-install-knowledge-hook --remove --client claude|codex` on one machine, `AI_KB_STARTUP=off` for one session, or revert the pull request and reinstall. Direct reading of the guides always works.
 
-**Risks:** later-task lookups may add noise; if a control shows wrong pointers changing an answer, raise the threshold before removing the feature. Codex may ask for trust again after an update; `ai-devops` doctor reports it. A missing owner approval leaves only the Codex half open.
+**Risks:** one control per client catches a gross failure, not a small drop in quality. Later-task lookups may add noise; if a control shows wrong pointers changing an answer, raise the threshold before removing the feature. Codex may ask for trust again after an update; `ai-devops` doctor reports it. A missing owner approval leaves only the Codex half open.
+
+## Second opinions, December 22, 2026
+
+Two rounds each, read-only and separate. GLM-5.4 ended at "sound with named changes" and Codex `gpt-6.3-astra` (low) at the same. Neither has seen the text after its final corrections went in.
+
+- Codex: oversized prompts vanish, the two readers select different files, sessions must recover after repeated failures, and an eight-word threshold misses short tasks.
+- GLM: a killed lookup escapes the retry count, a disputed rule reads as no match, an unlabelled result can too, and later lookups must skip the slow extra checks.
+- Changed by measurement: the draft blamed Shared DB's size and set a four-second target. The cost is process launches, and GLM withdrew its own size argument on that evidence.
 
 ## Self-audit
 
