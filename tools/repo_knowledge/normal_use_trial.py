@@ -117,7 +117,9 @@ def cell(case, suffix, client, root, trees, out, only):
     tree = trees / name
     head = catalog.git(root, "ls-remote", "origin", "HEAD").split()[0]
     if not tree.exists():
-        catalog.git(root, "worktree", "add", "--detach", str(tree), head)
+        # A large repository checks out more slowly than the catalog's short git limit allows.
+        subprocess.run(["git", "-C", str(root), "worktree", "add", "--quiet", "--detach", str(tree), head],
+                       check=True, capture_output=True, timeout=600)
     record = {"repo": case["repo"], "client": client, "revision": catalog.git(tree, "rev-parse", "HEAD").strip()}
     prompts = {"read": case["read"], "write": case["write"] + suffix, "recover": case["recover"]}
     for step in only:
