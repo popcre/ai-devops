@@ -194,6 +194,21 @@ class DocHealthTests(unittest.TestCase):
             ["root-stray NOTES.md Markdown file at the repository root that the allow list does not name"],
         )
 
+    def test_handoff_compact_date_is_read_and_still_ages(self) -> None:
+        self.repo.write("HANDOFF.d/20261012T0000Z-fresh.md", "# 30 days\n")
+        self.repo.write("HANDOFF.d/20261011T0000Z-old.md", "# 31 days\n")
+        self.repo.write("HANDOFF.d/2026-1012-mixed.md", "# mixed separators\n")
+        self.repo.write("HANDOFF.d/202610121-long.md", "# not a date\n")
+        self.repo.fix_and_commit()
+        self.assertEqual(
+            self.faults(),
+            [
+                "handoff-old HANDOFF.d/2026-1012-mixed.md no date in name",
+                "handoff-old HANDOFF.d/20261011T0000Z-old.md 31 days old, over 30; successor review due",
+                "handoff-old HANDOFF.d/202610121-long.md no date in name",
+            ],
+        )
+
     def test_handoff_age_from_filename_timestamp(self) -> None:
         self.repo.write("HANDOFF.d/2026-10-12T0000Z-fresh.md", "# 30 days\n")
         self.repo.write("HANDOFF.d/2026-10-11T0000Z-old.md", "# 31 days\n")
