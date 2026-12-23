@@ -31,8 +31,15 @@ Omitting `--task` on note creates and retains a private worktree task ID.
 `--share` posts only public-safe temporary notes for the matching issue.
 Resume reads all scopes when `--scope` is omitted. Pending prints pending, review-date
 and ending-issue counts; dates and closed issues flag notes but never hide them.
-Delivery requires an application-supplied checker and current authority.
-The standalone command with no trusted authority refuses release.
+Delivery requires a trusted authority and current grant (loaded from the fixed
+host path `/etc/ai-devops/` on Linux or `%ProgramData%\ai-devops\` on Windows,
+with no CLI or environment override). Built-in checker
+`popcre/ai-devops:staff-message` (schema 1) allows only `direct-message` text
+with no attachments and no operations, matching either an approved SHA-256
+digest or an approved template. When no authority is configured, it fails
+closed with `trusted-delivery-authority-unavailable` and the action must be
+withheld. A local authority pass is cooperative exact-byte preflight only, not
+remote server-side interception.
 Brief defaults to hybrid retrieval; use `--engine direct` to roll back to direct lookup. `--reviewer` always uses direct lookup. Only `ai-kb index --download-model` downloads the offline model.
 For `ai-kb record`, `life` accepts only `"lasting"` and refuses `temporary` or
 `uncertain` items. Unverified business rulings remain `proposed`.
