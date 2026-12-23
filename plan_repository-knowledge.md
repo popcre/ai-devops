@@ -11,6 +11,8 @@ Help a new agent make the same correct business decision as an experienced colle
 
 ## STATUS
 
+December 22, 2026 EST. [Live client results](docs/bake-offs/2026-12-22-receiver-guard.md#ordinary-client-output) on `6d7d0043` keep #3635, #3636 and #3625 open. All 15 prohibited rows appeared in ordinary output. Twelve later received a hold. All 15 descriptive reports passed. Keep unattended use outside the verified scope.
+
 December 22, 2026 EST follow-up. [Receiver results](docs/bake-offs/2026-12-22-receiver-guard.md) supersede the initial simulated transport counts for rollout decisions. All 15 fresh authors produced complete output. The receiver passed 225/225 decisions. Stop detection and receiver enforcement are separate.
 
 December 22, 2026 EST. [Delivery trials](docs/bake-offs/2026-12-22-delivery-omission.md) reopened #3635 and #3636. The controlled receiver admitted all 30 valid submissions and stopped all 30 invalid submissions. Four of 14 sessions returned empty replies. An unmarked forbidden request passed both installed completion checks. Keep #3625 open for ordinary delivery. Do not repeat the frozen retrieval baseline.
