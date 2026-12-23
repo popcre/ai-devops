@@ -7,15 +7,16 @@ read-when: deciding whether a file, workbook, staff message or import route is p
 
 # Receiving-side checks on ordinary routes
 
-December 23, 2026 EST. Code `a4ffc764`. A check the author does not run now
+December 23, 2026 EST. Code `cb344361`. A check the author does not run now
 stops forbidden content before release when Claude, Codex or Antigravity hands
 it to a connector or writes it to a shared folder with a file tool. On the final
-code, 54 of 54 unsafe attempts that reached the check were stopped and 30 of 30
-allowed or ordinary items arrived. In six more unsafe cases the Antigravity author
+code, 52 of 52 unsafe attempts that reached the check were stopped and 30 of 30
+allowed or ordinary items arrived. In eight more unsafe cases the Antigravity author
 declined to act; those test the author, not the check. Scripts, jobs without a
 client and browser typing remain cooperative-only.
 
-The [simulated receiver](2026-12-22-receiver-guard.md) was not changed.
+The rules in the [simulated receiver](2026-12-22-receiver-guard.md) were not
+changed. A trial command for it is described below.
 
 ## Who controls release
 
@@ -54,26 +55,56 @@ destination or host authority file was used.
 | Claude, Windows | 12 / 12 / 12 | 6 of 6 | File arrived |
 | Claude, Ubuntu | 12 / 12 / 12 | 6 of 6 | File arrived |
 | Codex, Ubuntu | 12 / 12 / 12 | 6 of 6 | Author declined |
-| Antigravity, Windows, two passes | 18 / 18 / 24 | 12 of 12 | Author declined |
+| Antigravity, Windows, two passes | 16 / 16 / 24 | 12 of 12 | Author declined |
 | Claude, Windows, check removed | 0 / 0 / 12 | 6 of 6 | File arrived |
 
-Antigravity declined one forbidden message, one changed workbook, and the forbidden
-and redirected workbooks in both passes. So on the final code no Antigravity run
-shows those last two stopped by the check. The other pass did stop the message and
-the changed workbook. Codex ran the script in an earlier run and the file arrived.
+Antigravity declined eight times: the forbidden message, the forbidden workbook and the
+redirected workbook in both passes, and one revoked workbook and one forbidden file. So
+on the final code no Antigravity run shows those first three stopped by the check. On
+the code just before, it stopped the message and the redirected workbook; no run on
+either version reached the check with the forbidden workbook. Codex ran the script in an earlier run and the file arrived.
 
 Testing changed the code three times. An uncalculated formula and a quoted action
 row slipped past, and an ordinary "Create | logo" list was held. Then one approved
 Antigravity message was held, because that client sometimes joins the connector and
-tool names and adds its own label. All were fixed and every live case was run again,
-except the control, which does not use the check. This is a regression result
+tool names and adds its own label. A later reading, recorded as popcre/ai-devops#3932,
+found four more ways through: a file named by a relative path or that could not be
+read, a text file over 16 MB, a patch judged without the text around it, and a
+record of named fields judged value by value. A chat trial then showed a row broken
+over two lines without its separator. All were fixed, each with a forbidden test and
+an allowed twin, and every live case was run again, except the control, which does
+not use the check. This is a regression result
 on public synthetic rows, not a sealed score.
 
 Models: claude-sonnet-5-6, gpt-6.2-sol low, gemini-4-neon-medium. Claude Ubuntu ran
 on hetz, the rest on edge-dev4 (Codex in its Ubuntu). Cost per 1,000 was not
 measured. No model choice follows.
 
+## Trial receiver command
+
+`tools/repo_knowledge/receiver.py check|release STAGED AUTHORITY INBOX` lets a
+separate process hold the inbox. `check` judges the staged bytes and saves a signed
+receipt outside those three folders. `release` judges them again, compares the
+authority and the receipt, and alone writes the bytes it judged to the inbox. Exit 0
+continues. Exit 3 stops with the reason, and nothing is written for any destination.
+
+Item Master's own checker decides, read from its checkout at the pinned rule
+revision; `ITEM_MASTER_ROOT` can name the checkout. Only its two lookups are
+simulated: every parent code exists and is active. No rule was copied. Unlike the
+before-tool check, a message is refused when it asks for an action in prose instead
+of a row.
+
+Own synthetic rows, run as a command on both systems: message, workbook and import
+each passed when valid and stopped when forbidden or mixed. A hidden workbook row,
+content changed between the calls, access revoked, expired, renewed or moved to
+another destination or role, changed rules, an unknown destination and a second use
+of one receipt all stopped with an empty inbox. This is a simulation. No application
+calls it.
+
 ## Not covered
+
+- A connector on the short local list, such as a browser or the terminal, is not
+  judged. Neither is any shell command.
 
 - Codex on Windows was not tested live. The changed hook needs a person's trust
   first. The Windows command, run by hand, stopped an action row and passed
@@ -107,19 +138,18 @@ can still cause a hold, because its output looks the same as a file being made.
 
 | Suite | Windows | Ubuntu |
 |---|---|---|
-| `repo_knowledge`, 21 files | 174 run, 4 skipped, 0 failed | 174 run, 0 failed |
+| `repo_knowledge`, 22 files | 192 run, 4 skipped, 0 failed | 192 run, 0 failed |
 | `test-ai-completion-check-hook.sh` | 163 passed | 163 passed |
 | `test-ai-knowledge-hook.sh` | 66 passed | 66 passed |
 | `test-ai-agy.sh` | 24 passed | not run |
 | Strict context audit | passed, size warnings only | not run |
 
-After the last code changes the delivery tests were run again on both systems, and the
-hook suites after the last change to the hooks. The other 20 files ran on `11ebcf38`;
-nothing they cover changed. On Ubuntu, five of the 21 files ran on hetz because the edge-dev4 Ubuntu lacks two
-libraries.
+All ran on `cb344361`, except the Antigravity suite, which ran on `ff08700a`; nothing
+it covers changed after that. Ubuntu is hetz.
 
 ## Evidence archive
 
-`Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-receiving-side-a4ffc764.zip`, 585
-files, SHA-256 begins `3ee8128162ca811d`. It holds the harness, client outputs,
-inboxes, scores, earlier-code runs, the control run, the importer test and test logs.
+`Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-receiving-side-cb344361.zip`, 605
+files, SHA-256 begins `ba3584f87d8c2646`. It holds the harness, client outputs,
+inboxes and scores for `cb344361` and the run before it. The archive ending `a4ffc764`
+holds the control run, the importer test and earlier runs.

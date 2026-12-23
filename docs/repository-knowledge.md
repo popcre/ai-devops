@@ -259,7 +259,8 @@ A grant names the client's own tool as `channel` and every argument that is not
 content as `identifier`, so an added recipient is a new destination. Checker
 `popcre/ai-devops:approved-file` accepts one attachment on route `workbook` with
 `approved_digests` only. A partial edit of a shared file that holds an action is
-refused: write the whole file.
+refused: write the whole file. An import file that is named but cannot be read is
+withheld too.
 
 `ai-install-knowledge-hook` registers the check for Claude and Codex. Antigravity
 is separate: `--client antigravity`. A changed Codex hook needs a person's trust
@@ -275,6 +276,10 @@ The before-tool delivery check stops forbidden merchandise group content only wh
 Evidence: docs/bake-offs/2026-12-23-receiving-side.md
 
 <!-- kb-decision {"id":"ai-devops.before-tool-delivery-before-tool-delivery-check","kind":"incident","scope":"before-tool-delivery","authority":"application","date":"2026-12-23","status":"settled","source":"docs/repository-knowledge.md#check-before-a-tool-runs","terms":["before-tool check","cooperative-only route","shared folder write"],"bindings":[],"includes":["The before-tool delivery check stops forbidden merchandise group content only when a client hands it to a connector or a file tool. A script that writes or sends by itself never reaches it, so those routes stay cooperative-only."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+`tools/repo_knowledge/receiver.py` is the two-step receiver command for trials. Its
+header is the usage, and the record above says what it proves. It writes only to the
+inbox folder it is given.
 
 ## Initial evidence
 
