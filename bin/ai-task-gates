@@ -1077,6 +1077,27 @@ knowledge_context(){
   fi
   return 0
 }
+# A command sandbox (Codex's, for one) keeps the state folder read-only. Ordinary
+# work may carry on without a record, because check classifies the real changes
+# itself. Every other class needs its record, and any failure other than refused
+# access is an error. An earlier record of another class would still be the one
+# check reads, so that stops too. The reason comes from the failed write: Git Bash's
+# own writable test says yes inside Codex's Windows sandbox.
+start_not_recorded(){
+  local class="$1" problem="$2" earlier
+  printf 'ai-task-gates: NOT RECORDED: cannot write the task record in %s.\n%s\n' "$STATE_DIR" "$problem" >&2
+  earlier="$(state_field declared_class)"
+  if [ -n "$earlier" ] && [ "$earlier" != "$class" ]; then
+    blocked "An earlier \"$earlier\" record for this worktree is still in force. Run this start command outside the sandbox before continuing."
+  fi
+  case "$class" in prose|code) ;; *)
+    blocked "Class \"$class\" needs its record. Run this start command outside the sandbox before continuing." ;;
+  esac
+  grep -Eqi 'permission denied|read-only file system|operation not permitted' <<<"$problem" ||
+    die 'this is not a sandbox limit. Check the folder and its free space.'
+  printf 'A command sandbox usually blocks this folder. Carry on with "%s" work here. Run this start command outside the sandbox before shipping.\n' "$class" >&2
+}
+
 cmd_start(){
   local class="" reason="" base=""
   while [ $# -gt 0 ]; do
@@ -1091,13 +1112,20 @@ cmd_start(){
   require_jq; load_policy; resolve_repo
   valid_class "$class" || die "unknown change class: $class (valid: $(jqr '.change_classes|keys_unsorted|join(", ")' "$POLICY_FILE"))"
   resolve_base "$base"
-  state_write "$(jq -nc \
+  local state problem
+  state="$(jq -nc \
     --arg v 1 --arg identity "$IDENTITY" --arg worktree "$TOPLEVEL" \
     --arg class "$class" --arg reason "$reason" --arg base "$BASE_REF" \
     --arg start_head "$(git -C "$TOPLEVEL" rev-parse HEAD)" \
     --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     '{schema_version:($v|tonumber),identity:$identity,worktree:$worktree,declared_class:$class,reason:$reason,base:$base,start_head:$start_head,started_at:$at,overrides:[]}')"
-  printf 'task class "%s" recorded for %s (%s)\n' "$class" "$IDENTITY" "$TOPLEVEL"
+  # state_write exits on an uncreatable directory, but start has to say what that
+  # means for the task.
+  if problem="$(export LC_ALL=C; state_write "$state" 2>&1)"; then
+    printf 'task class "%s" recorded for %s (%s)\n' "$class" "$IDENTITY" "$TOPLEVEL"
+  else
+    start_not_recorded "$class" "$problem"
+  fi
   knowledge_context "${AI_KB_QUERY:-$reason}"
   [ -n "$BASE_REF" ] && printf 'base: %s\n' "${BASE_REF:0:12}"
   case "$IDENTITY" in popcre/*|u2giants/*) printf "%s\n" "Source changes need --business-evidence FILE at ship/deploy (canonical topic, quote, test, include, exclude) or a recorded --technical-only reason. Use pop-business-rules before selecting records." ;; esac

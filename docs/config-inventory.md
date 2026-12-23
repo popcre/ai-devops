@@ -232,7 +232,8 @@ hidden. Run `ai-devops doctor` after any Codex install or upgrade, on every mach
   (`bin/ai-pr-poll-guard-hook`) that blocks hand-written PR polling loops;
   `bin/ai-install-knowledge-hook` registers the `UserPromptSubmit` repository
   knowledge lookup for Claude and, with `--client codex`, for Codex
-  (`~/.codex/hooks.json`; its owner trusts it once in Codex);
+  (`~/.codex/hooks.json`; its owner trusts it once in Codex), plus the
+  `PreToolUse` delivery check (`--client antigravity` for Antigravity);
   `bin/ai-install-completion-check-hook` registers the
   `UserPromptSubmit`, `PostToolUse`, and `Stop` closeout hooks
   (`bin/ai-completion-check-hook`). The first two record whether the current

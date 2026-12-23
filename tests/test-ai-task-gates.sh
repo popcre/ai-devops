@@ -2626,4 +2626,35 @@ mkdir -p "$TMP/ow-rs/bin"; printf '#!/bin/sh\n' > "$TMP/ow-rs/bin/ai-review-life
 ( cd "$TMP/ow-rs" && "$GATES" start --class reviewer-safety >/dev/null 2>&1 )
 check 'retired_window_never_freezes_reviewer_code' "! ow_out '$TMP/ow-rs' check --before ship | grep -q 'are frozen'"
 
+# A state folder the sandbox cannot write (#3625): ordinary work carries on and is
+# told it was not recorded; a class that needs its record still stops. The refusal is
+# simulated, because Windows ignores mode bits and root ignores them on Linux.
+newrepo "$TMP/sandboxed" popcre/ai-devops
+mkdir -p "$TMP/refused-bin" "$TMP/broken-bin"
+printf '#!/bin/sh\necho "mktemp: failed to create file: Permission denied" >&2\nexit 1\n' > "$TMP/refused-bin/mktemp"
+printf '#!/bin/sh\necho "mktemp: No space left on device" >&2\nexit 1\n' > "$TMP/broken-bin/mktemp"
+chmod +x "$TMP/refused-bin/mktemp" "$TMP/broken-bin/mktemp"
+start_without_write(){ ( cd "$TMP/sandboxed" && PATH="$TMP/$1:$PATH" "$GATES" start --class "$2" 2>&1 ); }
+for class in code prose; do
+  got="$(start_without_write refused-bin "$class")"; start_rc=$?
+  check "refused state folder lets $class work carry on without claiming a record" \
+    '[ "$start_rc" -eq 0 ] && grep -q "NOT RECORDED" <<<"$got" && grep -q "Carry on" <<<"$got" && ! grep -q "recorded for" <<<"$got"'
+done
+for class in reviewer-safety production installation; do
+  got="$(start_without_write refused-bin "$class")"; start_rc=$?
+  check "refused state folder still stops $class" \
+    '[ "$start_rc" -eq 3 ] && grep -q "NOT RECORDED" <<<"$got" && ! grep -q "Carry on" <<<"$got"'
+done
+got="$(start_without_write broken-bin code)"; start_rc=$?
+check 'a failed write for any other reason is an error, never "recorded"' \
+  '[ "$start_rc" -eq 1 ] && grep -q "No space left" <<<"$got" && ! grep -q "recorded for" <<<"$got"'
+printf 'x\n' > "$TMP/not-a-folder"
+got="$( cd "$TMP/sandboxed" && AI_TASK_GATES_DIR="$TMP/not-a-folder/state" "$GATES" start --class code 2>&1 )"; start_rc=$?
+check 'an uncreatable state folder is an error, never "recorded"' \
+  '[ "$start_rc" -eq 1 ] && ! grep -q "recorded for" <<<"$got"'
+( cd "$TMP/sandboxed" && "$GATES" start --class prose >/dev/null 2>&1 )
+got="$(start_without_write refused-bin code)"; start_rc=$?
+check 'an earlier record of another class stops a start that cannot replace it' \
+  '[ "$start_rc" -eq 3 ] && grep -q "earlier \"prose\" record" <<<"$got"'
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]

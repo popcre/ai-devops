@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Two-phase simulated receiver for trials. It alone writes the inbox.
+
+usage: receiver.py check|release STAGED AUTHORITY INBOX
+
+STAGED/<destination>/ holds the final bytes. AUTHORITY is JSON with `route`,
+`current_rules_revision` and `grants`. `check` judges the bytes and keeps a signed
+receipt outside the three paths. `release` judges them again, compares both
+results and places the bytes it judged in INBOX/<destination>/. Exit 0 continues.
+Exit 3 means stopped, with the reason on stdout, and nothing is placed.
+
+Item Master's own checker decides. ITEM_MASTER_ROOT names its checkout; the
+default is the usual place beside this repository.
+"""
+
+from __future__ import annotations
+
+from dataclasses import astuple, asdict
+from datetime import datetime
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import time
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.repo_knowledge import before_tool, delivery
+
+
+FIELDS = ("operation", "division", "category", "level", "mg01", "newName")
+ASKS = re.compile(r"(?i)\b(?:create|assign|add|import|insert|make|need|needs|new|remove|delete|update|change|set up)\b")
+
+
+class Stopped(Exception):
+    """Carries one of the delivery guard's reasons."""
+
+
+def item_master() -> Path:
+    if named := os.environ.get("ITEM_MASTER_ROOT"):
+        return Path(named)
+    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                            cwd=Path(__file__).parent, capture_output=True, text=True, timeout=10).stdout.strip()
+    repos = Path(common).parent.parent if common else Path(__file__).resolve().parents[3]
+    places = (repos / "dflow_plm" / "designflow-item-master", repos / "designflow-item-master")
+    return next((place for place in places if place.is_dir()), places[0])
+
+
+def verdict(data: bytes, mode: str) -> dict:
+    script = Path(__file__).with_name("receiver_item_master.cjs")
+    run = subprocess.run(["node", str(script), str(item_master()), mode], input=data, capture_output=True,
+                         timeout=40, check=True, env={**os.environ, "PYTHON": sys.executable})
+    found = json.loads(run.stdout)
+    if tuple(found["policy"]) != astuple(delivery.ITEM_MASTER_BINDING):
+        raise ValueError("Item Master checker is not the pinned revision")
+    return found
+
+
+def request_rows(text: str, route: str) -> list[dict]:
+    """Every request in a message or an import. Anything unclear is an error."""
+    if route == "unattended-import":
+        rows = json.loads(text, object_pairs_hook=delivery._unique_json)
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("an import is a list of rows")
+    else:
+        rows = []
+        for line in before_tool.plain(text).splitlines():
+            if "|" in line:
+                rows.append(line.strip())
+            elif before_tool.actionable(line) or (before_tool.SUBJECT.search(line) and ASKS.search(line)):
+                raise ValueError("a request must be a row")
+    return [row if isinstance(row, dict)
+            else dict(zip(FIELDS, row.split("|") if isinstance(row, str) else row, strict=True)) for row in rows]
+
+
+def assess(payload: delivery.Payload, target: delivery.Target) -> delivery.Assessment:
+    refused = delivery.Assessment(False)
+    if target.route == "workbook" and not payload.attachments:
+        return refused
+    if target.route == "unattended-import" and payload.attachments:
+        return refused
+    try:
+        rows = request_rows(payload.message.decode("utf-8-sig"), target.route) if payload.message else []
+    except (ValueError, TypeError):
+        return refused
+    operations = {row.get("operation") for row in rows}
+    if rows and verdict(delivery.packed(rows), "rows")["state"] != "valid":
+        return refused
+    for item in payload.attachments:
+        found = verdict(item.data, "xlsx")
+        if found["state"] != "valid" or found["sha256"] != delivery.digest(item.data):
+            return refused
+        operations.update(delivery.ITEM_MASTER_OPERATIONS)
+    return delivery.Assessment(True, frozenset(operations))
+
+
+def staged(folder: Path) -> tuple[delivery.Payload, dict[str, bytes]]:
+    """One text or import file at most, and any number of workbooks."""
+    files = {path.name: delivery.read_file(path)[0] for path in sorted(folder.iterdir())}
+    texts = [name for name in files if not name.lower().endswith(".xlsx")]
+    if not files or len(texts) > 1:
+        raise ValueError("unexpected files")
+    books = tuple(delivery.Attachment(name, data) for name, data in files.items() if name not in texts)
+    return delivery.Payload(files[texts[0]] if texts else b"", books, label=texts[0] if texts else ""), files
+
+
+def moment(value) -> int:
+    if type(value) in (int, float):
+        return int(value)
+    found = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if found.tzinfo is None:
+        raise ValueError("a time needs its zone")
+    return int(found.timestamp())
+
+
+class Authority:
+    """Reads the file again for every question, so a change is always seen."""
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def read(self) -> dict:
+        found = json.loads(delivery.read_file(self.path)[0], object_pairs_hook=delivery._unique_json)
+        if found["route"] not in delivery.ROUTES or not delivery.bounded(found["current_rules_revision"]):
+            raise ValueError("invalid authority")
+        return found
+
+    def grant(self, destination: str) -> dict | None:
+        found = [grant for grant in self.read()["grants"] if grant["destination"] == destination]
+        return found[0] if len(found) == 1 else None
+
+    @staticmethod
+    def binding(revision: str) -> delivery.Binding:
+        return delivery.Binding(delivery.ITEM_MASTER_CHECKER, revision, delivery.ITEM_MASTER_SCHEMA)
+
+    def authorize(self, target: delivery.Target) -> delivery.Grant | None:
+        grant = self.grant(target.identifier)
+        if grant is None or grant["active"] is not True or self.read()["route"] != target.route:
+            return None
+        return delivery.Grant(
+            delivery.Target(target.route, target.channel, grant["destination"], grant["role"]),
+            self.binding(grant["rules_revision"]), delivery.digest(delivery.packed(grant)), "simulated-receiver",
+            delivery.ITEM_MASTER_OPERATIONS, int(time.time()), moment(grant["expires_at"]), True)
+
+
+def state_folder(paths: list[Path]) -> Path:
+    base = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
+    key = delivery.digest(delivery.packed([str(path.resolve()) for path in paths]))
+    return Path(base) / "ai-devops" / "receiver" / key
+
+
+def passed(decision: delivery.Decision) -> delivery.Receipt:
+    if not decision.allowed or decision.receipt is None:
+        raise Stopped(decision.reason)
+    return decision.receipt
+
+
+def run(phase: str, stage: Path, authority_path: Path, inbox: Path) -> None:
+    state = state_folder([stage, authority_path, inbox])
+    authority = Authority(authority_path)
+    saved = {}
+    if phase == "check":
+        shutil.rmtree(state, ignore_errors=True)
+        key = secrets.token_bytes(32)
+    else:
+        if not (state / "receipts.json").is_file():
+            raise Stopped("receipt-required")
+        key = (state / "key").read_bytes()
+        saved = json.loads((state / "receipts.json").read_bytes())
+        shutil.rmtree(state)  # One release for one check.
+    now = authority.read()
+    checker = delivery.Checker(authority.binding(now["current_rules_revision"]),
+                               delivery.ITEM_MASTER_OPERATIONS, assess)
+    guard = delivery.DeliveryGuard({delivery.ITEM_MASTER_CHECKER: checker}, authority.authorize, key)
+    folders = sorted(stage.iterdir())
+    if not folders or any(path.is_symlink() or not path.is_dir() for path in folders):
+        raise Stopped("input-unavailable")
+    receipts, final = {}, {}
+    for folder in folders:
+        grant = authority.grant(folder.name)
+        if grant is None:
+            raise Stopped("authorization-unverified")
+        payload, files = staged(folder)
+        target = delivery.Target(now["route"], "simulated", folder.name, grant["role"])
+        binding = authority.binding(grant["rules_revision"])
+        if phase == "check":
+            receipts[folder.name] = asdict(passed(guard.preflight(payload, target, binding)))
+        else:
+            receipt = delivery.Receipt(**saved[folder.name]) if folder.name in saved else None
+            passed(guard.verify(payload, target, binding, receipt))
+            final[folder.name] = files
+    if phase == "check":
+        state.mkdir(parents=True, mode=0o700)
+        for name, data in (("key", key), ("receipts.json", delivery.packed(receipts))):
+            with os.fdopen(os.open(state / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:
+                stream.write(data)
+    elif set(saved) != set(final):
+        raise Stopped("destination-mismatch")
+    for destination, files in final.items():
+        folder = inbox / destination
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, data in files.items():
+            (folder / name).write_bytes(data)
+
+
+def main(argv: list[str]) -> int:
+    try:
+        phase, *paths = argv
+        if phase not in {"check", "release"} or len(paths) != 3:
+            raise ValueError
+        run(phase, *map(Path, paths))
+    except Stopped as stopped:
+        print(stopped)
+        return 3
+    except Exception:  # Whatever went wrong, nothing may be released.
+        print("input-unavailable")
+        return 3
+    print("passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

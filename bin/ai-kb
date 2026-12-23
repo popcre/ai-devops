@@ -261,6 +261,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Redirected output on Windows defaults to a legacy code page that cannot encode every rule title.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         main()
     except (ValueError, OSError) as error:

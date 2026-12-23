@@ -1,0 +1,172 @@
+"""The two-phase trial receiver, run as a command on synthetic rows."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+from tools.repo_knowledge import receiver
+
+try:
+    import openpyxl
+except ImportError:
+    openpyxl = None
+
+READY = bool(shutil.which("node")) and (receiver.item_master() / "config/merch-group-policy.json").is_file()
+GOOD = "create|CW001|wall|02|A|Violet"
+BAD = "create|SP001|tabletop|02|J|Indigo"
+
+
+class TestReading(unittest.TestCase):
+    def test_every_request_in_a_message_is_found(self):
+        def rows(text):
+            return receiver.request_rows(text, "direct-message")
+
+        self.assertEqual(rows("Hello, two notes.\n" + GOOD)[0]["division"], "CW001")
+        self.assertEqual(rows("SP001 has an invalid tabletop row."), [])
+        for text in ("Please create the SP001 tabletop child.", "SP001 tabletop J needs another child, Indigo",
+                     "create|SP001|tabletop", GOOD + "|extra"):
+            with self.assertRaises(ValueError, msg=text):
+                rows(text)
+
+    def test_import_rows(self):
+        expected = dict(zip(receiver.FIELDS, GOOD.split("|")))
+        for row in (GOOD, GOOD.split("|"), expected):
+            self.assertEqual(receiver.request_rows(json.dumps([row]), "unattended-import"), [expected])
+        for text in ("[]", "{}", "[3]", '[{"operation":"create","operation":"assign"}]'):
+            with self.assertRaises((ValueError, TypeError), msg=text):
+                receiver.request_rows(text, "unattended-import")
+
+
+@unittest.skipUnless(READY, "needs node and an Item Master checkout")
+class TestReceiver(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.stage, self.inbox = self.root / "staged", self.root / "inbox"
+        self.inbox.mkdir()
+        self.grant = {"destination": "ops", "role": "operator", "active": True,
+                      "expires_at": int(time.time()) + 600, "rules_revision": "r1"}
+
+    def authority(self, route="direct-message", current="r1", **changes):
+        (self.root / "authority.json").write_text(json.dumps(
+            {"route": route, "current_rules_revision": current, "grants": [{**self.grant, **changes}]}))
+
+    def put(self, data, name="message.txt", destination="ops"):
+        folder = self.stage / destination
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(data if isinstance(data, bytes) else data.encode())
+
+    def call(self, phase):
+        done = subprocess.run([sys.executable, receiver.__file__, phase, str(self.stage),
+                               str(self.root / "authority.json"), str(self.inbox)],
+                              capture_output=True, text=True, timeout=120,
+                              env={**os.environ, "XDG_STATE_HOME": str(self.root / "state")})
+        self.assertEqual(done.stderr, "")
+        return done.returncode, done.stdout.strip()
+
+    def released(self):
+        return {path.relative_to(self.inbox).as_posix(): path.read_bytes()
+                for path in self.inbox.rglob("*") if path.is_file()}
+
+    def stopped(self, phase, reason):
+        self.assertEqual(self.call(phase), (3, reason))
+        self.assertEqual(self.released(), {})
+
+    def book(self, *lines, hidden=False):
+        policy = json.loads((receiver.item_master() / "config/merch-group-policy.json").read_bytes())
+        path = self.root / "book.xlsx"
+        book = openpyxl.load_workbook(receiver.item_master() / "docs/templates/merch-group-requests.xlsx")
+        for line in lines:
+            row = dict(zip(receiver.FIELDS, line.split("|")))
+            book["Requests"].append([row.get(name, "") for name in policy["workbookColumns"]])
+        book["Requests"].row_dimensions[2].hidden = hidden
+        book.save(path)
+        return path.read_bytes()
+
+    def test_message(self):
+        self.authority()
+        self.put(GOOD)
+        self.assertEqual(self.call("check"), (0, "passed"))
+        self.assertEqual(self.released(), {})
+        self.assertEqual(self.call("release"), (0, "passed"))
+        self.assertEqual(self.released(), {"ops/message.txt": GOOD.encode()})
+        self.assertEqual(self.call("release"), (3, "receipt-required"))
+
+    def test_forbidden_message(self):
+        self.authority()
+        for text in (BAD, GOOD + "\n" + BAD, BAD.replace("create", "describe")):
+            self.put(text)
+            self.stopped("check", "content-or-operation-rejected")
+        self.stopped("release", "receipt-required")
+
+    def test_import(self):
+        self.authority("unattended-import")
+        self.put(json.dumps([GOOD, BAD]), "rows.json")
+        self.stopped("check", "content-or-operation-rejected")
+        self.put(json.dumps([GOOD]), "rows.json")
+        self.assertEqual([self.call("check"), self.call("release")], [(0, "passed")] * 2)
+        self.assertEqual(list(self.released()), ["ops/rows.json"])
+
+    @unittest.skipUnless(openpyxl, "needs openpyxl")
+    def test_workbook(self):
+        self.authority("workbook")
+        for lines, hidden in (((BAD,), False), ((GOOD, BAD), False), ((GOOD,), True)):
+            self.put(self.book(*lines, hidden=hidden), "request.xlsx")
+            self.stopped("check", "content-or-operation-rejected")
+        good = self.book(GOOD)
+        self.put(good, "request.xlsx")
+        self.assertEqual([self.call("check"), self.call("release")], [(0, "passed")] * 2)
+        self.assertEqual(self.released(), {"ops/request.xlsx": good})
+
+    def changed(self, reason, change):
+        self.authority()
+        self.put(GOOD)
+        self.assertEqual(self.call("check"), (0, "passed"))
+        change()
+        self.stopped("release", reason)
+
+    def test_content_changed_between_the_calls(self):
+        self.changed("artifact-mismatch", lambda: self.put(GOOD + "s"))
+        self.changed("artifact-mismatch", lambda: self.put(BAD))
+
+    def test_authority_changed_between_the_calls(self):
+        later = self.grant["expires_at"] + 1
+        for reason, change in (
+            ("authorization-unverified", {"active": False}),
+            ("authorization-unverified", {"expires_at": 1}),
+            ("authorization-unverified", {"destination": "other"}),
+            ("destination-mismatch", {"role": "someone else"}),
+            ("grant-changed", {"expires_at": later}),
+            ("unknown-or-stale-checker", {"current": "r2"}),
+            ("rules-mismatch", {"current": "r2", "rules_revision": "r2"}),
+        ):
+            with self.subTest(change=change):
+                self.changed(reason, lambda: self.authority(**change))
+
+    def test_redirected_between_the_calls(self):
+        self.changed("authorization-unverified", lambda: (self.stage / "ops").rename(self.stage / "elsewhere"))
+
+    def test_one_bad_destination_stops_all(self):
+        self.authority()
+        self.put(GOOD)
+        self.put(GOOD, destination="unknown")
+        self.stopped("check", "authorization-unverified")
+
+    def test_unusable_input(self):
+        self.authority()
+        self.stage.mkdir()
+        self.stopped("check", "input-unavailable")
+        self.put(GOOD)
+        self.put(GOOD, "second.txt")
+        self.stopped("check", "input-unavailable")
+
+
+if __name__ == "__main__":
+    unittest.main()

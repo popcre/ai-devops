@@ -42,6 +42,15 @@ ITEM_MASTER_OPERATIONS = frozenset({"assign", "create"})
 STAFF_MESSAGE_CHECKER = "popcre/ai-devops:staff-message"
 STAFF_MESSAGE_SCHEMA = 1
 STAFF_MESSAGE_OPERATIONS = frozenset()
+APPROVED_FILE_CHECKER = "popcre/ai-devops:approved-file"
+APPROVED_FILE_SPEC = {
+    "checker": APPROVED_FILE_CHECKER,
+    "schema": 1,
+    "routes": ["workbook"],
+    "attachments": 1,
+    "operations": [],
+    "requires": "approved_digests",
+}
 SLOT_PATTERNS = {
     "word": r"[A-Za-z0-9_.-]{1,64}",
     "number": r"[0-9]{1,16}",
@@ -79,6 +88,7 @@ def digest(data: bytes) -> str:
 
 
 STAFF_MESSAGE_REVISION = digest(packed(STAFF_MESSAGE_SPEC))
+APPROVED_FILE_REVISION = digest(packed(APPROVED_FILE_SPEC))
 
 
 @dataclass(frozen=True)
@@ -120,6 +130,7 @@ class Binding:
 
 ITEM_MASTER_BINDING = Binding(ITEM_MASTER_CHECKER, ITEM_MASTER_REVISION, ITEM_MASTER_SCHEMA)
 STAFF_MESSAGE_BINDING = Binding(STAFF_MESSAGE_CHECKER, STAFF_MESSAGE_REVISION, STAFF_MESSAGE_SCHEMA)
+APPROVED_FILE_BINDING = Binding(APPROVED_FILE_CHECKER, APPROVED_FILE_REVISION, 1)
 
 
 @dataclass(frozen=True)
@@ -216,7 +227,8 @@ class DeliveryGuard:
 
     def __init__(self, registry: Mapping[str, Checker], authorize: Callable[[Target], Grant | None],
                  signing_key: bytes, *, scanner: Callable[..., bool] = scan_payload,
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.time,
+                 grants: Callable[[], tuple[Grant, ...]] = tuple):
         if not isinstance(signing_key, bytes) or len(signing_key) < 32:
             raise ValueError("delivery signing key unavailable")
         self.registry = MappingProxyType(dict(registry))
@@ -224,6 +236,7 @@ class DeliveryGuard:
         self.signing_key = signing_key
         self.scanner = scanner
         self.clock = clock
+        self.grants = grants
 
     def sign(self, fields: dict) -> str:
         return hmac.new(self.signing_key, packed(fields), hashlib.sha256).hexdigest()
@@ -372,6 +385,9 @@ def receipt_from_file(path: Path) -> Receipt:
 
 def main(argv: list[str] | None = None, *, guard: DeliveryGuard | None = None) -> int:
     """Safe CLI adapter. Only an authenticated caller can install a guard."""
+    if (sys.argv[1:] if argv is None else argv) == ["--before-tool"]:
+        from tools.repo_knowledge import before_tool
+        return before_tool.main(guard)
     parser = QuietParser()
     parser.add_argument("--route", choices=sorted(ROUTES), required=True)
     parser.add_argument("--channel", required=True)
@@ -663,12 +679,14 @@ def _parse_grant_record(raw: object) -> tuple[Grant, tuple[frozenset[str], tuple
             or type(binding_raw["schema"]) is not int):
         raise ValueError("invalid grant binding")
     binding = Binding(binding_raw["checker_id"], binding_raw["revision"], binding_raw["schema"])
-    if binding != STAFF_MESSAGE_BINDING:
+    if binding not in (STAFF_MESSAGE_BINDING, APPROVED_FILE_BINDING):
         raise ValueError("unsupported grant checker")
     target = Target(target_raw["route"], target_raw["channel"], target_raw["identifier"], target_raw["role"])
-    if target.route != "direct-message" or raw["operations"]:
-        raise ValueError("invalid staff-message grant scope")
+    if target.route != ("direct-message" if binding == STAFF_MESSAGE_BINDING else "workbook") or raw["operations"]:
+        raise ValueError("invalid grant scope")
     policy = _parse_policy(raw["policy"])
+    if binding == APPROVED_FILE_BINDING and (policy[1] or policy[2]):
+        raise ValueError("a file grant approves exact bytes only")
     grant = Grant(target=target, binding=binding, grant_id=raw["grant_id"], principal=raw["principal"],
                   operations=frozenset(raw["operations"]), checked_at=0, expires_at=raw["expires_at"],
                   allowed=raw["active"])
@@ -733,6 +751,19 @@ def _make_staff_message_checker(config_path: Path, *, caller_fn: Callable[[], st
     return Checker(STAFF_MESSAGE_BINDING, STAFF_MESSAGE_OPERATIONS, assess)
 
 
+def _make_approved_file_checker(config_path: Path, *, caller_fn: Callable[[], str],
+                                clock: Callable[[], float], check_ownership: bool) -> Checker:
+    def assess(payload: Payload, target: Target) -> Assessment:
+        if (target.route != "workbook" or payload.message or len(payload.attachments) != 1
+                or payload.requested_operation is not None):
+            return Assessment(False)
+        found = _lookup_local_grant(config_path, target, caller=caller_fn(),
+                                    now=int(clock()), check_ownership=check_ownership)
+        return Assessment(found is not None and digest(payload.attachments[0].data) in found[1][0])
+
+    return Checker(APPROVED_FILE_BINDING, frozenset(), assess)
+
+
 def load_local_guard(*, config_path: Path | None = None, key_path: Path | None = None,
                      scanner: Callable[..., bool] = scan_payload,
                      clock: Callable[[], float] = time.time,
@@ -769,11 +800,18 @@ def load_local_guard(*, config_path: Path | None = None, key_path: Path | None =
                                     now=int(clock()), check_ownership=check_ownership)
         return None if found is None else found[0]
 
-    checker = _make_staff_message_checker(config_path, caller_fn=caller_fn,
-                                          clock=clock, check_ownership=check_ownership)
+    def grants() -> tuple[Grant, ...]:
+        fresh = json.loads(_read_protected_file(config_path, MAX_AUTHORITY_BYTES,
+                                                check_ownership=check_ownership).decode("utf-8"),
+                           object_pairs_hook=_unique_json)
+        found = (_parse_grant_record(raw)[0] for raw in fresh["grants"])
+        return tuple(grant for grant in found if grant.principal == caller_fn())
+
+    settings = dict(caller_fn=caller_fn, clock=clock, check_ownership=check_ownership)
     try:
-        return DeliveryGuard({STAFF_MESSAGE_CHECKER: checker}, authorize, signing_key,
-                             scanner=scanner, clock=clock)
+        return DeliveryGuard({STAFF_MESSAGE_CHECKER: _make_staff_message_checker(config_path, **settings),
+                              APPROVED_FILE_CHECKER: _make_approved_file_checker(config_path, **settings)},
+                             authorize, signing_key, scanner=scanner, clock=clock, grants=grants)
     except ValueError:
         return None
 

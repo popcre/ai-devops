@@ -6,6 +6,11 @@
 #
 #   --client claude (default)  ~/.claude/settings.json
 #   --client codex             ~/.codex/hooks.json
+#   --client antigravity       ~/.gemini/config/hooks.json, delivery check only
+#
+# Every client also gets the delivery check on PreToolUse, which runs before a
+# connector send or a file write (#3625). It has its own command, so the entries
+# a person already trusted in Codex stay unchanged.
 #
 # Codex runs a user hook only after its owner trusts it once in Codex. This tool
 # never writes that trust or bypasses it: it registers the hook and says so.
@@ -28,13 +33,13 @@ while (($#)); do
     --client-home) client_home="${2:-}"; shift 2 ;;
     --check) mode="check"; shift ;;
     --remove) mode="remove"; shift ;;
-    -h|--help) echo "usage: ai-install-knowledge-hook [--check|--remove] [--client claude|codex] [--client-home DIR]"; exit 0 ;;
+    -h|--help) echo "usage: ai-install-knowledge-hook [--check|--remove] [--client claude|codex|antigravity] [--client-home DIR]"; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
 case "$client" in
-  claude|codex) ;;
-  *) echo "ERROR unknown --client: $client (accepted: claude, codex)" >&2; exit 2 ;;
+  claude|codex|antigravity) ;;
+  *) echo "ERROR unknown --client: $client (accepted: claude, codex, antigravity)" >&2; exit 2 ;;
 esac
 
 windows=0
@@ -47,6 +52,7 @@ if [[ -z "$client_home" ]]; then
   fi
   client_home="$profile/.$client"
   [[ "$client" == codex && -n "${CODEX_HOME:-}" ]] && client_home="$CODEX_HOME"
+  [[ "$client" == antigravity ]] && client_home="$profile/.gemini/config"
 fi
 
 src="$repo_root/bin/ai-knowledge-hook"
@@ -56,10 +62,13 @@ marker="ai-devops/knowledge-hook"
 delivery_src="$repo_root/bin/ai-completion-check-hook"
 delivery_dest="$cfg_dir/delivery-hook"
 delivery_cmd=""
+# Tools that can release content. Reads and shell commands do not start the check.
+before_match='^(Write|Edit|MultiEdit|NotebookEdit|apply_patch)$|^mcp__.*([Ss]end|[Rr]eply|[Rr]espond|[Ff]orward|[Pp]ost|[Pp]ublish|[Cc]reate|[Uu]pload|[Uu]pdate|[Pp]ut|[Aa]ppend|[Ww]rite|[Ii]mport|[Ii]nsert|[Aa]dd|[Cc]omment|[Ee]dit|[Ss]et|[Bb]atch|[Ss]ubmit|[Ss]hare)'
 
 if [[ "$client" == claude ]]; then
   settings="$client_home/settings.json"
   cmd='bash "$HOME/.config/ai-devops/knowledge-hook"'
+  before_cmd='bash "$HOME/.config/ai-devops/delivery-hook" --before-tool'
 else
   settings="$client_home/hooks.json"
   if (( windows )); then
@@ -67,19 +76,41 @@ else
     shell_path="$(cygpath -m "$(command -v bash)")"
     cmd="& '$shell_path' '$(cygpath -m "$dest")'"
     delivery_cmd="& '$shell_path' '$(cygpath -m "$delivery_dest")' --delivery-only"
+    before_cmd="${delivery_cmd% --delivery-only} --before-tool"
   else
     cmd="bash \"$dest\""
     delivery_cmd="bash \"$delivery_dest\" --delivery-only"
+    before_cmd="${delivery_cmd% --delivery-only} --before-tool"
   fi
+fi
+
+if [[ "$client" == antigravity ]]; then
+  # One named entry in its own schema. It has no prompt lookup and no receipt
+  # check here; ai-install-completion-check-hook owns its Stop entry.
+  settings="$client_home/hooks.json"
+  before_cmd="bash \"$(cygpath -m "$delivery_dest" 2>/dev/null || printf '%s' "$delivery_dest")\" --before-tool json"
+  before_match='write_file|edit_file|call_mcp_tool|mcp_.*'
 fi
 
 command -v jq >/dev/null 2>&1 || { echo "ERROR jq is required to edit $settings safely" >&2; exit 1; }
 
+agy_entry() {
+  jq -n --arg b "$before_cmd" --arg bm "$before_match" \
+    '{enabled:true, PreToolUse:[{matcher:$bm, hooks:[{type:"command",command:$b,timeout:30}]}]}'
+}
+
 registered() {
-  jq -e --arg m "$marker" --arg c "$cmd" --arg d "$delivery_cmd" '
+  if [[ "$client" == antigravity ]]; then
+    jq -e --argjson e "$(agy_entry)" '.["ai-devops-delivery-check"] == $e' "$settings" >/dev/null 2>&1
+    return
+  fi
+  jq -e --arg m "$marker" --arg c "$cmd" --arg d "$delivery_cmd" \
+    --arg b "$before_cmd" --arg bm "$before_match" '
     def ours($key; $part): [(.hooks[$key] // [])[] | (.hooks // [])[]
       | (.command // "") | select(contains($part))];
     ours("UserPromptSubmit"; $m) == [$c] and
+    ours("PreToolUse"; "ai-devops/delivery-hook") == [$b] and
+    any(.hooks.PreToolUse[]; .matcher == $bm and any(.hooks[]?; .command == $b)) and
     ($d == "" or (ours("UserPromptSubmit"; "ai-devops/delivery-hook") == [$d] and
                   ours("PostToolUse"; "ai-devops/delivery-hook") == [$d] and
                   ours("Stop"; "ai-devops/delivery-hook") == [$d]))' "$settings" >/dev/null 2>&1
@@ -91,10 +122,10 @@ codex_note() {
 }
 
 if [[ "$mode" == check ]]; then
-  if [[ "$client" == codex ]] && ! cmp -s "$delivery_src" "$delivery_dest"; then
+  if ! cmp -s "$delivery_src" "$delivery_dest"; then
     echo "ERROR delivery hook script missing or outdated"; exit 1
   fi
-  [[ -f "$dest" ]] && cmp -s "$src" "$dest" || { echo "ERROR knowledge hook script missing or outdated"; exit 1; }
+  [[ "$client" == antigravity ]] || { [[ -f "$dest" ]] && cmp -s "$src" "$dest"; } || { echo "ERROR knowledge hook script missing or outdated"; exit 1; }
   registered || { echo "ERROR knowledge hook not registered in $settings"; exit 1; }
   echo "OK knowledge hook registered for $client"; codex_note
   exit 0
@@ -105,10 +136,8 @@ if [[ "$mode" == install ]]; then
   mkdir -p "$cfg_dir" "$client_home" || exit 1
   cp "$src" "$dest" || { echo "ERROR could not install $dest" >&2; exit 1; }
   chmod +x "$dest" 2>/dev/null || true
-  if [[ "$client" == codex ]]; then
-    cp "$delivery_src" "$delivery_dest" || exit 1
-    chmod +x "$delivery_dest" 2>/dev/null || true
-  fi
+  cp "$delivery_src" "$delivery_dest" || exit 1
+  chmod +x "$delivery_dest" 2>/dev/null || true
   [[ -f "$settings" ]] || printf '{}\n' > "$settings"
 fi
 if ! jq -e 'type == "object"' "$settings" >/dev/null 2>&1; then
@@ -124,19 +153,26 @@ backup="$settings.aidevops.bak"
 [[ -f "$backup" ]] || cp "$settings" "$backup"
 tmp="$settings.tmp.$$"
 # Drop only our own older registration, then add the current one when installing.
-if ! jq --arg m "$marker" --arg c "$cmd" --arg d "$delivery_cmd" --arg mode "$mode" '
+if [[ "$client" == antigravity ]]; then
+  jq --argjson e "$(agy_entry)" --arg mode "$mode" 'del(.["ai-devops-delivery-check"])
+    | if $mode == "install" then .["ai-devops-delivery-check"] = $e else . end' "$settings" > "$tmp" \
+    && jq -e 'type == "object"' "$tmp" >/dev/null 2>&1 \
+    || { rm -f "$tmp"; echo "ERROR could not build the updated $settings" >&2; exit 1; }
+elif ! jq --arg m "$marker" --arg c "$cmd" --arg d "$delivery_cmd" --arg mode "$mode" \
+      --arg b "$before_cmd" --arg bm "$before_match" '
+      def entry($command): {type:"command",command:$command,timeout:30,statusMessage:"checking delivery"};
+      def renew($key; $group):
+        .hooks[$key] = ([(.hooks[$key] // [])[] |
+          if any((.hooks // [])[]; (.command // "") | contains("ai-devops/delivery-hook"))
+          then (.hooks |= map(select((.command // "") | contains("ai-devops/delivery-hook") | not))
+                | select(.hooks | length > 0))
+          else . end] + (if $mode == "install" then [$group] else [] end)) |
+        if .hooks[$key] == [] then del(.hooks[$key]) else . end;
       .hooks //= {} |
       if $d != "" then
-        reduce ["UserPromptSubmit","PostToolUse","Stop"][] as $key (.;
-          .hooks[$key] = ([(.hooks[$key] // [])[] |
-            if any((.hooks // [])[]; (.command // "") | contains("ai-devops/delivery-hook"))
-            then (.hooks |= map(select((.command // "") | contains("ai-devops/delivery-hook") | not))
-                  | select(.hooks | length > 0))
-            else . end] + (if $mode == "install" then
-              [{hooks:[{type:"command",command:$d,timeout:30,statusMessage:"checking delivery"}]}]
-            else [] end)) |
-          if .hooks[$key] == [] then del(.hooks[$key]) else . end)
+        reduce ["UserPromptSubmit","PostToolUse","Stop"][] as $key (.; renew($key; {hooks:[entry($d)]}))
       else . end |
+      renew("PreToolUse"; {matcher:$bm, hooks:[entry($b)]}) |
       .hooks.UserPromptSubmit = ([(.hooks.UserPromptSubmit // [])[]
         | if any((.hooks // [])[]; (.command // "") | contains($m))
           then (.hooks |= map(select((.command // "") | contains($m) | not)) | select(.hooks | length > 0))

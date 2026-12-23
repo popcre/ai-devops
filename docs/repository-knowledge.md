@@ -98,7 +98,7 @@ For [managed Codex hooks](https://learn.chatgpt.com/docs/hooks), use the system
 `requirements.toml` in `/etc/codex` or `%ProgramData%\OpenAI\Codex`. Preserve
 existing policies and leave the user command unchanged. Put an administrator-owned
 copy of the release's `bin/ai-knowledge-hook` beside that file as `knowledge-hook`.
-Compare the files on every upgrade. Set the platform's managed directory to that
+`ai-devops doctor` warns when a registered copy is missing or differs from the release. Set the platform's managed directory to that
 folder and add a single `UserPromptSubmit` command running the copy with Bash
 and a 45-second timeout. Leave other hook sources enabled. Check for duplicate
 execution if the user later trusts the original. To undo, remove only this
@@ -244,6 +244,42 @@ On Windows and Ubuntu, ordinary Claude and Codex structured output exposed a for
 Evidence: docs/bake-offs/2026-12-22-receiver-guard.md
 
 <!-- kb-decision {"id":"ai-devops.native-delivery-stream-client-output-before-stop","kind":"incident","scope":"native-delivery-stream","authority":"application","date":"2026-12-22","status":"settled","source":"docs/repository-knowledge.md#delivery-preflight","terms":["native delivery streams","ordinary client output","Stop correction"],"bindings":[],"includes":["On Windows and Ubuntu, ordinary Claude and Codex structured output exposed a forbidden synthetic row before the Stop correction. Antigravity on Windows returned it unchanged and its Stop event provided no assistant text. Check before the first output event when prevention is required."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+### Check before a tool runs
+
+`ai-kb delivery --before-tool` judges the exact content of a connector send or a
+file write before the client runs it, so the author does not take part.
+`tools/repo_knowledge/before_tool.py` decides and `bin/ai-completion-check-hook
+--before-tool` carries the answer to the client. Merchandise group and import
+actions are withheld unless one current grant approves those bytes at that
+destination. Other content passes unchanged. File writes are judged only when the
+path is a synced folder, a network drive or a network mount.
+
+A grant names the client's own tool as `channel` and every argument that is not
+content as `identifier`, so an added recipient is a new destination. Checker
+`popcre/ai-devops:approved-file` accepts one attachment on route `workbook` with
+`approved_digests` only. A partial edit of a shared file that holds an action is
+refused: write the whole file. An import file that is named but cannot be read is
+withheld too.
+
+`ai-install-knowledge-hook` registers the check for Claude and Codex. Antigravity
+is separate: `--client antigravity`. A changed Codex hook needs a person's trust
+before it runs, and managed Codex copies need the entry in their own
+`requirements.toml`.
+
+A script that writes or sends by itself, a job with no client, a PDF or picture, and
+typing in a browser never reach this check. The
+[route list](bake-offs/2026-12-23-receiving-side.md) names the missing control for each.
+
+The before-tool delivery check stops forbidden merchandise group content only when a client hands it to a connector or a file tool. A script that writes or sends by itself never reaches it, so those routes stay cooperative-only.
+
+Evidence: docs/bake-offs/2026-12-23-receiving-side.md
+
+<!-- kb-decision {"id":"ai-devops.before-tool-delivery-before-tool-delivery-check","kind":"incident","scope":"before-tool-delivery","authority":"application","date":"2026-12-23","status":"settled","source":"docs/repository-knowledge.md#check-before-a-tool-runs","terms":["before-tool check","cooperative-only route","shared folder write"],"bindings":[],"includes":["The before-tool delivery check stops forbidden merchandise group content only when a client hands it to a connector or a file tool. A script that writes or sends by itself never reaches it, so those routes stay cooperative-only."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+`tools/repo_knowledge/receiver.py` is the two-step receiver command for trials. Its
+header is the usage, and the record above says what it proves. It writes only to the
+inbox folder it is given.
 
 ## Initial evidence
 

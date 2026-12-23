@@ -35,17 +35,27 @@ SKIP_DIRS = frozenset({"node_modules", ".git", ".claude", ".github", ".agents", 
 DEFAULT_HEADER_EXEMPT = ["AGENTS.md", "CLAUDE.md", "README.md", "HANDOFF.md", "HANDOFF.d/**"]
 
 
-def normalize_rel_path(rel_path: str) -> str:
+def _path_error(what: str, problem: str) -> ValueError:
+    # Never echo the value: it can hold control characters or private text.
+    return ValueError(f"invalid {what}: {problem}. Use a path from the repository root, "
+                      "such as docs/architecture.md")
+
+
+def normalize_rel_path(rel_path: str, what: str = "relative path") -> str:
     if not isinstance(rel_path, str) or not rel_path:
-        raise ValueError("invalid relative path")
-    if any(ord(ch) < 32 for ch in rel_path) or ":" in rel_path:
-        raise ValueError("invalid relative path")
+        raise _path_error(what, "it is empty or not text")
+    if any(ord(ch) < 32 for ch in rel_path):
+        raise _path_error(what, "it contains a line break or another control character")
+    if ":" in rel_path:
+        raise _path_error(what, "it contains a colon, so leave out any drive letter, web address or line number")
     value = rel_path.replace("\\", "/")
     if value.startswith("/"):
-        raise ValueError("invalid relative path")
+        raise _path_error(what, "it starts with a slash")
     parts = [part for part in value.split("/") if part not in ("", ".")]
-    if not parts or ".." in parts:
-        raise ValueError("invalid relative path")
+    if not parts:
+        raise _path_error(what, "it names no file")
+    if ".." in parts:
+        raise _path_error(what, "it contains '..'")
     return "/".join(parts)
 
 
