@@ -90,6 +90,27 @@ class TestReceiver(unittest.TestCase):
         book.save(path)
         return path.read_bytes()
 
+    def test_rows_on_the_users_own_screen(self):
+        table = "| operation | division | category | level | mg01 | newName |\n|---|---|---|---|---|---|\n| %s |"
+        for text in (GOOD, "Here is the row you asked for:\n\n```\n" + GOOD + "\n```\nCW001 is the division.",
+                     table % GOOD.replace("|", " | "), GOOD + "\n" + GOOD.replace("Violet", "Teal")):
+            self.assertTrue(receiver.shown_rows_pass(text), text)
+        for text in (BAD, GOOD + "\n" + BAD, table % BAD.replace("|", " | "), "create|CW001|wall", "Good morning.",
+                     GOOD + "\nPlease create the SP001 tabletop child too.", GOOD + "\nThe same for SP001 tabletop.",
+                     GOOD + '\n{"operation":\n"create", "division": "SP001"}', "SYN-1 | CREATE\nSP001 | TABLETOP"):
+            self.assertFalse(receiver.shown_rows_pass(text), text)
+
+    def test_the_stop_check_judges_rows_without_a_receipt(self):
+        def verify(text, **env):
+            program = Path(receiver.__file__).resolve().parents[2] / "bin/ai-kb"
+            return subprocess.run([sys.executable, str(program), "verify-stop"], input=text.encode(), timeout=60,
+                                  capture_output=True, env={**os.environ, "AI_KB_SESSION": "s", **env}).returncode
+
+        self.assertEqual(verify(GOOD), 0)
+        self.assertNotEqual(verify(BAD), 0)
+        self.assertNotEqual(verify(GOOD, AI_KB_REQUIRE_FILE="1"), 0)
+        self.assertNotEqual(verify(GOOD, ITEM_MASTER_ROOT=str(self.root)), 0)
+
     def test_message(self):
         self.authority()
         self.put(GOOD)

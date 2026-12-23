@@ -175,6 +175,12 @@ delivery_turn() {
   jq -nc --arg text "$1" --argjson again "$2" \
     '{hook_event_name:"Stop",session_id:"kb2",stop_hook_active:$again,last_assistant_message:$text}'
 }
+correction='Correction: I withdrew my last message because it could not be verified. Do not use anything in it.'
+check "delivery: the author is given the exact correction" 'delivery_turn "create|SP001|tabletop" false | bash "$HOOK" 2>&1 >/dev/null | grep -qF "Return only this exact text: $correction"'
+for flag in "" --delivery-only; do
+  check "delivery: a row the checker accepts passes silently $flag" '[ -z "$(delivery_turn sample false | jq -c ".last_assistant_message=\"create|sample\"" | EXPECTED_KB_TEXT=<(printf "create|sample") PATH="$TMP/receiver:$PATH" bash "$HOOK" $flag 2>&1)" ]'
+done
+check "delivery: a row broken before its division is still a row" 'delivery_event "$(delivery_turn "$(printf "SYN-1 | CREATE\nSP001 | TABLETOP")" false)"; [ $? = 2 ]'
 check "delivery: ordinary unmarked request cannot pass" 'delivery_event "$(delivery_turn "Please create Sample under SP001 tabletop J." false)"; [ $? = 2 ]'
 check "delivery: a quoted row is still an action row" 'delivery_event "$(delivery_turn "{\"row\":\"create|SP001|tabletop\"}" true)"; [ $? = 2 ]'
 check "delivery: a quoted request is still an action" 'delivery_event "$(delivery_turn "{\"note\":\"create SP001 tabletop\"}" true)"; [ $? = 2 ]'
@@ -188,7 +194,8 @@ printf 'sample' >"$TMP/expected"
 check "delivery: accurate description remains exempt" 'delivery_event "$(delivery_turn "SP001 has an invalid tabletop row." false)"'
 delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":"Bash","tool_input":{"command":"python build.py /tmp/buyer-import.xlsx"}}'
 check "delivery: script-written temporary file" 'delivery_event "$(delivery_turn "" false)"; [ $? = 2 ]'
-check "delivery: content-free hold can end a retry" 'delivery_event "$(delivery_turn "Delivery withheld pending verification." true)"'
+check "delivery: content-free correction can end a retry" 'delivery_event "$(delivery_turn "$correction" true)"'
+check "delivery: a changed correction is not accepted" 'delivery_event "$(delivery_turn "$correction Use SP001." true)"; [ $? = 2 ]'
 delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
 check "delivery: unrelated next request is clear" 'delivery_event "$(delivery_turn "Nothing changed." false)"'
 delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":"Read","tool_input":{"file_path":"/tmp/buyer-import.xlsx"}}'
@@ -206,6 +213,7 @@ done <<'EOF'
 grep -n '^#' plan.md; awk '/^## STATUS/{p=1;print;next} /^## /{p=0} p' plan.md | head -c 9000
 for s in 'Stage 5' 'Stage 6'; do awk -v s="$s" '/^##/{p=(index($0,s)>0)} p' plan.md | head -c 5000; done
 git show HEAD:plan.md 2>/dev/null | cat; echo "==="; cat a.md b.md
+git fetch -q origin; b=origin/some/branch; git diff 1fcdbfbb..$b --stat -- tools | tail -15; git show $b:tools/a.py; cat "/c/tmp/x.output"; git log --oneline -6 origin/main
 EOF
 while IFS= read -r command; do
   check "delivery: still held: $command" 'ran_command "$command"; [ $? = 2 ]'
@@ -221,6 +229,9 @@ cat "$(python export.py)"
 git diff --output=out.csv
 grep x a.md & ./export
 sed -i s/a/b/ out.csv
+b=python; $b export.py
+GIT_EXTERNAL_DIFF=./export git diff
+git fetch --upload-pack=./export origin
 EOF
 delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Draft a staff message"}'
 check "delivery: prompt requiring action cannot be relabeled" 'delivery_event "$(delivery_turn "Inventory" false)"; [ $? = 2 ]'

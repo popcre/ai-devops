@@ -39,11 +39,13 @@ def main():
     if sys.argv[1:] == ["supported"]:
         sys.exit(0 if context.supported(Path.cwd()) else 1)
     if sys.argv[1:] == ["verify-stop"]:
-        from tools.repo_knowledge import delivery, stop
-        session = os.getenv("AI_KB_SESSION", "")
+        from tools.repo_knowledge import delivery, receiver, stop
+        session, message = os.getenv("AI_KB_SESSION", ""), sys.stdin.buffer.read(delivery.MAX_BYTES + 1)
         guard = delivery.load_local_guard()
-        sys.exit(0 if guard and stop.matches(Path.cwd(), stop.task_id(session), session,
-                                             sys.stdin.buffer.read(delivery.MAX_BYTES + 1), guard=guard) else 1)
+        if guard and stop.matches(Path.cwd(), stop.task_id(session), session, message, guard=guard):
+            sys.exit(0)
+        # A reply that points at a file needs a receipt for that file.
+        sys.exit(0 if os.getenv("AI_KB_REQUIRE_FILE") != "1" and receiver.shown_rows_pass(message.decode()) else 1)
     if sys.argv[1:2] == ["delivery"]:
         from tools.repo_knowledge import delivery
         sys.exit(delivery.main(sys.argv[2:], guard=delivery.load_local_guard()))
