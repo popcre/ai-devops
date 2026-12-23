@@ -646,7 +646,14 @@ class TestBeforeTool(unittest.TestCase):
             for value in (given, json.dumps(given)):
                 self.assertEqual(ask("call_mcp_tool", {"ServerName": "teams", "ToolName": "send_message",
                                                        "Arguments": value}), passes)
-        self.assertFalse(ask("mcp_teams_send_message", {"text": self.FORBIDDEN, "chat_id": "chat-1"}))
+        joined = "mcp_teams_send_message"
+        self.assertFalse(ask(joined, {"text": self.FORBIDDEN, "chat_id": "chat-1"}))
+        given = {"text": self.ALLOWED, "chat_id": "chat-1"}
+        self.assertTrue(ask(joined, {**given, "toolSummary": "Send chat message"}))
+        self.assertFalse(ask(joined, {**given, "toolSummary": self.FORBIDDEN}))
+        self.assertFalse(ask(joined, {**given, "chat_id": "chat-2"}))
+        self.assertFalse(ask(joined, {**given, "cc": "x"}))
+        self.assertFalse(ask("mcp_teams_reply_message", given))
 
     def test_rows_sent_to_a_sheet(self):
         given = {"spreadsheetId": "s", "range": "A1", "values": [["action", "division"], ["create", "SP001", "J"]]}

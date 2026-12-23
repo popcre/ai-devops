@@ -36,6 +36,8 @@ LOCAL_SERVER = re.compile(r"(?i)^(ccd_.*|terminal|visualize|computer-use|playwri
                           r"|claude-in-chrome|1password|context7|scheduled-tasks|claude-code-remote)$")
 CONTENT_KEYS = {"text", "body", "message", "content", "html", "subject", "comment", "values", "rows", "data"}
 FILE_KEYS = ("contentBase64", "content_base64", "file", "file_path", "filePath")
+# Labels the client or this company's connector adds for its own display.
+LABEL_KEYS = {"asker", "toolSummary", "toolAction"}
 NAME_KEYS = ("filename", "fileName", "destination_path", "path", "name", "title")
 FILE_REFERENCE = re.compile(r"sha256:([0-9a-f]{64}):(.+)", re.S)
 
@@ -257,7 +259,8 @@ def written_files(tool: str, given: dict, cwd: str):
 def destination(given: dict, used: set[str]) -> str:
     """Everything that is not content, so an added recipient is a new destination."""
     rest = {key: value for key, value in given.items()
-            if key not in used and key != "asker" and value is not None}
+            if key not in used and value is not None
+            and not (key in LABEL_KEYS and isinstance(value, str) and not actionable(value))}
     if len(rest) == 1 and isinstance(value := next(iter(rest.values())), str) and len(value) <= 256:
         return value
     text = json.dumps(rest, sort_keys=True, separators=(",", ":"))
@@ -281,11 +284,19 @@ def connector_payload(given: dict) -> tuple[str, str, delivery.Payload]:
             delivery.Payload(only.encode() if isinstance(only, str) else delivery.packed(content)))
 
 
+def same_tool(channel: str, tool: str) -> bool:
+    """Antigravity can join the server and tool names with single underscores."""
+    joined_name = tool.removeprefix("mcp__eager__")
+    return channel == tool or (joined_name != tool and channel.startswith("mcp__")
+                               and channel[5:].replace("__", "_") == joined_name)
+
+
 def approved(guard, tool: str, route: str, identifier: str, payload: delivery.Payload) -> delivery.Decision:
     if guard is None:
         return delivery.deny("trusted-delivery-authority-unavailable")
     matches = [grant for grant in guard.grants()
-               if (grant.target.route, grant.target.channel, grant.target.identifier) == (route, tool, identifier)]
+               if (grant.target.route, grant.target.identifier) == (route, identifier)
+               and same_tool(grant.target.channel, tool)]
     if len(matches) != 1:
         return delivery.deny("destination-not-approved")
     return guard.preflight(payload, matches[0].target, matches[0].binding)
