@@ -222,5 +222,198 @@ class TestDelivery(unittest.TestCase):
             self.assertNotIn(DIRECT.identifier, output.getvalue())
 
 
+class TestLocalDeliveryAuthority(unittest.TestCase):
+    def setUp(self):
+        self.now = 1_798_000_000
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.root = Path(self.tempdir.name)
+        self.config_path = self.root / "delivery-authority.json"
+        self.key_path = self.root / "delivery-signing.key"
+        self.key_path.write_bytes(b"K" * 48)
+        self.principal = "test-principal-1"
+        self.target = delivery.Target("direct-message", "teams-group", "group-carlos-1", "staff")
+        self.binding = delivery.STAFF_MESSAGE_BINDING
+        self.exact_message = b"Exact approved update for the shared group."
+        self.template_message = b"Question about sample review: When is the review ready?"
+        self.grant_record = {
+            "grant_id": "grant-staff-1",
+            "principal": self.principal,
+            "active": True,
+            "expires_at": self.now + 3600,
+            "target": {
+                "route": self.target.route,
+                "channel": self.target.channel,
+                "identifier": self.target.identifier,
+                "role": self.target.role,
+            },
+            "binding": {
+                "checker_id": self.binding.checker_id,
+                "revision": self.binding.revision,
+                "schema": self.binding.schema,
+            },
+            "operations": [],
+            "policy": {
+                "approved_digests": [delivery.digest(self.exact_message)],
+                "allowed_templates": [
+                    {
+                        "text": "Question about {topic}: {question}",
+                        "slots": {"topic": "short_text", "question": "paragraph"},
+                    }
+                ],
+                "forbidden_substrings": ["create mg01", "secret-token"],
+            },
+        }
+        self._write_config([self.grant_record])
+
+    def tearDown(self):
+        self.tempdir.cleanup()
+
+    def _write_config(self, grants, *, version=1):
+        self.config_path.write_text(json.dumps({"version": version, "grants": grants}), encoding="utf-8")
+
+    def _load(self, *, scanner=lambda *a: True, caller=None, check_ownership=False):
+        return delivery.load_local_guard(
+            config_path=self.config_path,
+            key_path=self.key_path,
+            scanner=scanner,
+            clock=lambda: self.now,
+            caller_fn=lambda: self.principal if caller is None else caller,
+            check_ownership=check_ownership,
+        )
+
+    def _cli_args(self, message_path):
+        return [
+            "--message", str(message_path),
+            "--route", self.target.route,
+            "--channel", self.target.channel,
+            "--target", self.target.identifier,
+            "--role", self.target.role,
+            "--checker", self.binding.checker_id,
+            "--revision", self.binding.revision,
+            "--schema", str(self.binding.schema),
+        ]
+
+    def test_approved_digest_and_template_pass_and_survive_elapsed_time(self):
+        guard = self._load()
+        self.assertIsNotNone(guard)
+        for data in (self.exact_message, self.template_message):
+            with self.subTest(message=data):
+                payload = delivery.Payload(data)
+                decision = guard.preflight(payload, self.target, self.binding)
+                self.assertTrue(decision.allowed, decision.reason)
+                self.assertEqual(decision.receipt.expires_at, self.now + delivery.MAX_GRANT_AGE)
+                # Preserve record expires_at so grant fingerprint stays stable across time.
+                self.now += 60
+                verified = guard.verify(payload, self.target, self.binding, decision.receipt)
+                self.assertTrue(verified.allowed, verified.reason)
+                self.now += 60
+                expired = guard.verify(payload, self.target, self.binding, decision.receipt)
+                self.assertEqual(expired.reason, "receipt-expired")
+                self.now -= 120
+
+    def test_rejects_unrestricted_prose_actions_attachments_and_forbidden_terms(self):
+        guard = self._load()
+        self.assertIsNotNone(guard)
+        rejected = [
+            delivery.Payload(b"Carlos, create MG01-J"),
+            delivery.Payload(b"Question about sales: create|SP001|MG01-J|tabletop"),
+            delivery.Payload(b"Question about create MG01: ok?"),
+            delivery.Payload(b"Question about item: ok?", (delivery.Attachment("shot.png", b"png"),)),
+            delivery.Payload(b"Question about item: ok?", (delivery.Attachment("req.xlsx", b"zip"),)),
+            delivery.Payload(self.template_message, requested_operation="create"),
+            delivery.Payload(b"\xff\xfe"),
+            delivery.Payload(b"   "),
+        ]
+        for payload in rejected:
+            with self.subTest(payload=payload):
+                decision = guard.preflight(payload, self.target, self.binding)
+                self.assertFalse(decision.allowed)
+                self.assertEqual(decision.reason, "content-or-operation-rejected")
+
+    def test_rejects_wrong_target_principal_revocation_and_mutation(self):
+        guard = self._load()
+        payload = delivery.Payload(self.template_message)
+        receipt = guard.preflight(payload, self.target, self.binding).receipt
+        self.assertIsNotNone(receipt)
+
+        # Mutated bytes and swapped target fail verification.
+        self.assertEqual(guard.verify(delivery.Payload(self.template_message + b" "),
+                                      self.target, self.binding, receipt).reason, "artifact-mismatch")
+        wrong_target = replace(self.target, identifier="private-1on1")
+        self.assertEqual(guard.verify(payload, wrong_target, self.binding, receipt).reason, "destination-mismatch")
+        self.assertFalse(guard.preflight(payload, wrong_target, self.binding).allowed)
+        self.assertFalse(guard.preflight(payload, replace(self.target, route="workbook"), self.binding).allowed)
+        self.assertFalse(guard.preflight(payload, self.target, replace(self.binding, revision="0" * 64)).allowed)
+
+        # Different caller UID/SID is rejected.
+        other_guard = self._load(caller="other-principal")
+        self.assertFalse(other_guard.preflight(payload, self.target, self.binding).allowed)
+
+        # Revoking or rotating the grant on disk immediately invalidates an existing receipt.
+        revoked = dict(self.grant_record, active=False)
+        self._write_config([revoked])
+        self.assertFalse(guard.verify(payload, self.target, self.binding, receipt).allowed)
+
+        rotated = dict(self.grant_record, grant_id="grant-staff-2")
+        self._write_config([rotated])
+        self.assertEqual(guard.verify(payload, self.target, self.binding, receipt).reason, "grant-changed")
+
+        # Duplicate ambiguous grant fails closed.
+        self._write_config([self.grant_record, dict(self.grant_record, grant_id="grant-dup")])
+        self.assertFalse(guard.preflight(payload, self.target, self.binding).allowed)
+
+        # Expired record fails closed.
+        self._write_config([dict(self.grant_record, expires_at=self.now)])
+        self.assertFalse(guard.preflight(payload, self.target, self.binding).allowed)
+
+        # Removing the matching template fails verification immediately.
+        only_digest = dict(self.grant_record, policy={"approved_digests": [delivery.digest(self.exact_message)]})
+        self._write_config([only_digest])
+        self.assertEqual(guard.verify(payload, self.target, self.binding, receipt).reason,
+                         "content-or-operation-rejected")
+
+    def test_load_local_guard_fails_closed_on_missing_or_invalid_files(self):
+        # Missing paths fail closed.
+        missing = delivery.load_local_guard(config_path=self.root / "missing.json",
+                                            key_path=self.key_path, check_ownership=False)
+        self.assertIsNone(missing)
+        # Only one path passed fails closed.
+        self.assertIsNone(delivery.load_local_guard(config_path=self.config_path, check_ownership=False))
+        # Short signing key fails closed.
+        self.key_path.write_bytes(b"short")
+        self.assertIsNone(self._load())
+        self.key_path.write_bytes(b"K" * 48)
+        # Duplicate JSON key fails closed.
+        self.config_path.write_text('{"version":1,"version":1,"grants":[]}', encoding="utf-8")
+        self.assertIsNone(self._load())
+        # Policy with neither digests nor templates fails closed.
+        self._write_config([dict(self.grant_record, policy={"forbidden_substrings": ["bad"]})])
+        self.assertIsNone(self._load())
+        # Template with missing slot definition fails closed.
+        self._write_config([dict(self.grant_record, policy={
+            "allowed_templates": [{"text": "Hello {unknown}", "slots": {}}]
+        })])
+        self.assertIsNone(self._load())
+        # Non-zero operations on staff-message fails closed.
+        self._write_config([dict(self.grant_record, operations=["create"])])
+        self.assertIsNone(self._load())
+        # Default guard=None CLI call still refuses with trusted-delivery-authority-unavailable.
+        message = self.root / "msg.txt"
+        message.write_bytes(self.template_message)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(delivery.main(self._cli_args(message)), 1)
+        self.assertEqual(json.loads(out.getvalue())["reason"], "trusted-delivery-authority-unavailable")
+
+    def test_real_boundary_scanner_allows_clean_and_blocks_secret(self):
+        secret_msg = ("Question about key: " + "gh" + "p_" + "A" * 32).encode("utf-8")
+        guard = self._load(scanner=delivery.scan_payload)
+        self.assertIsNotNone(guard)
+        ok = guard.preflight(delivery.Payload(self.template_message), self.target, self.binding)
+        self.assertTrue(ok.allowed, ok.reason)
+        bad = guard.preflight(delivery.Payload(secret_msg), self.target, self.binding)
+        self.assertEqual(bad.reason, "message-boundary-rejected")
+
+
 if __name__ == "__main__":
     unittest.main()

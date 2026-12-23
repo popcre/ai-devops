@@ -44,7 +44,7 @@ def main():
                                     os.getenv("AI_KB_SESSION", ""), sys.stdin.buffer.read()) else 1)
     if sys.argv[1:2] == ["delivery"]:
         from tools.repo_knowledge import delivery
-        sys.exit(delivery.main(sys.argv[2:]))
+        sys.exit(delivery.main(sys.argv[2:], guard=delivery.load_local_guard()))
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="action", required=True)
     command = commands.add_parser("catalog")

@@ -185,9 +185,16 @@ payload and authorized destination. Check message and attachments together,
 including all workbook sheets and hidden rows. Verify the current rule,
 recipient's authorized role and channel or unattended target. Recheck the
 digest and permission immediately before use, and repeat after any mutation.
-Withhold an action when its contents or scope cannot be verified. A pass
-grants no permission to send or execute. Routine status and read-only
-results do not need this action check.
+Withhold an action when its contents or scope cannot be verified. If
+`ai-kb delivery` returns `trusted-delivery-authority-unavailable`, no trusted
+delivery authority is configured on this computer: do not claim the message
+passed, do not remove or bypass the check, withhold sending the actionable
+message or artifact, and report that authority is not configured. A pass from
+the local host authority proves cooperative exact-byte preflight against that
+host's configured grants, not remote server-side interception or isolation from
+a hostile process running as the same OS user. A pass grants no permission to
+send or execute. Routine status and read-only results do not need this action
+check.
 
 ## Add or change a rule
 

@@ -7,8 +7,10 @@ from dataclasses import asdict, dataclass
 import hashlib
 import hmac
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import sys
 import time
 from types import MappingProxyType
@@ -16,18 +18,55 @@ from typing import Callable, Mapping
 
 if __package__:
     from .boundary import MAX_BYTES, read_file, scan_payload
+    from .capture import principal as current_principal
 else:
     from boundary import MAX_BYTES, read_file, scan_payload
+    from capture import principal as current_principal
 
 
 MAX_GRANT_AGE = 120
 MAX_ATTACHMENTS = 8
+MAX_AUTHORITY_BYTES = 65536
+MAX_KEY_BYTES = 4096
+MAX_STAFF_MESSAGE_BYTES = 32768
+MAX_TEMPLATES = 32
+MAX_DIGESTS = 128
+MAX_FORBIDDEN = 64
+MAX_GRANTS = 128
 ROUTES = {"direct-message", "workbook", "unattended-import"}
 ITEM_MASTER_CHECKER = "popcre/designflow-item-master:merch-group-workbook"
 ITEM_MASTER_REVISION = "12c9335a738c4e8e674bd6711bfa0dd05d4cc82d"
 ITEM_MASTER_SCHEMA = 1
 ITEM_MASTER_OPERATIONS = frozenset({"assign", "create"})
+STAFF_MESSAGE_CHECKER = "popcre/ai-devops:staff-message"
+STAFF_MESSAGE_SCHEMA = 1
+STAFF_MESSAGE_OPERATIONS = frozenset()
+SLOT_PATTERNS = {
+    "word": r"[A-Za-z0-9_.-]{1,64}",
+    "number": r"[0-9]{1,16}",
+    "code": r"[A-Z0-9][A-Z0-9_-]{0,31}",
+    "short_text": r"[A-Za-z0-9 ,.'\":;()/#&+@%-]{1,160}",
+    "paragraph": r"[A-Za-z0-9 ,.'\":;()/#&+@%?\r\n-]{1,1000}",
+}
+STAFF_MESSAGE_SPEC = {
+    "checker": STAFF_MESSAGE_CHECKER,
+    "schema": STAFF_MESSAGE_SCHEMA,
+    "routes": ["direct-message"],
+    "attachments": False,
+    "operations": [],
+    "max_bytes": MAX_STAFF_MESSAGE_BYTES,
+    "slots": SLOT_PATTERNS,
+    "requires": "approved_digests_or_allowed_templates",
+}
+TEMPLATE_PLACEHOLDER = re.compile(r"\{([a-z_][a-z0-9_]{0,31})\}")
+ACTION_ROW_LINE = re.compile(r"(?i)(?:^|[\s:;])(?:create|assign|delete|update|insert|remove)\s*\|")
 HEX_DIGEST = re.compile(r"[0-9a-f]{64}")
+AUTHORITY_VERSION = 1
+GRANT_KEYS = frozenset({"grant_id", "principal", "active", "expires_at", "target", "binding", "operations", "policy"})
+TARGET_KEYS = frozenset({"route", "channel", "identifier", "role"})
+BINDING_KEYS = frozenset({"checker_id", "revision", "schema"})
+POLICY_KEYS = frozenset({"approved_digests", "allowed_templates", "forbidden_substrings"})
+TEMPLATE_KEYS = frozenset({"text", "slots"})
 
 
 def packed(value: object) -> bytes:
@@ -36,6 +75,9 @@ def packed(value: object) -> bytes:
 
 def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+STAFF_MESSAGE_REVISION = digest(packed(STAFF_MESSAGE_SPEC))
 
 
 @dataclass(frozen=True)
@@ -76,6 +118,7 @@ class Binding:
 
 
 ITEM_MASTER_BINDING = Binding(ITEM_MASTER_CHECKER, ITEM_MASTER_REVISION, ITEM_MASTER_SCHEMA)
+STAFF_MESSAGE_BINDING = Binding(STAFF_MESSAGE_CHECKER, STAFF_MESSAGE_REVISION, STAFF_MESSAGE_SCHEMA)
 
 
 @dataclass(frozen=True)
@@ -331,5 +374,340 @@ def main(argv: list[str] | None = None, *, guard: DeliveryGuard | None = None) -
     return 0 if result.allowed else 1
 
 
+def _unique_json(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _is_reparse_or_link(path: Path) -> bool:
+    info = os.lstat(path)
+    if stat.S_ISLNK(info.st_mode):
+        return True
+    return bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _sid_string(advapi32, kernel32, sid_ptr) -> str | None:
+    import ctypes
+    from ctypes import wintypes
+    out = wintypes.LPWSTR()
+    if not sid_ptr or not advapi32.ConvertSidToStringSidW(sid_ptr, ctypes.byref(out)):
+        return None
+    try:
+        return out.value
+    finally:
+        kernel32.LocalFree(out)
+
+
+def _windows_acl_safe(path: Path, *, sensitive: bool = False) -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    class AclSizeInfo(ctypes.Structure):
+        _fields_ = [("AceCount", wintypes.DWORD),
+                    ("AclBytesInUse", wintypes.DWORD),
+                    ("AclBytesFree", wintypes.DWORD)]
+
+    admin_sids = {"S-1-5-18", "S-1-5-32-544"}
+    broad_read_sids = {"S-1-1-0", "S-1-5-11", "S-1-5-32-545"}
+    write_mask = (0x0002 | 0x0004 | 0x0010 | 0x0040 | 0x0100
+                  | 0x00010000 | 0x00040000 | 0x00080000 | 0x10000000 | 0x40000000)
+    read_mask = 0x0001 | 0x0008 | 0x00020000 | 0x10000000 | 0x80000000
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32.GetNamedSecurityInfoW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+        ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
+    advapi32.ConvertSidToStringSidW.restype = wintypes.BOOL
+    advapi32.GetAclInformation.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD]
+    advapi32.GetAclInformation.restype = wintypes.BOOL
+    advapi32.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.GetAce.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    owner_sid = ctypes.c_void_p()
+    dacl = ctypes.c_void_p()
+    sd = ctypes.c_void_p()
+    status = advapi32.GetNamedSecurityInfoW(
+        str(path), 1, 1 | 4, ctypes.byref(owner_sid), None, ctypes.byref(dacl), None, ctypes.byref(sd))
+    if status != 0 or not sd.value:
+        return False
+    try:
+        owner = _sid_string(advapi32, kernel32, owner_sid)
+        if owner not in admin_sids or not dacl.value:
+            return False
+        info = AclSizeInfo()
+        if not advapi32.GetAclInformation(dacl, ctypes.byref(info), ctypes.sizeof(info), 2):
+            return False
+        for index in range(info.AceCount):
+            ace_ptr = ctypes.c_void_p()
+            if not advapi32.GetAce(dacl, index, ctypes.byref(ace_ptr)) or not ace_ptr.value:
+                return False
+            header = ctypes.string_at(ace_ptr.value, 8)
+            ace_type = header[0]
+            if ace_type == 1:
+                continue
+            if ace_type != 0:
+                return False
+            mask = int.from_bytes(header[4:8], "little")
+            sid = _sid_string(advapi32, kernel32, ctypes.c_void_p(ace_ptr.value + 8))
+            if not sid:
+                return False
+            if sid not in admin_sids and (mask & write_mask):
+                return False
+            if sensitive and sid in broad_read_sids and (mask & read_mask):
+                return False
+        return True
+    finally:
+        kernel32.LocalFree(sd)
+
+
+def _default_authority_paths() -> tuple[Path, Path] | None:
+    if os.name == "nt":
+        program_data = os.environ.get("ProgramData")
+        if not program_data:
+            return None
+        root = Path(program_data)
+        if not root.is_absolute():
+            return None
+        base = root / "ai-devops"
+    else:
+        base = Path("/etc/ai-devops")
+    return base / "delivery-authority.json", base / "delivery-signing.key"
+
+
+def _read_protected_file(path: Path, max_bytes: int, *, sensitive: bool = False,
+                         check_ownership: bool = True) -> bytes:
+    if not path.is_absolute():
+        raise ValueError("authority path must be absolute")
+    parent = path.parent
+    if _is_reparse_or_link(parent) or _is_reparse_or_link(path):
+        raise ValueError("linked authority path")
+    pinfo = os.lstat(parent)
+    if not stat.S_ISDIR(pinfo.st_mode):
+        raise ValueError("authority parent not directory")
+    if check_ownership:
+        if os.name == "nt":
+            if not _windows_acl_safe(parent, sensitive=False) or not _windows_acl_safe(path, sensitive=sensitive):
+                raise ValueError("unsafe authority permissions")
+        else:
+            if pinfo.st_uid != 0 or (pinfo.st_mode & 0o022):
+                raise ValueError("unsafe authority parent permissions")
+    finfo = os.lstat(path)
+    if not stat.S_ISREG(finfo.st_mode) or finfo.st_nlink != 1:
+        raise ValueError("authority file invalid")
+    if check_ownership and os.name != "nt":
+        if finfo.st_uid != 0 or (finfo.st_mode & (0o027 if sensitive else 0o022)):
+            raise ValueError("unsafe authority file permissions")
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        opened = os.fstat(stream.fileno())
+        if not stat.S_ISREG(opened.st_mode) or opened.st_size <= 0 or opened.st_size > max_bytes:
+            raise ValueError("authority file size invalid")
+        data = stream.read(max_bytes + 1)
+    if len(data) != opened.st_size or len(data) > max_bytes:
+        raise ValueError("authority file changed during read")
+    return data
+
+
+def _compile_template(raw: object) -> re.Pattern[str]:
+    if not isinstance(raw, dict) or set(raw) != TEMPLATE_KEYS:
+        raise ValueError("invalid template")
+    text, slots = raw["text"], raw["slots"]
+    if (not isinstance(text, str) or not 0 < len(text) <= 1024
+            or any(ord(ch) < 32 and ch not in "\t\r\n" for ch in text)
+            or not isinstance(slots, dict)):
+        raise ValueError("invalid template")
+    parts: list[str] = []
+    used: set[str] = set()
+    cursor = 0
+    for match in TEMPLATE_PLACEHOLDER.finditer(text):
+        parts.append(re.escape(text[cursor:match.start()]))
+        slot = match.group(1)
+        kind = slots.get(slot)
+        if not isinstance(kind, str) or kind not in SLOT_PATTERNS:
+            raise ValueError("invalid template slot")
+        parts.append(f"(?:{SLOT_PATTERNS[kind]})")
+        used.add(slot)
+        cursor = match.end()
+    parts.append(re.escape(text[cursor:]))
+    if not used or set(slots) != used:
+        raise ValueError("invalid template slots")
+    remainder = TEMPLATE_PLACEHOLDER.sub("", text)
+    if "{" in remainder or "}" in remainder:
+        raise ValueError("invalid template braces")
+    return re.compile("".join(parts))
+
+
+def _parse_policy(raw: object) -> tuple[frozenset[str], tuple[re.Pattern[str], ...], tuple[str, ...]]:
+    if not isinstance(raw, dict) or not set(raw).issubset(POLICY_KEYS):
+        raise ValueError("invalid policy")
+    digests_raw = raw.get("approved_digests", [])
+    templates_raw = raw.get("allowed_templates", [])
+    forbidden_raw = raw.get("forbidden_substrings", [])
+    if (not isinstance(digests_raw, list) or len(digests_raw) > MAX_DIGESTS
+            or not isinstance(templates_raw, list) or len(templates_raw) > MAX_TEMPLATES
+            or not isinstance(forbidden_raw, list) or len(forbidden_raw) > MAX_FORBIDDEN):
+        raise ValueError("invalid policy lists")
+    digests = set()
+    for item in digests_raw:
+        if not isinstance(item, str) or not HEX_DIGEST.fullmatch(item):
+            raise ValueError("invalid approved digest")
+        digests.add(item)
+    templates = tuple(_compile_template(item) for item in templates_raw)
+    forbidden = []
+    for item in forbidden_raw:
+        if not isinstance(item, str) or not bounded(item, 128):
+            raise ValueError("invalid forbidden substring")
+        forbidden.append(item.casefold())
+    if not digests and not templates:
+        raise ValueError("policy must allow digests or templates")
+    return frozenset(digests), templates, tuple(forbidden)
+
+
+def _parse_grant_record(raw: object) -> tuple[Grant, tuple[frozenset[str], tuple[re.Pattern[str], ...], tuple[str, ...]]]:
+    if not isinstance(raw, dict) or set(raw) != GRANT_KEYS:
+        raise ValueError("invalid grant record")
+    if (type(raw["active"]) is not bool or type(raw["expires_at"]) is not int
+            or not bounded(raw["grant_id"]) or not bounded(raw["principal"])
+            or not isinstance(raw["operations"], list)
+            or not all(isinstance(op, str) and bounded(op) for op in raw["operations"])):
+        raise ValueError("invalid grant fields")
+    target_raw, binding_raw = raw["target"], raw["binding"]
+    if (not isinstance(target_raw, dict) or set(target_raw) != TARGET_KEYS
+            or not all(isinstance(target_raw[k], str) and bounded(target_raw[k]) for k in TARGET_KEYS)
+            or target_raw["route"] not in ROUTES):
+        raise ValueError("invalid grant target")
+    if (not isinstance(binding_raw, dict) or set(binding_raw) != BINDING_KEYS
+            or not isinstance(binding_raw["checker_id"], str) or not bounded(binding_raw["checker_id"])
+            or not isinstance(binding_raw["revision"], str) or not bounded(binding_raw["revision"])
+            or type(binding_raw["schema"]) is not int):
+        raise ValueError("invalid grant binding")
+    binding = Binding(binding_raw["checker_id"], binding_raw["revision"], binding_raw["schema"])
+    if binding != STAFF_MESSAGE_BINDING:
+        raise ValueError("unsupported grant checker")
+    target = Target(target_raw["route"], target_raw["channel"], target_raw["identifier"], target_raw["role"])
+    if target.route != "direct-message" or raw["operations"]:
+        raise ValueError("invalid staff-message grant scope")
+    policy = _parse_policy(raw["policy"])
+    grant = Grant(target=target, binding=binding, grant_id=raw["grant_id"], principal=raw["principal"],
+                  operations=frozenset(raw["operations"]), checked_at=0, expires_at=raw["expires_at"],
+                  allowed=raw["active"])
+    return grant, policy
+
+
+def _lookup_local_grant(config_path: Path, target: Target, *, caller: str,
+                        now: int, check_ownership: bool = True):
+    data = _read_protected_file(config_path, MAX_AUTHORITY_BYTES, sensitive=False,
+                                check_ownership=check_ownership)
+    doc = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_json)
+    if (not isinstance(doc, dict) or set(doc) != {"version", "grants"}
+            or type(doc["version"]) is not int or doc["version"] != AUTHORITY_VERSION
+            or not isinstance(doc["grants"], list) or len(doc["grants"]) > MAX_GRANTS):
+        raise ValueError("invalid authority document")
+    matches = []
+    for raw in doc["grants"]:
+        grant, policy = _parse_grant_record(raw)
+        if grant.principal == caller and grant.target == target:
+            matches.append((grant, policy))
+    if len(matches) != 1:
+        return None
+    grant, policy = matches[0]
+    if not grant.allowed or now >= grant.expires_at:
+        return None
+    return (Grant(target=grant.target, binding=grant.binding, grant_id=grant.grant_id,
+                  principal=grant.principal, operations=grant.operations,
+                  checked_at=now, expires_at=grant.expires_at, allowed=True), policy)
+
+
+def _make_staff_message_checker(config_path: Path, *, caller_fn: Callable[[], str],
+                                clock: Callable[[], float], check_ownership: bool) -> Checker:
+    def assess(payload: Payload, target: Target) -> Assessment:
+        if target.route != "direct-message" or payload.attachments or payload.requested_operation is not None:
+            return Assessment(False)
+        try:
+            text = payload.message.decode("utf-8")
+        except UnicodeDecodeError:
+            return Assessment(False)
+        if (not text.strip() or len(payload.message) > MAX_STAFF_MESSAGE_BYTES
+                or any(ord(ch) < 32 and ch not in "\t\r\n" for ch in text)):
+            return Assessment(False)
+        if any(ACTION_ROW_LINE.search(line) for line in text.splitlines()):
+            return Assessment(False)
+        try:
+            found = _lookup_local_grant(config_path, target, caller=caller_fn(),
+                                        now=int(clock()), check_ownership=check_ownership)
+        except Exception:
+            return Assessment(False)
+        if found is None:
+            return Assessment(False)
+        _, (approved_digests, allowed_templates, forbidden_substrings) = found
+        folded = text.casefold()
+        if any(term in folded for term in forbidden_substrings):
+            return Assessment(False)
+        if digest(payload.message) in approved_digests:
+            return Assessment(True, STAFF_MESSAGE_OPERATIONS)
+        if any(pattern.fullmatch(text) for pattern in allowed_templates):
+            return Assessment(True, STAFF_MESSAGE_OPERATIONS)
+        return Assessment(False)
+
+    return Checker(STAFF_MESSAGE_BINDING, STAFF_MESSAGE_OPERATIONS, assess)
+
+
+def load_local_guard(*, config_path: Path | None = None, key_path: Path | None = None,
+                     scanner: Callable[..., bool] = scan_payload,
+                     clock: Callable[[], float] = time.time,
+                     caller_fn: Callable[[], str] = current_principal,
+                     check_ownership: bool = True) -> DeliveryGuard | None:
+    """Load the host-configured delivery authority, or return None to fail closed."""
+    if (config_path is None) != (key_path is None):
+        return None
+    if config_path is None:
+        paths = _default_authority_paths()
+        if paths is None:
+            return None
+        config_path, key_path = paths
+    try:
+        signing_key = _read_protected_file(key_path, MAX_KEY_BYTES, sensitive=True,
+                                           check_ownership=check_ownership)
+        # Validate config structure and custody eagerly before returning a guard.
+        data = _read_protected_file(config_path, MAX_AUTHORITY_BYTES, sensitive=False,
+                                    check_ownership=check_ownership)
+        doc = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_json)
+        if (not isinstance(doc, dict) or set(doc) != {"version", "grants"}
+                or type(doc["version"]) is not int or doc["version"] != AUTHORITY_VERSION
+                or not isinstance(doc["grants"], list) or len(doc["grants"]) > MAX_GRANTS):
+            return None
+        for raw in doc["grants"]:
+            _parse_grant_record(raw)
+        if len(signing_key) < 32:
+            return None
+    except Exception:
+        return None
+
+    def authorize(target: Target) -> Grant | None:
+        found = _lookup_local_grant(config_path, target, caller=caller_fn(),
+                                    now=int(clock()), check_ownership=check_ownership)
+        return None if found is None else found[0]
+
+    checker = _make_staff_message_checker(config_path, caller_fn=caller_fn,
+                                          clock=clock, check_ownership=check_ownership)
+    try:
+        return DeliveryGuard({STAFF_MESSAGE_CHECKER: checker}, authorize, signing_key,
+                             scanner=scanner, clock=clock)
+    except ValueError:
+        return None
+
+
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    raise SystemExit(main(sys.argv[1:], guard=load_local_guard()))

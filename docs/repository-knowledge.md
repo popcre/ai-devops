@@ -182,6 +182,38 @@ replacement back to its ID and preserves shared-guide rulings. A standalone
 old file is retired according to `--retire-old-file`. Refresh the normal
 document index after reviewing the resulting changes.
 
+## Delivery preflight
+
+`ai-kb delivery` loads a host-configured delivery authority from fixed paths
+with no CLI or environment override:
+
+- Linux: `/etc/ai-devops/delivery-authority.json` and `/etc/ai-devops/delivery-signing.key`
+  (root-owned; config not group/world-writable; key not group/world-writable or world-readable).
+- Windows: `%ProgramData%\ai-devops\delivery-authority.json` and
+  `%ProgramData%\ai-devops\delivery-signing.key` (SYSTEM or Administrators owned;
+  no write ACE for non-admin SIDs; key not readable by Everyone, Authenticated Users, or Users).
+
+Both files must be regular, single-link, non-symlink/non-reparse files. When
+missing or invalid, `ai-kb delivery` fails closed with
+`trusted-delivery-authority-unavailable` (exit 1). Do not bypass the check or
+claim a message passed; withhold sending and report that authority is not
+configured.
+
+Built-in checker `popcre/ai-devops:staff-message` (schema 1, no code execution
+from config) accepts only `direct-message` UTF-8 text with no attachments and no
+`--operation`, bound to the caller's exact UID/SID principal, target, expiry,
+and revision. Each grant must specify either `approved_digests` (exact SHA-256)
+or constrained `allowed_templates` (built-in slot patterns); optional
+`forbidden_substrings` add supplementary literal denials. Every grant is re-read
+fresh on preflight and verify while preserving the record's `expires_at` (so
+grant fingerprints stay stable) and capping receipts at 120 seconds.
+
+Threat-model limit: because the local signing key must be readable by the
+calling OS user to compute HMAC receipts inside `ai-kb delivery`, a pass proves
+cooperative exact-byte local preflight against the admin-approved grant list,
+not remote server-side interception or isolation from a hostile process running
+as the same OS user.
+
 ## Initial evidence
 
 The [baseline inventory](../evals/bakeoffs/repo-knowledge/inventory.md)
