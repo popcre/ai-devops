@@ -155,7 +155,7 @@ def _safe_target(root: Path, spec: str, *, require_current: bool) -> tuple[Path,
     if "#" not in spec:
         raise ValueError("--into must be PATH#heading")
     rel, heading = spec.split("#", 1)
-    norm = tiering.normalize_rel_path(rel)
+    norm = tiering.normalize_rel_path(rel, "--into path")
     if not norm.startswith("docs/") or norm == "docs/knowledge-map.md":
         raise ValueError("target must be a current Markdown document under docs/; record the fact there "
                          "and link to it from any other file")
@@ -340,7 +340,7 @@ def _proof(root: Path, evidence: dict, requested_authority: str | None) -> tuple
             except Exception as exc:
                 raise ValueError("engineering commit evidence is not present in this repository") from exc
         else:
-            rel = tiering.normalize_rel_path(candidate)
+            rel = tiering.normalize_rel_path(candidate, "evidence pointer")
             proof_path = root.joinpath(*rel.split("/"))
             if (_linked_inside(root, proof_path) or not proof_path.is_file()
                     or not proof_path.resolve().is_relative_to(root.resolve())):
