@@ -183,6 +183,10 @@ check "delivery: script-written temporary file" 'delivery_event "$(delivery_turn
 check "delivery: content-free hold can end a retry" 'delivery_event "$(delivery_turn "Delivery withheld pending verification." true)"'
 delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
 check "delivery: unrelated next request is clear" 'delivery_event "$(delivery_turn "Nothing changed." false)"'
+delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":"Read","tool_input":{"file_path":"/tmp/buyer-import.xlsx"}}'
+check "delivery: inspecting a file is exempt" 'delivery_event "$(delivery_turn "Do not create a tabletop child under SP001." false)"'
+delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Draft a staff message"}'
+check "delivery: prompt requiring action cannot be relabeled" 'delivery_event "$(delivery_turn "Inventory" false)"; [ $? = 2 ]'
 
 newturn v1; edit v1; bashok v1 'bash tests/test-x.sh'
 out="$(sstop v1 q1 'Fixed it.\n\nThe task is complete.')"

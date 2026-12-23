@@ -65,6 +65,8 @@ done
 mkdir -p "$TMP/fresh"
 bash "$INSTALL" --client codex --client-home "$TMP/fresh" > "$TMP/out"
 check "codex reports that trust is still needed" 'grep -q "until its owner trusts it" "$TMP/out"'
+check "codex registers only the delivery checks on Stop and PostToolUse" 'jq -e "[.hooks.Stop[], .hooks.PostToolUse[] | .hooks[].command | select(contains(\"delivery-hook\") and endswith(\" --delivery-only\"))] | length == 2" "$TMP/fresh/hooks.json" >/dev/null'
+check "codex delivery hook blocks an unmarked action" 'printf "%s" "{\"hook_event_name\":\"Stop\",\"session_id\":\"s\",\"turn_id\":\"t\",\"last_assistant_message\":\"create|SP001|tabletop\"}" | bash "$HOME/.config/ai-devops/delivery-hook" --delivery-only >/dev/null 2>&1; [[ $? == 2 ]]'
 check "codex trust is never written" '[[ ! -e "$TMP/fresh/config.toml" ]] && ! grep -rq trusted_hash "$TMP/fresh"'
 
 echo "passed=$pass failed=$fail"
