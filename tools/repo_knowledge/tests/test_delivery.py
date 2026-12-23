@@ -623,12 +623,83 @@ class TestBeforeTool(unittest.TestCase):
     def test_file_named_by_path_and_by_reference(self):
         path = self.root / "request.xlsx"
         path.write_bytes(workbook([("hidden", [FORBIDDEN])]))
-        for value in (str(path), f"sha256:{delivery.digest(path.read_bytes())}:{path.as_posix()}"):
+        self.assertFalse(self.ask(self.UPLOAD, {"attachments": [{"file": path.name}]}).allowed)
+        for value in (path.name, str(path), f"sha256:{delivery.digest(path.read_bytes())}:{path.as_posix()}"):
             given = {"file": value, "destination_path": "/Requests/request.xlsx"}
             self.assertFalse(self.ask(self.UPLOAD, given).allowed)
         # The named file no longer holds the bytes the reference promised.
         given = {"contentBase64": f"sha256:{'0' * 64}:{path.as_posix()}", "filename": "request.xlsx"}
         self.assertEqual(self.ask(self.UPLOAD, given).reason, "unreadable-workbook")
+        path.write_bytes(self.book)
+        self.assertTrue(self.ask(self.UPLOAD, {"file": path.name, "filename": path.name,
+                                               "folder": "folder-1"}).allowed)
+
+    def test_relative_and_unreadable_upload(self):
+        def upload(**given):
+            return self.ask(self.UPLOAD, {"destination_path": "/Requests/x", **given})
+
+        (self.root / "bad.csv").write_bytes(self.csv("SP001"))
+        (self.root / "plain.csv").write_text("name,color\nlogo,red\n")
+        for key in ("file", "path", "local_path"):
+            self.assertFalse(upload(**{key: "bad.csv"}).allowed, key)
+            self.assertFalse(upload(**{key: "bad.csv"}, comment="For you").allowed, key)
+            self.assertTrue(upload(**{key: "plain.csv"}).allowed, key)
+        self.assertFalse(upload(attachments=[{"file": "bad.csv"}]).allowed)
+        self.assertTrue(upload(attachments=[{"file": "plain.csv"}]).allowed)
+        for name, passes in (("missing.xlsx", False), ("missing.csv", False), ("missing.png", True)):
+            self.assertEqual(upload(file=name).allowed, passes, name)
+        # A name beside inline content is where it goes, not a file to read.
+        self.assertTrue(upload(filename="bad.csv", content="color,red").allowed)
+
+    def test_an_approval_names_bytes_not_a_path(self):
+        path = self.root / "bad.csv"
+        path.write_bytes(self.csv("SP001"))
+        given = {"attachments": [{"file": str(path)}]}
+        self.grants.append(self.grant("nested", "direct-message", self.UPLOAD, before_tool.destination(given, set()),
+                                      delivery.packed({})))
+        self.assertEqual(self.ask(self.UPLOAD, given).reason, "unsupported-attachment")
+
+    def test_oversize_files(self):
+        def upload(name, start):
+            path = self.root / name
+            with path.open("wb") as stream:
+                stream.write(start)
+                stream.write(b"x,y,z\n" * (delivery.MAX_BYTES // 6 + 1))
+                stream.write(self.csv("SP001"))
+            return self.ask(self.UPLOAD, {"file_path": str(path)})
+
+        for name in ("large.csv", "large.txt", "large"):
+            self.assertEqual(upload(name, b"").reason, "unreadable-workbook", name)
+        self.assertTrue(upload("large.png", b"\x89PNG\r\n\x1a\n\0").allowed)
+
+    def test_structured_import(self):
+        for operation, allowed in (("create", False), ("assign", False), ("listed", True)):
+            row = {"operation": operation, "division": "SP001"}
+            for given in ({"rows": [row]}, row, {"items": {"first": row}}):
+                self.assertEqual(self.ask("mcp__sheet__import_rows", given).allowed, allowed)
+        for given in ({"action": "create", "body": "SP001 cannot hold tabletop."}, {"action": "create", "name": "Logo"}):
+            self.assertTrue(self.ask("mcp__sheet__import_rows", given).allowed)
+
+    def test_patch_uses_the_resulting_file(self):
+        path = self.shared / "notes.csv"
+        head = "division,action,name\n"
+
+        def change(before, *hunks):
+            path.write_text(before, encoding="utf-8")
+            return self.ask("apply_patch", {"command": "\n".join(
+                ["*** Begin Patch", f"*** Update File: {path.as_posix()}", *hunks, "*** End Patch"])}).allowed
+
+        one = head + "other,XX,child\n"
+        self.assertFalse(change(one, "@@", "-other,XX,child", "+other,create,child"))
+        self.assertTrue(change(one, "@@", "-other,XX,child", "+other,listed,child"))
+        # Removing the action, or its subject, leaves an ordinary file.
+        self.assertTrue(change(head + "other,create,child\n", "@@", "-other,create,child", "+other,listed,child"))
+        self.assertTrue(change(one, "@@", "-division,action,name", "+label,action,name",
+                               "@@", "-other,XX,child", "+other,create,child"))
+        # Two possible places: judged by everything the result could hold.
+        two = head + "other,XX,child\nother,XX,child\n"
+        self.assertFalse(change(two, "@@", "-other,XX,child", "+other,create,child"))
+        self.assertTrue(change(two, "@@", "-other,XX,child", "+other,listed,child"))
 
     def test_antigravity_calls(self):
         def ask(name, args):
