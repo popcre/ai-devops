@@ -112,7 +112,14 @@ observed or crashed. In 18 a hook tried to stop the row or was bypassed.
 
 ## hetz
 
-Pending at the time of writing.
+**Antigravity is installed on hetz, so "not available" no longer holds.** Checked
+read-only on December 23, 2026, 1:13 PM EST: `~/.local/bin/agy` is version
+1.5.14, its file is dated November 21, and `agy models` returned a model list.
+No request was sent, so a working sign-in is not proven. Nothing was upgraded.
+
+1.5.14 is older than the version tested here. The changelog shows no later
+entry that adds assistant text to an event, so the verdict should carry over,
+but no Ubuntu trace was run.
 
 ## For whoever builds the check
 
