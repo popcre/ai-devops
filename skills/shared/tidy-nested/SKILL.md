@@ -61,12 +61,12 @@ session open and report it.
 ## Step 3 — keep its handoff
 
 Before renaming or archiving, add the report to the coordinator's **tidy
-ledger**: one entry per closed subsession with its title, session link, result,
-PRs, handoff URL and leftovers.
+ledger**: one entry per subsession with its title, session link, result,
+PRs, handoff URL or none, leftovers and status (initially **open**).
 
 - Keep the ledger as one comment on the coordinator's existing GitHub issue,
   edited in place, so it survives compaction. Public repository: no private
-  details. With no issue, use a file in the coordinator's scratch folder and
+  details. With no issue, use `tidy-ledger.md` in the coordinator's scratch folder and
   repeat its path in the report.
 - Leftovers are now the coordinator's open work.
 - Never edit or copy the subsession's `HANDOFF.d/` file; link to it.
@@ -78,7 +78,8 @@ PRs, handoff URL and leftovers.
 Take one subsession at a time. Archiving can remove its worktree, and files Git
 ignores go for good, so confirm first:
 
-- every PR it named is merged (`bin/ai-gh pr view`), and its handoff URL opens;
+- every PR it named is merged (`bin/ai-gh pr view`);
+- any reported handoff URL opens. Accept `none` only when nothing is unfinished;
 - its worktree has no uncommitted or unpushed work, and no ignored file the
   report says to keep. Preserve what is needed first;
 - it is idle again and waiting on nobody;
@@ -92,6 +93,10 @@ If any check fails, leave it open under its old name and report why. Otherwise:
 2. Archive it (`mcp__ccd_session_mgmt__archive_session`). Never delete: an
    archived session can be reopened. If the app refuses, keep the new name,
    leave it open, and report the reason; do not work around it.
+
+Update the same ledger entry with the outcome. Mark it **archived** only
+after confirmed success. Otherwise keep it **open** and record why, even
+if the title now starts with `closed.`.
 
 ## Other clients
 
