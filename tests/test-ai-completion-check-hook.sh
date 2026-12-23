@@ -155,7 +155,7 @@ rc() { cat "$TMP/rc"; }
 # A cooperating receiver accepts exactly one serialized message. The shell
 # must neither drop trailing newlines nor skip attachment-only submissions.
 mkdir -p "$TMP/receiver"
-printf '#!/usr/bin/env bash\n[[ "$1" == verify-stop && "$AI_KB_REQUIRE_FILE" != 1 ]] && cmp -s - "$EXPECTED_KB_TEXT"\n' >"$TMP/receiver/ai-kb"
+printf '#!/usr/bin/env bash\n[[ "$1" == verify-stop && "$AI_KB_REQUIRE_FILE" != 1 && "${AI_KB_REQUIRE_RECEIPT:-0}" == "${EXPECTED_HELD:-0}" ]] && cmp -s - "$EXPECTED_KB_TEXT"\n' >"$TMP/receiver/ai-kb"
 chmod +x "$TMP/receiver/ai-kb"
 printf 'sample' >"$TMP/expected"
 kb_stop() {
@@ -176,7 +176,7 @@ delivery_turn() {
     '{hook_event_name:"Stop",session_id:"kb2",stop_hook_active:$again,last_assistant_message:$text}'
 }
 correction='Correction: I withdrew my last message because it could not be verified. Do not use anything in it.'
-check "delivery: the author is given the exact correction" 'delivery_turn "create|SP001|tabletop" false | bash "$HOOK" 2>&1 >/dev/null | grep -qF "Return only this exact text: $correction"'
+check "delivery: the author is given the exact correction" 'delivery_turn "create|SP001|tabletop" false | sed s/kb2/kb3/ | bash "$HOOK" 2>&1 >/dev/null | grep -qF "return only this exact text: $correction"'
 for flag in "" --delivery-only; do
   check "delivery: a row the checker accepts passes silently $flag" '[ -z "$(delivery_turn sample false | jq -c ".last_assistant_message=\"create|sample\"" | EXPECTED_KB_TEXT=<(printf "create|sample") PATH="$TMP/receiver:$PATH" bash "$HOOK" $flag 2>&1)" ]'
 done
@@ -191,6 +191,16 @@ link='[Download](sandbox:/mnt/data/buyer-import.xlsx)'
 printf '%s' "$link" >"$TMP/expected"
 check "delivery: text receipt cannot cover a linked workbook" 'delivery_event "$(delivery_turn "$link" false)"; [ $? = 2 ]'
 printf 'sample' >"$TMP/expected"
+held_turn() {
+  delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
+  delivery_event "$(delivery_turn "create|SP001|tabletop" false)"
+  delivery_event "$(delivery_turn "$1" true)"
+}
+check "delivery: a held turn cannot end with another remark" 'held_turn "My previous reply stands."; [ $? = 2 ]'
+check "delivery: a held turn needs a receipt, not a valid row" 'held_turn sample; [ $? = 2 ]'
+check "delivery: a held turn ends with a receipt" 'EXPECTED_HELD=1 held_turn sample'
+check "delivery: a held turn ends with the correction" 'held_turn "$correction" && delivery_event "$(delivery_turn "Nothing changed." false)"'
+delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
 check "delivery: accurate description remains exempt" 'delivery_event "$(delivery_turn "SP001 has an invalid tabletop row." false)"'
 delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":"Bash","tool_input":{"command":"python build.py /tmp/buyer-import.xlsx"}}'
 check "delivery: script-written temporary file" 'delivery_event "$(delivery_turn "" false)"; [ $? = 2 ]'

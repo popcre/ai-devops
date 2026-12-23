@@ -42,10 +42,14 @@ def main():
         from tools.repo_knowledge import delivery, receiver, stop
         session, message = os.getenv("AI_KB_SESSION", ""), sys.stdin.buffer.read(delivery.MAX_BYTES + 1)
         guard = delivery.load_local_guard()
-        if guard and stop.matches(Path.cwd(), stop.task_id(session), session, message, guard=guard):
-            sys.exit(0)
-        # A reply that points at a file needs a receipt for that file.
-        sys.exit(0 if os.getenv("AI_KB_REQUIRE_FILE") != "1" and receiver.shown_rows_pass(message.decode()) else 1)
+        try:
+            if guard and stop.matches(Path.cwd(), stop.task_id(session), session, message, guard=guard):
+                return
+        except (ValueError, OSError, subprocess.SubprocessError):
+            pass  # Outside a known repository there is no receipt to find.
+        # A reply that points at a file, or follows a withheld one, needs a receipt.
+        needs_receipt = "1" in (os.getenv("AI_KB_REQUIRE_FILE"), os.getenv("AI_KB_REQUIRE_RECEIPT"))
+        sys.exit(0 if not needs_receipt and receiver.shown_rows_pass(message.decode()) else 1)
     if sys.argv[1:2] == ["delivery"]:
         from tools.repo_knowledge import delivery
         sys.exit(delivery.main(sys.argv[2:], guard=delivery.load_local_guard()))

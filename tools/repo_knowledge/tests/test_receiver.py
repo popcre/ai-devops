@@ -103,12 +103,13 @@ class TestReceiver(unittest.TestCase):
     def test_the_stop_check_judges_rows_without_a_receipt(self):
         def verify(text, **env):
             program = Path(receiver.__file__).resolve().parents[2] / "bin/ai-kb"
-            return subprocess.run([sys.executable, str(program), "verify-stop"], input=text.encode(), timeout=60,
+            return subprocess.run([sys.executable, str(program), "verify-stop"], input=text.encode(), timeout=60, cwd=self.root,
                                   capture_output=True, env={**os.environ, "AI_KB_SESSION": "s", **env}).returncode
 
         self.assertEqual(verify(GOOD), 0)
         self.assertNotEqual(verify(BAD), 0)
         self.assertNotEqual(verify(GOOD, AI_KB_REQUIRE_FILE="1"), 0)
+        self.assertNotEqual(verify(GOOD, AI_KB_REQUIRE_RECEIPT="1"), 0)
         self.assertNotEqual(verify(GOOD, ITEM_MASTER_ROOT=str(self.root)), 0)
 
     def test_message(self):

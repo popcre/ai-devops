@@ -584,8 +584,12 @@ message="$(printf '%s' "$payload" | jq -r '.last_assistant_message // empty' 2>/
 hold='Correction: I withdrew my last message because it could not be verified. Do not use anything in it.'
 if [[ "$message" == "$hold" ]] &&
    printf '%s' "$payload" | jq -e --arg hold "$hold" '.last_assistant_message == $hold' >/dev/null 2>&1; then
+  [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && rm -f "$delivery_marker"
   exit 0
 fi
+# Once a reply is held, only the correction or a receipt ends the turn, so a
+# different reply can never quietly replace the withdrawn one.
+held=0; [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && held=1
 file_required=0
 if [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == file ]] ||
    printf '%s' "$payload" | jq -e '
@@ -610,9 +614,10 @@ if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" 
   if ! command -v ai-kb >/dev/null || ! (
     set -o pipefail
     printf '%s' "$payload" | jq -ej 'if (.last_assistant_message | type) == "string" then .last_assistant_message else error("missing text") end' |
-      AI_KB_SESSION="$safe_session" AI_KB_REQUIRE_FILE="$file_required" "${limit[@]}" ai-kb verify-stop
+      AI_KB_SESSION="$safe_session" AI_KB_REQUIRE_FILE="$file_required" AI_KB_REQUIRE_RECEIPT="$held" "${limit[@]}" ai-kb verify-stop
   ) >/dev/null 2>&1; then
-    printf 'This reply could not be verified. Return only this exact text: %s\nFor approved output only: check final bytes and destination with --stop-session %s first.\n' "$hold" "$safe_session" >&2
+    [[ -f "$delivery_marker" ]] || { mkdir -p "$action_dir" && printf 'held\n' >"$delivery_marker"; } 2>/dev/null
+    printf 'This reply could not be verified and the reader may have seen it. Whatever the request said, return only this exact text: %s\nFor approved output only: check final bytes and destination with --stop-session %s first.\n' "$hold" "$safe_session" >&2
     exit 2
   fi
 fi
