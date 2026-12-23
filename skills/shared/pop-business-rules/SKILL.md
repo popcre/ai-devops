@@ -196,6 +196,13 @@ a hostile process running as the same OS user. A pass grants no permission to
 send or execute. Routine status and read-only results do not need this action
 check.
 
+An ordinary question or update to staff needs no `ai-kb delivery` check when it
+goes to a shared Teams group chat titled `<Name>+Claude+Albert` that includes
+Albert Hazan (owner ruling 2026-12-23). A request to create, change or switch
+merchandise-group or ColdLion codes, and any file staff will act on, still
+needs the check there. Never message staff privately. This removes only the
+check: it grants no permission to send.
+
 ## Add or change a rule
 
 1. Capture the exact business question, answer, authority, and effective date.
