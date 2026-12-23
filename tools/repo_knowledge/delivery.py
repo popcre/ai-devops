@@ -20,8 +20,9 @@ if __package__:
     from .boundary import MAX_BYTES, read_file, scan_payload
     from .capture import principal as current_principal
 else:
-    from boundary import MAX_BYTES, read_file, scan_payload
-    from capture import principal as current_principal
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from tools.repo_knowledge.boundary import MAX_BYTES, read_file, scan_payload
+    from tools.repo_knowledge.capture import principal as current_principal
 
 
 MAX_GRANT_AGE = 120
@@ -474,11 +475,14 @@ def _windows_acl_safe(path: Path, *, sensitive: bool = False) -> bool:
 
 def _default_authority_paths() -> tuple[Path, Path] | None:
     if os.name == "nt":
-        program_data = os.environ.get("ProgramData")
-        if not program_data:
+        import ctypes
+        # Ask Windows for CSIDL_COMMON_APPDATA, independent of the caller's environment.
+        folder = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 0x23, None, 0, folder) != 0:
             return None
-        root = Path(program_data)
-        if not root.is_absolute():
+        root = Path(folder.value)
+        if (not root.is_absolute() or not re.fullmatch("[A-Za-z]:", root.drive)
+                or ctypes.windll.kernel32.GetDriveTypeW(root.anchor) != 3):  # DRIVE_FIXED
             return None
         base = root / "ai-devops"
     else:
@@ -520,7 +524,35 @@ def _read_protected_file(path: Path, max_bytes: int, *, sensitive: bool = False,
     return data
 
 
-def _compile_template(raw: object) -> re.Pattern[str]:
+@dataclass(frozen=True)
+class _Template:
+    parts: tuple[tuple[str, re.Pattern[str]], ...]
+    tail: str
+
+    def fullmatch(self, text: str) -> bool:
+        if not text.endswith(self.tail):
+            return False
+        end = len(text) - len(self.tail)
+        positions = [0]
+        for literal, slot in self.parts:
+            # Each slot accepts every nonempty prefix of its longest match.
+            # Merge overlapping ranges so each offset is visited once per slot.
+            following = []
+            for pos in positions:
+                if not text.startswith(literal, pos):
+                    continue
+                start = pos + len(literal)
+                match = slot.match(text, start, end)
+                if match:
+                    first = max(start, following[-1] if following else 0) + 1
+                    following.extend(range(first, match.end() + 1))
+            if not following:
+                return False
+            positions = following
+        return positions[-1] == end
+
+
+def _compile_template(raw: object) -> _Template:
     if not isinstance(raw, dict) or set(raw) != TEMPLATE_KEYS:
         raise ValueError("invalid template")
     text, slots = raw["text"], raw["slots"]
@@ -528,28 +560,26 @@ def _compile_template(raw: object) -> re.Pattern[str]:
             or any(ord(ch) < 32 and ch not in "\t\r\n" for ch in text)
             or not isinstance(slots, dict)):
         raise ValueError("invalid template")
-    parts: list[str] = []
+    parts = []
     used: set[str] = set()
     cursor = 0
     for match in TEMPLATE_PLACEHOLDER.finditer(text):
-        parts.append(re.escape(text[cursor:match.start()]))
         slot = match.group(1)
         kind = slots.get(slot)
         if not isinstance(kind, str) or kind not in SLOT_PATTERNS:
             raise ValueError("invalid template slot")
-        parts.append(f"(?:{SLOT_PATTERNS[kind]})")
+        parts.append((text[cursor:match.start()], re.compile(SLOT_PATTERNS[kind])))
         used.add(slot)
         cursor = match.end()
-    parts.append(re.escape(text[cursor:]))
     if not used or set(slots) != used:
         raise ValueError("invalid template slots")
     remainder = TEMPLATE_PLACEHOLDER.sub("", text)
     if "{" in remainder or "}" in remainder:
         raise ValueError("invalid template braces")
-    return re.compile("".join(parts))
+    return _Template(tuple(parts), text[cursor:])
 
 
-def _parse_policy(raw: object) -> tuple[frozenset[str], tuple[re.Pattern[str], ...], tuple[str, ...]]:
+def _parse_policy(raw: object) -> tuple[frozenset[str], tuple[_Template, ...], tuple[str, ...]]:
     if not isinstance(raw, dict) or not set(raw).issubset(POLICY_KEYS):
         raise ValueError("invalid policy")
     digests_raw = raw.get("approved_digests", [])
@@ -575,7 +605,7 @@ def _parse_policy(raw: object) -> tuple[frozenset[str], tuple[re.Pattern[str], .
     return frozenset(digests), templates, tuple(forbidden)
 
 
-def _parse_grant_record(raw: object) -> tuple[Grant, tuple[frozenset[str], tuple[re.Pattern[str], ...], tuple[str, ...]]]:
+def _parse_grant_record(raw: object) -> tuple[Grant, tuple[frozenset[str], tuple[_Template, ...], tuple[str, ...]]]:
     if not isinstance(raw, dict) or set(raw) != GRANT_KEYS:
         raise ValueError("invalid grant record")
     if (type(raw["active"]) is not bool or type(raw["expires_at"]) is not int
