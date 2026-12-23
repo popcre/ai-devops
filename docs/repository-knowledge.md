@@ -89,9 +89,26 @@ exists. A failed lookup is tried again on the next prompt; after three failures 
 it waits five minutes between attempts. `ai-kb brief` exits 3 when it could not check.
 
 Codex blocks network access inside its command
-sandbox, so its sessions rely on this hook. Codex also asks its owner to trust
-the hook once; the installer never writes that trust.
-Set `AI_KB_STARTUP=off` for one session, or run the installer with `--remove`.
+sandbox, so its sessions rely on this hook. Codex asks the owner to trust the
+exact definition of a user hook. The installer never writes that trust.
+Set `AI_KB_STARTUP=off` for one session. The installer's `--remove` affects
+only the user registration.
+
+For [managed Codex hooks](https://learn.chatgpt.com/docs/hooks), use the system
+`requirements.toml` in `/etc/codex` or `%ProgramData%\OpenAI\Codex`. Preserve
+existing policies and leave the user command unchanged. Put an administrator-owned
+copy of the release's `bin/ai-knowledge-hook` beside that file as `knowledge-hook`.
+Compare the files on every upgrade. Set the platform's managed directory to that
+folder and add a single `UserPromptSubmit` command running the copy with Bash
+and a 45-second timeout. Leave other hook sources enabled. Check for duplicate
+execution if the user later trusts the original. To undo, remove only this
+managed entry and its dedicated copy, preserving any shared directory settings.
+
+For the managed Codex prompt hook on Windows, put Git for Windows usr/bin first on the hook process PATH so Bash resolves GNU timeout and grep. Check the ranked sections in a fresh normal session. A completed hook alone can hide a failed lookup.
+
+Evidence: bin/ai-knowledge-hook
+
+<!-- kb-decision {"id":"ai-devops.codex-managed-hook-windows-managed-codex-startup-on-windows","kind":"rule","scope":"codex-managed-hook-windows","authority":"application","date":"2026-12-22","status":"settled","source":"docs/repository-knowledge.md#startup-hook","terms":["Codex","managed hook","Windows","timeout"],"bindings":[],"includes":["For the managed Codex prompt hook on Windows, put Git for Windows usr/bin first on the hook process PATH so Bash resolves GNU timeout and grep. Check the ranked sections in a fresh normal session. A completed hook alone can hide a failed lookup."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## Recovery notes
 

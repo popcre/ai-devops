@@ -1,7 +1,7 @@
 ---
 summary: Make repository knowledge dependable in ordinary Claude and Codex sessions, with the 72-cell acceptance proof and fleet rollout.
 kind: plan
-status: open
+status: done
 read-when: changing the knowledge startup hook, its failure messages or timing, or finishing the twelve-repository Claude and Codex proof
 ---
 
@@ -10,8 +10,8 @@ read-when: changing the knowledge startup hook, its failure messages or timing, 
 ## STATUS
 
 Issue: [#3878](https://github.com/popcre/ai-devops/issues/3878). Parent: [repository knowledge pilot](plan_repository-knowledge.md#status), [#3625](https://github.com/popcre/ai-devops/issues/3625).
-Handoffs: [Codex approval and closeout](HANDOFF.d/2026-12-23T0209Z-edge-dev4-claude-knowledge-codex-approval.md), [original execution](HANDOFF.d/2026-12-21T2140Z-edge-dev4-codex-knowledge-normal-use.md).
-Implementation so far: Claude chat 6fb9f9c3. This revision: Claude, December 22, 2026.
+The two predecessor handoffs landed in [#3851](https://github.com/popcre/ai-devops/pull/3851) and [#3879](https://github.com/popcre/ai-devops/pull/3879). Both were retired after live proof.
+Claude completed Steps 1–5 and 7. Codex completed Step 6 and verified the rollout. The separate pilot delivery checks remain on #3625.
 
 | Step | State, December 22, 2026 EST | Evidence |
 |---|---|---|
@@ -21,14 +21,16 @@ Implementation so far: Claude chat 6fb9f9c3. This revision: Claude, December 22,
 | 3. Look up again after a failure or a new task | Done, #3868 | Same session: failure, then full note; "yes go ahead" silent; vessel-arrival prompt got its own pointers |
 | 4. Correct the shared instruction | Done, #3868 | Five templates; parity and required-phrase tests pass |
 | 5. Release and roll out | Done December 22 | `ab9dc304` ([#3870](https://github.com/popcre/ai-devops/pull/3870), [#3871](https://github.com/popcre/ai-devops/pull/3871)) on edge-dev4, edge-dev, hetz, 4837, 916 and t16; lookups matched in hybrid mode on each |
-| 6. Codex hook trust | edge-dev4 done December 22; ⬜ open on hetz, edge-dev, 4837, 916 and t16 | The owner approves it on each screen, or allows the hook as a managed Codex setting. Never write the trust record |
+| 6. Codex hook trust | Done December 22 on all six computers | Owner approval on edge-dev4. [Managed hook](docs/repository-knowledge.md#startup-hook) on hetz, edge-dev, 4837, 916 and t16. [Live evidence](https://github.com/popcre/ai-devops/issues/3878) |
 | 7. Prove all 72 cells | Done December 22 on `ab9dc304`: 72 of 72 cells and every control | Rounds 7 and 8, [matrix](evals/bakeoffs/repo-knowledge/normal-use.md#status) |
 
 **Owner bar, December 22, 2026:** 100%, on at least 35 cases per client. This replaces the
 24-cell size everywhere below: 36 cases for each client, 72 cells. Coverage of every settled
 entry must also be 100% (`tools/repo_knowledge/coverage_check.py`).
 
-A fresh session starts at the first open step. Check #3878 first: another session may have claimed it.
+On December 22 EST five fresh Codex sessions answered a merge question and supplied the same five ranked guide sections in order without a trust bypass. Session prefixes were hetz `01a2a0c4-defb`, edge-dev `01a2a0c4-e144`, 4837 `01a2a0c4-57a9`, 916 `01a2a0c4-e23e` and t16 `01a2a0c9-44d1`. The independently checked list matched all five. No user command or trust record was edited.
+
+The original Item Master failure reached the NUL guard during duplicate matching. The invalid Oracle anchor belonged to a disposable draft and the clean control passed. Coordinate through the issue because direct cross-session delivery expired.
 
 ## 1. Ultimate goal
 
@@ -233,13 +235,13 @@ GitHub account `u2giants`, already signed in, and the existing Claude and Codex 
 
 ## 13. Definition of done, rollback and risks
 
-- [ ] Steps 1 to 4 merged with every Section 10 test passing on Windows and Ubuntu.
-- [ ] The merged commit is verified on every reachable development host; any unreachable host is named.
-- [ ] Codex receives pointers in a normal session on each machine where it is used.
-- [ ] All 24 cells and the controls pass on one release.
-- [ ] The matrix, bake-off register, operator guide, parent plan and #3878 are updated. Both handoffs are deleted under the successor rule. #3878 closes only then; #3625 has its own remaining stages.
+- [x] Steps 1 to 4 merged. [#3868](https://github.com/popcre/ai-devops/pull/3868) reports passing focused Windows tests. Linux passed at merge. Eleven Windows sections passed on the PR. The cancelled section 2 ran separately under Git Bash on edge-dev4 at `bbab69c0` against `c982c7f7` on December 22 EST, with 13 suites and zero failures. Two symlink-dependent checks skipped on this host.
+- [x] The merged release `ab9dc304` was verified on all six development hosts in Step 5.
+- [x] Codex receives pointers in a normal session on every development computer.
+- [x] All 72 cells and the controls passed on `ab9dc304` (rounds 7 and 8).
+- [x] The matrix, bake-off register, operator guide, parent plan and #3878 are updated. Both handoffs are deleted under the successor rule. #3878 closes only then; #3625 has its own remaining stages.
 
-**Rollback:** `ai-install-knowledge-hook --remove --client claude|codex` on one machine, `AI_KB_STARTUP=off` for one session, or revert the pull request and reinstall. Direct reading of the guides always works.
+**Rollback** follows the [operator guide](docs/repository-knowledge.md#startup-hook) for managed Codex hooks. For user registrations run `ai-install-knowledge-hook --remove --client claude|codex` on one machine. Use `AI_KB_STARTUP=off` for one session. Direct reading of the guides always works.
 
 **Risks:** one control per client catches a gross failure, not a small drop in quality. Later-task lookups may add noise; if a control shows wrong pointers changing an answer, raise the threshold before removing the feature. Codex may ask for trust again after an update; `ai-devops` doctor reports it. A missing owner approval leaves only the Codex half open.
 
@@ -257,9 +259,9 @@ Two rounds each, read-only and separate. GLM-5.4 ended at "sound with named chan
 2. *Does it carry the background and what was ruled out?* Yes. Section 6 holds the measurements, including which earlier worries proved unfounded. Section 7 lists rejected approaches with reasons.
 3. *Is the goal clear enough to steer by when a step is wrong?* Yes. Section 1 states it with the rule that the goal wins. Section 8 separates locked from open decisions.
 
-Checklist: all 13 sections, step roles, one stop trigger for the one helper step, a test for every hostile case, scope limits, rollback, launch prompt and links to both handoffs are present.
+The original launch instructions below are historical. The two handoffs are preserved in Git history.
 
-## Lead launch prompt
+## Original lead launch prompt (completed)
 
 ```text
 Continue popcre/ai-devops issue #3878. Read AGENTS.md, then all of plan_knowledge-normal-use.md, starting with its STATUS. Check the issue for a session that already claimed a step, then claim yours there.
