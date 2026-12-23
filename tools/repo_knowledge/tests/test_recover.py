@@ -297,6 +297,32 @@ class Recover(unittest.TestCase):
                 self._record(into=target)
             self.assertEqual(before, self.guide.read_bytes())
 
+    def test_refused_paths_name_the_problem_and_the_accepted_form(self):
+        cases = {
+            "https://example.invalid/fact": "a colon",
+            "src/cache.py:12": "a colon",
+            "C:\\repo\\cache.py": "a colon",
+            "/etc/cache.py": "starts with a slash",
+            "docs/../../cache.py": "contains '..'",
+            "docs/cache\n.md": "control character",
+            "./": "names no file",
+        }
+        before = self.guide.read_bytes()
+        for path, problem in cases.items():
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError) as pointer:
+                    self._record(body=payload(evidence={"type": "engineering", "pointer": path}))
+                with self.assertRaises(ValueError) as target:
+                    self._record(into=path + "#Knowledge")
+                for error, name in ((pointer, "evidence pointer"), (target, "--into path")):
+                    message = str(error.exception)
+                    self.assertIn(f"invalid {name}: ", message)
+                    self.assertIn(problem, message)
+                    self.assertIn("such as docs/architecture.md", message)
+                    self.assertNotIn(path, message)
+        self.assertEqual(before, self.guide.read_bytes())
+        self.assertTrue(self._record()["written"])
+
     def test_normal_session_without_evidence_does_not_record(self):
         before = self.guide.read_bytes()
         for evidence in ({}, {"type": "engineering"}, {"type": "engineering", "pointer": "tests/absent.py"},
