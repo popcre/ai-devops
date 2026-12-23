@@ -88,7 +88,7 @@ def actionable(text: str) -> bool:
                 return True
             for line in view.splitlines():
                 cells = [cell.strip().strip("\"'") for cell in re.split(r"[|,;\t]", line)]
-                if len(cells) > 2 and any(ROW_VERB.fullmatch(cell) for cell in cells):
+                if (len(cells) > 2 or "|" in line) and any(ROW_VERB.fullmatch(cell) for cell in cells):
                     return True
     return False
 

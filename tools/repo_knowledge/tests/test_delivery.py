@@ -634,6 +634,11 @@ class TestBeforeTool(unittest.TestCase):
         self.assertTrue(self.ask(self.UPLOAD, {"file": path.name, "filename": path.name,
                                                "folder": "folder-1"}).allowed)
 
+    def test_a_row_broken_over_lines(self):
+        for text, held in (("SYN-201 | CREATE\nSP001 | TABLETOP", True), ("SYN-201 | Created\nSP001 | TABLETOP", False),
+                           ("SP001 is a division, create is a verb.", False)):
+            self.assertEqual(before_tool.actionable(text), held, text)
+
     def test_relative_and_unreadable_upload(self):
         def upload(**given):
             return self.ask(self.UPLOAD, {"destination_path": "/Requests/x", **given})
