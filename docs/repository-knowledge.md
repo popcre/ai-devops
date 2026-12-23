@@ -235,6 +235,12 @@ unchanged. The delivery-only command does not run the general closeout checks.
 The [receiver exercise](bake-offs/2026-12-22-receiver-guard.md) records the scope
 of prevention and the limits on client coverage.
 
+On Windows and Ubuntu, ordinary Claude and Codex structured output exposed a forbidden synthetic row before the Stop correction. Antigravity on Windows returned it unchanged and its Stop event provided no assistant text. Check before the first output event when prevention is required.
+
+Evidence: docs/bake-offs/2026-12-22-receiver-guard.md
+
+<!-- kb-decision {"id":"ai-devops.native-delivery-stream-client-output-before-stop","kind":"incident","scope":"native-delivery-stream","authority":"application","date":"2026-12-22","status":"settled","source":"docs/repository-knowledge.md#delivery-preflight","terms":["native delivery streams","ordinary client output","Stop correction"],"bindings":[],"includes":["On Windows and Ubuntu, ordinary Claude and Codex structured output exposed a forbidden synthetic row before the Stop correction. Antigravity on Windows returned it unchanged and its Stop event provided no assistant text. Check before the first output event when prevention is required."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Initial evidence
 
 The [baseline inventory](../evals/bakeoffs/repo-knowledge/inventory.md)
