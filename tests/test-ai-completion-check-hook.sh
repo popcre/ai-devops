@@ -193,6 +193,35 @@ delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt
 check "delivery: unrelated next request is clear" 'delivery_event "$(delivery_turn "Nothing changed." false)"'
 delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":"Read","tool_input":{"file_path":"/tmp/buyer-import.xlsx"}}'
 check "delivery: inspecting a file is exempt" 'delivery_event "$(delivery_turn "Do not create a tabletop child under SP001." false)"'
+# A long guide can name an import in one place and a JSON file in another.
+guide=$'See version.json for the release.\n\nAn unattended import is withheld.'
+ran_command() {
+  delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
+  delivery_event "$(jq -nc --arg c "$1" --arg o "$guide" '{hook_event_name:"PostToolUse",session_id:"kb2",tool_name:"Bash",tool_input:{command:$c},tool_response:{stdout:$o}}')"
+  delivery_event "$(delivery_turn "Six sessions are running." false)"
+}
+while IFS= read -r command; do
+  check "delivery: a report after reading passes: $command" 'ran_command "$command"'
+done <<'EOF'
+grep -n '^#' plan.md; awk '/^## STATUS/{p=1;print;next} /^## /{p=0} p' plan.md | head -c 9000
+for s in 'Stage 5' 'Stage 6'; do awk -v s="$s" '/^##/{p=(index($0,s)>0)} p' plan.md | head -c 5000; done
+git show HEAD:plan.md 2>/dev/null | cat; echo "==="; cat a.md b.md
+EOF
+while IFS= read -r command; do
+  check "delivery: still held: $command" 'ran_command "$command"; [ $? = 2 ]'
+done <<'EOF'
+python export.py
+cat plan.md; python export.py
+cat rows.txt > out.csv
+cat rows.txt | tee out.csv
+awk '{print > "out.csv"}' rows.txt
+awk 'BEGIN{system("python export.py")}'
+awk '{print | "sh"}' rows.txt
+cat "$(python export.py)"
+git diff --output=out.csv
+grep x a.md & ./export
+sed -i s/a/b/ out.csv
+EOF
 delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Draft a staff message"}'
 check "delivery: prompt requiring action cannot be relabeled" 'delivery_event "$(delivery_turn "Inventory" false)"; [ $? = 2 ]'
 link='[Download](sandbox:/mnt/data/report.xlsx)'

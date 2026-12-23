@@ -90,12 +90,25 @@ measured. No model choice follows.
 - Only an administrator can add the exact approval. Until one exists on a
   computer, every merchandise group or import action is withheld there.
 
+## False stop in the end-of-turn check
+
+A coordinator's plain status report was held on December 23. The report was clean.
+Its session had read a long guide with a compound shell command, and the output
+named an unattended import on one line and a JSON file 33 lines away. Reading was
+already exempt, but only for one simple command. Now any command made only of known
+readers is exempt. A redirect, substitution, unknown program or awk that can write
+still counts. The detection patterns did not change. Replaying the event gave a hold
+before and a pass after; 11 commands that can make a file are still held.
+
+Remaining limit: a script or connector that only reads, such as `python show.py`,
+can still cause a hold, because its output looks the same as a file being made.
+
 ## Tests
 
 | Suite | Windows | Ubuntu |
 |---|---|---|
 | `repo_knowledge`, 21 files | 174 run, 4 skipped, 0 failed | 174 run, 0 failed |
-| `test-ai-completion-check-hook.sh` | 149 passed | 149 passed |
+| `test-ai-completion-check-hook.sh` | 163 passed | 163 passed |
 | `test-ai-knowledge-hook.sh` | 66 passed | 66 passed |
 | `test-ai-agy.sh` | 24 passed | not run |
 | Strict context audit | passed, size warnings only | not run |

@@ -484,7 +484,18 @@ case "$event" in
     fi
     exit 0 ;;
   PostToolUse|PostToolUseFailure)
+    # Reading guides is not making a file. A command counts as reading only when
+    # every part is a known reader and nothing can write, run or substitute.
     if [[ "$event" == PostToolUse ]] && printf '%s' "$payload" | jq -e '
+      def reads:
+        gsub("\\b2>\\s*(/dev/null|&1)"; "") | gsub("\\)\\s*>=?\\s*[0-9]+\\s*\\)"; "))") |
+        gsub("\\becho\\s+[\"\u0027]?[-=]+[\"\u0027]?"; "true") |
+        (test("[>`]|\\$\\(|<\\(|\\bsystem\\s*\\(|\\|&?\\s*\"|--(pre|output|ext-diff|textconv)\\b") | not) and
+        (gsub("\u0027[^\u0027]*\u0027"; "Q") | gsub("\"[^\"\\\\]*\""; "Q") |
+         (test("[\"\u0027\\\\]") | not) and
+         ([splits("[;|&\\n]+") | gsub("^\\s+|\\s+$"; "") | sub("^do\\s+"; "") | select(. != "")] |
+          length > 0 and all(.[]; test("^((cat|head|tail|wc|grep|rg|cut|tr|nl|ls|awk)(\\s|$)|git (show|log|diff|status|grep)(\\s|$)|for \\w+ in\\s|(done|true)$)"))));
+      select(((.tool_input | objects | (.command // .cmd) | strings | reads) // false) | not) |
       select((.tool_name // "") | test("^(Read|Grep|Glob|list_files|read_file)$";"i") | not) |
       [(.tool_input | objects | .file_path, .command, .cmd, .content),
        (.tool_response | objects | .stdout, .filePath), (.tool_response | strings)] |
