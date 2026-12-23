@@ -9,8 +9,8 @@ read-when: changing the knowledge startup hook, its failure messages or timing, 
 
 ## STATUS
 
-Issue: [#3625](https://github.com/popcre/ai-devops/issues/3625). Parent: [repository knowledge pilot](plan_repository-knowledge.md#status).
-Handoffs: [plan revision](HANDOFF.d/2026-12-22T1530Z-edge-dev4-claude-knowledge-plan-v2.md), [original execution](HANDOFF.d/2026-12-21T2140Z-edge-dev4-codex-knowledge-normal-use.md).
+Issue: [#3878](https://github.com/popcre/ai-devops/issues/3878). Parent: [repository knowledge pilot](plan_repository-knowledge.md#status), [#3625](https://github.com/popcre/ai-devops/issues/3625).
+Handoffs: [Codex approval and closeout](HANDOFF.d/2026-12-23T0209Z-edge-dev4-claude-knowledge-codex-approval.md), [original execution](HANDOFF.d/2026-12-21T2140Z-edge-dev4-codex-knowledge-normal-use.md).
 Implementation so far: Claude chat 6fb9f9c3. This revision: Claude, December 22, 2026.
 
 | Step | State, December 22, 2026 EST | Evidence |
@@ -28,7 +28,7 @@ Implementation so far: Claude chat 6fb9f9c3. This revision: Claude, December 22,
 24-cell size everywhere below: 36 cases for each client, 72 cells. Coverage of every settled
 entry must also be 100% (`tools/repo_knowledge/coverage_check.py`).
 
-A fresh session starts at the first open step. Check #3625 first: another session may have claimed it.
+A fresh session starts at the first open step. Check #3878 first: another session may have claimed it.
 
 ## 1. Ultimate goal
 
@@ -237,7 +237,7 @@ GitHub account `u2giants`, already signed in, and the existing Claude and Codex 
 - [ ] The merged commit is verified on every reachable development host; any unreachable host is named.
 - [ ] Codex receives pointers in a normal session on each machine where it is used.
 - [ ] All 24 cells and the controls pass on one release.
-- [ ] The matrix, bake-off register, operator guide, parent plan and #3625 are updated. Both handoffs are deleted under the successor rule. #3625 closes only then.
+- [ ] The matrix, bake-off register, operator guide, parent plan and #3878 are updated. Both handoffs are deleted under the successor rule. #3878 closes only then; #3625 has its own remaining stages.
 
 **Rollback:** `ai-install-knowledge-hook --remove --client claude|codex` on one machine, `AI_KB_STARTUP=off` for one session, or revert the pull request and reinstall. Direct reading of the guides always works.
 
@@ -262,7 +262,7 @@ Checklist: all 13 sections, step roles, one stop trigger for the one helper step
 ## Lead launch prompt
 
 ```text
-Continue popcre/ai-devops issue #3625. Read AGENTS.md, then all of plan_knowledge-normal-use.md, starting with its STATUS. Check the issue for a session that already claimed a step, then claim yours there.
+Continue popcre/ai-devops issue #3878. Read AGENTS.md, then all of plan_knowledge-normal-use.md, starting with its STATUS. Check the issue for a session that already claimed a step, then claim yours there.
 Do Steps 1, 2, 3, 5, 6 and 7 yourself. Give Step 4 to your helper once Steps 1 to 3 have settled the behavior it describes. Your helper is your own tool's smaller model — Haiku (high effort) for Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never a full-strength model. Follow https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md. The helper returns finished work or an evidenced blocker, makes no design decisions, does not merge or post, asks you when Step 4's stop trigger fires, and is taken back after 30 minutes stuck.
-Run every "you'll know it worked when" check yourself. Never bypass Codex hook trust, never change a pass rule after seeing a result, and report blocked cells as blocked. Update STATUS after each step. Keep #3625 open until all 24 cells pass.
+Run every "you'll know it worked when" check yourself. Never bypass Codex hook trust, never change a pass rule after seeing a result, and report blocked cells as blocked. Update STATUS after each step. Steps 1 to 5 and 7 are done; start at the first open step. Keep #3878 open until every box on it is ticked.
 ```
