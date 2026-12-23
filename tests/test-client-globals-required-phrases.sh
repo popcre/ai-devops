@@ -122,6 +122,24 @@ grep -qF "Dropbox/ai/bake-offs/" "$BAKEOFF_SKILL" \
 grep -qF "supersedes every reviewer-approval rule" "$DETAILS" \
   || fail "standing-rules-details lost the 2026-10-29 advisory-review ruling"
 
+# The title of the 2026-12-23 ruling (docs/owner-rulings.md) says where a business
+# question is written. Only that exact dated title is allowed; the text around it,
+# and any other "ask Albert once", is still checked.
+asks_for_approval() {
+  tr -d '\r' < "$1" | tr '\n' ' ' | tr -s ' ' | sed 's/\*\*Ask Albert once (owner ruling 2026-12-23)\.\*\*//g' |
+    grep -iP "(?<!never )(?<!not )(asks? Albert to approve|asking Albert to approve)|needs a human ruling|WHOLE list to (him|the owner)|material scope/authority decisions|(?<!never )(?<!not )(ask (me|Albert) to approve|asking Albert to approve|ask (me|Albert)( once)? for|ask Albert(\.| to run)|asking Albert to run)|stop and ask Albert|ask for one\.|Please provide as many|Albert's current-chat (authorization|response)|decided by Albert|current-chat (ruling|resource|authority)|to Albert once|Owner authorization is consumed|If Albert's authority is required|needs an owner decision|specifically authorized request|stops for Albert|explicit owner approval|separate explicit authorization gate|Present Albert|Albert names the exact|current-chat authorization|owner authorization required|Albert's explicit repository|let him choose|is his call|specific approved action|required owner authorization|stops for an owner decision|must tell Albert immediately|needs Albert's action|is Albert's decision|Albert's explicit decision|Albert (must )?explicitly authoriz|Albert decides it|ask Albert (once|whether)|asks Albert once|Albert explicitly clears|Albert must explicitly|tell Albert the token|let Albert decide|offer to register|explicit human approval|do not need Albert unless|Albert (explicitly )?approves|Albert's (explicit )?approval for|needs Albert's approval|once he says yes|Albert authorization|without Albert naming|wait for a quick approval|when he must run" >/dev/null
+}
+ruling='- **Ask Albert once (owner ruling 2026-12-23).** Write each question in full'
+sample="$(mktemp)"; trap 'rm -f "$sample"' EXIT
+printf '%s\n' "$ruling" > "$sample"
+! asks_for_approval "$sample" || fail "the 2026-12-23 ask-once ruling was rejected"
+for returned in "$ruling, then ask Albert to approve the merge." "$ruling. Ask Albert once for access." \
+  'Ask Albert once before merging.' '**Ask Albert once (owner ruling 2026-12-24).** Approve the merge.' \
+  "${ruling/Write each question in full/Stop and ask Albert.}"; do
+  printf '%s\n' "$returned" > "$sample"
+  asks_for_approval "$sample" || fail "a return to asking Albert was not caught: $returned"
+done
+
 for never_ask in \
   "$REPO_ROOT/skills/shared/new-app-setup/NEW-PROJECT-STANDARD.md" \
   "$REPO_ROOT/skills/shared/new-app-setup/SKILL.md" \
@@ -141,7 +159,7 @@ for never_ask in \
   "$REPO_ROOT"/plan_ast-grep-multi-machine-management.md "$REPO_ROOT"/plan_shared-db-finish-first-delivery.md \
   "$REPO_ROOT"/plan_shared-db-complete-throughput-repair.md "$REPO_ROOT"/plan_ai-muse-native-engine-parity.md \
   "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL" "$AGENTS_MD"; do
-  ! tr -d '\r' < "$never_ask" | tr '\n' ' ' | tr -s ' ' | grep -qiP "(?<!never )(?<!not )(asks? Albert to approve|asking Albert to approve)|needs a human ruling|WHOLE list to (him|the owner)|material scope/authority decisions|(?<!never )(?<!not )(ask (me|Albert) to approve|asking Albert to approve|ask (me|Albert)( once)? for|ask Albert(\.| to run)|asking Albert to run)|stop and ask Albert|ask for one\.|Please provide as many|Albert's current-chat (authorization|response)|decided by Albert|current-chat (ruling|resource|authority)|to Albert once|Owner authorization is consumed|If Albert's authority is required|needs an owner decision|specifically authorized request|stops for Albert|explicit owner approval|separate explicit authorization gate|Present Albert|Albert names the exact|current-chat authorization|owner authorization required|Albert's explicit repository|let him choose|is his call|specific approved action|required owner authorization|stops for an owner decision|must tell Albert immediately|needs Albert's action|is Albert's decision|Albert's explicit decision|Albert (must )?explicitly authoriz|Albert decides it|ask Albert (once|whether)|asks Albert once|Albert explicitly clears|Albert must explicitly|tell Albert the token|let Albert decide|offer to register|explicit human approval|do not need Albert unless|Albert (explicitly )?approves|Albert's (explicit )?approval for|needs Albert's approval|once he says yes|Albert authorization|without Albert naming|wait for a quick approval|when he must run" \
+  ! asks_for_approval "$never_ask" \
     || fail "$(basename "$never_ask") returned to asking Albert for access or approval"
 done
 
