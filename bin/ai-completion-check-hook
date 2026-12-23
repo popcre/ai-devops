@@ -52,6 +52,12 @@
 #   check cannot run, only content that looks like an action row is stopped, so
 #   a broken install never blocks ordinary work.
 
+# --display (Claude MessageDisplay; #3625): chat text is hidden until the message
+#   is complete, then tools/repo_knowledge/display.py answers with the checked
+#   text or a notice. Claude shows the original when this program crashes or
+#   takes ten seconds, so every path here answers. It does not cover the desktop
+#   app or partial-message output, which receive text before any check.
+
 set -u
 sensors=0
 delivery_only=0
@@ -73,7 +79,7 @@ promise_hard=1
 
 payload="$(cat 2>/dev/null || true)"
 [[ -n "$payload" ]] || exit 0
-if [[ "${1:-}" == "--before-tool" ]]; then
+if [[ "${1:-}" == "--before-tool" || "${1:-}" == "--display" ]]; then
   withhold() {
     if [[ "$answer" == json ]]; then
       printf '{"decision":"deny","reason":"%s"}\n' "$(printf '%s' "$1" | tr -d '"\\' | tr '\r\n' '  ')"
@@ -87,12 +93,36 @@ if [[ "${1:-}" == "--before-tool" ]]; then
   [[ -f "$kb" ]] || kb=/usr/local/bin/ai-kb
   # Name the GNU tool: a Windows PATH can find a different timeout first.
   limit=(); [[ -x /usr/bin/timeout ]] && limit=(/usr/bin/timeout 25)
+  acting='(create|assign|delete|update|insert|remove)[[:space:]]*\||(create|assign|import|add)[^\]{0,120}(CW001|SP001|EH001|MG0?[1-9])|\.xls[xmb]?"'
+  if [[ "$1" == "--display" ]]; then
+    show() { printf '{"hookSpecificOutput":{"hookEventName":"MessageDisplay","displayContent":"%s"}}\n' "$1"; exit 0; }
+    # Quotes inside JSON text are escaped, so these match only the real keys.
+    # No other program starts for an earlier batch: they arrive ten a second.
+    id='[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]+)"'
+    folder="${XDG_STATE_HOME:-$HOME/.local/state}/ai-devops/display/"
+    [[ "$payload" =~ \"session_id\"$id ]] && folder+="${BASH_REMATCH[1]}."
+    [[ "$payload" =~ \"message_id\"$id ]] && folder+="${BASH_REMATCH[1]}"
+    if [[ "$payload" =~ \"final\"[[:space:]]*:[[:space:]]*false ]]; then
+      umask 077
+      [[ -d "$folder" ]] || mkdir -p "$folder" 2>/dev/null
+      # An unsaved batch is missed at the end, and the reply then stays hidden.
+      { printf '%s' "$payload" > "$folder/$$-$RANDOM$RANDOM"; } 2>/dev/null
+      show ""
+    fi
+    (( ${#limit[@]} )) && limit[1]=7
+    answer="$(printf '%s' "$payload" | "${limit[@]}" "$kb" delivery --display "$folder" 2>/dev/null)" &&
+      [[ "$answer" == '{"hookSpecificOutput"'* ]] && { printf '%s\n' "$answer"; exit 0; }
+    [[ -d "$folder" ]] && show "[Reply hidden: the check could not run. Ask for it again.]"
+    printf '%s' "$payload" | grep -Eiq "$acting" &&
+      show "[Withheld before display: the delivery check could not run on this computer.]"
+    exit 0
+  fi
   reason="$(printf '%s' "$payload" | "${limit[@]}" "$kb" delivery --before-tool 2>&1 >/dev/null)"
   case $? in
     0) exit 0 ;;
     2) withhold "$reason" ;;
   esac
-  if printf '%s' "$payload" | grep -Eiq '(create|assign|delete|update|insert|remove)[[:space:]]*\||(create|assign|import|add)[^\]{0,120}(CW001|SP001|EH001|MG0?[1-9])|\.xls[xmb]?"'; then
+  if printf '%s' "$payload" | grep -Eiq "$acting"; then
     withhold "Withheld before release: the delivery check could not run on this computer."
   fi
   exit 0

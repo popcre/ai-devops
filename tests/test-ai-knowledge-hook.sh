@@ -87,6 +87,17 @@ for client in claude codex; do
   jq 'del(.hooks.PreToolUse)' "$file" > "$file.n" && mv "$file.n" "$file"
   check "$client missing delivery check is reported" '! bash "$INSTALL" --check --client $client --client-home "$TMP/pre-$client" >/dev/null'
 done
+display='[.hooks.MessageDisplay[]?.hooks[] | select((.command | endswith(" --display")) and .timeout == 10)] | length'
+file="$TMP/chat/settings.json"
+bash "$INSTALL" --client claude --client-home "$TMP/chat" >/dev/null
+bash "$INSTALL" --client claude --client-home "$TMP/chat" >/dev/null
+check "claude registers one chat text check" '[[ "$(jq "$display" "$file" | tr -d "\r")" == 1 ]]'
+check "codex registers no chat text check" '[[ "$(jq "$display" "$TMP/pre-codex/hooks.json" | tr -d "\r")" == 0 ]]'
+jq 'del(.hooks.MessageDisplay)' "$file" > "$file.n" && mv "$file.n" "$file"
+check "claude missing chat text check is reported" '! bash "$INSTALL" --check --client claude --client-home "$TMP/chat" >/dev/null'
+bash "$INSTALL" --client claude --client-home "$TMP/chat" >/dev/null
+bash "$INSTALL" --remove --client claude --client-home "$TMP/chat" >/dev/null
+check "claude remove clears the chat text check" '[[ "$(jq "$display" "$file" | tr -d "\r")" == 0 ]]'
 agy="$TMP/agy/hooks.json"; mkdir -p "$TMP/agy"
 printf '%s' '{"ai-devops-completion-check":{"enabled":true,"Stop":[]}}' > "$agy"; cp "$agy" "$TMP/original"
 bash "$INSTALL" --client antigravity --client-home "$TMP/agy" >/dev/null

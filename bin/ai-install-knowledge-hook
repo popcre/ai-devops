@@ -69,6 +69,7 @@ if [[ "$client" == claude ]]; then
   settings="$client_home/settings.json"
   cmd='bash "$HOME/.config/ai-devops/knowledge-hook"'
   before_cmd='bash "$HOME/.config/ai-devops/delivery-hook" --before-tool'
+  display_cmd='bash "$HOME/.config/ai-devops/delivery-hook" --display'
 else
   settings="$client_home/hooks.json"
   if (( windows )); then
@@ -105,11 +106,12 @@ registered() {
     return
   fi
   jq -e --arg m "$marker" --arg c "$cmd" --arg d "$delivery_cmd" \
-    --arg b "$before_cmd" --arg bm "$before_match" '
+    --arg b "$before_cmd" --arg bm "$before_match" --arg s "${display_cmd:-}" '
     def ours($key; $part): [(.hooks[$key] // [])[] | (.hooks // [])[]
       | (.command // "") | select(contains($part))];
     ours("UserPromptSubmit"; $m) == [$c] and
     ours("PreToolUse"; "ai-devops/delivery-hook") == [$b] and
+    ($s == "" or ours("MessageDisplay"; "ai-devops/delivery-hook") == [$s]) and
     any(.hooks.PreToolUse[]; .matcher == $bm and any(.hooks[]?; .command == $b)) and
     ($d == "" or (ours("UserPromptSubmit"; "ai-devops/delivery-hook") == [$d] and
                   ours("PostToolUse"; "ai-devops/delivery-hook") == [$d] and
@@ -159,7 +161,7 @@ if [[ "$client" == antigravity ]]; then
     && jq -e 'type == "object"' "$tmp" >/dev/null 2>&1 \
     || { rm -f "$tmp"; echo "ERROR could not build the updated $settings" >&2; exit 1; }
 elif ! jq --arg m "$marker" --arg c "$cmd" --arg d "$delivery_cmd" --arg mode "$mode" \
-      --arg b "$before_cmd" --arg bm "$before_match" '
+      --arg b "$before_cmd" --arg bm "$before_match" --arg s "${display_cmd:-}" '
       def entry($command): {type:"command",command:$command,timeout:30,statusMessage:"checking delivery"};
       def renew($key; $group):
         .hooks[$key] = ([(.hooks[$key] // [])[] |
@@ -173,6 +175,7 @@ elif ! jq --arg m "$marker" --arg c "$cmd" --arg d "$delivery_cmd" --arg mode "$
         reduce ["UserPromptSubmit","PostToolUse","Stop"][] as $key (.; renew($key; {hooks:[entry($d)]}))
       else . end |
       renew("PreToolUse"; {matcher:$bm, hooks:[entry($b)]}) |
+      if $s != "" then renew("MessageDisplay"; {hooks:[{type:"command",command:$s,timeout:10}]}) else . end |
       .hooks.UserPromptSubmit = ([(.hooks.UserPromptSubmit // [])[]
         | if any((.hooks // [])[]; (.command // "") | contains($m))
           then (.hooks |= map(select((.command // "") | contains($m) | not)) | select(.hooks | length > 0))

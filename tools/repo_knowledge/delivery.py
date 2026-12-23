@@ -385,6 +385,9 @@ def receipt_from_file(path: Path) -> Receipt:
 
 def main(argv: list[str] | None = None, *, guard: DeliveryGuard | None = None) -> int:
     """Safe CLI adapter. Only an authenticated caller can install a guard."""
+    if (sys.argv[1:] if argv is None else argv)[:1] == ["--display"]:
+        from tools.repo_knowledge import display
+        return display.main(Path((sys.argv[1:] if argv is None else argv)[1]), guard)
     if (sys.argv[1:] if argv is None else argv) == ["--before-tool"]:
         from tools.repo_knowledge import before_tool
         return before_tool.main(guard)
