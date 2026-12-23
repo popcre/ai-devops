@@ -194,5 +194,5 @@ Known and not changed: in Codex's sandbox `ai-task-gates` cannot create its stat
 Sessions carry on without it. Some first save attempts are refused (text over 512 characters,
 a target outside `docs/`, a possible secret); every session corrected the text and saved.
 
-Issue [#3625](https://github.com/popcre/ai-devops/issues/3625) stays open until Codex trusts the
-startup hook on every development computer.
+On December 22, 2026 EST, [#3878](https://github.com/popcre/ai-devops/issues/3878) confirmed normal Codex startup on all six development computers. This separate deployment check did not change any trial score.
+The wider pilot [#3625](https://github.com/popcre/ai-devops/issues/3625) remains open for its own delivery checks.
