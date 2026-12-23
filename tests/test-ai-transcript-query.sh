@@ -35,7 +35,8 @@ def make(name, segs):
     c.close()
     return p
 segs = [("seg1", "reviewer-tooling,billing", "designflow", "Reviewer hit 402", "the provider answered HTTP 402 payment required"),
-        ("seg2", "ci", "ai-devops", "Merge queue", "queue ejected the PR")]
+        ("seg2", "ci", "ai-devops", "Merge queue", "queue ejected the PR"),
+        ("seg3", "encoding", "ai-devops", "Arrow subject", "caf\u00e9 \u2192 done")]
 make("store-20261028T000000Z.db", segs[:1] + [("segold", "ci", "ai-devops", "older version", "x")])
 cur = make("store-20261029T000000Z.db", segs)
 data = cur.read_bytes()
@@ -54,6 +55,12 @@ printf '%s\n' "$out" | grep -q 'seg1' || fail "second topic slug not matched" "$
 out="$(q --text nosuchword)"
 [ "$out" = "no matching segments" ] || fail "empty search" "$out"
 [ -z "$(find "$store" -name '*-journal' -o -name '*-wal')" ] || fail "sqlite touched a file inside the store folder"
+
+# output redirected to a file is UTF-8 even where Python would pick a legacy code page
+# (Windows default cp1252, which has no U+2192). Forced here so every platform proves it.
+PYTHONUTF8=0 PYTHONIOENCODING=cp1252 q --topic encoding >"$work/redirected.txt" 2>"$work/redirected.err" ||
+  fail "redirected output crashed" "$(cat "$work/redirected.err")"
+grep -Fq "$(printf 'caf\303\251 \342\206\222 done')" "$work/redirected.txt" || fail "redirected output is not UTF-8" "$(cat "$work/redirected.txt")"
 
 # stats: topics, repos, machine state in New York time. #2358 replaced the old
 # per-machine STALE flag with the upload state the writer recorded.

@@ -214,6 +214,10 @@ cooperative exact-byte local preflight against the admin-approved grant list,
 not remote server-side interception or isolation from a hostile process running
 as the same OS user.
 
+Ordinary questions and updates in a shared `+Claude+Albert` Teams group chat
+need no check ([owner ruling](owner-rulings.md), 2026-12-23). Code-change
+requests and files staff will act on still do.
+
 The completion hook checks unmarked merchandise-group action rows, selected requests and script output signals as well as explicitly flagged output. It rechecks the signed receipt, current grant and final bytes on retries. This detects omissions on supported events. Only the simulated receiver owns its inbox and prevents release there. Never count ordinary client output as intercepted from a Stop event alone.
 
 Evidence: bin/ai-completion-check-hook
