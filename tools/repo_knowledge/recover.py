@@ -582,7 +582,12 @@ def record(root: Path, *, scope: str, kind: str, title: str, into: str | None,
            "supersedes": [supersedes] if supersedes else []}
     meta = "<!-- kb-decision " + json.dumps(row, ensure_ascii=False, separators=(",", ":")) + " -->"
     visible = f"\n{statement.strip()}\n\nEvidence: {source_evidence}\n\n{meta}\n"
-    _reject(visible, root, (suffix, anchor, rel.removesuffix(".md")))
+    # The settled predecessor's generated slug can be just as long as the
+    # replacement's. Only the exact, already validated same-scope ID qualifies.
+    generated = (suffix, anchor, rel.removesuffix(".md"))
+    if old and old["id"].startswith(project + "."):
+        generated += (old["id"][len(project) + 1:],)
+    _reject(visible, root, generated)
     candidates = _duplicate_candidates(root, f"{subject} {statement}", existing,
                                        exclude={old["source"]} if old else set(), skipped=skipped)
     if create_new:

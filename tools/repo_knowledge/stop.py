@@ -3,8 +3,13 @@ import json
 import os
 from pathlib import Path
 import time
+from dataclasses import asdict
 
 from tools.repo_knowledge import capture, catalog, delivery
+
+
+def task_id(session):
+    return os.getenv("AI_KB_TASK") or "delivery-" + capture.sha(session.encode())[:32]
 
 
 def location(root, task, session):
@@ -25,6 +30,8 @@ def record(root, task, session, guard, payload, target, binding, receipt, paths)
             raise ValueError("changed attachment")
         files[str(path)] = capture.sha(attachment.data)
     evidence = dict(task=task, session=session, message=capture.sha(payload.message), expires=receipt.expires_at,
+                    receipt=asdict(receipt), target=asdict(target), binding=asdict(binding),
+                    operation=payload.requested_operation, label=payload.label, order=list(files),
                     signature=receipt.signature, files=files, principal=capture.principal(),
                     revision=capture.current_revision(root))
     if not evidence["revision"]:
@@ -32,22 +39,21 @@ def record(root, task, session, guard, payload, target, binding, receipt, paths)
     dest = location(root, task, session)
     tmp = dest.with_suffix("." + os.urandom(16).hex())
     with tmp.open("xb") as stream:
-        # Detect local corruption. Only the independent receiver can authorize
-        # an actual use, via DeliveryGuard.verify against the current grant.
-        stream.write(capture.packed(dict(evidence=evidence, checksum=capture.sha(capture.packed(evidence)))))
+        # Bind the task and file paths too. This still grants no send authority.
+        stream.write(capture.packed(dict(evidence=evidence, checksum=guard.sign({"stop": evidence}))))
         stream.flush()
         os.fsync(stream.fileno())
     os.replace(tmp, dest)
 
 
-def matches(root, task, session, message):
+def matches(root, task, session, message, *, guard):
     try:
         dest = location(root, task, session)
         if dest.is_symlink() or not dest.is_file() or dest.stat().st_nlink != 1:
             return False
         envelope = json.loads(dest.read_bytes(), object_pairs_hook=catalog.unique)
         saved = envelope["evidence"]
-        if (envelope["checksum"] != capture.sha(capture.packed(saved))
+        if (guard is None or envelope["checksum"] != guard.sign({"stop": saved})
                 or saved["task"] != task or saved["session"] != session
                 or not isinstance(saved["files"], dict) or type(saved["expires"]) is not int
                 or not delivery.HEX_DIGEST.fullmatch(saved["signature"])):
@@ -56,11 +62,24 @@ def matches(root, task, session, message):
                 or saved["message"] != capture.sha(message) or not saved["signature"]
                 or not saved["revision"] or saved["revision"] != capture.current_revision(root)):
             return False
-        for name, expected in saved["files"].items():
+        if (len(saved["order"]) != len(saved["files"])
+                or (os.getenv("AI_KB_REQUIRE_FILE") == "1" and not saved["files"])):
+            return False
+        attachments = []
+        for name in saved["order"]:
+            expected = saved["files"][name]
             path = Path(name)
             if (not path.is_absolute() or path.is_symlink() or not path.is_file()
-                    or path.stat().st_size > delivery.MAX_BYTES or capture.sha(path.read_bytes()) != expected):
+                    or path.stat().st_size > delivery.MAX_BYTES):
                 return False
-        return True
+            data, _ = delivery.read_file(path)
+            if capture.sha(data) != expected:
+                return False
+            attachments.append(delivery.Attachment(path.name, data))
+        payload = delivery.Payload(message, tuple(attachments), saved["label"], saved["operation"])
+        receipt = delivery.Receipt(**saved["receipt"])
+        return (saved["signature"] == receipt.signature and saved["expires"] == receipt.expires_at
+                and guard.verify(payload, delivery.Target(**saved["target"]),
+                                 delivery.Binding(**saved["binding"]), receipt).allowed)
     except (OSError, TypeError, KeyError, ValueError):
         return False

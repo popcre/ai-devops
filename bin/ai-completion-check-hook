@@ -47,6 +47,8 @@
 
 set -u
 sensors=0
+delivery_only=0
+[[ "${1:-}" == "--delivery-only" ]] && delivery_only=1
 [[ "${1:-}" == "--sensors" ]] && sensors=1
 # Off switches (docs/harness-sensors.md). A file's existence is the switch, so it
 # survives every reinstall and needs no settings edit:
@@ -73,6 +75,13 @@ state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/ai-devops/completion-check"
 action_dir="$state_dir/actions"
 action_file="$action_dir/$safe_session"
 action_marker="$action_file.action"
+delivery_marker="$action_file.delivery"
+if (( delivery_only )); then
+  # Codex supplies the same turn id to PostToolUse and Stop. Never let
+  # evidence from a previous turn affect a different request.
+  turn_id="$(printf '%s' "$payload" | jq -r '.turn_id // "unknown"' | tr -c 'A-Za-z0-9._-' '_')"
+  delivery_marker="$action_file.$turn_id.delivery"
+fi
 turn_log="$state_dir/turns/$safe_session"
 
 # Print "<class> <check>" for a Bash command:
@@ -413,6 +422,13 @@ case "$event" in
     [[ -n "$now_ny" ]] && printf 'Current time in New York (from the system clock): %s. Use this; never guess the time.\n' "$now_ny"
     mkdir -p "$action_dir" 2>/dev/null || exit 0
     rm -f "$action_marker" 2>/dev/null || true
+    rm -f "$delivery_marker" 2>/dev/null || true
+    # Remember only intent, never the prompt, a file path or a business row.
+    if printf '%s' "$payload" | jq -e '
+      (.prompt // "") | test("\\b(send|submit|prepare|generate|write|draft|export|import|upload|deliver)\\b.{0,100}\\b(staff message|buyer list|buyer import|ColdLion requests?|MG[0-9]* (requests?|assignments?|changes?)|unattended import)\\b";"i")
+    ' >/dev/null 2>&1; then
+      printf 'action\n' >"$delivery_marker"
+    fi
     printf 'no-action\n' >"$action_file.tmp.$$" 2>/dev/null && mv "$action_file.tmp.$$" "$action_file" 2>/dev/null || true
     (( sensors )) && { rm -f "$turn_log" 2>/dev/null || true; }
     # Only the installed Claude registration uses sensors. Keep prompt text
@@ -428,6 +444,18 @@ case "$event" in
     fi
     exit 0 ;;
   PostToolUse|PostToolUseFailure)
+    if [[ "$event" == PostToolUse ]] && printf '%s' "$payload" | jq -e '
+      select((.tool_name // "") | test("^(Read|Grep|Glob|list_files|read_file)$";"i") | not) |
+      [(.tool_input | objects | .file_path, .command, .cmd, .content),
+       (.tool_response | objects | .stdout, .filePath), (.tool_response | strings)] |
+      map(strings) | join("\n") |
+      select(test("^\\s*(cat|head|tail|less|Get-Content)\\s+[^;|>&\\n]+$"; "i") | not) |
+      (test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|assignments?|changes?|import|upload|export)\\b"; "i")
+       and test("\\.(xlsx|csv|json)\\b"; "i"))
+    ' >/dev/null 2>&1; then
+      mkdir -p "$action_dir" && printf 'file\n' >"$delivery_marker"
+    fi
+    (( delivery_only )) && exit 0
     if (( sensors )); then
       # Proof-of-done event log. A failed Bash call arrives ONLY as
       # PostToolUseFailure (captured: tests/fixtures/hooks/).
@@ -494,23 +522,40 @@ esac
 # Claude Code sets this while the session is already continuing because of a stop
 # hook. Older builds may not send it; the per-prompt guard below covers those.
 active="$(printf '%s' "$payload" | jq -r '.stop_hook_active // false' 2>/dev/null || echo false)"
-[[ "$active" == "true" ]] && exit 0
 
 # The final assistant text of THIS turn. Documented as the field to use — the
 # transcript file is written asynchronously and lags the live conversation.
 message="$(printf '%s' "$payload" | jq -r '.last_assistant_message // empty' 2>/dev/null || true)"
-if [[ "${AI_KB_ACTIONABLE:-}" == 1 ]]; then
+# The ordinary reminder has a once-only guard. Repeating an actionable
+# payload must never skip receipt verification. Allow a content-free hold.
+hold='Delivery withheld pending verification.'
+if [[ "$message" == "$hold" ]] &&
+   printf '%s' "$payload" | jq -e --arg hold "$hold" '.last_assistant_message == $hold' >/dev/null 2>&1; then
+  exit 0
+fi
+file_required=0
+if [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == file ]]; then file_required=1; fi
+if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" ]] ||
+   printf '%s' "$payload" | jq -e '
+     (.last_assistant_message // "") |
+     (test("(^|[\\s:;])(create|assign|delete|update|insert|remove)\\s*\\|"; "i") or
+      test("(^|[\\n:;.!?]|\\bplease\\b)\\s*[-*#> ]*(create|assign|import|add|remove|update)\\b[^\\n]{0,120}\\b(CW001|SP001|EH001|MG0?[1-9]|ColdLion)\\b"; "i") or
+      test("\"operation\"\\s*:\\s*\"(create|assign)\""; "i") or
+      test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|changes?|assignments?|import|upload|export)[^\\n]{0,120}\\.(xlsx|csv|json)\\b"; "i"))
+   ' >/dev/null 2>&1; then
   # Command substitution strips trailing newlines. Supply the JSON string
   # directly to verification, including an empty attachment-only message.
   if ! command -v ai-kb >/dev/null || ! (
     set -o pipefail
     printf '%s' "$payload" | jq -ej 'if (.last_assistant_message | type) == "string" then .last_assistant_message else error("missing text") end' |
-      AI_KB_SESSION="$safe_session" ai-kb verify-stop
+      AI_KB_SESSION="$safe_session" AI_KB_REQUIRE_FILE="$file_required" ai-kb verify-stop
   ) >/dev/null 2>&1; then
-    printf '%s\n' 'No matching verified delivery receipt. Keep the actionable output on hold and check its final bytes and destination.' >&2
+    printf 'No matching verified delivery receipt. Check final bytes and destination with --stop-session %s or return only: %s\n' "$safe_session" "$hold" >&2
     exit 2
   fi
 fi
+(( delivery_only )) && exit 0
+[[ "$active" == "true" ]] && exit 0
 [[ -n "$message" ]] || exit 0
 
 # Closing claims that assert the ball is in nobody's court. Kept in one list so

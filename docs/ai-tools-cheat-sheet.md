@@ -40,6 +40,10 @@ digest or an approved template. When no authority is configured, it fails
 closed with `trusted-delivery-authority-unavailable` and the action must be
 withheld. A local authority pass is cooperative exact-byte preflight only, not
 remote server-side interception.
+To record a successful recheck for Stop, supply the same delivery arguments,
+`--receipt PATH` containing the receipt object and `--stop-session SESSION`.
+Use the session identifier from the completion hook. The recheck can never
+turn an unverified receipt into permission to send.
 Brief defaults to hybrid retrieval; use `--engine direct` to roll back to direct lookup. `--reviewer` always uses direct lookup. Only `ai-kb index --download-model` downloads the offline model.
 For `ai-kb record`, `life` accepts only `"lasting"` and refuses `temporary` or
 `uncertain` items. Unverified business rulings remain `proposed`.

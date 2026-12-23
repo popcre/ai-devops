@@ -61,6 +61,16 @@ class Recover(unittest.TestCase):
                                   create_new=create_new, supersedes=supersedes,
                                   retire_old_file=retirement, payload=body or payload())
 
+    def test_replace_long_registered_slug(self):
+        old = self._record(scope="delivery-omission",
+                           title="Delivery checks when the author skips validation")
+        self.assertGreater(len(old["id"].split(".", 1)[1]), 48)
+        with self.assertRaises(ValueError):
+            self._record(scope="different", title="Wrong scope", supersedes=old["id"])
+        replacement = self._record(scope="delivery-omission", title="Check again",
+                                   supersedes=old["id"], body=payload(statement="Recheck the final bytes."))
+        self.assertEqual(replacement["supersedes"], [old["id"]])
+
     def _new_decision(self, scope, title, statement):
         return self._record(scope=scope, title=title, kind="decision", into=None, create_new=True,
                             body=payload(subject=scope, statement=statement))

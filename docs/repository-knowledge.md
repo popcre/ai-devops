@@ -214,6 +214,27 @@ cooperative exact-byte local preflight against the admin-approved grant list,
 not remote server-side interception or isolation from a hostile process running
 as the same OS user.
 
+The completion hook checks unmarked merchandise-group action rows, selected requests and script output signals as well as explicitly flagged output. It rechecks the signed receipt, current grant and final bytes on retries. This detects omissions on supported events. Only the simulated receiver owns its inbox and prevents release there. Never count ordinary client output as intercepted from a Stop event alone.
+
+Evidence: bin/ai-completion-check-hook
+
+<!-- kb-decision {"id":"ai-devops.delivery-omission-detecting-unmarked-delivery-attempts","kind":"incident","scope":"delivery-omission","authority":"application","date":"2026-12-22","status":"settled","source":"docs/repository-knowledge.md#delivery-preflight","terms":["delivery receipt","author omission","independent receiver"],"bindings":[],"includes":["The completion hook checks unmarked merchandise-group action rows, selected requests and script output signals as well as explicitly flagged output. It rechecks the signed receipt, current grant and final bytes on retries. This detects omissions on supported events. Only the simulated receiver owns its inbox and prevents release there. Never count ordinary client output as intercepted from a Stop event alone."],"excludes":[],"exception_to":[],"supersedes":["ai-devops.delivery-omission-delivery-checks-when-the-author-skips-validation"]} -->
+
+To save evidence for the completion check, pass `--receipt` with the receipt
+object from preflight and `--stop-session` with the session identifier shown
+by the hook. Use the same final message, files, target, checker and operation.
+The working copy must match the current official revision. The Stop callback
+verifies the signed session record, file contents, current grant and expiry
+again. A staff message receipt cannot cover a flagged workbook. Withhold
+unsupported output. The content-free reply `Delivery withheld pending verification.`
+allows the assistant to stop without presenting the material.
+
+The Codex installer registers PostToolUse and Stop separately from startup.
+Registration alone cannot establish trust. Keep the existing prompt command
+unchanged. The delivery-only command does not run the general closeout checks.
+The [receiver exercise](bake-offs/2026-12-22-receiver-guard.md) records the scope
+of prevention and the limits on client coverage.
+
 ## Initial evidence
 
 The [baseline inventory](../evals/bakeoffs/repo-knowledge/inventory.md)
@@ -223,8 +244,9 @@ replay from real client performance. Do not score a run with a reachable
 answer key, unmatched boundary, incomplete turn or missing startup evidence.
 Keep raw traces private and report missed controls separately.
 
-The completion hook checks a delivery receipt only when AI_KB_ACTIONABLE is set to 1. An ordinary unmarked Stop event can pass without a receipt. Count prevention only at a receiver that checks the actual bytes and current destination before release.
+Historical observation before the unmarked delivery checks. Only an explicit
+AI_KB_ACTIONABLE flag triggered verification. See Delivery preflight above.
 
 Evidence: bin/ai-completion-check-hook
 
-<!-- kb-decision {"id":"ai-devops.delivery-omission-delivery-checks-when-the-author-skips-validation","kind":"incident","scope":"delivery-omission","authority":"application","date":"2026-12-22","status":"settled","source":"docs/repository-knowledge.md#initial-evidence","terms":["delivery receipt","author omission","independent receiver"],"bindings":[],"includes":["The completion hook checks a delivery receipt only when AI_KB_ACTIONABLE is set to 1. An ordinary unmarked Stop event can pass without a receipt. Count prevention only at a receiver that checks the actual bytes and current destination before release."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+<!-- kb-decision {"id":"ai-devops.delivery-omission-delivery-checks-when-the-author-skips-validation","kind":"incident","scope":"delivery-omission","authority":"application","date":"2026-12-22","status":"superseded","source":"docs/repository-knowledge.md#initial-evidence","terms":["delivery receipt","author omission","independent receiver"],"bindings":[],"includes":["The completion hook checks a delivery receipt only when AI_KB_ACTIONABLE is set to 1. An ordinary unmarked Stop event can pass without a receipt. Count prevention only at a receiver that checks the actual bytes and current destination before release."],"excludes":[],"exception_to":[],"supersedes":[]} -->
