@@ -277,6 +277,11 @@ Evidence: docs/bake-offs/2026-12-23-receiving-side.md
 
 <!-- kb-decision {"id":"ai-devops.before-tool-delivery-before-tool-delivery-check","kind":"incident","scope":"before-tool-delivery","authority":"application","date":"2026-12-23","status":"settled","source":"docs/repository-knowledge.md#check-before-a-tool-runs","terms":["before-tool check","cooperative-only route","shared folder write"],"bindings":[],"includes":["The before-tool delivery check stops forbidden merchandise group content only when a client hands it to a connector or a file tool. A script that writes or sends by itself never reaches it, so those routes stay cooperative-only."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+For Claude, the same installer registers `--display` on `MessageDisplay`. It hides a
+reply until it is complete, judges it with the same rule, and shows the exact text or a
+notice. An action needs the receipt that the Stop check asks for. It fails open and does
+not cover the desktop app; see the [record](bake-offs/2026-12-23-claude-chat-text.md).
+
 `tools/repo_knowledge/receiver.py` is the two-step receiver command for trials. Its
 header is the usage, and the record above says what it proves. It writes only to the
 inbox folder it is given.
