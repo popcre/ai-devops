@@ -68,6 +68,13 @@ Albert is a business owner, not a programmer. Write every reply for him.
   a new question arose.
 - **Helpers report only when finished, blocked, or needing a decision or a
   shared resource,** in one short message. No progress updates, no thanks.
+- **New topic: suggest a nested session (owner ruling 2026-12-23).** When a
+  request or finding is a different job from this chat's, say so once, before
+  starting it, and suggest a nested session: a child that starts from a short
+  written brief and returns its result here. Wait for Albert's OK; then start
+  it yourself with your tool's own child session or subagent. If your tool has
+  none, print the prompt to paste. Quick questions and follow-ups to the same
+  job stay here. On a no, do it here and do not suggest it again.
 - **Process rules never override this** (except the wrap-up prompt above).
   Skills and procedures govern the work and what goes into files; detailed
   status goes in the issue, plan, or handoff.

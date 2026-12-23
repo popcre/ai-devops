@@ -801,3 +801,19 @@ its job and what happens when it finishes. `Another session —` is retired.
 A Still open line about another chat says whether Albert must start it or it is already running; "Another session" is never used.
 
 Evidence: docs/owner-rulings.md
+
+## 2026-12-23 — New topic: suggest a nested session, then wait
+
+Verbatim (Albert Hazan, 2026-12-23): "i think it's better if the agent notices
+that it's a different topic and suggests a nested session (to keep it connected
+to the original that needs it's answer/result) rather than a separate/detached
+session." Asked whether the AI should start it itself or ask first: "suggests it
+and wait for my OK".
+
+Current rule: the agent notices a different job, suggests a nested session once,
+and starts it only after Albert agrees. The result returns to the original chat.
+Applies to every coding tool; a tool with no child session prints the prompt.
+
+An agent that notices a different job suggests a nested session and waits for Albert's OK before starting it.
+
+Evidence: docs/owner-rulings.md
