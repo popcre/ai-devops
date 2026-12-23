@@ -49,9 +49,10 @@ Anything new becomes a task in the handoff, never work.
 3. Build a working table (scratch file under `$TMPDIR`, not chat):
    session id, title, state (working / idle / waiting on user / stopped /
    cloud), branch, worktree, PR, issue.
-4. If `tidy-nested` ran earlier, read its ledger: those archived subsessions are
-   already closed. Do not reopen them; carry their handoff URLs and leftovers
-   into steps 4 and 5.
+4. Read any tidy ledger on the coordinator's issue or in its scratch folder
+   (`tidy-ledger.md`). Skip only confirmed archives. Keep open or unverified
+   sessions in the inventory even if named `closed.`. Carry every entry's
+   handoff links and leftovers into steps 4 and 5.
 5. Cloud sessions never report back. Inspect their pushed branch/PR on GitHub
    directly; if nothing is visible, record the task as "state unknown — cloud
    session <link>" and carry it forward as open.

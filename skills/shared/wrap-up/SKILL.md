@@ -143,7 +143,11 @@ confirms that execution is still needed; no unattended timer renews an idle chat
    notes — owner ruling 2026-12-21). When no credential, token, or connection string appeared in the
    session, report "secrets: n/a — none appeared" without running the skill.
 4. **Handoff-safe state** — every touched repo: no mystery untracked files,
-   no half-done merges. If work is unfinished, write **ONE NEW file of your own**:
+   no half-done merges. Check the coordinator's issue for a `tidy-nested`
+   ledger or, with no issue, read any `tidy-ledger.md` in its scratch folder.
+   Count unresolved leftovers from every entry as unfinished work. Include
+   each entry's result, status, handoff link if present and remaining work
+   in any handoff you write. If work is unfinished, write **ONE NEW file of your own**:
    `HANDOFF.d/<UTC>-<machine>-<agent>-<slug>.md` (e.g.
    `HANDOFF.d/2026-07-29T2140Z-t16-claude-supabase-mcp-scoping.md`) to the full
    `handoff-standard.md` — all 9 sections — and CHECK IT AGAINST ITS CHECKLIST. A
