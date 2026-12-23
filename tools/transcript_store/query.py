@@ -267,4 +267,7 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    # Redirected output on Windows defaults to a legacy code page that cannot encode transcript text.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     sys.exit(main())
