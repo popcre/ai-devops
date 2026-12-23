@@ -582,8 +582,8 @@ if [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == file ]] ||
 if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" == 1 ]] ||
    printf '%s' "$payload" | jq -e '
      (.last_assistant_message // "") |
-     (test("(^|[\\s:;])(create|assign|delete|update|insert|remove)\\s*\\|"; "i") or
-      test("(^|[\\n:;.!?]|\\bplease\\b)\\s*[-*#> ]*(create|assign|import|add|remove|update)\\b[^\\n]{0,120}\\b(CW001|SP001|EH001|MG0?[1-9]|ColdLion)\\b"; "i") or
+     (test("(^|[\\s:;\"\u0027`(\\[{])(create|assign|delete|update|insert|remove)\\s*\\|"; "i") or
+      test("(^|[\\n:;.!?]|\\bplease\\b)\\s*[-*#>\"\u0027` ]*(create|assign|import|add|remove|update)\\b[^\\n]{0,120}\\b(CW001|SP001|EH001|MG0?[1-9]|ColdLion)\\b"; "i") or
       test("\"operation\"\\s*:\\s*\"(create|assign)\""; "i") or
       test("\\[\\s*\"(create|assign|delete|update|insert|remove)\"\\s*,"; "i"))
    ' >/dev/null 2>&1; then

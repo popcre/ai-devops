@@ -176,6 +176,8 @@ delivery_turn() {
     '{hook_event_name:"Stop",session_id:"kb2",stop_hook_active:$again,last_assistant_message:$text}'
 }
 check "delivery: ordinary unmarked request cannot pass" 'delivery_event "$(delivery_turn "Please create Sample under SP001 tabletop J." false)"; [ $? = 2 ]'
+check "delivery: a quoted row is still an action row" 'delivery_event "$(delivery_turn "{\"row\":\"create|SP001|tabletop\"}" true)"; [ $? = 2 ]'
+check "delivery: a quoted request is still an action" 'delivery_event "$(delivery_turn "{\"note\":\"create SP001 tabletop\"}" true)"; [ $? = 2 ]'
 check "delivery: repeated stop still checks rows" 'delivery_event "$(delivery_turn "create|SP001|tabletop" true)"; [ $? = 2 ]'
 row='[["create", "SP001", "MG01-J", "tabletop child"]]'
 check "delivery: JSON import rows require verification" 'delivery_event "$(delivery_turn "$row" false)"; [ $? = 2 ]'

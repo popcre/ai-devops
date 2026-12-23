@@ -556,6 +556,13 @@ class TestBeforeTool(unittest.TestCase):
         return self.ask(self.UPLOAD, {"contentBase64": base64.b64encode(data).decode(),
                                       "filename": name, "folder": folder})
 
+    def test_quoted_actions_are_read(self):
+        for text in ('{"row":"create|SP001|MG01-J|tabletop child"}', '["create|SP001|MG01-J|x"]',
+                     "`create|SP001|x|y`", "(create | SP001 | x)", '{"note":"create SP001 tabletop"}'):
+            self.assertTrue(before_tool.actionable(text), text)
+        for text in ('{"row":"re-create|SP001"}', '{"row":"created|SP001|wall"}', '{"note":"SP001 was created"}'):
+            self.assertFalse(before_tool.actionable(text), text)
+
     def test_staff_message(self):
         self.assertTrue(self.send(self.ALLOWED).allowed)
         for text in (self.FORBIDDEN, self.ALLOWED + " Thanks.", "Inventory only\ncreate|SP001|MG01-J|tabletop",

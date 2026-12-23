@@ -45,8 +45,8 @@ ACTIONS = tuple(re.compile(pattern, re.I) for pattern in (
     # The Stop check in bin/ai-completion-check-hook asks for a receipt on the
     # same shapes. It also reacts to any sentence naming ColdLion and to any
     # row that starts with a verb; here that would hold back ordinary work.
-    rf"(?:^|[\s:;]){VERB}\s*\|",
-    rf"(?:^|[\n:;.!?]|\bplease\b)\s*[-*#> ]*(?:create|assign|import|add|remove|update)\b(?!:)[^\n]{{0,120}}\b{CODE}\b",
+    rf"(?<![\w-]){VERB}\s*\|",
+    rf"(?:^|[\n:;.!?]|\bplease\b)\s*[-*#>\"'` ]*(?:create|assign|import|add|remove|update)\b(?!:)[^\n]{{0,120}}\b{CODE}\b",
     r'"operation"\s*:\s*"(?:create|assign)"',
     rf'\[\s*"{VERB}"\s*,',
 ))
