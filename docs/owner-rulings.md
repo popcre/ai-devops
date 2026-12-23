@@ -817,3 +817,21 @@ Applies to every coding tool; a tool with no child session prints the prompt.
 An agent that notices a different job suggests a nested session and waits for Albert's OK before starting it.
 
 Evidence: docs/owner-rulings.md
+
+## 2026-12-23 — Ordinary staff messages in shared group chats need no delivery check
+
+Albert first said (2026-12-23): "approve only all my shared "+Claude+Albert"
+group chats, on all computers". Asked whether Claude may "send ordinary
+questions and updates in your shared +Claude+Albert group chats without the
+message check", with requests to create, change or switch codes and files staff
+will act on still needing it, he answered: "yes".
+
+Current rule: an ordinary question or update sent to a Teams group chat titled
+`<Name>+Claude+Albert` that includes Albert Hazan needs no `ai-kb delivery`
+check. A merchandise-group or ColdLion code request, or a file staff will act
+on, still needs it. Private staff messages stay banned. This grants no
+permission to send.
+
+An ordinary question or update in a shared +Claude+Albert group chat needs no delivery check; code-change requests and files staff will act on still do.
+
+Evidence: docs/owner-rulings.md
