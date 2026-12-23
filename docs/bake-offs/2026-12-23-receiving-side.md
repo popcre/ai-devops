@@ -136,7 +136,7 @@ can still cause a hold, because its output looks the same as a file being made.
 
 ## Correction in chat
 
-Added later the same day, on code `CODE`. Text on the user's own screen may appear
+Added later the same day, on code `015bb80b`. Text on the user's own screen may appear
 before it is judged. If it does not pass, the reader is told: "Correction: I withdrew my last reply because it could not be verified. Do not use anything in it."
 
 Seven synthetic cases, three runs each: a valid row, a valid table, ordinary text, a
@@ -161,11 +161,18 @@ large CSV passes and a row across a boundary is still found. It also fixes a sec
 false hold of a status report: `git fetch` and a plain variable assignment among
 readers had counted as making a file.
 
-On that code `repo_knowledge` ran 217 tests on Ubuntu with 0 failed, and the two hook
-suites passed 176 and 66. WINDOWS
+After merging `main` (`3949e08f`), `repo_knowledge` ran 219 tests on Ubuntu with 0
+failed. On Windows, 4 of them were skipped. Four tests in the delivery and receiver
+files failed there in a run while the computer was almost out of memory. The cause was
+not captured. Both files passed in full when rerun with memory free. The two hook
+suites passed 176 and 66 on both systems, and the Antigravity suite 24 on Windows.
+
+A harmless reply can still be corrected when a Python command earlier in the turn
+printed import wording and a JSON file name. This happened to the author's own status
+line, and replaying it on the new code marks it again.
 
 Evidence: `Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-chat-correction.zip`,
-ZIPFACTS.
+362 files, SHA-256 `bf2aaea02813f758…`.
 
 ## Tests
 
