@@ -50,3 +50,23 @@ check_provider_registry > "$TMP/provider-registry.out"
 grep -q 'second opinion glm ready' "$TMP/provider-registry.out" || { echo 'FAIL: ready second opinion not reported'; exit 1; }
 grep -q 'second opinion muse not ready' "$TMP/provider-registry.out" || { echo 'FAIL: unavailable second opinion not warned'; exit 1; }
 echo 'PASS: doctor proves source/schema/manifest and covers Node, memory, schedule, and the advisory second-opinion tools'
+
+# Managed Codex hook copies: matching, drifted, missing, unregistered and absent.
+managed="$TMP/codex"; mkdir -p "$managed"
+fail() { echo "FAIL: $1"; exit 1; }
+[ -z "$(check_managed_codex_hooks "$managed" "$ROOT")" ] || fail 'a computer without managed hooks was reported'
+printf '%s\n' "command = 'bash \"/etc/codex/knowledge-hook\"'" \
+  "command = \"& 'C:\\\\ProgramData\\\\OpenAI\\\\Codex\\\\delivery-hook' --delivery-only\"" > "$managed/requirements.toml"
+cp "$ROOT/bin/ai-knowledge-hook" "$managed/knowledge-hook"
+cp "$ROOT/bin/ai-completion-check-hook" "$managed/delivery-hook"
+FAILED=0
+out="$(check_managed_codex_hooks "$managed" "$ROOT")"
+[ "$(grep -c 'matches the release' <<<"$out")" -eq 2 ] || fail 'matching managed copies were not accepted'
+! grep -q WARN <<<"$out" || fail 'matching managed copies raised a warning'
+printf '# older\n' >> "$managed/knowledge-hook"; rm "$managed/delivery-hook"
+out="$(check_managed_codex_hooks "$managed" "$ROOT")"
+grep -q 'WARN.*knowledge-hook differs from the release' <<<"$out" || fail 'a drifted managed copy was not reported'
+grep -q 'WARN.*delivery-hook is registered but missing' <<<"$out" || fail 'a missing managed copy was not reported'
+[ "$FAILED" -eq 0 ] || fail 'a managed copy warning failed doctor'
+printf '[hooks]\n' > "$managed/requirements.toml"
+[ -z "$(check_managed_codex_hooks "$managed" "$ROOT")" ] || fail 'an unregistered copy was reported'
