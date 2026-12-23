@@ -623,12 +623,40 @@ class TestBeforeTool(unittest.TestCase):
     def test_file_named_by_path_and_by_reference(self):
         path = self.root / "request.xlsx"
         path.write_bytes(workbook([("hidden", [FORBIDDEN])]))
-        for value in (str(path), f"sha256:{delivery.digest(path.read_bytes())}:{path.as_posix()}"):
+        self.assertFalse(self.ask(self.UPLOAD, {"attachments": [{"file": path.name}]}).allowed)
+        for value in (path.name, str(path), f"sha256:{delivery.digest(path.read_bytes())}:{path.as_posix()}"):
             given = {"file": value, "destination_path": "/Requests/request.xlsx"}
             self.assertFalse(self.ask(self.UPLOAD, given).allowed)
         # The named file no longer holds the bytes the reference promised.
         given = {"contentBase64": f"sha256:{'0' * 64}:{path.as_posix()}", "filename": "request.xlsx"}
         self.assertEqual(self.ask(self.UPLOAD, given).reason, "unreadable-workbook")
+        path.write_bytes(self.book)
+        self.assertTrue(self.ask(self.UPLOAD, {"file": path.name, "filename": path.name,
+                                               "folder": "folder-1"}).allowed)
+
+    def test_oversize_csv(self):
+        path = self.root / "large.csv"
+        with path.open("wb") as stream:
+            stream.seek(delivery.MAX_BYTES)
+            stream.write(self.csv("SP001"))
+        self.assertEqual(self.ask(self.UPLOAD, {"file_path": str(path)}).reason, "unreadable-workbook")
+
+    def test_structured_import(self):
+        for operation, allowed in (("create", False), ("assign", False), ("listed", True)):
+            row = {"operation": operation, "division": "SP001"}
+            self.assertEqual(self.ask("mcp__sheet__import_rows", {"rows": [row]}).allowed, allowed)
+
+    def test_patch_uses_unchanged_subject(self):
+        path = self.shared / "notes.csv"
+        path.write_text("division,action,name\nother,listed,child\nother,XX,child\n", encoding="utf-8")
+        for verb, allowed in (("create", False), ("listed", True)):
+            command = (f"*** Begin Patch\n*** Update File: {path.as_posix()}\n@@\n"
+                       f"-other,XX,child\n+other,{verb},child\n*** End Patch")
+            self.assertEqual(self.ask("apply_patch", {"command": command}).allowed, allowed)
+        command = (f"*** Begin Patch\n*** Update File: {path.as_posix()}\n@@\n"
+                   "-division,action,name\n+label,action,name\n@@\n"
+                   "-other,XX,child\n+other,create,child\n*** End Patch")
+        self.assertTrue(self.ask("apply_patch", {"command": command}).allowed)
 
     def test_antigravity_calls(self):
         def ask(name, args):

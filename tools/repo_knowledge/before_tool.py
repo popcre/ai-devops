@@ -25,6 +25,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from tools.repo_knowledge import delivery
+from tools.repo_knowledge.boundary import Uninspectable
 
 
 MAX_EVENT = 32 * 1024 * 1024
@@ -140,7 +141,7 @@ def office_text(data: bytes) -> str:
 def holds_action(data: bytes, name: str = "") -> bool:
     suffix = Path(name.replace("\\", "/")).suffix.lower()
     if len(data) > delivery.MAX_BYTES:
-        if suffix in WORKBOOKS:
+        if suffix in WORKBOOKS or suffix == ".csv":
             raise Unreadable
         return False
     if suffix in OFFICE or data.startswith(b"PK\x03\x04"):
@@ -158,7 +159,10 @@ def holds_action(data: bytes, name: str = "") -> bool:
 
 def leaves(value):
     if isinstance(value, dict):
-        for key, item in value.items():
+        # Keep named cells together for the JSON action checks.
+        if any(isinstance(item, str) and ROW_VERB.fullmatch(item) for item in value.values()):
+            yield json.dumps(value, ensure_ascii=False)
+        for item in value.values():
             yield from leaves(item)
     elif isinstance(value, list):
         # Sheet connectors pass rows as lists of cells.
@@ -170,15 +174,19 @@ def leaves(value):
         yield value
 
 
-def file_bytes(value: str) -> tuple[bytes, str] | None:
+def file_bytes(value: str, cwd: str = "") -> tuple[bytes, str] | None:
     """Content named by path, by the desktop app's file reference, or inline as base64."""
     match = FILE_REFERENCE.fullmatch(value)
-    path = Path(match[2] if match else value) if match or len(value) < 1024 else None
-    if path is not None and "\n" not in value and path.is_absolute() and path.is_file():
-        data = delivery.read_file(path)[0]
-        if match and delivery.digest(data) != match[1]:
-            raise Unreadable
-        return data, path.name
+    path = native(match[2] if match else value, cwd) if match or len(value) < 4096 else None
+    if path is not None and "\n" not in value and path.is_absolute() and all(len(p) <= 255 for p in path.parts):
+        try:
+            if path.is_file():
+                data = delivery.read_file(path)[0]
+                if match and delivery.digest(data) != match[1]:
+                    raise Unreadable
+                return data, path.name
+        except (OSError, Uninspectable) as error:
+            raise Unreadable from error
     if match:
         raise Unreadable
     value = re.sub(r"^data:[^,]{0,200};base64,", "", value)
@@ -188,6 +196,20 @@ def file_bytes(value: str) -> tuple[bytes, str] | None:
         except binascii.Error:
             return None
     return None
+
+
+def attachments(value, cwd: str):
+    """Inspect file fields both at the top level and inside attachment lists."""
+    if isinstance(value, dict):
+        names = " ".join(value[k] for k in NAME_KEYS if isinstance(value.get(k), str))
+        for key, item in value.items():
+            if key in FILE_KEYS and isinstance(item, str) and (inner := file_bytes(item, cwd)):
+                yield inner[0], inner[1] or names
+            elif isinstance(item, (dict, list)):
+                yield from attachments(item, cwd)
+    elif isinstance(value, list):
+        for item in value:
+            yield from attachments(item, cwd)
 
 
 def shared_location(path: Path) -> bool:
@@ -218,7 +240,7 @@ def native(name: str, cwd: str) -> Path:
 
 
 def patched_files(patch: str):
-    """Yield (path, new path, new text, whether that is the whole file) for each patched file."""
+    """Keep old lines and context so updates can be checked in place."""
     name, lines, moved, added = None, [], None, False
     for line in patch.splitlines() + ["*** End Patch"]:
         header = re.match(r"\*\*\* (?:(Add File|Update File|Delete File|Move to): (.+)|End Patch)", line)
@@ -226,21 +248,56 @@ def patched_files(patch: str):
             moved = header[2].strip()
         elif header:
             if name is not None:
-                yield name, moved, "".join(line + "\n" for line in lines), added
-            name, lines, moved, added = (header[2] or "").strip() or None, [], None, header[1] == "Add File"
-        elif line[:1] in {"+", " "}:
-            lines.append(line[1:])
+                yield name, moved, lines, added
+            name = header[2].strip() if header[1] in {"Add File", "Update File"} else None
+            lines, moved, added = [], None, header[1] == "Add File"
+        elif line.startswith(("+", "-", " ", "@@")):
+            lines.append(line)
+
+
+def patched_text(source: Path, lines: list[str]) -> str:
+    """Apply unambiguous hunks in order. Withhold updates we cannot reconstruct."""
+    try:
+        original = source.read_text("utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as error:
+        raise Unreadable from error
+    result, old, new = [], [], []
+    start = 0
+    for line in [*lines, "@@"]:
+        if line.startswith("@@"):
+            if not old and not new:
+                continue
+            if old:
+                matches = (i for i in range(start, len(original))
+                           if original[i] == old[0] and original[i:i + len(old)] == old)
+                index = next(matches, None)
+                if index is None or next(matches, None) is not None:
+                    raise Unreadable
+            else:
+                index = len(original)
+            result.extend(original[start:index])
+            result.extend(new)
+            start = index + len(old)
+            old, new = [], []
+        else:
+            if line[0] != "+":
+                old.append(line[1:])
+            if line[0] != "-":
+                new.append(line[1:])
+    return "\n".join(result + original[start:])
 
 
 def written_files(tool: str, given: dict, cwd: str):
     """Yield (path, final bytes, whole) for every file this call writes."""
     if tool == "apply_patch":
         patch = given.get("command") or given.get("input") or given.get("patch") or ""
-        for name, moved, text, added in patched_files(patch):
-            if moved:
-                source = native(name, cwd)
-                text += "\n" + (source.read_text("utf-8", "replace") if source.is_file() else "")
-            yield native(moved or name, cwd), text.encode(), added and not moved
+        for name, moved, lines, added in patched_files(patch):
+            path = native(moved or name, cwd)
+            if not shared_location(path):
+                continue
+            text = ("".join(line[1:] + "\n" for line in lines if line.startswith("+"))
+                    if added else patched_text(native(name, cwd), lines))
+            yield path, text.encode(), added and not moved
         return
     path = native(given.get("file_path") or given.get("notebook_path") or "", cwd)
     if tool == "Write":
@@ -267,11 +324,11 @@ def destination(given: dict, used: set[str]) -> str:
     return text if len(text) <= 256 else "sha256:" + delivery.digest(text.encode())
 
 
-def connector_payload(given: dict) -> tuple[str, str, delivery.Payload]:
+def connector_payload(given: dict, cwd: str) -> tuple[str, str, delivery.Payload]:
     name = next((given[key] for key in NAME_KEYS if isinstance(given.get(key), str)), "")
     name = re.split(r"[\\/]", name)[-1]
     for key in FILE_KEYS:
-        if isinstance(given.get(key), str) and (found := file_bytes(given[key])):
+        if isinstance(given.get(key), str) and (found := file_bytes(given[key], cwd)):
             return ("workbook", destination(given, {key}),
                     delivery.Payload(b"", (delivery.Attachment(name or found[1], found[0]),)))
     used = {key for key in given if key in CONTENT_KEYS}
@@ -327,9 +384,10 @@ def check(event: dict, guard: delivery.DeliveryGuard | None) -> delivery.Decisio
     if not isinstance(tool, str) or not isinstance(given, dict):
         return delivery.deny("unreadable-event")
     allowed = delivery.Decision(True, "no-action-content")
+    cwd = event.get("cwd") or os.getcwd()
     try:
         if tool in FILE_TOOLS:
-            for path, data, whole in written_files(tool, given, event.get("cwd") or os.getcwd()):
+            for path, data, whole in written_files(tool, given, cwd):
                 if not shared_location(path) or not holds_action(data, path.name):
                     continue
                 if not whole:
@@ -344,10 +402,8 @@ def check(event: dict, guard: delivery.DeliveryGuard | None) -> delivery.Decisio
         if not tool.startswith("mcp__") or LOCAL_SERVER.fullmatch(server) or not OUTBOUND.search(action):
             return allowed
         found = False
-        names = " ".join(given[key] for key in NAME_KEYS if isinstance(given.get(key), str))
-        for key in FILE_KEYS:
-            if isinstance(given.get(key), str) and (inner := file_bytes(given[key])):
-                found = holds_action(inner[0], inner[1] or names) or found
+        for data, name in attachments(given, cwd):
+            found = holds_action(data, name) or found
         for leaf in leaves(given):
             found = found or actionable(leaf)
             if len(leaf) >= 24 and (inner := file_bytes(leaf)):
@@ -355,7 +411,7 @@ def check(event: dict, guard: delivery.DeliveryGuard | None) -> delivery.Decisio
         # A long table can split its subject and its rows across separate values.
         if not found and not actionable("\n".join(leaves(given))):
             return allowed
-        return approved(guard, tool, *connector_payload(given))
+        return approved(guard, tool, *connector_payload(given, cwd))
     except Unreadable:
         return delivery.deny("unreadable-workbook")
 
