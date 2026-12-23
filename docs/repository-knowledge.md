@@ -98,7 +98,7 @@ For [managed Codex hooks](https://learn.chatgpt.com/docs/hooks), use the system
 `requirements.toml` in `/etc/codex` or `%ProgramData%\OpenAI\Codex`. Preserve
 existing policies and leave the user command unchanged. Put an administrator-owned
 copy of the release's `bin/ai-knowledge-hook` beside that file as `knowledge-hook`.
-Compare the files on every upgrade. Set the platform's managed directory to that
+`ai-devops doctor` warns when a registered copy is missing or differs from the release. Set the platform's managed directory to that
 folder and add a single `UserPromptSubmit` command running the copy with Bash
 and a 45-second timeout. Leave other hook sources enabled. Check for duplicate
 execution if the user later trusts the original. To undo, remove only this
