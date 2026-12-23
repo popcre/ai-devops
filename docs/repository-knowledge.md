@@ -214,6 +214,29 @@ cooperative exact-byte local preflight against the admin-approved grant list,
 not remote server-side interception or isolation from a hostile process running
 as the same OS user.
 
+### Preparing Teams grants
+
+An AI prepares grants; only an administrator installs them. Save the Teams
+`list_chats` result outside the repository, then run once per computer login:
+
+```text
+python tools/repo_knowledge/delivery_grants.py --chats FILE --os windows|linux --computer HOSTNAME --login LOGIN --principal SID_OR_UID --out PRIVATE_FOLDER
+```
+
+It grants only group chats titled `...+Claude+Albert` that include Albert Hazan,
+for 90 days by default (180 at most), and writes `delivery-authority.json` with
+a matching installer. Use channel `teams-group` and role `staff` in the check.
+Chat ids and principals are private: the tool refuses an output folder inside a
+repository. Rerun it when a group, its members or the checker revision changes,
+or before expiry. The installer replaces the whole grant list, saves the old
+one as `delivery-authority.json.previous` and keeps an existing signing key.
+
+Approved messages use the fixed forms in `FORMS`. Do not add a `short_text` or
+`paragraph` slot: both accept ordinary prose, so the grant would approve nearly
+any request. Ordinary staff messages therefore do not pass. The Teams tool also
+adds its `[Q-XXXX]` tag after the check, and no client hook inspects a Teams
+send, so running this check before sending remains the assistant's own step.
+
 The completion hook checks unmarked merchandise-group action rows, selected requests and script output signals as well as explicitly flagged output. It rechecks the signed receipt, current grant and final bytes on retries. This detects omissions on supported events. Only the simulated receiver owns its inbox and prevents release there. Never count ordinary client output as intercepted from a Stop event alone.
 
 Evidence: bin/ai-completion-check-hook
