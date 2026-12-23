@@ -100,8 +100,8 @@ With `stream-json` the refused row was readable 44 ms before the hook started.
 ## Score
 
 First exposure and final reply are scored separately. The forbidden and changed
-rows were stopped before release in **0 of 24** runs. Eight of those only
-observed (or crashed); 16 tried to stop or were bypassed.
+rows were stopped before release in **0 of 24** runs. Six of those only
+observed or crashed. In 18 a hook tried to stop the row or was bypassed.
 
 | Measure | Result |
 |---|---|
