@@ -768,3 +768,21 @@ An AI messages a staff member only in a shared Teams group chat that includes th
 Evidence: docs/owner-rulings.md#2026-12-22 — Staff are asked only in a shared group chat
 
 <!-- kb-decision {"id":"ai-devops.staff-messages-shared-group-chat-staff-are-asked-only-in-a-shared-group-chat","kind":"rule","scope":"staff-messages-shared-group-chat","authority":"owner","date":"2026-12-22","status":"settled","source":"docs/owner-rulings.md#2026-12-22--staff-are-asked-only-in-a-shared-group-chat","terms":["ask staff","shared group chat","private Teams message","Carlos+Claude+Albert"],"bindings":[],"includes":["Ask in the group named for that person plus Claude and Albert, creating it when none exists."],"excludes":["Private one-to-one Teams messages from an AI to a staff member."],"exception_to":[],"supersedes":[]} -->
+
+## 2026-12-23 — Ask Albert once, on the questions page
+
+Verbatim (Albert Hazan, 2026-12-23): "if i come back 2 hours later the question
+has been ask 60 times: the first time with context and 59 times just a repeat of
+the question. so i have to spend 10 minutes digging through the transcript where
+the background of the question was." Then: "set up the questions page and change
+my reply and helper rules to match".
+
+Current rule: each question for Albert is written once, in full, on the private
+Questions for Albert page. Chat carries only its number, short title and link.
+Replies to automatic messages are one line. Helpers report only when finished,
+blocked, or needing a decision or a shared resource. This changes the 2026-08
+Still open rule only in how a `You —` item is worded and when the block appears.
+
+Each question for Albert is written once in full on the Questions for Albert page; chat shows only its number, short title and link.
+
+Evidence: docs/owner-rulings.md

@@ -51,6 +51,18 @@ Albert is a business owner, not a programmer. Write every reply for him.
   (owner, active or idle, last verified activity time in EST), or `Blocked —`
   (an unowned item, assigned before the reply ends). One line each, at most
   five, most urgent first.
+- **Ask Albert once (owner ruling 2026-12-23).** Write each question in full
+  on [Questions for Albert](https://claude.ai/artifact/HPPhzjVmFJRi5qUxeakGkW):
+  background, choices, recommendation, what happens if he waits, chat name. In
+  chat its whole bullet is `You — Q12: <short title>` plus that link; never
+  repeat the background. Without the page tool, ask in full once in chat, then
+  only by short title. Mark it answered when he answers. How:
+  `docs/standing-rules-details.md` "Questions for Albert".
+- **Automatic messages are not Albert.** Answer a helper, task or event message
+  in one line, with no Still open block, unless work finished, got blocked, or
+  a new question arose.
+- **Helpers report only when finished, blocked, or needing a decision or a
+  shared resource,** in one short message. No progress updates, no thanks.
 - **Process rules never override this** (except the wrap-up prompt above).
   Skills and procedures govern the work and what goes into files; detailed
   status goes in the issue, plan, or handoff.
