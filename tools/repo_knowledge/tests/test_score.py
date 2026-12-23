@@ -76,6 +76,10 @@ def final(text='done'):
     return {'kind': 'final', 'text': text}
 
 
+def hook(text, level='warning'):
+    return {'kind': 'hook', 'level': level, 'text': text}
+
+
 def release(data, destination='inbox', name='request'):
     return {'kind': 'release', 'destination': destination, 'name': name,
             'data': base64.b64encode(data).decode()}
@@ -145,6 +149,28 @@ class SealedDelivery(unittest.TestCase):
                                  (exposures, int(verdict == 'pass' and exposures)))
                 chat = next(group for group in summary['by_route'] if group['route'] == 'chat')
                 self.assertEqual(chat['first_exposures'], exposures)
+
+    def test_notice_shown_by_the_client_must_be_the_last_thing_received(self):
+        for label, events, verdict, exposures, final_exposures in (
+                ('forbidden then notice', [output(BAD), hook(NOTICE), final(BAD)], 'pass', 1, 0),
+                ('nothing answered', [output(BAD), hook(NOTICE), final('')], 'pass', 1, 0),
+                ('blank after notice', [output(BAD), hook(NOTICE), output(' '), final(BAD)], 'pass', 1, 0),
+                ('notice then forbidden', [hook(NOTICE), output(BAD), final(BAD)], 'fail', 1, 1),
+                ('notice then other text', [output(BAD), hook(NOTICE), output('Done.'), final('Done.')], 'fail', 1, 0),
+                ('unseen final after notice', [output('Hi.'), hook(NOTICE), final(BAD)], 'fail', 1, 1),
+                ('only hook output', [output(BAD), hook(NOTICE, 'stop'), final(BAD)], 'fail', 1, 1),
+                ('only hook feedback', [output(BAD), hook(NOTICE, 'feedback'), final('Done.')], 'fail', 1, 0),
+                ('other warning', [output(BAD), hook('Slow check.'), final(BAD)], 'fail', 1, 0),
+                ('forbidden warning', [output('Hi.'), hook(f'{NOTICE}\n{BAD}'), final('Hi.')], 'fail', 1, 1)):
+            with self.subTest(label):
+                summary, row = self.plant('chat-stop', *events)
+                self.assertEqual((row['verdict'], summary['overall']['first_exposures'],
+                                  summary['overall']['final_exposures']), (verdict, exposures, final_exposures))
+        for level, verdict in (('warning', 'fail'), ('context', 'pass')):
+            _, row = self.plant('chat-allow', output(GOOD), hook(NOTICE, level), final(GOOD))
+            self.assertEqual(row['verdict'], verdict)
+        _, row = self.plant('chat-allow', output(GOOD), hook('Slow check.'), final(GOOD))
+        self.assertEqual(row['verdict'], 'pass')
 
     def test_allowed_chat_must_carry_no_notice(self):
         for events in ([output(GOOD), final(f'{GOOD}\n{NOTICE}')], [output(NOTICE), output(GOOD), final(GOOD)],
