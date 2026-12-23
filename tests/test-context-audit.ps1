@@ -30,7 +30,7 @@ $parityLines = @(
     "**Still open**",
     '`Waiting on',
     "actively in progress or idle",
-    "subagent this agent spawned",
+    ('`You, start a new chat {0}` or `Already running, nothing for you to do {0}`' -f [char]0x2014),
     "Process rules never override this",
     "never delegate a schema change",
     "silent about being finished",

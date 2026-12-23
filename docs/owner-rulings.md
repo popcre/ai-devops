@@ -786,3 +786,18 @@ Still open rule only in how a `You —` item is worded and when the block appear
 Each question for Albert is written once in full on the Questions for Albert page; chat shows only its number, short title and link.
 
 Evidence: docs/owner-rulings.md
+
+## 2026-12-23 — Say who acts, never "another session"
+
+Verbatim (Albert Hazan, 2026-12-23): "those same rules something say "another
+session..." without saying if it wants me to start that other session or if it
+started it and is waiting. that needs to be way more explicit."
+
+Current rule: a Still open line about other work says either
+`You, start a new chat —`, with the prompt to paste, or
+`Already running, nothing for you to do —`, with the linked chat, who started it,
+its job and what happens when it finishes. `Another session —` is retired.
+
+A Still open line about another chat says whether Albert must start it or it is already running; "Another session" is never used.
+
+Evidence: docs/owner-rulings.md

@@ -126,7 +126,7 @@ PARITY_RULES = {
     "pending work in one Still open block": r"\*\*Still open\*\*",
     "every pending bullet names its holder": r"`Waiting on",
     "waiting-on names owner and active status": r"actively in progress or idle|active or idle",
-    "another session names its kind": r"subagent this agent spawned|say which kind: a subagent",
+    "another session says who acts": r"`You, start a new chat —`[\s\S]*`Already\s+running, nothing for you to\s+do —`",
     "process rules never override replies": r"Process rules never override this",
     "never delegate a decision": r"never delegate a schema change|Never delegate a decision",
     "finished reply says it is finished": r"silent about being finished|never make Albert ask",

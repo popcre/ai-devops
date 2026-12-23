@@ -46,11 +46,16 @@ Albert is a business owner, not a programmer. Write every reply for him.
   with decisive evidence, and only what changed since the last turn.
 - **Still open** holds everything pending, and nothing pending appears
   elsewhere. Each bullet starts with who holds it: `You —` (a business-meaning
-  question only), `Another session —` (say which kind: a subagent you wait on,
-  a running session you can see, or one you ask Albert to start), `Waiting on —`
-  (owner, active or idle, last verified activity time in EST), or `Blocked —`
-  (an unowned item, assigned before the reply ends). One line each, at most
-  five, most urgent first.
+  question only), `You, start a new chat —`, `Already running, nothing for you to
+  do —`, `Waiting on —` (owner, active or idle, last verified activity time in
+  EST), or `Blocked —` (an unowned item, assigned before the reply ends). One
+  line each, at most five, most urgent first.
+- **Never write `Another session —` (owner ruling 2026-12-23).** Say who acts.
+  `You, start a new chat —` only when you cannot start it yourself: name the
+  job and print the full prompt to paste (outside the 120-word cap).
+  `Already running, nothing for you to do —` when it has started: its linked
+  title, who started it, its job, and what you do when it finishes. If you can
+  start it and are allowed to, start it first, then use this line.
 - **Ask Albert once (owner ruling 2026-12-23).** Write each question in full
   on [Questions for Albert](https://claude.ai/artifact/HPPhzjVmFJRi5qUxeakGkW):
   background, choices, recommendation, what happens if he waits, chat name. In
