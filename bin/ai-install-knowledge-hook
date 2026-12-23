@@ -80,7 +80,8 @@ registered() {
     def ours($key; $part): [(.hooks[$key] // [])[] | (.hooks // [])[]
       | (.command // "") | select(contains($part))];
     ours("UserPromptSubmit"; $m) == [$c] and
-    ($d == "" or (ours("PostToolUse"; "ai-devops/delivery-hook") == [$d] and
+    ($d == "" or (ours("UserPromptSubmit"; "ai-devops/delivery-hook") == [$d] and
+                  ours("PostToolUse"; "ai-devops/delivery-hook") == [$d] and
                   ours("Stop"; "ai-devops/delivery-hook") == [$d]))' "$settings" >/dev/null 2>&1
 }
 
@@ -126,7 +127,7 @@ tmp="$settings.tmp.$$"
 if ! jq --arg m "$marker" --arg c "$cmd" --arg d "$delivery_cmd" --arg mode "$mode" '
       .hooks //= {} |
       if $d != "" then
-        reduce ["PostToolUse","Stop"][] as $key (.;
+        reduce ["UserPromptSubmit","PostToolUse","Stop"][] as $key (.;
           .hooks[$key] = ([(.hooks[$key] // [])[] |
             if any((.hooks // [])[]; (.command // "") | contains("ai-devops/delivery-hook"))
             then (.hooks |= map(select((.command // "") | contains("ai-devops/delivery-hook") | not))

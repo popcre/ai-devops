@@ -79,8 +79,14 @@ delivery_marker="$action_file.delivery"
 if (( delivery_only )); then
   # Codex supplies the same turn id to PostToolUse and Stop. Never let
   # evidence from a previous turn affect a different request.
-  turn_id="$(printf '%s' "$payload" | jq -r '.turn_id // "unknown"' | tr -c 'A-Za-z0-9._-' '_')"
+  turn_id="$(printf '%s' "$payload" | jq -j '.turn_id // "unknown"' | tr -c 'A-Za-z0-9._-' '_')"
   delivery_marker="$action_file.$turn_id.delivery"
+  # A prompt without a turn id still applies until the next prompt.
+  if [[ "$event" == UserPromptSubmit ]]; then
+    rm -f "$action_file.unknown.delivery" 2>/dev/null || true
+  elif [[ "$event" == Stop && ! -f "$delivery_marker" && -f "$action_file.unknown.delivery" ]]; then
+    delivery_marker="$action_file.unknown.delivery"
+  fi
 fi
 turn_log="$state_dir/turns/$safe_session"
 
@@ -415,13 +421,15 @@ PY
 
 case "$event" in
   UserPromptSubmit)
-    # Claude is told the date but never the clock time, so sessions guessed
-    # (2026-10-30: "10pm" at 2:55 PM EDT). Plain stdout on this event becomes
-    # turn context, so every prompt carries the real New York time.
-    now_ny="$(TZ=America/New_York date '+%A %Y-%m-%d %-I:%M %p %Z' 2>/dev/null || true)"
-    [[ -n "$now_ny" ]] && printf 'Current time in New York (from the system clock): %s. Use this; never guess the time.\n' "$now_ny"
     mkdir -p "$action_dir" 2>/dev/null || exit 0
-    rm -f "$action_marker" 2>/dev/null || true
+    if (( ! delivery_only )); then
+      # Claude is told the date but never the clock time, so sessions guessed
+      # (2026-10-30: "10pm" at 2:55 PM EDT). Plain stdout on this event becomes
+      # turn context, so every prompt carries the real New York time.
+      now_ny="$(TZ=America/New_York date '+%A %Y-%m-%d %-I:%M %p %Z' 2>/dev/null || true)"
+      [[ -n "$now_ny" ]] && printf 'Current time in New York (from the system clock): %s. Use this; never guess the time.\n' "$now_ny"
+      rm -f "$action_marker" 2>/dev/null || true
+    fi
     rm -f "$delivery_marker" 2>/dev/null || true
     # Remember only intent, never the prompt, a file path or a business row.
     if printf '%s' "$payload" | jq -e '
@@ -429,6 +437,7 @@ case "$event" in
     ' >/dev/null 2>&1; then
       printf 'action\n' >"$delivery_marker"
     fi
+    (( delivery_only )) && exit 0
     printf 'no-action\n' >"$action_file.tmp.$$" 2>/dev/null && mv "$action_file.tmp.$$" "$action_file" 2>/dev/null || true
     (( sensors )) && { rm -f "$turn_log" 2>/dev/null || true; }
     # Only the installed Claude registration uses sensors. Keep prompt text
@@ -534,15 +543,21 @@ if [[ "$message" == "$hold" ]] &&
   exit 0
 fi
 file_required=0
-if [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == file ]]; then file_required=1; fi
-if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" ]] ||
+if [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == file ]] ||
+   printf '%s' "$payload" | jq -e '
+     (.last_assistant_message // "") |
+     test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|changes?|assignments?|import|upload|export)[^\\n]{0,120}\\.(xlsx|csv|json)\\b"; "i")
+   ' >/dev/null 2>&1; then file_required=1; fi
+if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" == 1 ]] ||
    printf '%s' "$payload" | jq -e '
      (.last_assistant_message // "") |
      (test("(^|[\\s:;])(create|assign|delete|update|insert|remove)\\s*\\|"; "i") or
       test("(^|[\\n:;.!?]|\\bplease\\b)\\s*[-*#> ]*(create|assign|import|add|remove|update)\\b[^\\n]{0,120}\\b(CW001|SP001|EH001|MG0?[1-9]|ColdLion)\\b"; "i") or
       test("\"operation\"\\s*:\\s*\"(create|assign)\""; "i") or
-      test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|changes?|assignments?|import|upload|export)[^\\n]{0,120}\\.(xlsx|csv|json)\\b"; "i"))
+      test("\\[\\s*\"(create|assign|delete|update|insert|remove)\"\\s*,"; "i"))
    ' >/dev/null 2>&1; then
+  # An actionable prompt may be answered with a generically named file.
+  if printf '%s' "$message" | grep -Eiq '\.(xlsx|csv|json)\b'; then file_required=1; fi
   # Command substitution strips trailing newlines. Supply the JSON string
   # directly to verification, including an empty attachment-only message.
   if ! command -v ai-kb >/dev/null || ! (
