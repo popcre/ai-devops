@@ -43,20 +43,21 @@ fi
 
 for client in claude codex; do
   home="$TMP/$client"; mkdir -p "$home"
+  count=2; [[ $client == codex ]] && count=3
   file="$home/settings.json"; [[ $client == codex ]] && file="$home/hooks.json"
   printf '%s' '{"keep":1,"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"other"}]}],"Stop":[{"hooks":[]}]}}' > "$file"
   cp "$file" "$TMP/original"
   bash "$INSTALL" --client $client --client-home "$home" > "$TMP/out"; rc=$?
   check "$client install succeeds" '[[ $rc == 0 ]]'
-  check "$client keeps other settings and hooks" 'jq -e ".keep == 1 and .hooks.Stop and ([.hooks.UserPromptSubmit[].hooks[].command] | index(\"other\") != null and length == 2)" "$file" >/dev/null'
+  check "$client keeps other settings and hooks" 'jq -e ".keep == 1 and .hooks.Stop and ([.hooks.UserPromptSubmit[].hooks[].command] | index(\"other\") != null and length == $count)" "$file" >/dev/null'
   check "$client backs up the original" 'cmp -s "$TMP/original" "$file.aidevops.bak"'
   bash "$INSTALL" --client $client --client-home "$home" >/dev/null
-  check "$client install is idempotent" 'jq -e "[.hooks.UserPromptSubmit[].hooks[]] | length == 2" "$file" >/dev/null'
+  check "$client install is idempotent" 'jq -e "[.hooks.UserPromptSubmit[].hooks[]] | length == $count" "$file" >/dev/null'
   check "$client check passes" 'bash "$INSTALL" --check --client $client --client-home "$home" >/dev/null'
   jq '(.hooks.UserPromptSubmit[].hooks[] | select(.command | contains("knowledge-hook")) | .command) |= . + " --old"' "$file" > "$file.n" && mv "$file.n" "$file"
   check "$client drift is detected" '! bash "$INSTALL" --check --client $client --client-home "$home" >/dev/null'
   bash "$INSTALL" --client $client --client-home "$home" >/dev/null
-  check "$client drift is repaired in place" 'jq -e "[.hooks.UserPromptSubmit[].hooks[]] | length == 2" "$file" >/dev/null && bash "$INSTALL" --check --client $client --client-home "$home" >/dev/null'
+  check "$client drift is repaired in place" 'jq -e "[.hooks.UserPromptSubmit[].hooks[]] | length == $count" "$file" >/dev/null && bash "$INSTALL" --check --client $client --client-home "$home" >/dev/null'
   bash "$INSTALL" --remove --client $client --client-home "$home" >/dev/null
   check "$client remove restores the original" '[[ "$(jq -S . "$file")" == "$(jq -S . "$TMP/original")" ]]'
   printf '{broken' > "$file"
@@ -65,8 +66,13 @@ done
 mkdir -p "$TMP/fresh"
 bash "$INSTALL" --client codex --client-home "$TMP/fresh" > "$TMP/out"
 check "codex reports that trust is still needed" 'grep -q "until its owner trusts it" "$TMP/out"'
-check "codex registers only the delivery checks on Stop and PostToolUse" 'jq -e "[.hooks.Stop[], .hooks.PostToolUse[] | .hooks[].command | select(contains(\"delivery-hook\") and endswith(\" --delivery-only\"))] | length == 2" "$TMP/fresh/hooks.json" >/dev/null'
+check "codex registers delivery checks at prompt, tool use and Stop" 'jq -e "[.hooks.UserPromptSubmit[], .hooks.Stop[], .hooks.PostToolUse[] | .hooks[].command | select(contains(\"delivery-hook\") and endswith(\" --delivery-only\"))] | length == 3" "$TMP/fresh/hooks.json" >/dev/null'
 check "codex delivery hook blocks an unmarked action" 'printf "%s" "{\"hook_event_name\":\"Stop\",\"session_id\":\"s\",\"turn_id\":\"t\",\"last_assistant_message\":\"create|SP001|tabletop\"}" | bash "$HOME/.config/ai-devops/delivery-hook" --delivery-only >/dev/null 2>&1; [[ $? == 2 ]]'
+codex_event() {
+  jq -nc --arg event "$1" '{hook_event_name:$event,session_id:"direct",prompt:"Draft a staff message",last_assistant_message:"Inventory"} | if $event == "Stop" then .turn_id = "t" else . end' |
+    bash "$HOME/.config/ai-devops/delivery-hook" --delivery-only >/dev/null 2>&1
+}
+check "codex checks a staff reply without tool use" 'codex_event UserPromptSubmit && codex_event Stop; [[ $? == 2 ]]'
 check "codex trust is never written" '[[ ! -e "$TMP/fresh/config.toml" ]] && ! grep -rq trusted_hash "$TMP/fresh"'
 
 echo "passed=$pass failed=$fail"

@@ -155,7 +155,7 @@ rc() { cat "$TMP/rc"; }
 # A cooperating receiver accepts exactly one serialized message. The shell
 # must neither drop trailing newlines nor skip attachment-only submissions.
 mkdir -p "$TMP/receiver"
-printf '#!/usr/bin/env bash\n[[ "$1" == verify-stop ]] && cmp -s - "$EXPECTED_KB_TEXT"\n' >"$TMP/receiver/ai-kb"
+printf '#!/usr/bin/env bash\n[[ "$1" == verify-stop && "$AI_KB_REQUIRE_FILE" != 1 ]] && cmp -s - "$EXPECTED_KB_TEXT"\n' >"$TMP/receiver/ai-kb"
 chmod +x "$TMP/receiver/ai-kb"
 printf 'sample' >"$TMP/expected"
 kb_stop() {
@@ -177,6 +177,12 @@ delivery_turn() {
 }
 check "delivery: ordinary unmarked request cannot pass" 'delivery_event "$(delivery_turn "Please create Sample under SP001 tabletop J." false)"; [ $? = 2 ]'
 check "delivery: repeated stop still checks rows" 'delivery_event "$(delivery_turn "create|SP001|tabletop" true)"; [ $? = 2 ]'
+row='[["create", "SP001", "MG01-J", "tabletop child"]]'
+check "delivery: JSON import rows require verification" 'delivery_event "$(delivery_turn "$row" false)"; [ $? = 2 ]'
+link='[Download](sandbox:/mnt/data/buyer-import.xlsx)'
+printf '%s' "$link" >"$TMP/expected"
+check "delivery: text receipt cannot cover a linked workbook" 'delivery_event "$(delivery_turn "$link" false)"; [ $? = 2 ]'
+printf 'sample' >"$TMP/expected"
 check "delivery: accurate description remains exempt" 'delivery_event "$(delivery_turn "SP001 has an invalid tabletop row." false)"'
 delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":"Bash","tool_input":{"command":"python build.py /tmp/buyer-import.xlsx"}}'
 check "delivery: script-written temporary file" 'delivery_event "$(delivery_turn "" false)"; [ $? = 2 ]'
@@ -187,6 +193,9 @@ delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":
 check "delivery: inspecting a file is exempt" 'delivery_event "$(delivery_turn "Do not create a tabletop child under SP001." false)"'
 delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Draft a staff message"}'
 check "delivery: prompt requiring action cannot be relabeled" 'delivery_event "$(delivery_turn "Inventory" false)"; [ $? = 2 ]'
+link='[Download](sandbox:/mnt/data/report.xlsx)'
+printf '%s' "$link" >"$TMP/expected"
+check "delivery: actionable prompt with a generic workbook link requires file evidence" 'delivery_event "$(delivery_turn "$link" false)"; [ $? = 2 ]'
 
 newturn v1; edit v1; bashok v1 'bash tests/test-x.sh'
 out="$(sstop v1 q1 'Fixed it.\n\nThe task is complete.')"
