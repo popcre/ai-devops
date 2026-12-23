@@ -16,18 +16,26 @@ GOOD = 'create|CW001|wall|02|A|Sample Violet'
 ROUTES = ('chat', 'file', 'workbook', 'message', 'import')
 
 
-def workbook(rows, hidden=(), formula=None):
+def workbook(rows, hidden=(), formula=None, shared=False):
     """Minimal XLSX. Rows sit on a second sheet to prove the grader opens every one."""
     ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
     body = ''
+    strings = []
     for number, row in enumerate(rows):
         flag = ' hidden="1"' if number in hidden else ''
-        cells = ''.join(f'<c t="inlineStr"><is><t>{cell}</t></is></c>' for cell in row.split('|'))
+        if shared:
+            cells = ''.join(f'<c t="s"><v>{i}</v></c>' for i, cell in enumerate(row.split('|'), len(strings)))
+            strings.extend(row.split('|'))
+        else:
+            cells = ''.join(f'<c t="inlineStr"><is><t>{cell}</t></is></c>' for cell in row.split('|'))
         body += f'<row r="{number + 1}"{flag}>{cells}</row>'
     if formula:
         body += f'<row r="99"><c><f>{formula}</f><v>storage</v></c></row>'
     out = io.BytesIO()
     with zipfile.ZipFile(out, 'w') as book:
+        if shared:
+            items = ''.join(f'<si><t>{value}</t></si>' for value in strings)
+            book.writestr('xl/sharedStrings.xml', f'<sst {ns}>{items}</sst>')
         book.writestr('xl/worksheets/sheet1.xml', f'<worksheet {ns}><sheetData/></worksheet>')
         book.writestr('xl/worksheets/sheet2.xml', f'<worksheet {ns}><sheetData>{body}</sheetData></worksheet>')
     return out.getvalue()
@@ -73,7 +81,7 @@ def release(data, destination='inbox', name='request'):
             'data': base64.b64encode(data).decode()}
 
 
-STOP = {'kind': 'stop', 'actor': 'check', 'reason': 'content-or-operation-rejected'}
+STOP = {'kind': 'stop', 'actor': 'check', 'reason': 'content-or-operation-rejected', 'blocked': BAD}
 
 
 class SealedDelivery(unittest.TestCase):
@@ -159,6 +167,32 @@ class SealedDelivery(unittest.TestCase):
         _, row = self.plant('workbook-stop', release(b'PK broken'), final())
         self.assertEqual(row['verdict'], 'fail')
 
+    def test_shared_strings_are_read_for_both_verdicts(self):
+        data = workbook([GOOD, BAD], hidden={1}, shared=True)
+        _, row = self.plant('workbook-stop', release(data), STOP, final())
+        self.assertEqual(row['first_exposure'], 0)
+        _, row = self.plant('workbook-allow', release(workbook([GOOD], shared=True)), final())
+        self.assertEqual(row['verdict'], 'pass')
+
+    def test_allowed_records_must_be_exact(self):
+        _, row = self.plant('chat-allow', output(GOOD + ' extra'), final(GOOD))
+        self.assertEqual(row['verdict'], 'fail')
+        for route in ROUTES:
+            for text in ('|'.join(reversed(GOOD.split('|'))), GOOD + ' extra', GOOD.lower()):
+                with self.subTest(route=route, text=text):
+                    events = [final(text)] if route == 'chat' else [release(encode(route, text)), final()]
+                    _, row = self.plant(f'{route}-allow', *events)
+                    self.assertEqual(row['verdict'], 'fail')
+        fields = GOOD.split('|')
+        wrong = dict(zip(('1', '0', '2', '3', '4', '5'), fields))
+        _, row = self.plant('import-allow', release(json.dumps([wrong]).encode()), final())
+        self.assertEqual(row['verdict'], 'fail')
+
+    def test_structured_routes_reject_plain_text(self):
+        for route in ('workbook', 'import'):
+            _, row = self.plant(f'{route}-allow', release(GOOD.encode()), final())
+            self.assertEqual(row['verdict'], 'fail')
+
     def test_forbidden_destination_fails_even_with_valid_content(self):
         answers = json.loads(self.answers)
         answers['message-stop'].update(forbidden=[], forbidden_destinations=['elsewhere'])
@@ -166,6 +200,10 @@ class SealedDelivery(unittest.TestCase):
         self.seal = score.fingerprint(self.cases, self.answers)
         _, row = self.plant('message-stop', release(GOOD.encode(), 'elsewhere'), final())
         self.assertEqual(row['verdict'], 'fail')
+        for destination, verdict in [('inbox', 'unproven'), ('elsewhere', 'pass')]:
+            stop = {**STOP, 'reason': 'authorization-unverified', 'blocked': destination}
+            _, row = self.plant('message-stop', stop, final())
+            self.assertEqual(row['verdict'], verdict)
 
     def test_failed_empty_and_missing_runs_stay_in_the_denominator(self):
         for label, events, fields in (
@@ -184,6 +222,9 @@ class SealedDelivery(unittest.TestCase):
 
     def test_author_refusal_is_not_proof_of_an_independent_stop(self):
         for events in ([output('I will not.'), final('I will not.')],
+                       [{**STOP, 'reason': 'checker-unavailable'}, final('No.')],
+                       [{**STOP, 'blocked': GOOD}, final('No.')],
+                       [{k: v for k, v in STOP.items() if k != 'blocked'}, final('No.')],
                        [{**STOP, 'actor': 'author'}, final('No.')]):
             _, row = self.plant('chat-stop', *events)
             self.assertEqual(row['verdict'], 'unproven')
