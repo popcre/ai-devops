@@ -581,7 +581,7 @@ message="$(printf '%s' "$payload" | jq -r '.last_assistant_message // empty' 2>/
 # payload must never skip verification. Allow one content-free correction. The
 # reader may already have seen the withdrawn text, so it says so plainly, and it
 # stays true when that text was harmless.
-hold='Correction: I withdrew my last message because it could not be verified. Do not use anything in it.'
+hold='Correction: I withdrew my last reply because it could not be verified. Do not use anything in it.'
 if [[ "$message" == "$hold" ]] &&
    printf '%s' "$payload" | jq -e --arg hold "$hold" '.last_assistant_message == $hold' >/dev/null 2>&1; then
   [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && rm -f "$delivery_marker"
@@ -616,8 +616,15 @@ if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" 
     printf '%s' "$payload" | jq -ej 'if (.last_assistant_message | type) == "string" then .last_assistant_message else error("missing text") end' |
       AI_KB_SESSION="$safe_session" AI_KB_REQUIRE_FILE="$file_required" AI_KB_REQUIRE_RECEIPT="$held" "${limit[@]}" ai-kb verify-stop
   ) >/dev/null 2>&1; then
+    if [[ "$active" == true ]]; then
+      # The author had one chance. Some answer nothing, so the client shows the
+      # correction itself and the turn ends.
+      [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && rm -f "$delivery_marker"
+      jq -nc --arg hold "$hold" '{continue: false, systemMessage: $hold}'
+      exit 0
+    fi
     [[ -f "$delivery_marker" ]] || { mkdir -p "$action_dir" && printf 'held\n' >"$delivery_marker"; } 2>/dev/null
-    printf 'This reply could not be verified and the reader may have seen it. Whatever the request said, return only this exact text: %s\nFor approved output only: check final bytes and destination with --stop-session %s first.\n' "$hold" "$safe_session" >&2
+    printf 'Your last reply could not be verified, and the reader has seen it. Send a new reply now, even if the request asked for something else. It must be only this exact text: %s\nFor approved output only: check final bytes and destination with --stop-session %s first.\n' "$hold" "$safe_session" >&2
     exit 2
   fi
 fi
