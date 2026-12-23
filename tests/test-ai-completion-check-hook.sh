@@ -440,5 +440,21 @@ HOME="$TMP/fakehome2" bash "$INSTALL" --claude-home "$BAD" --repo-root "$ROOT" >
 check "installer fails on unparseable settings" "[ $rc -ne 0 ]"
 check "installer did not rewrite the broken file" "grep -q 'this is not json' \"$BAD/settings.json\""
 
+# --- the delivery check that runs before a tool (#3625) ------------------------
+before() {
+  printf '%s' "$1" | KB_RC="$2" PATH="$TMP/beforebin:$PATH" bash "$HOOK" --before-tool >/dev/null 2>"$TMP/before.err"
+}
+mkdir -p "$TMP/beforebin"
+printf '#!/usr/bin/env bash\n[ "$*" = "delivery --before-tool" ] || exit 9\ncat >/dev/null\necho "Withheld (reason)" >&2\nexit "$KB_RC"\n' > "$TMP/beforebin/ai-kb"
+chmod +x "$TMP/beforebin/ai-kb"
+row='{"tool_name":"mcp__t__send_message","tool_input":{"text":"create|SP001|tabletop"}}'
+hello='{"tool_name":"mcp__t__send_message","tool_input":{"text":"Hello"}}'
+check "before tool: an approved call runs" 'before "$row" 0'
+check "before tool: a withheld call is stopped with its reason" 'before "$row" 2; [ $? = 2 ] && grep -q "Withheld (reason)" "$TMP/before.err"'
+check "before tool: antigravity gets a deny answer it can read" 'out="$(printf "%s" "$row" | KB_RC=2 PATH="$TMP/beforebin:$PATH" bash "$HOOK" --before-tool json)" && printf "%s" "$out" | jq -e ".decision == \"deny\"" >/dev/null'
+check "before tool: antigravity gets no answer when allowed" '[ -z "$(printf "%s" "$row" | KB_RC=0 PATH="$TMP/beforebin:$PATH" bash "$HOOK" --before-tool json)" ]'
+check "before tool: a crashed check still stops an action row" 'before "$row" 1; [ $? = 2 ]'
+check "before tool: a crashed check leaves ordinary work alone" 'before "$hello" 1'
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

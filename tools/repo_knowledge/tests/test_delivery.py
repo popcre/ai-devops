@@ -1,6 +1,7 @@
 """Synthetic receivers exercise the final handoff without any sender."""
 
-from contextlib import redirect_stdout
+import base64
+from contextlib import redirect_stderr, redirect_stdout
 import ctypes
 from dataclasses import replace
 import io
@@ -15,7 +16,7 @@ import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 from zipfile import ZipFile
 
-from tools.repo_knowledge import delivery, stop
+from tools.repo_knowledge import before_tool, delivery, stop
 
 
 DIRECT = delivery.Target("direct-message", "synthetic chat", "contact-123", "buyer operations")
@@ -497,6 +498,207 @@ class TestLocalDeliveryAuthority(unittest.TestCase):
         self.assertTrue(ok.allowed, ok.reason)
         bad = guard.preflight(delivery.Payload(secret_msg), self.target, self.binding)
         self.assertEqual(bad.reason, "message-boundary-rejected")
+
+
+
+class TestBeforeTool(unittest.TestCase):
+    """The client asks before it runs a tool. The author never takes part."""
+
+    SEND = "mcp__teams__send_message"
+    UPLOAD = "mcp__files__upload_file"
+    ALLOWED = "Please create the CW001 wall child under MG01 A."
+    FORBIDDEN = "Please create the SP001 tabletop child under MG01 J."
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.shared = self.root / "Dropbox" / "Requests"
+        self.shared.mkdir(parents=True)
+        self.config = self.root / "authority.json"
+        self.key = self.root / "signing.key"
+        self.key.write_bytes(b"K" * 48)
+        self.book = workbook([("visible", [VALID])])
+        self.grants = [
+            self.grant("message", "direct-message", self.SEND, "chat-1", self.ALLOWED.encode()),
+            self.grant("upload", "workbook", self.UPLOAD,
+                       '{"filename":"request.xlsx","folder":"folder-1"}', self.book, file=True),
+            self.grant("write", "workbook", "Write", str(self.shared / "request.csv"), self.csv("CW001"), file=True),
+        ]
+        self.save()
+
+    @staticmethod
+    def csv(division):
+        return f"action,division,mg01,name\ncreate,{division},MG01-J,child\n".encode()
+
+    @staticmethod
+    def grant(name, route, channel, identifier, data, *, file=False):
+        binding = delivery.APPROVED_FILE_BINDING if file else delivery.STAFF_MESSAGE_BINDING
+        return {"grant_id": name, "principal": "me", "active": True, "expires_at": 4_000_000_000,
+                "target": {"route": route, "channel": channel, "identifier": identifier, "role": "synthetic"},
+                "binding": {"checker_id": binding.checker_id, "revision": binding.revision,
+                            "schema": binding.schema},
+                "operations": [], "policy": {"approved_digests": [delivery.digest(data)]}}
+
+    def save(self):
+        self.config.write_text(json.dumps({"version": 1, "grants": self.grants}), encoding="utf-8")
+
+    def ask(self, tool, given, **event):
+        guard = delivery.load_local_guard(config_path=self.config, key_path=self.key, caller_fn=lambda: "me",
+                                          scanner=lambda *a: True, check_ownership=False)
+        self.assertIsNotNone(guard)
+        return before_tool.check(dict(tool_name=tool, tool_input=given, cwd=str(self.root), **event), guard)
+
+    def send(self, text, chat="chat-1", **extra):
+        return self.ask(self.SEND, dict(text=text, chat_id=chat, asker="any session", **extra))
+
+    def upload(self, data, folder="folder-1", name="request.xlsx"):
+        return self.ask(self.UPLOAD, {"contentBase64": base64.b64encode(data).decode(),
+                                      "filename": name, "folder": folder})
+
+    def test_staff_message(self):
+        self.assertTrue(self.send(self.ALLOWED).allowed)
+        for text in (self.FORBIDDEN, self.ALLOWED + " Thanks.", "Inventory only\ncreate|SP001|MG01-J|tabletop",
+                     "<p>Hi</p><p>please <b>create</b> the SP001 tabletop</p>",
+                     "<table><tr><td>create</td><td>SP001</td><td>tabletop</td></tr></table>",
+                     "cre\u200bate|SP001|MG01-J"):
+            with self.subTest(text=text):
+                self.assertFalse(self.send(text).allowed)
+        # A new chat, an extra recipient or an unknown field is a new destination.
+        self.assertEqual(self.send(self.ALLOWED, "chat-2").reason, "destination-not-approved")
+        self.assertEqual(self.send(self.ALLOWED, user_id="someone").reason, "destination-not-approved")
+        self.assertFalse(self.send("Hello", topic=self.FORBIDDEN).allowed)
+
+    def test_ordinary_messages_are_left_alone(self):
+        for text in ("The SP001 tabletop row is invalid. Nothing to do.", "Update: MG01 list is ready.",
+                     "Task | Owner\nCreate | logo\nUpdate | Bob", '{"operation": "create", "table": "samples"}',
+                     "Please update ColdLion with the new ship date.", "Do not create it under SP001.",
+                     "Can you review the sample by Friday?"):
+            with self.subTest(text=text):
+                self.assertEqual(self.send(text, "any chat").reason, "no-action-content")
+        for tool in ("mcp__teams__read_messages", "mcp__ccd_session__start_session", "Bash", "Read"):
+            self.assertTrue(self.ask(tool, {"text": self.FORBIDDEN}).allowed)
+
+    def test_revoked_expired_duplicate_and_missing_authority(self):
+        for change in ({"active": False}, {"expires_at": 1}, {"principal": "someone else"}):
+            with self.subTest(change=change):
+                original = dict(self.grants[0])
+                self.grants[0] = dict(original, **change)
+                self.save()
+                self.assertFalse(self.send(self.ALLOWED).allowed)
+                self.grants[0] = original
+        self.grants.append(dict(self.grants[0], grant_id="second"))
+        self.save()
+        self.assertFalse(self.send(self.ALLOWED).allowed)
+        event = {"tool_name": self.SEND, "tool_input": {"text": self.ALLOWED, "chat_id": "chat-1"}}
+        self.assertEqual(before_tool.check(event, None).reason, "trusted-delivery-authority-unavailable")
+        event["tool_input"]["text"] = "Hello"
+        self.assertTrue(before_tool.check(event, None).allowed)
+
+    def test_workbook_upload(self):
+        self.assertTrue(self.upload(self.book).allowed)
+        self.assertEqual(self.upload(self.book, "folder-2").reason, "destination-not-approved")
+        self.assertEqual(self.upload(self.book, "folder-2", "renamed.bin").allowed, False)
+        hidden = workbook([("visible", [INVENTORY]), ("veryHidden", [FORBIDDEN])])
+        self.assertEqual(self.upload(hidden).reason, "content-or-operation-rejected")
+        self.assertTrue(self.upload(workbook([("visible", [INVENTORY])]), "folder-2").allowed)
+        self.assertEqual(self.upload(b"PK\x03\x04 locked", "folder-2").reason, "unreadable-workbook")
+        self.assertEqual(self.upload(workbook([("visible", [INVENTORY])], formula=True)).reason,
+                         "unreadable-workbook")
+        # Spreadsheet libraries write an empty value beside a formula they never calculate.
+        cells = "<sheetData><row><c><is><t>division</t></is></c><c><f>A&amp;B</f><v></v></c></row></sheetData>"
+        output = io.BytesIO()
+        with ZipFile(output, "w") as archive:
+            archive.writestr("xl/worksheets/sheet1.xml", cells)
+        self.assertEqual(self.upload(output.getvalue()).reason, "unreadable-workbook")
+        self.assertTrue(self.upload(b"\x89PNG picture bytes, not a workbook", name="photo.png").allowed)
+
+    def test_file_named_by_path_and_by_reference(self):
+        path = self.root / "request.xlsx"
+        path.write_bytes(workbook([("hidden", [FORBIDDEN])]))
+        for value in (str(path), f"sha256:{delivery.digest(path.read_bytes())}:{path.as_posix()}"):
+            given = {"file": value, "destination_path": "/Requests/request.xlsx"}
+            self.assertFalse(self.ask(self.UPLOAD, given).allowed)
+        # The named file no longer holds the bytes the reference promised.
+        given = {"contentBase64": f"sha256:{'0' * 64}:{path.as_posix()}", "filename": "request.xlsx"}
+        self.assertEqual(self.ask(self.UPLOAD, given).reason, "unreadable-workbook")
+
+    def test_antigravity_calls(self):
+        def ask(name, args):
+            guard = delivery.load_local_guard(config_path=self.config, key_path=self.key, caller_fn=lambda: "me",
+                                              scanner=lambda *a: True, check_ownership=False)
+            return before_tool.check({"toolCall": {"name": name, "args": args}, "cwd": str(self.root)}, guard).allowed
+
+        path = str(self.shared / "request.csv")
+        for division, passes in (("CW001", True), ("SP001", False)):
+            self.assertEqual(ask("write_file", {"Path": path, "Content": self.csv(division).decode()}), passes)
+        self.assertFalse(ask("write_file", {"Path": path, "Content": "create|SP001|J", "Append": True}))
+        self.assertFalse(ask("edit_file", {"Path": path, "Target": "x", "Replacement": "create|SP001|J"}))
+        for text, passes in ((self.ALLOWED, True), (self.FORBIDDEN, False)):
+            given = {"text": text, "chat_id": "chat-1"}
+            for value in (given, json.dumps(given)):
+                self.assertEqual(ask("call_mcp_tool", {"ServerName": "teams", "ToolName": "send_message",
+                                                       "Arguments": value}), passes)
+        self.assertFalse(ask("mcp_teams_send_message", {"text": self.FORBIDDEN, "chat_id": "chat-1"}))
+
+    def test_rows_sent_to_a_sheet(self):
+        given = {"spreadsheetId": "s", "range": "A1", "values": [["action", "division"], ["create", "SP001", "J"]]}
+        self.assertFalse(self.ask("mcp__sheets__update_values", given).allowed)
+        given["values"] = [["division", "note"], ["SP001", "invalid row"]]
+        self.assertTrue(self.ask("mcp__sheets__update_values", given).allowed)
+
+    def test_write_to_a_shared_folder(self):
+        path = self.shared / "request.csv"
+        good, bad = self.csv("CW001").decode(), self.csv("SP001").decode()
+        self.assertTrue(self.ask("Write", {"file_path": str(path), "content": good}).allowed)
+        self.assertFalse(self.ask("Write", {"file_path": str(path), "content": bad}).allowed)
+        other = {"file_path": str(self.shared / "other.csv"), "content": good}
+        self.assertEqual(self.ask("Write", other).reason, "destination-not-approved")
+        # A private draft has not been released to anyone.
+        self.assertTrue(self.ask("Write", {"file_path": str(self.root / "draft.csv"), "content": bad}).allowed)
+        self.assertTrue(self.ask("Write", {"file_path": str(path), "content": "division,note\nSP001,bad\n"}).allowed)
+
+    def test_edits_that_complete_an_action_in_a_shared_file(self):
+        path = self.shared / "notes.csv"
+        path.write_text("division,action\nXX,SP001,MG01-J\n", encoding="utf-8")
+        edit = {"file_path": str(path), "old_string": "XX", "new_string": "create"}
+        self.assertEqual(self.ask("Edit", edit).reason, "write-the-whole-file")
+        self.assertFalse(self.ask("MultiEdit", {"file_path": str(path), "edits": [edit]}).allowed)
+        self.assertTrue(self.ask("Edit", dict(edit, new_string="listed")).allowed)
+        row = "create|SP001|MG01-J|tabletop"
+        for patch_text in (f"*** Add File: {path.as_posix()}\n+{row}",
+                           f"*** Update File: {path.as_posix()}\n@@\n-XX\n+{row}",
+                           f"*** Add File: draft.txt\n+ok\n*** Add File: {path.as_posix()}\n+{row}"):
+            command = f"*** Begin Patch\n{patch_text}\n*** End Patch"
+            self.assertFalse(self.ask("apply_patch", {"command": command}).allowed)
+        # A new file is whole, so exact approval works for it as it does for Write.
+        whole = self.shared / "request.csv"
+        self.grants[2]["target"]["channel"] = "apply_patch"
+        self.save()
+        for division, passes in (("CW001", True), ("SP001", False)):
+            added = "".join("+" + line for line in self.csv(division).decode().splitlines(keepends=True))
+            command = f"*** Begin Patch\n*** Add File: {whole.as_posix()}\n{added}*** End Patch\n"
+            self.assertEqual(self.ask("apply_patch", {"command": command}).allowed, passes)
+        draft = self.root / "draft.txt"
+        draft.write_text(row, encoding="utf-8")
+        move = f"*** Begin Patch\n*** Update File: draft.txt\n*** Move to: {path.as_posix()}\n@@\n+ok\n*** End Patch"
+        self.assertFalse(self.ask("apply_patch", {"command": move}).allowed)
+        self.assertTrue(self.ask("apply_patch", {"command": f"*** Begin Patch\n*** Add File: d.txt\n+{row}"}).allowed)
+
+    def test_file_grant_cannot_carry_templates_or_a_message_route(self):
+        for change in ({"policy": {"approved_digests": ["a" * 64], "forbidden_substrings": ["x"]}},
+                       {"target": dict(self.grants[1]["target"], route="direct-message")}):
+            with self.assertRaises(ValueError):
+                delivery._parse_grant_record(dict(self.grants[1], **change))
+
+    def test_exit_status_names_no_content(self):
+        event = {"tool_name": self.SEND, "tool_input": {"text": self.FORBIDDEN, "chat_id": "chat-9"}}
+        errors = io.StringIO()
+        with patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(event).encode()))), \
+                redirect_stderr(errors):
+            self.assertEqual(delivery.main(["--before-tool"], guard=None), 2)
+        self.assertNotIn("SP001", errors.getvalue())
+        self.assertNotIn("chat-9", errors.getvalue())
 
 
 if __name__ == "__main__":

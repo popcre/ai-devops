@@ -44,6 +44,13 @@
 #   rm) are not seen as content changes.
 #   Without --sensors (ZCode, Antigravity) the behavior is exactly the old one.
 #   Turn it off: touch ~/.config/ai-devops/proof-of-done.off (docs/harness-sensors.md).
+#
+# --before-tool (Claude, Codex and Antigravity PreToolUse; #3625): the check that
+#   runs before a connector send or a file write, without the author's help.
+#   Exit 2 stops the tool; Antigravity (--before-tool json) needs exit 0 and a
+#   deny answer instead. tools/repo_knowledge/before_tool.py decides. If that
+#   check cannot run, only content that looks like an action row is stopped, so
+#   a broken install never blocks ordinary work.
 
 set -u
 sensors=0
@@ -66,6 +73,30 @@ promise_hard=1
 
 payload="$(cat 2>/dev/null || true)"
 [[ -n "$payload" ]] || exit 0
+if [[ "${1:-}" == "--before-tool" ]]; then
+  withhold() {
+    if [[ "$answer" == json ]]; then
+      printf '{"decision":"deny","reason":"%s"}\n' "$(printf '%s' "$1" | tr -d '"\\' | tr '\r\n' '  ')"
+      exit 0
+    fi
+    printf '%s\n' "$1" >&2; exit 2
+  }
+  answer="${2:-}"
+  kb="$(command -v ai-kb 2>/dev/null || true)"
+  [[ -n "$kb" ]] || kb="$HOME/.local/bin/ai-kb"
+  [[ -f "$kb" ]] || kb=/usr/local/bin/ai-kb
+  # Name the GNU tool: a Windows PATH can find a different timeout first.
+  limit=(); [[ -x /usr/bin/timeout ]] && limit=(/usr/bin/timeout 25)
+  reason="$(printf '%s' "$payload" | "${limit[@]}" "$kb" delivery --before-tool 2>&1 >/dev/null)"
+  case $? in
+    0) exit 0 ;;
+    2) withhold "$reason" ;;
+  esac
+  if printf '%s' "$payload" | grep -Eiq '(create|assign|delete|update|insert|remove)[[:space:]]*\||(create|assign|import|add)[^\]{0,120}(CW001|SP001|EH001|MG0?[1-9])|\.xls[xmb]?"'; then
+    withhold "Withheld before release: the delivery check could not run on this computer."
+  fi
+  exit 0
+fi
 command -v jq >/dev/null 2>&1 || exit 0
 
 event="$(printf '%s' "$payload" | jq -r '.hook_event_name // empty' 2>/dev/null || true)"
