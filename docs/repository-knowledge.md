@@ -190,3 +190,9 @@ records startup surfaces, decisions, contracts and handoff counts. The
 replay from real client performance. Do not score a run with a reachable
 answer key, unmatched boundary, incomplete turn or missing startup evidence.
 Keep raw traces private and report missed controls separately.
+
+The completion hook checks a delivery receipt only when AI_KB_ACTIONABLE is set to 1. An ordinary unmarked Stop event can pass without a receipt. Count prevention only at a receiver that checks the actual bytes and current destination before release.
+
+Evidence: bin/ai-completion-check-hook
+
+<!-- kb-decision {"id":"ai-devops.delivery-omission-delivery-checks-when-the-author-skips-validation","kind":"incident","scope":"delivery-omission","authority":"application","date":"2026-12-22","status":"settled","source":"docs/repository-knowledge.md#initial-evidence","terms":["delivery receipt","author omission","independent receiver"],"bindings":[],"includes":["The completion hook checks a delivery receipt only when AI_KB_ACTIONABLE is set to 1. An ordinary unmarked Stop event can pass without a receipt. Count prevention only at a receiver that checks the actual bytes and current destination before release."],"excludes":[],"exception_to":[],"supersedes":[]} -->
