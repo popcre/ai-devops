@@ -52,10 +52,16 @@ card and return later — GitHub notifications are the reminder. A turn may end
 with an unchecked checklist on the issue.
 
 Waiting on a PERSON is named in the reply's Still-open block: say who holds it
-and what you need, and whether that work is actively in progress or idle. When
-the holder is another session, say which kind: a subagent this agent spawned
-and is waiting on, a session already running that it can see, or a session it
-is asking Albert to start.
+and what you need, and whether that work is actively in progress or idle.
+
+When another chat or a subagent holds the work, never write "another session"
+(owner ruling 2026-12-23). The line must tell Albert whether he has to act:
+
+- `You, start a new chat — <job>.` Only when this session cannot start it. The
+  full prompt to paste follows in the same reply. Nothing is running yet.
+- `Already running, nothing for you to do — <linked title>.` It has started.
+  Say who started it, what it is doing, and what this chat does when it ends.
+  Verify that it is running first; if it is idle or stopped, say that instead.
 
 A blocker issue gets an owner at birth. Assign yourself (or the session that
 will own it) and say so, or hand it to a named queue owner with an `owner:`
