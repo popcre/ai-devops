@@ -68,5 +68,12 @@ out="$(check_managed_codex_hooks "$managed" "$ROOT")"
 grep -q 'WARN.*knowledge-hook differs from the release' <<<"$out" || fail 'a drifted managed copy was not reported'
 grep -q 'WARN.*delivery-hook is registered but missing' <<<"$out" || fail 'a missing managed copy was not reported'
 [ "$FAILED" -eq 0 ] || fail 'a managed copy warning failed doctor'
+cat > "$managed/requirements.toml" <<'EOF'
+command = "bash /etc/codex/knowledge-hook --startup"
+command = "bash \"C:\\ProgramData\\OpenAI\\Codex\\delivery-hook\" --delivery-only"
+EOF
+out="$(check_managed_codex_hooks "$managed" "$ROOT")"
+grep -q 'WARN.*knowledge-hook differs' <<<"$out" || fail 'unquoted hook with arguments was missed'
+grep -q 'WARN.*delivery-hook is registered but missing' <<<"$out" || fail 'escaped quotes hid a missing hook'
 printf '[hooks]\n' > "$managed/requirements.toml"
 [ -z "$(check_managed_codex_hooks "$managed" "$ROOT")" ] || fail 'an unregistered copy was reported'

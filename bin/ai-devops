@@ -436,7 +436,7 @@ check_managed_codex_hooks() {
   [ -d "$release/bin" ] || release="$AI_TOOL_ROOT"
   [ -f "$dir/requirements.toml" ] || return 0
   while read -r name source; do
-    grep -Eq "[/\\\\]$name['\"]" "$dir/requirements.toml" || continue
+    grep -Eq "[/\\\\]$name([[:space:]'\"]|\\\\\")" "$dir/requirements.toml" || continue
     if [ ! -f "$dir/$name" ]; then
       c_warn "managed Codex $name is registered but missing (copy $release/bin/$source to $dir/$name as administrator)"
     elif cmp -s "$release/bin/$source" "$dir/$name"; then
