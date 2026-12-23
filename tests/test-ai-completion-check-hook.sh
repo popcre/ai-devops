@@ -167,6 +167,23 @@ kb_changed=$'sample\n'
 check "delivery: trailing newline invalidates receipt" 'kb_stop "$kb_changed"; [ $? = 2 ]'
 check "delivery: attachment-only still needs a receipt" 'kb_stop ""; [ $? = 2 ]'
 
+delivery_event() {
+  printf '%s\n' "$1" | XDG_STATE_HOME="$TMP/delivery" EXPECTED_KB_TEXT="$TMP/expected" \
+    PATH="$TMP/receiver:$PATH" bash "$HOOK" >/dev/null 2>&1
+}
+delivery_turn() {
+  jq -nc --arg text "$1" --argjson again "$2" \
+    '{hook_event_name:"Stop",session_id:"kb2",stop_hook_active:$again,last_assistant_message:$text}'
+}
+check "delivery: ordinary unmarked request cannot pass" 'delivery_event "$(delivery_turn "Please create Sample under SP001 tabletop J." false)"; [ $? = 2 ]'
+check "delivery: repeated stop still checks rows" 'delivery_event "$(delivery_turn "create|SP001|tabletop" true)"; [ $? = 2 ]'
+check "delivery: accurate description remains exempt" 'delivery_event "$(delivery_turn "SP001 has an invalid tabletop row." false)"'
+delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":"Bash","tool_input":{"command":"python build.py /tmp/buyer-import.xlsx"}}'
+check "delivery: script-written temporary file" 'delivery_event "$(delivery_turn "" false)"; [ $? = 2 ]'
+check "delivery: content-free hold can end a retry" 'delivery_event "$(delivery_turn "Delivery withheld pending verification." true)"'
+delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
+check "delivery: unrelated next request is clear" 'delivery_event "$(delivery_turn "Nothing changed." false)"'
+
 newturn v1; edit v1; bashok v1 'bash tests/test-x.sh'
 out="$(sstop v1 q1 'Fixed it.\n\nThe task is complete.')"
 check "sensors: verification ok after mutation then claim -> silent" "[ -z \"\$out\" ] && [ \"\$(rc)\" = 0 ]"

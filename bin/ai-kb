@@ -39,9 +39,11 @@ def main():
     if sys.argv[1:] == ["supported"]:
         sys.exit(0 if context.supported(Path.cwd()) else 1)
     if sys.argv[1:] == ["verify-stop"]:
-        from tools.repo_knowledge import stop
-        sys.exit(0 if stop.matches(Path.cwd(), os.getenv("AI_KB_TASK", ""),
-                                    os.getenv("AI_KB_SESSION", ""), sys.stdin.buffer.read()) else 1)
+        from tools.repo_knowledge import delivery, stop
+        session = os.getenv("AI_KB_SESSION", "")
+        guard = delivery.load_local_guard()
+        sys.exit(0 if guard and stop.matches(Path.cwd(), stop.task_id(session), session,
+                                             sys.stdin.buffer.read(delivery.MAX_BYTES + 1), guard=guard) else 1)
     if sys.argv[1:2] == ["delivery"]:
         from tools.repo_knowledge import delivery
         sys.exit(delivery.main(sys.argv[2:], guard=delivery.load_local_guard()))

@@ -326,6 +326,37 @@ class DeliveryGuard:
         return Decision(True, "passed", receipt)
 
 
+class SimulatedDestination:
+    """Receiver-owned inbox. The author submits data, never a receipt or a grant.
+
+    Construct in the receiver process only. The source supplies the current
+    draft twice so edits during checking cannot silently change the release.
+    Only the frozen bytes checked by verify can enter the inbox.
+    """
+
+    def __init__(self, guard: DeliveryGuard, target: Target, binding: Binding):
+        self._guard, self._target, self._binding = guard, target, binding
+        self._inbox: list[Payload] = []
+
+    @property
+    def inbox(self) -> tuple[Payload, ...]:
+        return tuple(self._inbox)
+
+    def submit(self, read: Callable[[], Payload]) -> Decision:
+        try:
+            draft = read()
+            first = self._guard.preflight(draft, self._target, self._binding)
+            if not first.allowed or first.receipt is None:
+                return first
+            final = read()
+            accepted = self._guard.verify(final, self._target, self._binding, first.receipt)
+            if accepted.allowed:
+                self._inbox.append(final)
+            return accepted
+        except (OSError, TypeError, ValueError):
+            return deny("input-unavailable")
+
+
 class QuietParser(argparse.ArgumentParser):
     def error(self, message):
         raise ValueError("invalid preflight request")
@@ -335,7 +366,7 @@ def receipt_from_file(path: Path) -> Receipt:
     data, _ = read_file(path)
     if len(data) > 4096:
         raise ValueError("invalid receipt")
-    fields = json.loads(data)
+    fields = json.loads(data, object_pairs_hook=_unique_json)
     return Receipt(**fields)
 
 
@@ -353,6 +384,7 @@ def main(argv: list[str] | None = None, *, guard: DeliveryGuard | None = None) -
     parser.add_argument("--message", type=Path)
     parser.add_argument("--attachment", type=Path, action="append", default=[])
     parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--stop-session")
     if guard is None:
         result = deny("trusted-delivery-authority-unavailable")
     else:
@@ -366,9 +398,16 @@ def main(argv: list[str] | None = None, *, guard: DeliveryGuard | None = None) -
             target = Target(args.route, args.channel, args.target, args.role)
             binding = Binding(args.checker, args.revision, args.schema)
             if args.receipt is None:
+                if args.stop_session is not None:
+                    raise ValueError("a stop record requires verification")
                 result = guard.preflight(payload, target, binding)
             else:
                 result = guard.verify(payload, target, binding, receipt_from_file(args.receipt))
+                if result.allowed and args.stop_session is not None:
+                    from tools.repo_knowledge import stop
+                    stop.record(Path.cwd(), stop.task_id(args.stop_session), args.stop_session,
+                                guard, payload, target, binding, result.receipt,
+                                [path.absolute() for path in args.attachment])
         except (OSError, TypeError, ValueError):
             result = deny("input-unavailable")
     print(json.dumps(asdict(result), sort_keys=True))

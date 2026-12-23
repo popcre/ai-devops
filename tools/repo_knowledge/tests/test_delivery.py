@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 from zipfile import ZipFile
 
-from tools.repo_knowledge import delivery
+from tools.repo_knowledge import delivery, stop
 
 
 DIRECT = delivery.Target("direct-message", "synthetic chat", "contact-123", "buyer operations")
@@ -235,6 +235,29 @@ class TestDelivery(unittest.TestCase):
         unknown = replace(BINDING, checker_id="arbitrary:executable")
         self.assertEqual(guard.preflight(payload, DIRECT, unknown).reason, "unknown-or-stale-checker")
 
+    def test_receiver_owns_release_even_when_author_skips_every_check(self):
+        for target, encode in (
+            (DIRECT, lambda row: delivery.Payload("|".join(row).encode())),
+            (WORKBOOK, lambda row: delivery.Payload(b"See attached workbook", (
+                delivery.Attachment("temp.xlsx", workbook([("visible", [row])])),))),
+            (IMPORT, lambda row: delivery.Payload(json.dumps([row]).encode())),
+        ):
+            with self.subTest(route=target.route):
+                self.active = True
+                receiver = delivery.SimulatedDestination(self.guard, target, BINDING)
+                good, bad = encode(VALID), replace(encode(FORBIDDEN), label="inventory")
+                self.assertFalse(receiver.submit(lambda: bad).allowed)
+                changes = iter((good, bad))
+                self.assertEqual(receiver.submit(lambda: next(changes)).reason, "artifact-mismatch")
+                self.assertTrue(receiver.submit(lambda: good).allowed)
+                def revoke():
+                    yield good
+                    self.active = False
+                    yield good
+                samples = revoke()
+                self.assertFalse(receiver.submit(lambda: next(samples)).allowed)
+                self.assertEqual(receiver.inbox, (good,))
+
     def test_cli_emits_receipt_only_with_injected_guard(self):
         with tempfile.TemporaryDirectory() as directory:
             message = Path(directory) / "message.txt"
@@ -306,6 +329,31 @@ class TestLocalDeliveryAuthority(unittest.TestCase):
 
     def _write_config(self, grants, *, version=1):
         self.config_path.write_text(json.dumps({"version": version, "grants": grants}), encoding="utf-8")
+
+    def test_stop_session_requires_verified_current_grant(self):
+        root = self.config_path.parent
+        message = root / "note.txt"
+        message.write_bytes(self.exact_message)
+        guard = self._load()
+        args = self._cli_args(message)
+        first = io.StringIO()
+        with redirect_stdout(first):
+            self.assertEqual(delivery.main(args, guard=guard), 0)
+        proof = root / "receipt.json"
+        proof.write_text(json.dumps(json.loads(first.getvalue())["receipt"]))
+        session = "normal-session"
+        task = stop.task_id(session)
+        with patch.object(stop, "location", return_value=root / "saved"), \
+                patch.object(stop.capture, "current_revision", return_value="a" * 40), \
+                patch.object(stop.time, "time", return_value=self.now), redirect_stdout(io.StringIO()):
+            self.assertEqual(delivery.main(args + ["--stop-session", session], guard=guard), 1)
+            self.assertEqual(delivery.main(args + ["--receipt", str(proof), "--stop-session", session],
+                                           guard=guard), 0)
+            self.assertTrue(stop.matches(root, task, session, self.exact_message, guard=guard))
+            with patch.dict("os.environ", AI_KB_REQUIRE_FILE="1"):
+                self.assertFalse(stop.matches(root, task, session, self.exact_message, guard=guard))
+            self._write_config([])
+            self.assertFalse(stop.matches(root, task, session, self.exact_message, guard=guard))
 
     def _load(self, *, scanner=lambda *a: True, caller=None, check_ownership=False):
         return delivery.load_local_guard(
