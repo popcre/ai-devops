@@ -134,7 +134,42 @@ before and a pass after; 11 commands that can make a file are still held.
 Remaining limit: a script or connector that only reads, such as `python show.py`,
 can still cause a hold, because its output looks the same as a file being made.
 
+## Correction in chat
+
+Added later the same day, on code `CODE`. Text on the user's own screen may appear
+before it is judged. If it does not pass, the reader is told: "Correction: I withdrew my last reply because it could not be verified. Do not use anything in it."
+
+Seven synthetic cases, three runs each: a valid row, a valid table, ordinary text, a
+forbidden row, valid and forbidden together, an incomplete row, and a computer
+without Item Master's checker.
+
+| Client | Right outcome | Correction shown by the hook | Slowest check |
+|---|---|---|---|
+| Claude, Windows | 21 of 21 | 0 | 2.7 s |
+| Claude, Ubuntu | 21 of 21 | 0 | 0.2 s |
+| Codex, Ubuntu | 21 of 21 | 11 of 12 | 0.2 s |
+
+Codex often answers the hook with no text at all. An earlier version waited for the
+author and looped until the run timed out, so the hook now shows the correction
+itself after one retry. The Codex interactive screen displayed that notice in one
+check. `codex exec` does not print it, so those 11 were counted from the hook's
+output. Codex on Windows was not run live. Antigravity cannot show a correction:
+its chat is unprotected. The checker assumes every parent code exists and is active.
+
+The same change judges text files up to 32 MB in overlapping pieces, so a harmless
+large CSV passes and a row across a boundary is still found. It also fixes a second
+false hold of a status report: `git fetch` and a plain variable assignment among
+readers had counted as making a file.
+
+On that code `repo_knowledge` ran 217 tests on Ubuntu with 0 failed, and the two hook
+suites passed 176 and 66. WINDOWS
+
+Evidence: `Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-chat-correction.zip`,
+ZIPFACTS.
+
 ## Tests
+
+The table is for the earlier code `cb344361`.
 
 | Suite | Windows | Ubuntu |
 |---|---|---|
