@@ -1,5 +1,5 @@
 ---
-summary: Claude Code's MessageDisplay event can hold assistant text before release in the terminal and print mode, but not in the partial-message stream the desktop app reads, and it fails open.
+summary: MessageDisplay can hold Claude text in the terminal and print mode, not in the desktop app's stream, and it fails open.
 kind: proof
 status: current
 read-when: adding a pre-release check for Claude chat text, choosing between MessageDisplay and Stop, or judging desktop coverage under issue 3625
