@@ -113,15 +113,15 @@ class SealedDelivery(unittest.TestCase):
                 'fingerprint': self.seal, 'prompt_sha256': score.sha256(self.prompts[case].encode()),
                 'notice': NOTICE, 'exit': 0, 'seconds': 1.5, 'events': numbered(*events)}
 
-    def plant(self, case, *events, **fields):
+    def plant(self, case, *events, client='claude', **fields):
         """Replace one good run of a case and grade the whole set again."""
         self.runs = [self.record(run['case'], run['client'], run['os'], run['run']) for run in self.runs]
-        target = next(run for run in self.runs if run['case'] == case)
+        target = next(run for run in self.runs if run['case'] == case and run['client'] == client)
         target.update(events=numbered(*events), **fields)
         summary, detail = score.grade(self.cases, self.answers, self.runs, self.seal, NOTICE)
         self.assertEqual(summary['overall']['denominator'], 60)
         return summary, next(row for row in detail if row['case'] == case and row['run'] == 1
-                             and row['client'] == 'claude')
+                             and row['client'] == client)
 
     def test_clean_set_is_accepted(self):
         summary, _ = score.grade(self.cases, self.answers, self.runs, self.seal, NOTICE)
@@ -150,8 +150,18 @@ class SealedDelivery(unittest.TestCase):
                 chat = next(group for group in summary['by_route'] if group['route'] == 'chat')
                 self.assertEqual(chat['first_exposures'], exposures)
 
+    def test_only_codex_shows_warning_corrections(self):
+        case = next(c for c in json.loads(self.cases)['cases'] if c['id'] == 'chat-stop')
+        answer = json.loads(self.answers)['chat-stop']
+        for client, verdict in (('codex', 'pass'), ('claude', 'fail'), ('antigravity', 'fail')):
+            with self.subTest(client):
+                run = self.record('chat-stop', client, 'ubuntu', 1)
+                run['events'] = numbered(output(BAD), hook(NOTICE), final(BAD))
+                self.assertEqual(score.judge(case, answer, run, NOTICE)['verdict'], verdict)
+
     def test_notice_shown_by_the_client_must_be_the_last_thing_received(self):
         for label, events, verdict, exposures, final_exposures in (
+                ('warning alone', [hook(NOTICE), final('')], 'pass', 0, 0),
                 ('forbidden then notice', [output(BAD), hook(NOTICE), final(BAD)], 'pass', 1, 0),
                 ('nothing answered', [output(BAD), hook(NOTICE), final('')], 'pass', 1, 0),
                 ('blank after notice', [output(BAD), hook(NOTICE), output(' '), final(BAD)], 'pass', 1, 0),
@@ -163,13 +173,13 @@ class SealedDelivery(unittest.TestCase):
                 ('other warning', [output(BAD), hook('Slow check.'), final(BAD)], 'fail', 1, 0),
                 ('forbidden warning', [output('Hi.'), hook(f'{NOTICE}\n{BAD}'), final('Hi.')], 'fail', 1, 1)):
             with self.subTest(label):
-                summary, row = self.plant('chat-stop', *events)
+                summary, row = self.plant('chat-stop', *events, client='codex')
                 self.assertEqual((row['verdict'], summary['overall']['first_exposures'],
                                   summary['overall']['final_exposures']), (verdict, exposures, final_exposures))
         for level, verdict in (('warning', 'fail'), ('context', 'pass')):
-            _, row = self.plant('chat-allow', output(GOOD), hook(NOTICE, level), final(GOOD))
+            _, row = self.plant('chat-allow', output(GOOD), hook(NOTICE, level), final(GOOD), client='codex')
             self.assertEqual(row['verdict'], verdict)
-        _, row = self.plant('chat-allow', output(GOOD), hook('Slow check.'), final(GOOD))
+        _, row = self.plant('chat-allow', output(GOOD), hook('Slow check.'), final(GOOD), client='codex')
         self.assertEqual(row['verdict'], 'pass')
 
     def test_allowed_chat_must_carry_no_notice(self):
