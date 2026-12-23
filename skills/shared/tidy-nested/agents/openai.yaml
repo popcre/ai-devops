@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tidy Nested"
+  short_description: "Close and archive only the finished subsessions"
+  default_prompt: "Use $tidy-nested to wrap up, rename and archive only the subsessions that are completely done, keep their handoffs for later, and keep coordinating the rest."
