@@ -1,12 +1,16 @@
 """Synthetic receivers exercise the final handoff without any sender."""
 
 from contextlib import redirect_stdout
+import ctypes
 from dataclasses import replace
 import io
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+import subprocess
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 from zipfile import ZipFile
@@ -77,6 +81,38 @@ def synthetic_checker(payload, target):
 
 
 class TestDelivery(unittest.TestCase):
+    def test_direct_launch_without_pythonpath(self):
+        result = subprocess.run([sys.executable, "-I", "-B", delivery.__file__],
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertFalse(json.loads(result.stdout)["allowed"])
+
+    def test_windows_authority_uses_fixed_local_system_folder(self):
+        def get_folder(hwnd, folder_id, token, flags, output):
+            self.assertEqual(folder_id, 0x23)
+            output.value = r"C:\ProgramData"
+            return 0
+
+        with patch.object(delivery, "os") as host, patch.object(delivery, "Path", PureWindowsPath), \
+                patch.object(ctypes, "windll", create=True) as dll:
+            host.name = "nt"
+            host.environ = {"ProgramData": r"\\server\share"}
+            dll.shell32.SHGetFolderPathW.side_effect = get_folder
+            dll.kernel32.GetDriveTypeW.return_value = 3
+            config, key = delivery._default_authority_paths()
+            self.assertEqual(config.parent, PureWindowsPath(r"C:\ProgramData\ai-devops"))
+            self.assertEqual(key.parent, config.parent)
+            dll.kernel32.GetDriveTypeW.return_value = 4
+            self.assertIsNone(delivery._default_authority_paths())
+
+    def test_overlapping_slots_preserve_valid_splits_and_reject_mismatch(self):
+        template = delivery._compile_template({
+            "text": "{x}" * 20 + "A{n}", "slots": {"x": "word", "n": "number"},
+        })
+        self.assertTrue(template.fullmatch("A" * 100 + "1"))
+        self.assertFalse(template.fullmatch("A" * 100 + "B"))
+        self.assertFalse(template.fullmatch("A" * 20 + "1"))
+
     def setUp(self):
         self.now = 1000
         self.grant_expiry = 1060
