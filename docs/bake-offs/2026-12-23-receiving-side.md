@@ -1,5 +1,5 @@
 ---
-summary: Who controls release on each delivery route, the before-tool check that now stops forbidden content on tool calls, and the missing control for every route it cannot reach.
+summary: Which delivery routes are checked before release, live results for the before-tool check, and the missing control for every other route.
 kind: proof
 status: current
 read-when: deciding whether a file, workbook, staff message or import route is protected before release under issues 3625, 3635 and 3636
