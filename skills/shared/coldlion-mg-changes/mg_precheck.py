@@ -52,15 +52,21 @@ def words(s):
     return {w for w in re.findall(r"[a-z0-9]+", (s or "").lower()) if len(w) > 2 and w not in STOP}
 
 
+def active_mark(value):
+    """ColdLion's active mark as Y or N. A blank mark means active (owner ruling 2026-11-03,
+    popcre/designflow-data-syncing docs/coldlion-merch-group-sync.md)."""
+    return (value or "").strip().upper() or "Y"
+
+
 def load_codes(types):
     rows = []
     for d in DIVISIONS:
         for t in sorted(types):
-            for active in ("Y", "N"):
-                for x in get("merchGroupDetails", {"companyCode": COMPANY, "mgTypeCode": t, "divisionCode": d, "active": active}):
-                    rows.append({"div": d, "type": t, "code": (x.get("mgCode") or "").strip(),
-                                 "name": (x.get("mgDesc") or "").strip(), "cat": (x.get("mgCategory") or "").strip(),
-                                 "active": x.get("active")})
+            # No "active" parameter: filtering by Y and N never returns the codes whose mark is blank.
+            for x in get("merchGroupDetails", {"companyCode": COMPANY, "mgTypeCode": t, "divisionCode": d}):
+                rows.append({"div": d, "type": t, "code": (x.get("mgCode") or "").strip(),
+                             "name": (x.get("mgDesc") or "").strip(), "cat": (x.get("mgCategory") or "").strip(),
+                             "active": active_mark(x.get("active"))})
     return rows
 
 

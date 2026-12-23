@@ -2,6 +2,7 @@
 import importlib.util
 import pathlib
 import unittest
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location(
     "mg_precheck", pathlib.Path(__file__).resolve().parents[1] / "skills/shared/coldlion-mg-changes/mg_precheck.py")
@@ -54,6 +55,32 @@ class PrecheckTests(unittest.TestCase):
 
     def test_new_unique_code_passes(self):
         self.assertNotIn("BLOCK", levels(row("add", "SP001", "03", "Storage", "Z9", "Bamboo Lid")))
+
+    def test_blank_active_mark_is_read_and_counts_as_active(self):
+        feed = [{"mgCode": "S1", "mgDesc": "8x10", "mgCategory": "", "active": mark} for mark in (None, "", " ")]
+        feed.append({"mgCode": "S2", "mgDesc": "9x9", "mgCategory": "", "active": "N"})
+
+        def fake_get(path, params):
+            # Like ColdLion: a filtered read never returns blank-mark rows.
+            if params["divisionCode"] != "CW001":
+                return []
+            return [x for x in feed if "active" not in params or x["active"] == params["active"]]
+
+        with mock.patch.object(mg, "get", side_effect=fake_get) as get:
+            codes = mg.load_codes({"04"})
+        self.assertEqual(get.call_count, len(mg.DIVISIONS))
+        self.assertEqual([c["active"] for c in codes], ["Y", "Y", "Y", "N"])
+
+        def found(*args):
+            return [lvl for lvl, _ in mg.check(row(*args), codes)]
+
+        self.assertIn("BLOCK", found("add", "CW001", "04", "", "S9", "8x10"))
+        self.assertIn("DONE", found("add", "CW001", "04", "", "S1", "8x10"))
+        self.assertIn("DONE", found("on", "CW001", "04", "", "S1"))
+        self.assertNotIn("DONE", found("off", "CW001", "04", "", "S1"))
+        item = [{"itemNo": "X1", "divisionCode": "CW001", "active": "Y", "merchGroup04": "S2"}]
+        with mock.patch.object(mg, "get", return_value=item):
+            self.assertNotIn("BLOCK", [lvl for lvl, _ in mg.check({**row("item", "CW001", "04", "", "S1"), "item": "X1"}, codes)])
 
 
 if __name__ == "__main__":
