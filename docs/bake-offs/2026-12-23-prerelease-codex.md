@@ -156,7 +156,7 @@ add its own display bookkeeping (a tip counter and a screen-reader flag) to the
 user settings. No trust record was added by the probe. The hetz user settings
 were unchanged.
 
-`Dropbox/ai/bake-offs/ai-devops/2026-12-23-3636-prerelease-codex.zip` holds 50
+`Dropbox/ai/bake-offs/ai-devops/2026-12-23-3636-prerelease-codex.zip` holds 52
 files: scripts, prompts and every timeline. ZIP integrity verified. SHA-256
-prefix `5761995ce26f90c3`. An early two-turn change test is included but not
+prefix `b63a3d36a29a14d9`. An early two-turn change test is included but not
 scored, because the model withheld its own second reply.
