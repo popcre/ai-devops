@@ -1,5 +1,5 @@
 ---
-summary: The check that hides Claude chat text until the whole message is judged, its live results on Windows and Ubuntu, and the cases where the original text still gets out.
+summary: The check that hides Claude chat text until the whole message is judged, its live results, and where the original text still gets out.
 kind: proof
 status: current
 read-when: relying on, installing or changing the Claude chat text check, or deciding whether a Claude surface holds text before release under issue 3625
