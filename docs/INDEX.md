@@ -338,6 +338,7 @@ Read the summary; open a document only when it matches your task.
 | [docs/verification/reviewer-credit-watch-1345.md](verification/reviewer-credit-watch-1345.md) | done | Verification record for the ai-review-credit-watch tick that reads reviewer allowances and balances, with install and live-run checklist (issue 1345). | Working on reviewer credit or allowance watching |
 | [docs/windows-runner-interruptions-2026-09-01.md](windows-runner-interruptions-2026-09-01.md) | done | Evidence log of Windows CI runner interruptions from 2026-08-29 to 2026-09-01 on the edge-dev self-hosted runners. | Investigating Windows self-hosted runner interruptions or cancellations |
 | [docs/work-claims-plan-review-2026-08-27.md](work-claims-plan-review-2026-08-27.md) | done | Durable review record for the work-claims plan, including the evidence-based revision to a smaller advisory v1. | Understanding why the work-claims design was narrowed |
+| [evals/bakeoffs/repo-knowledge/sealed-delivery.md](../evals/bakeoffs/repo-knowledge/sealed-delivery.md) | current | Frozen sealed delivery trial for issue 3625, with its fingerprint, planned counts, isolation probe, pass rule and grader. | running or grading the sealed delivery trial for repository knowledge Stages 5 and 6 |
 
 ## archive
 
