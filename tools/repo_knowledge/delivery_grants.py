@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import time
 
 if __package__:
@@ -124,9 +125,13 @@ def prepare(chats, *, system, computer, login, principal, days, out, now):
     for key, value in {"COMPUTER": computer, "LOGIN": login, "PRINCIPAL": principal,
                        "SHA256": hashlib.sha256(data).hexdigest()}.items():
         script = script.replace(f"@@{key}@@", value)
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "delivery-authority.json").write_bytes(data)
-    (out / name).write_bytes(script.encode("ascii"))
+    out.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Replace directory entries without following existing symlinks or hard links.
+    with tempfile.TemporaryDirectory(dir=out) as staging:
+        for filename, content in (("delivery-authority.json", data), (name, script.encode("ascii"))):
+            with tempfile.NamedTemporaryFile(dir=staging, delete=False) as staged:
+                staged.write(content)
+            Path(staged.name).replace(out / filename)
     return out
 
 

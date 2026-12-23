@@ -29,8 +29,9 @@ key="$folder/delivery-signing.key"
 [[ ! -L "$folder" && ! -L "$authority" && ! -L "$key" ]] || stop "$folder holds a link."
 [[ -d "$folder" ]] || install -d -o root -g root -m 0755 "$folder"
 [[ -e "$key" ]] || head -c 48 /dev/urandom >"$key"
-chown "root:$(id -g "$login")" "$key"
+group="$(id -g "$login")"
+chown "root:$group" "$key"
 chmod 0640 "$key"
-if [[ -e "$authority" ]]; then cp -p "$authority" "$authority.previous"; fi
-install -o root -g root -m 0644 "$staged" "$authority"
+if [[ -e "$authority" ]]; then install -T -o root -g "$group" -m 0640 "$authority" "$authority.previous"; fi
+install -T -o root -g "$group" -m 0640 "$staged" "$authority"
 echo "Installed. Tell Claude on $computer so it can test the check."

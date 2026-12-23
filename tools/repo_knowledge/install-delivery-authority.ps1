@@ -12,6 +12,10 @@ if (-not $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   throw 'Open PowerShell as administrator first. Nothing was changed.'
 }
 if ($env:COMPUTERNAME -ne $computer) { throw "This file is for $computer. Nothing was changed." }
+$account = [Security.Principal.NTAccount]::new($login)
+if ($account.Translate([Security.Principal.SecurityIdentifier]).Value -ne $principal) {
+  throw "$login is not $principal here. Nothing was changed."
+}
 $bytes = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'delivery-authority.json'))
 $hash = [Security.Cryptography.SHA256]::Create().ComputeHash($bytes)
 if (([BitConverter]::ToString($hash) -replace '-', '').ToLower() -ne $sha256) {
@@ -34,23 +38,35 @@ function Set-Access([string]$path, [string[]]$access) {
 $folder = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'ai-devops'
 $authority = Join-Path $folder 'delivery-authority.json'
 $key = Join-Path $folder 'delivery-signing.key'
-foreach ($path in $folder, $authority, $key) {
+foreach ($path in $folder, $authority, $key, "$authority.previous") {
   if ((Test-Path -LiteralPath $path) -and
       ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     throw "$path is a link. Nothing was changed."
   }
 }
-New-Item -ItemType Directory -Force $folder | Out-Null
-# The login's access stays on the folder itself, so other files there are unaffected.
-Set-Access $folder '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', "*${principal}:RX"
+# Existing folders are shared with runner services. Preserve their access.
+if (-not (Test-Path -LiteralPath $folder)) {
+  New-Item -ItemType Directory $folder | Out-Null
+  Set-Access $folder '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', "*${principal}:RX"
+}
 $fileAccess = '*S-1-5-18:F', '*S-1-5-32-544:F', "*${principal}:R"
-if (-not (Test-Path -LiteralPath $key)) {
+function Protect-File([string]$path) {
+  if (-not (Test-Path -LiteralPath $path)) {
+    [IO.File]::Open($path, [IO.FileMode]::CreateNew).Dispose()
+  }
+  Set-Access $path $fileAccess
+}
+$newKey = -not (Test-Path -LiteralPath $key)
+Protect-File $key
+if ($newKey) {
   $random = New-Object byte[] 48
   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($random)
   [IO.File]::WriteAllBytes($key, $random)
 }
-Set-Access $key $fileAccess
-if (Test-Path -LiteralPath $authority) { Copy-Item -LiteralPath $authority "$authority.previous" -Force }
+if (Test-Path -LiteralPath $authority) {
+  Protect-File "$authority.previous"
+  [IO.File]::WriteAllBytes("$authority.previous", [IO.File]::ReadAllBytes($authority))
+}
+Protect-File $authority
 [IO.File]::WriteAllBytes($authority, $bytes)
-Set-Access $authority $fileAccess
 "Installed. Tell Claude on $computer so it can test the check."
