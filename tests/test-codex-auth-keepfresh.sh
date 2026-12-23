@@ -21,6 +21,8 @@ export -f sign_in
 cat > "$tmp/bin/codex" <<'CODEX'
 #!/usr/bin/env bash
 [ "$1" = app-server ] || exit 2
+# Stuck case: like the real launcher, a child keeps the output open.
+[ "${FAKE_HANG:-0}" = 1 ] && { sleep 60 & wait; exit 0; }
 while IFS= read -r line; do
   case "$line" in
     *account/read*)
@@ -48,8 +50,18 @@ check "two jobs at once refresh exactly once" '[ $ra = 0 ] && [ $rb = 0 ] && [ "
 check "both see a fresh sign-in" 'grep -q "more hours" "$tmp/one" && grep -q "more hours" "$tmp/two"'
 
 rm -f "$CALLS"; sign_in -1; FAKE_REJECT=1 python3 "$script" > "$tmp/out"; rc=$?
-check "a rejected refresh fails and says not to copy sign-ins" '[ $rc = 1 ] && grep -q "Never copy auth.json" "$tmp/out"'
+check "a rejected refresh fails and says not to copy sign-ins" '[ $rc = 1 ] && grep -q "rename that file first" "$tmp/out"'
 check "output never carries the token" '! grep -q "x\.ey" "$tmp/out" "$tmp/one" "$tmp/two"'
+
+sign_in -1; started=$SECONDS
+FAKE_HANG=1 python3 - "$script" > "$tmp/out" <<'PY'
+import runpy, sys
+m = runpy.run_path(sys.argv[1], run_name="keepfresh")
+m["ask_codex_to_refresh"].__defaults__ = (2,)
+sys.exit(m["main"]())
+PY
+rc=$?
+check "a stuck refresh is ended with its child and frees the lock" '[ $rc = 1 ] && [ $((SECONDS - started)) -lt 30 ]'
 
 rm -f "$CODEX_HOME/auth.json" "$CALLS"; python3 "$script" > "$tmp/out"; rc=$?
 check "no sign-in file is left alone" '[ $rc = 0 ] && [ "$(calls)" -eq 0 ]'

@@ -15,6 +15,7 @@ import base64
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -44,8 +45,17 @@ def ask_codex_to_refresh(codex, timeout=60):
         {"id": 2, "method": "account/read", "params": {"refreshToken": True}},
     ]
     proc = subprocess.Popen([codex, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, text=True)
-    timer = threading.Timer(timeout, proc.kill)
+                            stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+
+    def stop():
+        # `codex` is a launcher with a child that holds the output open: end both,
+        # or a stuck refresh would keep the lock and block every later job.
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    timer = threading.Timer(timeout, stop)
     timer.start()
     try:
         proc.stdin.write("".join(json.dumps(m) + "\n" for m in messages))
@@ -58,7 +68,7 @@ def ask_codex_to_refresh(codex, timeout=60):
                 continue
     finally:
         timer.cancel()
-        proc.kill()
+        stop()
         proc.wait()
 
 
@@ -87,9 +97,9 @@ def main():
     if left is not None and left > MARGIN_HOURS:
         print(f"codex sign-in: refreshed, valid for {left:.0f} more hours")
         return 0
-    print("codex sign-in: refresh failed. On this runner, as the runner user, run its own "
-          "`codex login`. Never copy auth.json from another computer (docs/deployment.md, "
-          "Runner sign-ins).")
+    print("codex sign-in: refresh failed. This runner needs its own `codex login`, but never "
+          "run it (or `codex logout`) over an auth.json copied from another computer: rename "
+          "that file first (docs/deployment.md, Runner sign-ins).")
     return 1
 
 
