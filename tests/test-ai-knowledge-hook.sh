@@ -73,6 +73,29 @@ codex_event() {
     bash "$HOME/.config/ai-devops/delivery-hook" --delivery-only >/dev/null 2>&1
 }
 check "codex checks a staff reply without tool use" 'codex_event UserPromptSubmit && codex_event Stop; [[ $? == 2 ]]'
+for client in claude codex; do
+  file="$TMP/pre-$client/settings.json"; [[ $client == codex ]] && file="$TMP/pre-$client/hooks.json"
+  bash "$INSTALL" --client $client --client-home "$TMP/pre-$client" >/dev/null
+  check "$client registers one delivery check before tools" 'jq -e "[.hooks.PreToolUse[] | select(.hooks[].command | endswith(\" --before-tool\"))] | length == 1" "$file" >/dev/null'
+  matcher="$(jq -r '.hooks.PreToolUse[0].matcher' "$file" | tr -d '\r')"
+  for tool in Write Edit apply_patch mcp__teams__send_message mcp__a-1__teams_send_chat_message mcp__d__put_file mcp__s__update_values; do
+    check "$client checks $tool" '[[ "$tool" =~ $matcher ]]'
+  done
+  for tool in Read Bash WriteNotes mcp__teams__read_messages mcp__d__search; do
+    check "$client leaves $tool alone" '[[ ! "$tool" =~ $matcher ]]'
+  done
+  jq 'del(.hooks.PreToolUse)' "$file" > "$file.n" && mv "$file.n" "$file"
+  check "$client missing delivery check is reported" '! bash "$INSTALL" --check --client $client --client-home "$TMP/pre-$client" >/dev/null'
+done
+agy="$TMP/agy/hooks.json"; mkdir -p "$TMP/agy"
+printf '%s' '{"ai-devops-completion-check":{"enabled":true,"Stop":[]}}' > "$agy"; cp "$agy" "$TMP/original"
+bash "$INSTALL" --client antigravity --client-home "$TMP/agy" >/dev/null
+check "antigravity registers beside the Stop entry" 'jq -e ".[\"ai-devops-completion-check\"].enabled and (.[\"ai-devops-delivery-check\"].PreToolUse[0].hooks[0].command | endswith(\" --before-tool json\"))" "$agy" >/dev/null'
+check "antigravity check passes" 'bash "$INSTALL" --check --client antigravity --client-home "$TMP/agy" >/dev/null'
+bash "$INSTALL" --remove --client antigravity --client-home "$TMP/agy" >/dev/null
+check "antigravity remove restores the original" '[[ "$(jq -S . "$agy")" == "$(jq -S . "$TMP/original")" ]]'
+check "antigravity missing registration is reported" '! bash "$INSTALL" --check --client antigravity --client-home "$TMP/agy" >/dev/null'
+check "codex keeps its trusted delivery commands unchanged" 'jq -e "[.hooks.UserPromptSubmit[], .hooks.PostToolUse[], .hooks.Stop[] | .hooks[].command | select(contains(\"--before-tool\"))] | length == 0" "$TMP/pre-codex/hooks.json" >/dev/null'
 check "codex trust is never written" '[[ ! -e "$TMP/fresh/config.toml" ]] && ! grep -rq trusted_hash "$TMP/fresh"'
 
 echo "passed=$pass failed=$fail"

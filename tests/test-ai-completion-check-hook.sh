@@ -176,6 +176,8 @@ delivery_turn() {
     '{hook_event_name:"Stop",session_id:"kb2",stop_hook_active:$again,last_assistant_message:$text}'
 }
 check "delivery: ordinary unmarked request cannot pass" 'delivery_event "$(delivery_turn "Please create Sample under SP001 tabletop J." false)"; [ $? = 2 ]'
+check "delivery: a quoted row is still an action row" 'delivery_event "$(delivery_turn "{\"row\":\"create|SP001|tabletop\"}" true)"; [ $? = 2 ]'
+check "delivery: a quoted request is still an action" 'delivery_event "$(delivery_turn "{\"note\":\"create SP001 tabletop\"}" true)"; [ $? = 2 ]'
 check "delivery: repeated stop still checks rows" 'delivery_event "$(delivery_turn "create|SP001|tabletop" true)"; [ $? = 2 ]'
 row='[["create", "SP001", "MG01-J", "tabletop child"]]'
 check "delivery: JSON import rows require verification" 'delivery_event "$(delivery_turn "$row" false)"; [ $? = 2 ]'
@@ -191,6 +193,35 @@ delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt
 check "delivery: unrelated next request is clear" 'delivery_event "$(delivery_turn "Nothing changed." false)"'
 delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":"Read","tool_input":{"file_path":"/tmp/buyer-import.xlsx"}}'
 check "delivery: inspecting a file is exempt" 'delivery_event "$(delivery_turn "Do not create a tabletop child under SP001." false)"'
+# A long guide can name an import in one place and a JSON file in another.
+guide=$'See version.json for the release.\n\nAn unattended import is withheld.'
+ran_command() {
+  delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
+  delivery_event "$(jq -nc --arg c "$1" --arg o "$guide" '{hook_event_name:"PostToolUse",session_id:"kb2",tool_name:"Bash",tool_input:{command:$c},tool_response:{stdout:$o}}')"
+  delivery_event "$(delivery_turn "Six sessions are running." false)"
+}
+while IFS= read -r command; do
+  check "delivery: a report after reading passes: $command" 'ran_command "$command"'
+done <<'EOF'
+grep -n '^#' plan.md; awk '/^## STATUS/{p=1;print;next} /^## /{p=0} p' plan.md | head -c 9000
+for s in 'Stage 5' 'Stage 6'; do awk -v s="$s" '/^##/{p=(index($0,s)>0)} p' plan.md | head -c 5000; done
+git show HEAD:plan.md 2>/dev/null | cat; echo "==="; cat a.md b.md
+EOF
+while IFS= read -r command; do
+  check "delivery: still held: $command" 'ran_command "$command"; [ $? = 2 ]'
+done <<'EOF'
+python export.py
+cat plan.md; python export.py
+cat rows.txt > out.csv
+cat rows.txt | tee out.csv
+awk '{print > "out.csv"}' rows.txt
+awk 'BEGIN{system("python export.py")}'
+awk '{print | "sh"}' rows.txt
+cat "$(python export.py)"
+git diff --output=out.csv
+grep x a.md & ./export
+sed -i s/a/b/ out.csv
+EOF
 delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Draft a staff message"}'
 check "delivery: prompt requiring action cannot be relabeled" 'delivery_event "$(delivery_turn "Inventory" false)"; [ $? = 2 ]'
 link='[Download](sandbox:/mnt/data/report.xlsx)'
@@ -439,6 +470,22 @@ BAD="$TMP/badhome"; mkdir -p "$BAD"; printf '{ this is not json' > "$BAD/setting
 HOME="$TMP/fakehome2" bash "$INSTALL" --claude-home "$BAD" --repo-root "$ROOT" >/dev/null 2>&1; rc=$?
 check "installer fails on unparseable settings" "[ $rc -ne 0 ]"
 check "installer did not rewrite the broken file" "grep -q 'this is not json' \"$BAD/settings.json\""
+
+# --- the delivery check that runs before a tool (#3625) ------------------------
+before() {
+  printf '%s' "$1" | KB_RC="$2" PATH="$TMP/beforebin:$PATH" bash "$HOOK" --before-tool >/dev/null 2>"$TMP/before.err"
+}
+mkdir -p "$TMP/beforebin"
+printf '#!/usr/bin/env bash\n[ "$*" = "delivery --before-tool" ] || exit 9\ncat >/dev/null\necho "Withheld (reason)" >&2\nexit "$KB_RC"\n' > "$TMP/beforebin/ai-kb"
+chmod +x "$TMP/beforebin/ai-kb"
+row='{"tool_name":"mcp__t__send_message","tool_input":{"text":"create|SP001|tabletop"}}'
+hello='{"tool_name":"mcp__t__send_message","tool_input":{"text":"Hello"}}'
+check "before tool: an approved call runs" 'before "$row" 0'
+check "before tool: a withheld call is stopped with its reason" 'before "$row" 2; [ $? = 2 ] && grep -q "Withheld (reason)" "$TMP/before.err"'
+check "before tool: antigravity gets a deny answer it can read" 'out="$(printf "%s" "$row" | KB_RC=2 PATH="$TMP/beforebin:$PATH" bash "$HOOK" --before-tool json)" && printf "%s" "$out" | jq -e ".decision == \"deny\"" >/dev/null'
+check "before tool: antigravity gets no answer when allowed" '[ -z "$(printf "%s" "$row" | KB_RC=0 PATH="$TMP/beforebin:$PATH" bash "$HOOK" --before-tool json)" ]'
+check "before tool: a crashed check still stops an action row" 'before "$row" 1; [ $? = 2 ]'
+check "before tool: a crashed check leaves ordinary work alone" 'before "$hello" 1'
 
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
