@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -236,6 +237,17 @@ class Tiering(unittest.TestCase):
                 data = json.loads(proc.stdout)
                 self.assertIn("tier_counts", data)
                 self.assertEqual("files" in data, "--summary" not in args)
+
+    def test_cli_output_is_utf8_under_a_legacy_code_page(self):
+        # Windows gives redirected output cp1252, which has no U+2192. Forced here so every platform proves it.
+        name = "caf\u00e9-\u2192.md"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / name).write_text(header() + "# Demo\ntext\n", encoding="utf-8")
+            proc = subprocess.run([sys.executable, "bin/ai-kb", "audit", "--repo", str(root)], capture_output=True,
+                                  check=False, env={**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(name, {row["rel_path"] for row in json.loads(proc.stdout.decode("utf-8"))["files"]})
 
 
 if __name__ == "__main__":
