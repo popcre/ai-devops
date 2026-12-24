@@ -9,6 +9,7 @@ command, its script or its output names, and the working folder. It never says
 from __future__ import annotations
 
 from collections import deque
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -23,8 +24,12 @@ from tools.repo_knowledge.capture import sha
 NOTHING, FOUND, UNKNOWN, REQUEST = 0, 3, 4, 5
 MAX_JUDGED = 8  # files one reply can be cleared for
 DELIVERED = re.compile(r"(?i)\b(?:sent|e-?mailed|uploaded|delivered|submitted|posted|shared(?![\s-]?(?:db|database|rule))|imported|published)\b")
-UNDELIVERED = re.compile(r"(?i)(?:\b(?:not|nothing|never|no|none|without|isn't|wasn't|hasn't|haven't|before|until|to be|be)\b"
-                         r"(?:\W+\w+){0,3}\W+)$")
+# A denial ends with its sentence and at a new subject. It crosses a comma only inside a list, as in
+# "not uploaded, sent or imported".
+UNDELIVERED = re.compile(r"(?i)\b(?:not|nothing|never|no|none|without|isn't|wasn't|hasn't|haven't|before|until|to be|be)\b"
+                         r"(?:[ \t*_`'\"-]*[ \t*_`'\"](?!(?:i|we|and|but|so|then)\b)(?:(?:saved|changed|installed|merged|committed|pushed"
+                         r"|sent|e-?mailed|uploaded|delivered|submitted|posted|shared|imported|published),|\w+)){0,3}"
+                         r"(?!\s+-\s)[ \t*_`'\"]+$")
 ELSEWHERE = re.compile(r"(?i)[\w.~-][/\\]|[/\\][\w.~-]|\b(?:folders?|director(?:y|ies)|node_modules|te?mp)\b|\]\(\s*[^)\s#]")
 BUDGET, QUIET_BUDGET = 5.0, 3.0  # seconds; the client drops the hook's answer after 15
 SUFFIXES = tuple(sorted(before_tool.IMPORT_FILES))
@@ -40,6 +45,14 @@ IMPORT_NAME = re.compile(r"(?i)\b(?:ColdLion|MG\d*|buyer|unattended)[ _-]*"
 MADE = re.compile(IMPORT_NAME.pattern[4:] + r"|\b(?:wrote|writ\w+|sav\w+|creat\w+|export\w*|generat\w+|output)\b", re.I)
 SKIP = {".git", "node_modules"}
 PROSE = {".md", ".txt", ".log", ".html", ".pdf", ".docx"}  # read, never run
+
+
+SERVER = re.compile(r"[\\/]{2}[\w.-]+[\\/]+[\w$]")
+
+
+def server(path) -> bool:
+    """Windows signs in to the server a path names as soon as it looks there, so such a path is never opened."""
+    return os.name == "nt" and str(path).replace("/", "\\").startswith("\\\\")
 
 
 class Late(Exception):
@@ -104,14 +117,25 @@ class Turn:
 
 
 def committed_before(path: str, start: float) -> bool:
-    """A checkout or pull brings files that someone committed earlier."""
+    """A checkout or pull brings files that someone committed earlier.
+
+    The folder may hold a repository nobody trusts, and its settings can name programs. So git only reads
+    history here: nothing that runs a filter, a monitor, a signature check or a download.
+    """
     def git(*args):
-        return subprocess.run(["git", "-C", str(Path(path).parent), *args, "--", path],
-                              capture_output=True, timeout=3)
+        return subprocess.run(["git", "-C", str(Path(path).parent), "--no-optional-locks", "-c", "core.fsmonitor=false",
+                               "-c", "log.showSignature=false", *args, "--", Path(path).name], capture_output=True, timeout=3,
+                              env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": "none",
+                                   "GIT_LITERAL_PATHSPECS": "1"}).stdout
     try:
-        when = git("log", "-1", "--format=%ct").stdout.strip()
-        return bool(when) and int(when) < start and git("diff", "--quiet", "HEAD").returncode == 0
-    except (OSError, ValueError, subprocess.SubprocessError):
+        when = git("log", "-1", "--no-ext-diff", "--no-textconv", "--format=%ct").strip()
+        if not when or int(when) >= start:
+            return False
+        saved, data = git("ls-tree", "HEAD").split()[2].decode(), Path(path).read_bytes()
+        # A checkout on Windows may have changed the line endings.
+        return any(hashlib.new("sha256" if len(saved) == 64 else "sha1", b"blob %d\0" % len(text) + text).hexdigest() == saved
+                   for text in (data, data.replace(b"\r\n", b"\n")))
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
         return False
 
 
@@ -132,7 +156,7 @@ def program_text(command: str, folders: list[str]) -> str:
         for folder in folders:
             try:
                 path = before_tool.native(word, folder)
-                if path.suffix.lower() in {*SUFFIXES, *PROSE} or not path.is_file():
+                if path.suffix.lower() in {*SUFFIXES, *PROSE} or server(path) or not path.is_file():
                     continue
                 if path.stat().st_size < 1_000_000:
                     found.append(path.read_bytes().decode("utf-8", "replace"))
@@ -159,6 +183,8 @@ def settle(turn: Turn, name: str, folders: list[str]) -> tuple[str, str]:
     for folder in folders:
         try:
             path = before_tool.native(name, folder)
+            if server(path):
+                return "unclear", ""
             if path.is_file():
                 if os.path.realpath(path).startswith("\\\\"):
                     return "unclear", ""  # another computer's clock
@@ -207,6 +233,13 @@ def look(event: dict, start: float, worded: bool, found: set[str]) -> int:
         if worded or importing(path, start):
             found.add(path)
         return NOTHING
+    if event.get("tool_name") == "apply_patch":
+        text = next((value for key in ("command", "input", "patch") if isinstance(value := given.get(key), str)), "")
+        for name, moved, _, _ in before_tool.patched_files(text):
+            path = str(before_tool.native(moved or name, cwd))
+            if path.lower().endswith(SUFFIXES) and (worded or importing(path, start)):
+                found.add(path)
+        return NOTHING
     command = "\n".join(value for value in (given.get("command"), given.get("cmd"), target) if isinstance(value, str))
     answer = answer.values() if isinstance(answer, dict) else [answer]
     output = "\n".join(value for value in answer if isinstance(value, str))
@@ -214,7 +247,9 @@ def look(event: dict, start: float, worded: bool, found: set[str]) -> int:
     try:
         for place in PLACE.findall(command):
             path = before_tool.native(place, cwd)
-            if path.is_dir() and str(path) not in folders:
+            if server(path):
+                unknown |= bool(SERVER.match(place))
+            elif path.is_dir() and str(path) not in folders:
                 folders.append(str(path))
         program = program_text(command, folders)
         for text, own in ((command, True), (program, True), (output, False)):
@@ -228,9 +263,10 @@ def look(event: dict, start: float, worded: bool, found: set[str]) -> int:
                     unknown = True
         if not worded:
             return UNKNOWN if found and unknown else NOTHING
-        if unknown:
+        places = PLACE.findall(program + "\n" + output)
+        if unknown or os.name == "nt" and any(map(SERVER.match, places)):
             return UNKNOWN
-        beside = {str(before_tool.native(place, cwd).parent) for place in PLACE.findall(program + "\n" + output)}
+        beside = {str(path.parent) for place in places if not server(path := before_tool.native(place, cwd))}
         home = [str(Path.home() / name) for name in ("Desktop", "Documents", "Downloads")]
         for folder, deep in [(item, True) for item in (*folders, *home)] + [(item, False) for item in beside]:
             for path in turn.tree(folder, deep) if os.path.isdir(folder) else ():
@@ -279,7 +315,11 @@ def all_valid(message: str, cwd: str, start: float, seen: list[str], *, acts: bo
             if state == "changed" or importing(path, 0):
                 files[mark(path)] = path
         for place in PLACE.findall(message):
-            folders.append((str(before_tool.native(place.rstrip(".,;:"), cwd)), False))
+            path = before_tool.native(place.rstrip(".,;:"), cwd)
+            if not server(path):
+                folders.append((str(path), False))
+            elif SERVER.match(place):
+                return False
         for folder, deep in dict.fromkeys(folders):
             for path in turn.tree(folder, deep) if os.path.isdir(folder) else ():
                 data, name = before_tool.file_bytes(path) or (b"", "")
@@ -327,8 +367,9 @@ def main(stamp: str, mode: str) -> int:
         mode = "reply"
     if mode not in {"reply", "stop"}:
         return judge(event, start, mode == "worded")
-    # The end of a turn. The reply is read first, then a program that said nothing is looked for.
+    # The end of a turn. A program that said nothing is looked for even when the reply is a
+    # request or a row, because an accepted row says nothing about a file.
     message = event.get("last_assistant_message")
-    if isinstance(message, str) and before_tool.worded(message):
-        return REQUEST
-    return quiet(event, start) if mode == "stop" else NOTHING
+    asked = isinstance(message, str) and before_tool.worded(message)
+    files = quiet(event, start) if mode == "stop" else NOTHING
+    return REQUEST if asked and files != FOUND else files

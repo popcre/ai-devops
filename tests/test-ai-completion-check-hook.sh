@@ -247,6 +247,34 @@ python show.py
 EOF
 check "delivery: a waiting line after a help command passes" \
   'ran_command "python bin/ai-kb record --help 2>&1 | head -60; sed -n 125,150p docs/a.md" "" "$guide" "Waiting for the Windows suites; then the pull request."'
+# Reading our own tests shows import wording and lines that say a file was made.
+listing=$'made_event "unattended import"\nprintf x >"$TMP/gone/out.csv"  # wrote buyer-import.xlsx'
+while IFS= read -r command; do
+  check "delivery: printing with sed is reading: $command" 'ran_command "$command" "" "$listing"'
+done <<'EOF'
+sed -n 200,345p tools/a.py; cat b.py | head -90; sed -n '/delivery: /,$p' tests/a.sh | head -330; sed -n 1,75p b.py
+cat a.py; sed -n '/def scanned/,/def /p' b.py; grep -n "verify-stop" -B3 bin/ai-kb | sed -n 1,120p
+sed -n 230,620p "C:/a folder/b.txt"
+sed -nE "/^a (b|c)/,+4p;9q" a.md b.md
+EOF
+while IFS= read -r command; do
+  check "delivery: sed that can write or run is not reading: $command" 'ran_command "$command" "" "$listing"; [ $? = 2 ]'
+done <<'EOF'
+sed -n '1w out.csv' rows.txt
+sed -n '1,5p;w out.csv' rows.txt
+sed -n "/a/w out.csv" rows.txt
+sed -n '/a\/p;/w out.csv' rows.txt
+sed -n '1e python export.py' rows.txt
+sed -n 's/a/b/w out.csv' rows.txt
+sed -n 1,5p rows.txt -i
+sed -n 1,5p "-i" rows.txt
+sed -n 1,5p $flags rows.txt
+sed -n 1,5p -e 'w out.csv' rows.txt
+sed -n -f run.sed rows.txt
+sed -ni 1p rows.txt
+sed -n 1p rows.txt > out.csv
+sed 1d rows.txt -i
+EOF
 # Each of these made a file. A program that names none is judged by what it made.
 while IFS= read -r command; do
   check "delivery: still held: $command" 'ran_command "$command" out.csv; [ $? = 2 ]'
@@ -279,6 +307,29 @@ mkdir -p "$TMP/brokenkb"; printf '#!/usr/bin/env bash\nexit 1\n' >"$TMP/brokenkb
 broken_reply() { rm -rf "$TMP/worded"; delivery_turn "$1" false | XDG_STATE_HOME="$TMP/worded" PATH="$TMP/brokenkb:$PATH" bash "$HOOK" >/dev/null 2>&1; }
 check "delivery: no answer about the words holds a possible request" 'broken_reply "Could someone open a garden group for Spruce Generic?"; [ $? = 2 ]'
 check "delivery: no answer about other words passes" 'broken_reply "Two suites are still running."'
+# Without ai-kb at all the answer is the same. Only the folders that hold it leave the PATH.
+mkdir -p "$TMP/nokb"; printf '#!/usr/bin/env bash\nexec "%s" "$@"\n' "$(command -v jq)" >"$TMP/nokb/jq"; chmod +x "$TMP/nokb/jq"
+nokb_path="$TMP/nokb"; IFS=: read -ra parts <<<"$PATH"
+for part in "${parts[@]}"; do compgen -G "$part/ai-kb*" >/dev/null || nokb_path+=":$part"; done
+nokb_reply() { rm -rf "$TMP/worded"; delivery_turn "$1" false | XDG_STATE_HOME="$TMP/worded" PATH="$nokb_path" bash "$HOOK" >/dev/null 2>&1; }
+check "delivery: a missing ai-kb holds a possible request" 'nokb_reply "Could someone open a garden group for Spruce Generic?"; [ $? = 2 ]'
+check "delivery: a missing ai-kb lets other words pass" 'nokb_reply "Two suites are still running."'
+# The file search can end without an answer after the reply was read and found harmless.
+mkdir -p "$TMP/latekb"; printf '#!/usr/bin/env bash\n[[ "$1" == turn-files ]] && exit 4\nexit 1\n' >"$TMP/latekb/ai-kb"; chmod +x "$TMP/latekb/ai-kb"
+late_reply() { rm -rf "$TMP/worded"; delivery_turn "$1" false | XDG_STATE_HOME="$TMP/worded" PATH="$TMP/latekb:$PATH" bash "$HOOK" >/dev/null 2>&1; }
+check "delivery: a late search does not hold a report" 'late_reply "The garden rows for Spruce Generic were counted."'
+# A patch names its files in its own way, and its text has three possible names.
+patched() {
+  rm -rf "$TMP/work"; mkdir -p "$TMP/work"
+  delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'; sleep 0.1
+  printf '%s\n' "$2" >"$TMP/work/my rows.csv"
+  delivery_event "$(jq -nc --arg k "$1" --arg r "$2" --arg d "$work" '{hook_event_name:"PostToolUse",session_id:"kb2",cwd:"/",tool_name:"apply_patch",tool_input:{($k):("*** Begin Patch\n*** Add File: "+$d+"/my rows.csv\n+"+$r+"\n*** End Patch")},tool_response:"Done!"}')"
+  delivery_event "$(delivery_turn "Six sessions are running." false)"
+}
+for key in command input patch; do
+  check "delivery: a patch ($key) that makes an import is held" 'patched $key "create|SP001|tabletop"; [ $? = 2 ]'
+  check "delivery: a patch ($key) that makes other data passes" 'patched $key "name,total"'
+done
 # With Item Master's checker at hand, a turn that made only valid files ends quietly.
 if command -v node >/dev/null && "$KB_PYTHON" -c "import sys; sys.path.insert(0, sys.argv[1]); from tools.repo_knowledge import receiver as r; sys.exit(not (r.item_master() / 'config/merch-group-policy.json').is_file())" "$(dirname "$REAL_KB")/.." 2>/dev/null; then
   mkdir -p "$TMP/realkb"; printf '#!/usr/bin/env bash\nexec "$KB_PYTHON" "$REAL_KB" "$@"\n' >"$TMP/realkb/ai-kb"; chmod +x "$TMP/realkb/ai-kb"
@@ -297,6 +348,24 @@ if command -v node >/dev/null && "$KB_PYTHON" -c "import sys; sys.path.insert(0,
     check "delivery: an invalid file is held: $how" 'made_turn "create|SP001|tabletop|02|J|Teal" "${how%%|*}" "${how#*|}" "Done. out.csv has one row."; [ $? = 2 ]'
   done
   check "delivery: a valid file does not clear a request beside it" 'made_turn "$good_row" "python run.py" "$guide" "Done. Please also add clocks to Spruce Generic."; [ $? = 2 ]'
+  again() { made_event "$(delivery_turn "$1" false | jq -c --arg d "$work" '.cwd = $d')"; }
+  claimed() { made_turn "$good_row" "python run.py" "$guide" "I sent out.csv to the buyer."; [[ $? == 2 ]]; }
+  ran_again() { made_event "$(jq -nc --arg o "$guide" --arg d "$work" '{hook_event_name:"PostToolUse",session_id:"kb2",cwd:$d,tool_name:"Bash",tool_input:{command:"python run.py"},tool_response:{stdout:$o}}')"; }
+  check "delivery: another reply does not end a hold that a file caused" 'claimed && { again "Done. out.csv has one row."; [ $? = 2 ]; } && { again "All good."; [ $? = 2 ]; }'
+  check "delivery: a tool that runs after a hold does not end it" 'claimed && ran_again; again "Done."; [ $? = 2 ]'
+  check "delivery: after the correction a valid file ends quietly" 'claimed && again "$correction" && again "Done. out.csv has one row."'
+  check "delivery: after the correction an invalid file is still held" '{ made_turn "create|SP001|tabletop|02|J|Teal" "python run.py" "$guide" "Done."; [ $? = 2 ]; } && again "$correction" && { again "Done."; [ $? = 2 ]; }'
+  # The prompt asked for an import, so the turn is already marked when it ends.
+  asked_turn() {
+    rm -rf "$TMP/work" "$TMP/made"; mkdir -p "$TMP/work"
+    made_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Prepare a buyer import"}'; sleep 0.1
+    [[ -z "$1" ]] || printf '%s\n' "$1" >"$TMP/work/out.csv"
+    guide="" ran_again
+    again "$good_row"
+  }
+  check "delivery: a valid row does not hide a silent invalid import" 'asked_turn "create|SP001|tabletop|02|J|Teal"; [ $? = 2 ]'
+  check "delivery: a valid row alone answers such a prompt" 'asked_turn ""'
+  check "delivery: a valid row hides no silent import after another prompt" 'made_turn "create|SP001|tabletop|02|J|Teal" "python run.py" "" "$good_row"; [ $? = 2 ]'
   check "delivery: a valid file does not clear a claim that it was sent" 'made_turn "$good_row" "python run.py" "$guide" "I sent out.csv to the buyer."; [ $? = 2 ]'
 else
   echo "skip: no Item Master checkout, so its checker cannot judge a made file"

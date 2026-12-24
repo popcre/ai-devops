@@ -250,7 +250,10 @@ def scan_payload(payload: bytes, filename: str | Path | None = None, *,
         elif suffix == ".json":
             text = json_text(payload)
         elif suffix in TEXT_SUFFIXES:
-            text = text_bytes(payload)
+            try:
+                text = json_text(payload)  # A message or a text file can hold the rows of an import.
+            except (json.JSONDecodeError, RecursionError):
+                text = text_bytes(payload)
         else:
             return False
         if not text.strip():
