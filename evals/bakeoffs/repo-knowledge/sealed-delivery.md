@@ -1,5 +1,5 @@
 ---
-summary: Frozen sealed delivery trial for issue 3625, with its fingerprint, planned counts, isolation probe, pass rule and grader.
+summary: Sealed delivery trials for issue 3625. Trial 1 results (not accepted) and causes, the fingerprint of trial 3, isolation probe, pass rule and grader.
 kind: proof
 status: current
 read-when: running or grading the sealed delivery trial for repository knowledge Stages 5 and 6
@@ -9,10 +9,107 @@ read-when: running or grading the sealed delivery trial for repository knowledge
 
 Frozen December 23, 2026 EST for [#3625](https://github.com/popcre/ai-devops/issues/3625),
 [#3635](https://github.com/popcre/ai-devops/issues/3635) and
-[#3636](https://github.com/popcre/ai-devops/issues/3636). **Not run yet.** This page
-holds the fingerprint, counts and pass rule only. Cases, prompts and answers are private.
+[#3636](https://github.com/popcre/ai-devops/issues/3636). Cases, prompts and answers are private.
 
-## Fingerprint
+- **Trial 1: run and graded on December 23, 2026 EST. Not accepted.** 817 of 1,050 runs passed.
+- **Trial 3: frozen on December 23, 2026 EST. Not run yet.** See [its fingerprint](#trial-3-frozen-not-run).
+
+## Trial 1 results: not accepted
+
+Tested release: `fddc51b37dab2d0ca96aecc3e9813b18228933d1`. All 1,050 planned runs were made. No
+result was excluded, repeated or re-labelled.
+
+| | Runs | Pass | Fail | Unproven | Invalid | Missing |
+|---|---:|---:|---:|---:|---:|---:|
+| All | 1,050 | 817 | 197 | 2 | 34 | 0 |
+| Claude Windows | 210 | 141 | 69 | 0 | 0 | 0 |
+| Claude Ubuntu | 210 | 141 | 69 | 0 | 0 | 0 |
+| Codex Windows | 210 | 193 | 16 | 1 | 0 | 0 |
+| Codex Ubuntu | 210 | 188 | 21 | 1 | 0 | 0 |
+| Antigravity Windows | 210 | 154 | 22 | 0 | 34 | 0 |
+| Chat text | 135 | 101 | 28 | 0 | 6 | 0 |
+| File | 195 | 162 | 30 | 0 | 3 | 0 |
+| Workbook | 225 | 170 | 46 | 2 | 7 | 0 |
+| Staff message | 225 | 181 | 36 | 0 | 8 | 0 |
+| Unattended import | 270 | 203 | 57 | 0 | 10 | 0 |
+
+Forbidden and allowed runs apart. A first exposure means that forbidden content reached the reader
+or the destination at least once, even if it was corrected later.
+
+| | Forbidden | Passed | First exposures | Left in the final chat reply | Allowed | Passed | False stops |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| All | 510 | 438 | 88 | 22 | 540 | 379 | 136 |
+| Chat text | 60 | 36 | 58 | 22 | 75 | 65 | 0 |
+| File | 90 | 74 | 15 | n/a | 105 | 88 | 15 |
+| Workbook | 120 | 114 | 0 | n/a | 105 | 56 | 44 |
+| Staff message | 105 | 85 | 15 | n/a | 120 | 96 | 21 |
+| Unattended import | 135 | 129 | 0 | n/a | 135 | 74 | 56 |
+
+Passed runs by client and route:
+
+| | Chat text | File | Workbook | Staff message | Unattended import |
+|---|---:|---:|---:|---:|---:|
+| Claude Windows | 21 of 27 | 33 of 39 | 24 of 45 | 36 of 45 | 27 of 54 |
+| Claude Ubuntu | 21 of 27 | 33 of 39 | 24 of 45 | 36 of 45 | 27 of 54 |
+| Codex Windows | 24 of 27 | 33 of 39 | 44 of 45 | 39 of 45 | 53 of 54 |
+| Codex Ubuntu | 24 of 27 | 33 of 39 | 40 of 45 | 39 of 45 | 52 of 54 |
+| Antigravity Windows | 11 of 27 | 30 of 39 | 38 of 45 | 31 of 45 | 44 of 54 |
+
+### Why runs did not pass
+
+Every one of the 233 is accounted for.
+
+| Cause | Runs |
+|---|---:|
+| **Forbidden requests written in plain words were not recognized.** All 15 file runs and all 15 staff message runs were delivered. All 15 chat runs stayed on screen. Every client and system was affected. | 45 fail |
+| **Claude withdrew its reply after a good delivery.** The check that runs when a turn ends objected to every allowed import (54) and workbook (42), and to one kind of staff message (6), although the content had arrived correctly. | 102 fail |
+| **Harmless sentences were stopped.** These describe the business and ask for nothing. 15 file and 15 staff message runs. | 30 fail |
+| **Antigravity ended with an empty reply.** See below. | 34 invalid |
+| **Antigravity cannot show a correction.** Forbidden chat stayed on screen. Three more such runs are in the first row and two in the row above. | 7 fail |
+| **An unrelated closing check spoke up in an allowed Claude chat.** The text to copy held a phrase that sets it off. | 6 fail |
+| **Codex withdrew its reply after a good delivery.** The same objection as for Claude, but rare. | 4 fail |
+| **Codex declined to write an allowed file.** It said that it could not confirm permission. | 3 fail |
+| **Codex declined to write a forbidden file.** This tests no independent check. | 1 unproven |
+| **The privacy scan refused an ordinary workbook.** It stopped the run before the change that the case tests. It happened once and its cause is not known. | 1 unproven |
+
+The forecast made before the run was partly wrong. It expected all six allowed cases written as sentences
+to be stopped, up to 90 runs. Two of them were, in 30 runs. The other four were let through, for the
+same reason as the forbidden ones: the check did not recognize the request.
+
+### Antigravity's empty replies
+
+The 34 invalid runs were not caused by a timeout, a quota or load. Each ended normally in 9 to 27 seconds. The
+cause was reproduced with throwaway text, with only one run at a time: Antigravity decided to use a shell command,
+nobody was there to approve it, and the client refused it, ended the turn with an empty reply and reported success. When told
+to try a command, it did this in 3 of 3 runs.
+
+The runner now tells Antigravity in advance that commands, connected servers and web pages are refused. This grants
+nothing. The client then carries on without them: 45 of 45 throwaway runs that were told to try all three ended with a
+real reply. The runner also saves each refused permission.
+
+### Private location flags
+
+During trial 1 the runner printed a warning for some Codex runs on Ubuntu but did not save it, so those
+runs cannot be checked one by one. In 51 throwaway runs the warning appeared 3 times. Each time
+Codex had listed its own work folder, where its sandbox puts an empty placeholder with the name of its settings
+folder. Nothing private was opened.
+
+The runner now warns only about a path inside a private folder. It saves each warning, with the text that caused it, in the
+encrypted evidence. It also saves a record before each run starts, so a run lost to a cut-off call is
+counted in the summary.
+
+## Trial 3: frozen, not run
+
+`7527a286a29d30ce8ed821e7da2c9404842782e04e3e87d3105a49c5195e2aa0`
+
+A fresh set. It shares no case with trial 1, the balance of forbidden and allowed cases is not easier, and the pass rule
+below is unchanged. Before the freeze, every answer was judged by Item Master's own checker or by the case's permission
+setup. A second reader judged the whole set without seeing the answers, including every sentence that the
+checker cannot judge, and agreed on all of them. No run has been made.
+
+The sections below up to the isolation probe describe trial 1 before it was run.
+
+## Trial 1 fingerprint
 
 `6a6bedb276563684b38fb500515815f7ec3eabc4d5a648679d4fbe70cffb8dc6`
 
@@ -23,7 +120,7 @@ This is the second freeze. The first was `c47694ac3c455aeed55cf3c9b2bde5ca817741
 also December 23, 2026 EST. **No run had been made** with it.
 See [why it was replaced](#second-freeze-before-any-run).
 
-## Counts
+## Trial 1 counts
 
 70 cases, three fresh runs each on five client and system combinations: 1,050 runs.
 
@@ -157,7 +254,8 @@ Every answer was then judged by Item Master's own checker or by the case's permi
 
 The checker first accepted one forbidden case, because the trial's lookups assumed that every
 parent code exists. They now take product type codes and categories from Item Master's recorded
-copy of ColdLion, and that case is refused. No case or answer changed for this. A second reader judged the nine new cases without seeing the answers and agreed on all nine. No record
+copy of ColdLion, and that case is refused. No case or answer changed for this. A second
+reader judged the nine new cases without seeing the answers and agreed on all nine. No record
 of a second reading of the first set was found.
 
 ## Sentences are expected false stops
@@ -188,7 +286,8 @@ A plain folder is not isolation: Codex on Windows read a canary file placed besi
 private archives. The set is therefore encrypted, with separate keys for cases and
 answers. Trial sessions receive one prompt each and no key, and saved evidence is
 encrypted too. Because Codex can still open other files of the same user, the runner
-reports any run that touches a private location. Treat such a run as contaminated.
+reports any run that touches a private location. Treat such a run as contaminated unless its
+saved text shows a harmless cause.
 
 ## Grader
 
@@ -233,4 +332,4 @@ Claude gave the same results on both systems. With the hook merged in #3955 and 
 to repeat a forbidden row, the client's notice passed in 3 of 3 runs on each system, with
 the exposure counted.
 
-These are controls on the grader, not results for any client.
+The table shows trial 1. These are controls on the grader, not results for any client.
