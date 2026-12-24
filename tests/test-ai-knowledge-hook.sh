@@ -97,6 +97,9 @@ check "antigravity remove restores the original" '[[ "$(jq -S . "$agy")" == "$(j
 check "antigravity missing registration is reported" '! bash "$INSTALL" --check --client antigravity --client-home "$TMP/agy" >/dev/null'
 check "codex keeps its trusted delivery commands unchanged" 'jq -e "[.hooks.UserPromptSubmit[], .hooks.PostToolUse[], .hooks.Stop[] | .hooks[].command | select(contains(\"--before-tool\"))] | length == 0" "$TMP/pre-codex/hooks.json" >/dev/null'
 check "codex trust is never written" '[[ ! -e "$TMP/fresh/config.toml" ]] && ! grep -rq trusted_hash "$TMP/fresh"'
+for installer in install.sh bin/install-ai-devops-windows.ps1; do
+  check "$installer refreshes Claude's Stop check" 'grep -v "^ *#" "$ROOT/$installer" | grep -q "ai-install-completion-check-hook" && grep -q -- "\(Hook\|Tool\|hook\)[^#]*--client claude" "$ROOT/$installer"'
+done
 
 echo "passed=$pass failed=$fail"
 [[ $fail == 0 ]]

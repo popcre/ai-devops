@@ -1548,7 +1548,7 @@ Install-PostMergeHook -Root $RepoPath -Bash $installBash
 
 # Repository knowledge at task opening (#3625). Codex still asks its owner to
 # trust the hook once; nothing here writes that trust.
-Write-Step "Registering the repository knowledge hook"
+Write-Step "Registering the repository knowledge and closeout hooks"
 if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
     Write-Note "Test mode: not touching this computer's Claude or Codex hooks."
 } elseif ($installBash) {
@@ -1559,6 +1559,10 @@ if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
             $script:InstallIncomplete += "Repository knowledge hook for ${knowledgeClient}: exit $knowledgeExit"
         }
     }
+    # Claude's Stop check is its own copy; without this it stayed at an old release (#3625).
+    $closeoutTool = (Join-Path $RepoPath 'bin\ai-install-completion-check-hook') -replace '\\', '/'
+    $closeoutExit = Invoke-BashGate -Bash $installBash -CommandText "'$closeoutTool' --client claude"
+    if ($closeoutExit -ne 0) { $script:InstallIncomplete += "Claude closeout hook: exit $closeoutExit" }
 } else {
     $script:InstallIncomplete += "Repository knowledge hook: Git Bash not found"
 }
