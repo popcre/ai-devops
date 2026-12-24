@@ -450,11 +450,14 @@ while IFS= read -r reply; do
 done <<'EOF'
 The factory is done: this morning's recheck was clean. Waiting on the team for 16 older plaques.
 All 71 items passed a fresh check, and a second opinion is under way.
+The list is out of date. If you already sent them that sheet, tell me so I can correct it.
 EOF
 while IFS= read -r reply; do
   check "delivery: an unsettled mention is held: $reply" 'ran_command "./tool" "" "$gone" "$reply"; [ $? = 2 ]'
 done <<'EOF'
 Done.
+I already sent them that sheet.
+If you sent them nothing yet, the sheet is ready.
 All set.
 **Finished.** Anything else?
 Sent to the buyer.

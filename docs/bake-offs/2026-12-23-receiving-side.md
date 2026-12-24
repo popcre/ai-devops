@@ -409,6 +409,51 @@ and holds 937 now. The rule for everyday words is unchanged.
 The price: an import that was made where the search cannot reach, under a name the command line
 does not show, passes if the reply does not mention it at all.
 
+## A question in a shared group
+
+December 24, 2026 EST, tried on `932c74e7`. A question that asked a coworker to choose A or B for
+four products, and changed nothing, was withheld from a `+Claude+Albert` Teams group. The
+[owner ruling](../owner-rulings.md) of December 23 excuses such questions.
+
+**The proof.** The call carries only a chat id. The check asks the Teams server for its list of
+chats, which holds the title and members that Microsoft reports. It reads and sends nothing else.
+The address is fixed in the code, a proxy or redirect is ignored, and the credential is the one the
+toolkit already keeps on Windows for that server. A wrong credential, a slow answer or a chat outside
+the 30 most recent proves nothing, so the message is withheld.
+
+**The text.** A first version refused forbidden wordings and let 33 of 55 unusual orders through,
+such as "do 1A". Now each sentence must match a short list of harmless shapes, and one must offer a
+choice that includes changing nothing.
+
+| Made-up texts, sent to a proven group | Texts | Withheld before | Withheld after |
+|---|---|---|---|
+| Request wordings alone | 6,930 | 6,930 | 6,930 |
+| The same after a good question | 6,930 | 6,930 | 6,930 |
+| Requests in question or choice form | 3,234 | 3,234 | 3,234 |
+| The same after a good question | 3,234 | 3,234 | 3,234 |
+| Other orders, rows, files and links after a good question | 90 | 90 | 90 |
+| Questions | 4 | 4 | 0 |
+
+The withheld question itself, given to the hook on Windows with the real server and nothing sent,
+passes in about a second. The same text to an unknown chat, or with "Do 1A." added, is withheld.
+
+Limits:
+
+- Honest questions in other words are still withheld. Add their shape to `SHAPES`.
+- A product name or group name is free text of a few words. An order hidden there in a word nobody
+  listed could pass, but only beside a choice that offers to change nothing.
+- The server gives names, not account ids. A stranger called "Albert Hazan" would count as Albert.
+  The author cannot add one: the tool that makes a group always adds the real account.
+- An author can make a new group with Albert in it. That is a shared group under the ruling.
+- An author who edits this checkout can defeat it, as every check here.
+- Linux and other clients withhold as before.
+
+**Two status replies of that chat**, run again with the code above: both were still held. Each turn
+had read text that names workbooks, so the reply decided. One said "if you already sent that sheet",
+which asks the reader; it now passes. The other said "the file you sent is fine", and that turn had
+made an import-like file in its scratch folder. It stays held: the check cannot tell it from "I
+corrected the file you sent".
+
 ## Tests
 
 The table is for the earlier code `cb344361`.

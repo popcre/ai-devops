@@ -26,7 +26,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 import zipfile
 
-from tools.repo_knowledge import delivery
+from tools.repo_knowledge import delivery, staff_question
 from tools.repo_knowledge.boundary import Uninspectable
 from tools.repo_knowledge.worded_request import names_both, row_asks, worded_request
 
@@ -502,7 +502,12 @@ def check(event: dict, guard: delivery.DeliveryGuard | None) -> delivery.Decisio
         # An approval must cover the acting bytes, not only the name of the file.
         if any(data not in [item.data for item in payload.attachments] for data in acting):
             return delivery.deny("unsupported-attachment")
-        return approved(guard, tool, route, identifier, payload)
+        decision = approved(guard, tool, route, identifier, payload)
+        # A row, an order that names codes and a label that asks are never an ordinary question.
+        if (not decision.allowed and not acting and not acts("\n".join(texts)) and not actionable(str(given.get("asker")))
+                and staff_question.excused(event, tool, given)):
+            return delivery.Decision(True, "ordinary-question-in-shared-group")
+        return decision
     except Unreadable:
         return delivery.deny("unreadable-workbook")
 

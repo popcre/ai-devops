@@ -165,6 +165,8 @@ points_to_file() {
     "\\b(it|this|these|those|they|them|everything)\\b" as $it |
     (.last_assistant_message // "") |
     gsub("\\bhttps?://[^\\s)>\\]]+"; "") | gsub("\\b[\\w.-]+/[\\w.-]+#[0-9]+"; "") |
+    # "If you already sent that sheet" asks the reader; it does not say that anything was sent.
+    gsub("\\bif you(( have|\u0027ve))?( already| just)? sent\\b"; ""; "i") |
     gsub("\\bpull[ -]requests?\\b"; ""; "i") | gsub("\\b[0-9]+(/[0-9]+)+\\b"; "") | gsub("\\b(and/or|n/a)\\b"; ""; "i") |
     (test("\\.(xls[xmb]?|csv|tsv|json)\\b"; "i") or
      test("[\\w.~-][/\\\\]|[/\\\\][\\w.~-]|\\b(file|sandbox):"; "i") or
