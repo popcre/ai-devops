@@ -235,11 +235,16 @@ def look(event: dict, start: float, worded: bool, found: set[str]) -> int:
         return NOTHING
     if event.get("tool_name") == "apply_patch":
         text = next((value for key in ("command", "input", "patch") if isinstance(value := given.get(key), str)), "")
+        result = NOTHING
         for name, moved, _, _ in before_tool.patched_files(text):
             path = str(before_tool.native(moved or name, cwd))
-            if path.lower().endswith(SUFFIXES) and (worded or importing(path, start)):
+            if not path.lower().endswith(SUFFIXES):
+                continue
+            if server(path):
+                result = UNKNOWN
+            elif worded or importing(path, start):
                 found.add(path)
-        return NOTHING
+        return result
     command = "\n".join(value for value in (given.get("command"), given.get("cmd"), target) if isinstance(value, str))
     answer = answer.values() if isinstance(answer, dict) else [answer]
     output = "\n".join(value for value in answer if isinstance(value, str))
