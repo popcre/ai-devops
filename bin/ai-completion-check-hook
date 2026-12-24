@@ -186,6 +186,7 @@ hands_over() {
     (.last_assistant_message // "") | gsub("[*_`]"; "") |
     "(sent|e-?mailed|uploaded|delivered|submitted|posted|shared|imported|published)" as $sent |
     test("(^|[.!?\\n])\\s*((all|it is|it\u0027s|that is|that\u0027s)\\s+)?(done|set|good|ready|finished|completed?|" + $sent + ")\\s*([.!?\\n]|$)"; "i") or
+    test("\\b(i|we|was|were|is|are|have|has|had|been)\\s+" + $sent + "\\b"; "i") or
     test("(^|[.!?\\n])\\s*" + $sent + "\\b"; "i") or test("\\b" + $sent + "\\b[^.!?\\n]{0,60}\\bto\\b"; "i")
   ' >/dev/null 2>&1
   [[ $? != 1 ]]
@@ -725,7 +726,7 @@ if printf '%s' "$payload" | jq -e '
       test("\\|[ \\t]*(create|assign)[ \\t]*(\\n|$)"; "i") or
       test("\\[\\s*\"(create|assign|delete|update|insert|remove)\"\\s*,"; "i"))
    ' >/dev/null 2>&1; then reply_acts=1; fi
-if answers_agent && (( searched )) && [[ "${AI_KB_ACTIONABLE:-}" != 1 ]] && ! marked file && ! marked held; then
+if answers_agent && (( searched && ! file_required )) && [[ "${AI_KB_ACTIONABLE:-}" != 1 ]] && ! marked held; then
   :  # The agent that asked gets the answer. No file, and no failed search for one, is excused.
 elif [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" == 1 || "$reply_acts" == 1 ]]; then
   # An actionable prompt may be answered with a generically named file.

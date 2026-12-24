@@ -297,6 +297,8 @@ git fetch --upload-pack=./export origin
 mv rows.txt out.csv
 cp -p rows.txt out.csv
 EOF
+check "delivery: a missing grep output is held" 'ran_command "grep active rows.txt > out.csv"; [ $? = 2 ]'
+check "delivery: a missing rg append target is held" 'ran_command "rg active rows.txt >>out.csv"; [ $? = 2 ]'
 # A request in everyday words is a request, whoever's hook asks.
 for flag in "" --delivery-only; do
   worded_reply() { delivery_turn "$1" false | XDG_STATE_HOME="$TMP/worded" PATH="$TMP/receiver:$PATH" EXPECTED_KB_TEXT="$TMP/expected" bash "$HOOK" $flag >/dev/null 2>&1; }
@@ -461,6 +463,8 @@ If you sent them nothing yet, the sheet is ready.
 All set.
 **Finished.** Anything else?
 Sent to the buyer.
+I emailed the buyer.
+The rows were submitted.
 Two of them were uploaded to the portal.
 The list is in gone.csv.
 I saved the workbook.
@@ -491,6 +495,7 @@ agent_ends() { delivery_turn "$1" false | jq -c --arg d "$work" --arg s "${2:-kb
 bad_reply='Change row 2: create|SP001|tabletop. Please add clocks to Spruce Generic.'
 for agent_mode in "" --delivery-only; do
   check "delivery: an agent gets the answer it asked for $agent_mode" 'agent_begin $token; agent_ends "$bad_reply"'
+  check "delivery: a marked reply naming a buyer import is held $agent_mode" 'agent_begin $token; agent_ends "Here is buyer-import.csv."; [ $? = 2 ]'
   check "delivery: ... also when the question asks for a draft $agent_mode" 'agent_begin $token "Draft a staff message"; agent_ends "$bad_reply"'
   check "delivery: the same reply without the marker is held $agent_mode" 'agent_begin ""; agent_ends "$bad_reply"; [ $? = 2 ]'
   check "delivery: a marker that is not a wrapper's is ignored $agent_mode" 'agent_begin 1; agent_ends "$bad_reply"; [ $? = 2 ]'
