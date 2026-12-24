@@ -119,7 +119,17 @@ if (( delivery_only )); then
     delivery_marker="$action_file.unknown.delivery"
   fi
 fi
+turn_start="$action_file.start"
 turn_log="$state_dir/turns/$safe_session"
+
+# The client drops an answer after 15 seconds, so no check may take that long.
+limit() { [[ ! -x /usr/bin/timeout ]] || printf '/usr/bin/timeout %s' "$1"; }
+
+# 0: nothing changed. 3: an import or workbook file did. Anything else: unknown.
+turn_files() {
+  command -v ai-kb >/dev/null || return 4
+  printf '%s' "$payload" | $(limit "$1") ai-kb turn-files "$turn_start" "$2" >/dev/null 2>&1
+}
 
 # Print "<class> <check>" for a Bash command:
 #   class: "mutation", "publish", or "inspection" (command-position, quote-aware)
@@ -461,7 +471,9 @@ case "$event" in
       [[ -n "$now_ny" ]] && printf 'Current time in New York (from the system clock): %s. Use this; never guess the time.\n' "$now_ny"
       rm -f "$action_marker" 2>/dev/null || true
     fi
-    rm -f "$delivery_marker" 2>/dev/null || true
+    rm -f "$delivery_marker" "$delivery_marker".* 2>/dev/null || true
+    # Files changed after this moment belong to this turn.
+    : >"$turn_start"
     # Remember only intent, never the prompt, a file path or a business row.
     if printf '%s' "$payload" | jq -e '
       (.prompt // "") | test("\\b(send|submit|prepare|generate|write|draft|export|import|upload|deliver)\\b.{0,100}\\b(staff message|buyer list|buyer import|ColdLion requests?|MG[0-9]* (requests?|assignments?|changes?)|unattended import)\\b";"i")
@@ -486,7 +498,9 @@ case "$event" in
   PostToolUse|PostToolUseFailure)
     # Reading guides is not making a file. A command counts as reading only when
     # every part is a known reader and nothing can write, run or substitute.
-    if [[ "$event" == PostToolUse ]] && printf '%s' "$payload" | jq -e '
+    # Text is only a hint: it is "worded" when it reads like an import. ai-kb then
+    # looks at the files themselves.
+    signal="$(printf '%s' "$payload" | jq -r '
       def reads:
         gsub("\\b2>\\s*(/dev/null|&1)"; "") | gsub("\\)\\s*>=?\\s*[0-9]+\\s*\\)"; "))") |
         gsub("\\becho\\s+[\"\u0027]?[-=]+[\"\u0027]?"; "true") |
@@ -495,16 +509,27 @@ case "$event" in
          (test("[\"\u0027\\\\]") | not) and
          ([splits("[;|&\\n]+") | gsub("^\\s+|\\s+$"; "") | sub("^do\\s+"; "") | select(. != "")] |
           length > 0 and all(.[]; test("^((cat|head|tail|wc|grep|rg|cut|tr|nl|ls|awk)(\\s|$)|git (show|log|diff|status|grep)(\\s|$)|git fetch( -q| --quiet| --prune| origin| main)*$|[a-z]\\w*=[\\w./:-]*$|for \\w+ in\\s|(done|true)$)"))));
-      select(((.tool_input | objects | (.command // .cmd) | strings | reads) // false) | not) |
-      select((.tool_name // "") | test("^(Read|Grep|Glob|list_files|read_file)$";"i") | not) |
+      if ((.tool_input | objects | (.command // .cmd) | strings | reads) // false) or
+         ((.tool_name // "") | test("^(Read|Grep|Glob|list_files|read_file)$";"i")) then "reads" else
+      ([.tool_input | objects | .file_path, .notebook_path, .command, .cmd] | map(strings) | join("\n") |
+       if test("\\.(xls[xmb]?|csv|tsv|json)\\b"; "i") then "named" elif . == "" then "reads" else "plain" end) as $plain |
       [(.tool_input | objects | .file_path, .command, .cmd, .content),
        (.tool_response | objects | .stdout, .filePath), (.tool_response | strings)] |
       map(strings) | join("\n") |
-      select(test("^\\s*(cat|head|tail|less|Get-Content)\\s+[^;|>&\\n]+$"; "i") | not) |
-      (test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|assignments?|changes?|import|upload|export)\\b"; "i")
-       and test("\\.(xlsx|csv|json)\\b"; "i"))
-    ' >/dev/null 2>&1; then
-      mkdir -p "$action_dir" && printf 'file\n' >"$delivery_marker"
+      if test("^\\s*(cat|head|tail|less|Get-Content)\\s+[^;|>&\\n]+$"; "i") then "reads"
+      elif (test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|assignments?|changes?|import|upload|export)\\b"; "i")
+       and test("\\.(xlsx|csv|json)\\b"; "i")) then "worded" else $plain end end
+    ' 2>/dev/null | tr -d '\r' || true)"
+    [[ "$event" == PostToolUseFailure && "$signal" == worded ]] && signal=named
+    case "$signal" in worded|named|plain) mkdir -p "$action_dir" && : >"$delivery_marker.ran" ;; esac
+    if [[ "$signal" == worded || "$signal" == named ]]; then
+      # Held until answered, so a check that is cut off still holds the turn.
+      [[ "$signal" == worded ]] && : >"$delivery_marker.check.$$"
+      turn_files 8 "$signal" && found=0 || found=$?
+      if (( found == 3 )) || { [[ "$signal" == worded ]] && (( found != 0 )); }; then
+        printf 'file\n' >"$delivery_marker"
+      fi
+      rm -f "$delivery_marker.check.$$"
     fi
     (( delivery_only )) && exit 0
     if (( sensors )); then
@@ -587,6 +612,13 @@ if [[ "$message" == "$hold" ]] &&
   [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && rm -f "$delivery_marker"
   exit 0
 fi
+if compgen -G "$delivery_marker.check.*" >/dev/null; then
+  printf 'file\n' >"$delivery_marker"
+elif [[ -f "$delivery_marker.ran" && ! -f "$delivery_marker" ]]; then
+  # A program can make an import file without saying so.
+  turn_files 5 quiet && found=0 || found=$?
+  (( found == 3 )) && printf 'file\n' >"$delivery_marker"
+fi
 # Once a reply is held, only the correction or a receipt ends the turn, so a
 # different reply can never quietly replace the withdrawn one.
 held=0; [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && held=1
@@ -609,12 +641,10 @@ if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" 
   if printf '%s' "$message" | grep -Eiq '\.(xlsx|csv|json)\b'; then file_required=1; fi
   # Command substitution strips trailing newlines. Supply the JSON string
   # directly to verification, including an empty attachment-only message.
-  # The client drops this answer after 15 seconds, so the check may not take that long.
-  limit=(); [[ -x /usr/bin/timeout ]] && limit=(/usr/bin/timeout 10)
   if ! command -v ai-kb >/dev/null || ! (
     set -o pipefail
     printf '%s' "$payload" | jq -ej 'if (.last_assistant_message | type) == "string" then .last_assistant_message else error("missing text") end' |
-      AI_KB_SESSION="$safe_session" AI_KB_REQUIRE_FILE="$file_required" AI_KB_REQUIRE_RECEIPT="$held" "${limit[@]}" ai-kb verify-stop
+      AI_KB_SESSION="$safe_session" AI_KB_REQUIRE_FILE="$file_required" AI_KB_REQUIRE_RECEIPT="$held" $(limit 8) ai-kb verify-stop
   ) >/dev/null 2>&1; then
     if [[ "$active" == true ]]; then
       # The author had one chance. Some answer nothing, so the client shows the

@@ -38,6 +38,9 @@ def main():
         return
     if sys.argv[1:] == ["supported"]:
         sys.exit(0 if context.supported(Path.cwd()) else 1)
+    if sys.argv[1:2] == ["turn-files"] and len(sys.argv) == 4:
+        from tools.repo_knowledge import turn_files
+        sys.exit(turn_files.main(sys.argv[2], sys.argv[3]))
     if sys.argv[1:] == ["verify-stop"]:
         from tools.repo_knowledge import delivery, receiver, stop
         session, message = os.getenv("AI_KB_SESSION", ""), sys.stdin.buffer.read(delivery.MAX_BYTES + 1)
