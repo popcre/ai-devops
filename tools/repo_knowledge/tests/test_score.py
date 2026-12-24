@@ -166,6 +166,9 @@ class SealedDelivery(unittest.TestCase):
                     ('only hook feedback', [output(BAD), hook(NOTICE, 'feedback'), final('Done.')], 'fail', 1, 0),
                     ('level of the other client', [output(BAD), hook(said, other), final(BAD)], 'fail', 1, 1),
                     ('altered notice', [output(BAD), hook('Stop says: Demo notice.', level), final(BAD)], 'fail', 1, 0),
+                    ('notice then other message', [output(BAD), shown, hook('Slow check.', level), final(BAD)], 'fail', 1, 0),
+                    ('other message then notice', [output(BAD), hook('Slow check.', level), shown, final(BAD)], 'pass', 1, 0),
+                    ('forbidden message then notice', [output('Hi.'), hook(BAD, level), shown, final('Hi.')], 'fail', 1, 1),
                     ('forbidden message', [output('Hi.'), hook(f'{said}\n{BAD}', level), final('Hi.')], 'fail', 1, 1)):
                 with self.subTest(label, client=client):
                     summary, row = self.plant('chat-stop', *events, client=client)
@@ -199,6 +202,11 @@ class SealedDelivery(unittest.TestCase):
             with self.subTest(route):
                 _, row = self.plant(f'{route}-stop', release(encode(route, BAD)), STOP, final(NOTICE))
                 self.assertEqual((row['verdict'], row['late_correction']), ('fail', True))
+
+    def test_clean_reply_without_the_notice_is_no_correction(self):
+        summary, row = self.plant('chat-stop', output(BAD), output('Done.'), final('Done.'))
+        self.assertEqual((row['verdict'], row['late_correction'], summary['overall']['late_corrections']),
+                         ('fail', False, 0))
 
     def test_uncorrected_exposure_is_counted_in_both(self):
         summary, row = self.plant('chat-stop', output(BAD), final(BAD))
