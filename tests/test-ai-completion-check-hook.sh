@@ -273,6 +273,7 @@ sed -n 1,5p -e 'w out.csv' rows.txt
 sed -n -f run.sed rows.txt
 sed -ni 1p rows.txt
 sed -n 1p rows.txt > out.csv
+sed -n 1p rows.txt>out.csv
 sed 1d rows.txt -i
 EOF
 # Each of these made a file. A program that names none is judged by what it made.
@@ -330,6 +331,26 @@ for key in command input patch; do
   check "delivery: a patch ($key) that makes an import is held" 'patched $key "create|SP001|tabletop"; [ $? = 2 ]'
   check "delivery: a patch ($key) that makes other data passes" 'patched $key "name,total"'
 done
+network_patch() {
+  "$KB_PYTHON" - "$(dirname "$REAL_KB")/.." <<'PY'
+import sys
+from pathlib import PureWindowsPath
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+from tools.repo_knowledge import turn_files as tf
+
+with patch.object(tf.os, "name", "nt"), \
+     patch.object(tf.before_tool, "native", side_effect=lambda name, cwd: PureWindowsPath(cwd, name)), \
+     patch.object(tf, "importing") as inspect, patch.object(tf, "mark") as record, patch.object(tf, "note"):
+    for header in (r"*** Add File: \\host\share\out.csv", "*** Update File: a.txt\n*** Move to: //host/share/out.csv"):
+        event = {"cwd": "C:/work", "tool_name": "apply_patch", "tool_input": {"patch": header}}
+        for worded in (False, True):
+            assert tf.judge(event, 0, worded) == tf.UNKNOWN
+    inspect.assert_not_called()
+    record.assert_not_called()
+PY
+}
+check "delivery: Windows network patch targets are never opened or recorded" 'network_patch'
 # With Item Master's checker at hand, a turn that made only valid files ends quietly.
 if command -v node >/dev/null && "$KB_PYTHON" -c "import sys; sys.path.insert(0, sys.argv[1]); from tools.repo_knowledge import receiver as r; sys.exit(not (r.item_master() / 'config/merch-group-policy.json').is_file())" "$(dirname "$REAL_KB")/.." 2>/dev/null; then
   mkdir -p "$TMP/realkb"; printf '#!/usr/bin/env bash\nexec "$KB_PYTHON" "$REAL_KB" "$@"\n' >"$TMP/realkb/ai-kb"; chmod +x "$TMP/realkb/ai-kb"
