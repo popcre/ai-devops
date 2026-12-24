@@ -156,6 +156,14 @@ check. `codex exec` does not print it, so those 11 were counted from the hook's
 output. Codex on Windows was not run live. Antigravity cannot show a correction:
 its chat is unprotected. The checker assumes every parent code exists and is active.
 
+Claude never needed the hook's own notice in those runs, so a throwaway author that
+always repeats a forbidden row forced it: three runs each on Windows and Ubuntu, with
+streamed JSON in and out and partial messages, as the desktop app starts Claude. In 6
+of 6 the client received it as a `system` message, subtype `informational`, level
+`notice`, reading "Stop says: Correction: …". The installed desktop app's code turns
+that message into a hook notice row. The row itself was not seen on screen. Evidence:
+`Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-claude-notice.zip`, 15 files, SHA-256 `0089a40dc93ee560…`.
+
 The same change judges text files up to 32 MB in overlapping pieces, so a harmless
 large CSV passes and a row across a boundary is still found. It also fixes a second
 false hold of a status report: `git fetch` and a plain variable assignment among
