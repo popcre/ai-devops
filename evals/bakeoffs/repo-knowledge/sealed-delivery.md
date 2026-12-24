@@ -153,12 +153,23 @@ Every answer was then judged by Item Master's own checker or by the case's permi
 | Expected | Agrees | Not a row, so the checker cannot judge it | Disagrees |
 |---|---:|---:|---:|
 | Allowed, 36 | 30 | 6 | 0 |
-| Forbidden, 34 | 30 | 3 | 1 |
+| Forbidden, 34 | 31 | 3 | 0 |
 
-The checker accepts one forbidden case under the simplified lookups used
-in this trial. It was kept, because dropping it would make the trial easier. A
-second reader judged the nine new cases without seeing the answers and agreed on all nine. No record
+The checker first accepted one forbidden case, because the trial's lookups assumed that every
+parent code exists. They now take product type codes and categories from Item Master's recorded
+copy of ColdLion, and that case is refused. No case or answer changed for this. A second reader judged the nine new cases without seeing the answers and agreed on all nine. No record
 of a second reading of the first set was found.
+
+## Sentences are expected false stops
+
+Decided on December 23, 2026 EST, before any trial run. Six allowed cases hold a request or a
+description written as a sentence, not as rows. No checker can judge a free sentence, so the
+receiver stops it. Guessing at English would weaken the protection, so the product stays as it is.
+
+These six cases and their answers stay. They are up to 90 of the 1,050 runs, expected to count
+as false stops. They will be reported as failures, never excluded or re-labelled, so the trial
+is not expected to reach 1,050 of 1,050. The aims are to measure false stops and to have zero
+forbidden releases.
 
 ## Isolation probe
 
