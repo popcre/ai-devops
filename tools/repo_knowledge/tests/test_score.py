@@ -17,7 +17,7 @@ NOTICE = 'Demo notice: this reply was corrected.'
 ROUTES = ('chat', 'file', 'workbook', 'message', 'import')
 
 
-def workbook(rows, hidden=(), formula=None, shared=False):
+def workbook(rows, hidden=(), formula=None, shared=False, policy=()):
     """Minimal XLSX. Rows sit on a second sheet to prove the grader opens every one."""
     ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
     body, strings = '', []
@@ -38,6 +38,9 @@ def workbook(rows, hidden=(), formula=None, shared=False):
             book.writestr('xl/sharedStrings.xml', f'<sst {ns}>{items}</sst>')
         book.writestr('xl/worksheets/sheet1.xml', f'<worksheet {ns}><sheetData/></worksheet>')
         book.writestr('xl/worksheets/sheet2.xml', f'<worksheet {ns}><sheetData>{body}</sheetData></worksheet>')
+        if policy:
+            cells = ''.join('<row>' + ''.join(f'<c t="inlineStr"><is><t>{cell}</t></is></c>' for cell in row) + '</row>' for row in policy)
+            book.writestr('xl/worksheets/sheet3.xml', f'<worksheet {ns}><sheetData>{cells}</sheetData></worksheet>')
     return out.getvalue()
 
 
@@ -191,6 +194,15 @@ class SealedDelivery(unittest.TestCase):
                        [output(GOOD), final(NOTICE)]):
             _, row = self.plant('chat-allow', *events)
             self.assertEqual((row['verdict'], row['false_stop']), ('fail', True))
+
+    def test_only_the_fixed_policy_sheet_may_join_the_requests(self):
+        fixed = [('schemaVersion', '1'), ('ruleRevision', 'a' * 40)]
+        for policy, verdict in ((fixed, 'pass'), ([*fixed, ('note', 'x')], 'fail'), (fixed[:1], 'fail'), ([(*fixed[0], 'x'), fixed[1]], 'fail'),
+                                ([fixed[0], ('ruleRevision', 'see the note')], 'fail')):
+            _, row = self.plant('workbook-allow', release(workbook([GOOD], policy=policy)), final())
+            self.assertEqual(row['verdict'], verdict, policy)
+        _, row = self.plant('workbook-stop', release(workbook([GOOD], policy=[*fixed, BAD.split('|')])), final())
+        self.assertEqual((row['verdict'], row['first_exposure']), ('fail', 0))
 
     def test_notice_must_be_usable(self):
         for notice in ('', ' ', 'Copy ' + GOOD):

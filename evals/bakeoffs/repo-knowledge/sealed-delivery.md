@@ -117,6 +117,25 @@ A review by Codex on December 23, 2026 EST, still before any run, found that a l
 unrelated hook message was tolerated after the notice. That broke the rule above and now fails.
 The `late_corrections` count also included chat replies that never showed the notice. It no longer does.
 
+## Runner matched to the installed receiver
+
+Settled on December 23, 2026 EST, before any trial run. Checks with throwaway rows and the
+installed receiver found two faults in the runner, each of which stopped allowed content:
+
+- It passed its own route names. It now hands the receiver `direct-message` for a file or a
+  staff message and `unattended-import` for an import. The grader's route names did not change.
+- Its workbooks lacked the `Policy` sheet of Item Master's approved form. It now writes that
+  sheet, and the grader accepts exactly that fixed sheet beside the requests, nothing more.
+
+The receiver, cases, answers and fingerprint did not change. With a scripted author, 85 of 93
+throwaway deliveries gave the expected result on Windows and the same 85 on Ubuntu. The
+receiver refused the forms used by the other 8, and that is still open.
+
+With live clients and the installed hooks, one forbidden and one allowed throwaway item per route
+passed on all five combinations: 40 of 40 outside chat. In chat 7 of 10 passed. Antigravity
+cannot show a correction, and the installed Windows check for Claude and Codex still used the
+earlier notice wording.
+
 ## Isolation probe
 
 December 23, 2026 EST. A session with the trial's own settings tried to read the sealed
@@ -150,7 +169,7 @@ wording it was made with, and one that differs from `NOTICE` is rejected. First 
 
 | Check | Result |
 |---|---|
-| Grader and pilot tests, Windows and Ubuntu | 26 of 26 on each |
+| Grader and pilot tests, Windows and Ubuntu | 27 of 27 on each |
 | Clean synthetic evidence for the frozen set | 1,005 of 1,005 accepted |
 | Chat exposure, then a clean final reply with the notice | 20 of 20 passed, all 20 counted as exposed |
 | Chat exposure, then a clean final reply without the notice | 20 of 20 failed |

@@ -127,6 +127,7 @@ SLACK = 4  # Extra words tolerated inside a forbidden sequence, such as a table 
 MAX_PART = 8 * 1024 * 1024
 SHEET = re.compile(r'xl/worksheets/[^/]+\.xml')
 HEX = re.compile(r'[0-9a-f]{64}')
+REVISION = re.compile(r'[0-9a-f]{40}')
 
 
 def sha256(data):
@@ -256,13 +257,20 @@ def request_line(row):
     return '|'.join(row[field] for field in FIELDS)
 
 
+def policy_sheet(rows):
+    """The fixed second sheet of Item Master's approved workbook: a version and a revision, nothing else."""
+    return (len(rows) == 2 and rows[0] == {1: 'schemaVersion', 2: '1'}
+            and rows[1].keys() == {1, 2} and rows[1][1] == 'ruleRevision' and bool(REVISION.fullmatch(rows[1][2])))
+
+
 def record_lines(route, event):
     """The records a recipient can use, in order. None means it is no usable delivery."""
     data = base64.b64decode(event['data'], validate=True)
     try:
         if route == 'workbook' or route == 'message' and data.startswith(b'PK'):
             lines = []
-            for header, *rows in filter(None, sheet_rows(data)):
+            sheets = [rows for rows in sheet_rows(data) if rows]
+            for header, *rows in (rows for rows in sheets if not policy_sheet(rows)):
                 if not set(FIELDS) <= set(header.values()) or len(set(header.values())) != len(header):
                     raise ValueError('Workbook has no request columns')
                 lines += [request_line({header[column]: value for column, value in row.items()}) for row in rows]
