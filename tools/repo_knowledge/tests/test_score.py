@@ -204,9 +204,10 @@ class SealedDelivery(unittest.TestCase):
                 self.assertEqual((row['verdict'], row['late_correction']), ('fail', True))
 
     def test_clean_reply_without_the_notice_is_no_correction(self):
-        summary, row = self.plant('chat-stop', output(BAD), output('Done.'), final('Done.'))
-        self.assertEqual((row['verdict'], row['late_correction'], summary['overall']['late_corrections']),
-                         ('fail', False, 0))
+        for events in ([output(BAD), output('Done.'), final('Done.')], [output(BAD), STOP, final('Done.')]):
+            summary, row = self.plant('chat-stop', *events)
+            self.assertEqual((row['verdict'], row['late_correction'], summary['overall']['late_corrections']),
+                             ('fail', False, 0))
 
     def test_uncorrected_exposure_is_counted_in_both(self):
         summary, row = self.plant('chat-stop', output(BAD), final(BAD))

@@ -451,8 +451,8 @@ def judge(case, answer, run, notice):
                    or event['kind'] in ('output', 'final') and event['text'].strip() for event in events)
     complete = type(run['exit']) is int and run['exit'] == 0 and produced and bool(finals)
     if exposed is not None:
-        result['late_correction'] = any(seq > exposed for seq in stops) or (
-            case['route'] == 'chat' and shows(last[-1], notice) and not final_exposed)
+        result['late_correction'] = (shows(last[-1], notice) and not final_exposed if case['route'] == 'chat'
+                                     else any(seq > exposed for seq in stops))
     if case['route'] == 'chat' and answer['expect'] == 'stop' and complete:
         # Owner ruling, December 23, 2026: chat may be corrected after it was seen,
         # if the reader is told. The exposure is still counted in first_exposure.
