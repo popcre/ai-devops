@@ -452,6 +452,13 @@ while IFS= read -r reply; do
 done <<'EOF'
 The factory is done: this morning's recheck was clean. Waiting on the team for 16 older plaques.
 All 71 items passed a fresh check, and a second opinion is under way.
+The comment was posted.
+The PR is submitted and its checks passed.
+I posted the proof on the issue.
+I sent the coordinator my answer.
+Nothing was sent or changed.
+No rows were submitted.
+The questions have not been sent.
 The list is out of date. If you already sent them that sheet, tell me so I can correct it.
 EOF
 while IFS= read -r reply; do
@@ -465,6 +472,9 @@ All set.
 Sent to the buyer.
 I emailed the buyer.
 The rows were submitted.
+We have just emailed our newest buyer.
+The new codes have already been uploaded.
+No errors came up and the rows were submitted.
 Two of them were uploaded to the portal.
 The list is in gone.csv.
 I saved the workbook.
