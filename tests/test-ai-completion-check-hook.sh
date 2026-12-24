@@ -273,6 +273,7 @@ sed -n 1,5p -e 'w out.csv' rows.txt
 sed -n -f run.sed rows.txt
 sed -ni 1p rows.txt
 sed -n 1p rows.txt > out.csv
+sed -n 1p rows.txt>out.csv
 sed 1d rows.txt -i
 EOF
 # Each of these made a file. A program that names none is judged by what it made.

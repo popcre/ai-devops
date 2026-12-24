@@ -214,6 +214,19 @@ class TurnFiles(unittest.TestCase):
                 with self.subTest(key=key, body=body):
                     self.assertEqual(turn_files.judge(event, self.start, False), expected)
 
+    def test_network_patch_is_neither_inspected_nor_recorded(self):
+        share = r"\\files.example.invalid\share\rows.csv"
+        with patch.object(turn_files, "server", return_value=True), patch.object(turn_files, "importing") as inspect, \
+                patch.object(turn_files, "mark") as mark:
+            for given in ({"patch": f"*** Add File: {share}"},
+                          {"patch": f"*** Update File: old.csv\n*** Move to: {share}"},
+                          {"file_path": share}):
+                event = {"tool_name": "apply_patch", "tool_input": given}
+                for worded in (False, True):
+                    self.assertEqual(turn_files.judge(event, 0, worded), UNKNOWN)
+            inspect.assert_not_called()
+            mark.assert_not_called()
+
     def test_a_repository_runs_no_command(self):
         def git(*args):
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=self.cwd,
