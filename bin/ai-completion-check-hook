@@ -190,7 +190,7 @@ hands_over() {
     # Who or what was sent decides: "the rows were submitted", not "the proof is posted" or "no rows were sent".
     ("(buyers?|vendors?|factor(y|ies)|customers?|retailers?|coldlion|portals?|rows?|records?|entries|lists?|codes?|assignments?)" as $what |
      "((just|now|already|also|all|both)\\s+)?" as $adverb |
-     gsub("\\b(no|none|nothing|never|not|before|until|if|unless|without)\\b((?!\\b(and|but|so)\\b)[^.!?\\n,;])*"; ""; "i") |
+     gsub("\\b(no|none|nothing|never|not|until|if|unless|without)\\b((?!\\b(and|but|so)\\b)[^.!?\\n,;])*"; ""; "i") |
      test("\\b(i|we)(\u0027ve|\\s+have)?\\s+" + $adverb + $sent + "\\s+([\\w-]+\\s+){0,3}" + $what + "\\b"; "i") or
      test("\\b" + $what + "\\s+([\\w-]+\\s+){0,3}(was|were|is|are|been|got)\\s+" + $adverb + $sent + "\\b"; "i"))
   ' >/dev/null 2>&1
@@ -721,7 +721,7 @@ file_required=0
 if marked file ||
    printf '%s' "$payload" | jq -e '
      (.last_assistant_message // "") |
-     test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|changes?|assignments?|import|upload|export)[^\\n]{0,120}\\.(xlsx|csv|json)\\b"; "i")
+     test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|changes?|assignments?|import|upload|export)[^\\n]{0,120}\\.(xls[xmb]?|csv|tsv|json)\\b"; "i")
    ' >/dev/null 2>&1; then file_required=1; fi
 if printf '%s' "$payload" | jq -e '
      (.last_assistant_message // "") |

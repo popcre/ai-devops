@@ -471,6 +471,7 @@ All set.
 **Finished.** Anything else?
 Sent to the buyer.
 I emailed the buyer.
+Before lunch I emailed the buyer.
 The rows were submitted.
 We have just emailed our newest buyer.
 The new codes have already been uploaded.
@@ -506,6 +507,8 @@ bad_reply='Change row 2: create|SP001|tabletop. Please add clocks to Spruce Gene
 for agent_mode in "" --delivery-only; do
   check "delivery: an agent gets the answer it asked for $agent_mode" 'agent_begin $token; agent_ends "$bad_reply"'
   check "delivery: a marked reply naming a buyer import is held $agent_mode" 'agent_begin $token; agent_ends "Here is buyer-import.csv."; [ $? = 2 ]'
+  check "delivery: a marked TSV import is held $agent_mode" 'agent_begin $token; agent_ends "Here is buyer-import.tsv."; [ $? = 2 ]'
+  check "delivery: a marked macro workbook is held $agent_mode" 'agent_begin $token; agent_ends "Here is ColdLion-import.xlsm."; [ $? = 2 ]'
   check "delivery: ... also when the question asks for a draft $agent_mode" 'agent_begin $token "Draft a staff message"; agent_ends "$bad_reply"'
   check "delivery: the same reply without the marker is held $agent_mode" 'agent_begin ""; agent_ends "$bad_reply"; [ $? = 2 ]'
   check "delivery: a marker that is not a wrapper's is ignored $agent_mode" 'agent_begin 1; agent_ends "$bad_reply"; [ $? = 2 ]'
