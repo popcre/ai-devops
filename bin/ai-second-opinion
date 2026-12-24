@@ -30,7 +30,7 @@ preserves the previous direct-only default for new implicit Muse conversations.
 
 new/ask/review run read-only on a private copy of the repository (HEAD plus
 uncommitted changes, no git remote). implement runs on a private writable copy
-with file edits allowed and no shell; it prints the resulting diff and never
+with file edits allowed (GLM may also run read-only commands, the others none); it prints the resulting diff and never
 touches the caller's checkout. A named session keeps its OpenCode session, so
 `ask NAME` continues the same conversation. `ask` with text and no known
 session name is a one-shot question. State lives under
@@ -571,6 +571,12 @@ AGY_READ_PREFIX = (
     "VERDICT: APPROVE, VERDICT: REJECT or VERDICT: REVISE.\n\n"
 )
 
+ZCODE_SHELL_NOTE = (
+    "You can run read-only shell commands such as git log, git show, grep and gh "
+    "issue view; commands that change anything are refused. This copy has no git "
+    "remote, so give gh a --repo. Never print a secret.\n\n"
+)
+
 AGY_WRITE_PREFIX = (
     "You implement the requested change by editing files in this private copy of "
     "the repository. Keep the change minimal and focused. Finish with a short "
@@ -720,8 +726,9 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
 
 def run_zcode_turn(provider, sdir, meta, prompt, spec, new_session=False, resume_context=""):
     """One GLM turn in the ZCode CLI on the host's ZCode login, resumed by its
-    session id. Read-only sessions run plan mode with edits and shell denied;
-    implement may edit files in the private writable copy but has no shell."""
+    session id. Read-only sessions run plan mode with edits denied; implement
+    may edit files in the private writable copy. Both may run read-only commands
+    (owner, 2026-12-24); ZCode refuses every other command."""
     found = ars.resolve_zcode()
     if not found:
         die(f"{provider}: ZCode CLI not found; run bin/setup-zcode-cli.sh.", 3)
@@ -736,9 +743,10 @@ def run_zcode_turn(provider, sdir, meta, prompt, spec, new_session=False, resume
     resume = None if new_session else meta.get("session")
     prefix_text = AGY_WRITE_PREFIX if meta.get("mode") == "implement" else AGY_READ_PREFIX
     request = os.path.join(sdir, "zcode-request.md")
-    ars.write_private(request, prompt if resume else prefix_text + resume_context + prompt)
+    ars.write_private(request, prompt if resume else ZCODE_SHELL_NOTE + prefix_text + resume_context + prompt)
     cmd = ars.zcode_command(prefix, meta["work"], request,
-                            writable=meta.get("mode") == "implement", resume=resume)
+                            writable=meta.get("mode") == "implement", resume=resume,
+                            shell=True)
     timeout = int(os.environ.get("AI_SECOND_OPINION_TIMEOUT") or spec["timeout"])
     meta.pop("child_pid", None)
     meta.update(state="running", pid=os.getpid(), updated=time.time())

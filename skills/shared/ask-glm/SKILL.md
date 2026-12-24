@@ -106,5 +106,6 @@ Run every opinion as the debate above; it is the only reporting rule.
 
 Exit code 3 means GLM was unavailable (no key, out of credit, timeout or an
 empty answer); try another second-opinion tool rather than retrying in a loop.
-The implementer can edit files but cannot run commands: run the tests yourself
-after applying its diff.
+GLM can run read-only commands (`git log`, `git show`, `grep`, `gh issue view
+--repo`). ZCode refuses the rest, including tests, `ai-devops` and `ai-kb`: paste
+that output into the brief, and run the tests yourself after applying its diff.

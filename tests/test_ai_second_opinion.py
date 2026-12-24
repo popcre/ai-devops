@@ -1237,19 +1237,20 @@ class ProductionEngines(unittest.TestCase):
         for call in (first, second):
             args = call["args"]
             self.assertEqual(args[args.index("--mode") + 1], "plan")
-            self.assertEqual(args[args.index("--disallowed-tools") + 1], "Bash,Edit,Write,ApplyPatch")
+            self.assertEqual(args[args.index("--disallowed-tools") + 1], "Edit,Write,ApplyPatch")
             self.assertEqual(call["keys"], [])
         self.assertIn("is this bounded?", first["request"])
+        self.assertIn("read-only shell commands", first["request"])
         self.assertNotIn("--resume", first["args"])
         self.assertEqual(second["args"][second["args"].index("--resume") + 1], "sess_fake1")
 
-    def test_glm_implement_edits_private_copy_without_shell(self):
+    def test_glm_implement_edits_private_copy(self):
         r = self.run_tool("glm", "implement", "gi", B("add a file"))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("+made by zcode", r.stdout)
         args = self.calls("zcode-calls.jsonl")[0]["args"]
         self.assertEqual(args[args.index("--mode") + 1], "edit")
-        self.assertEqual(args[args.index("--disallowed-tools") + 1], "Bash")
+        self.assertNotIn("--disallowed-tools", args)
         self.assertFalse(os.path.exists(os.path.join(self.repo, "NEW.txt")))
 
     def test_glm_doctor_reports_mismatched_model_without_rewriting_settings(self):

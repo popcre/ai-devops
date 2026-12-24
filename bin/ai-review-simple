@@ -581,14 +581,19 @@ ZCODE_ATTACHED_PROMPT = ("The attached file is the whole request. Read it and fo
                          "exactly; answer here.")
 
 
-def zcode_command(prefix, work, prompt_file, writable=False, resume=None):
+def zcode_command(prefix, work, prompt_file, writable=False, resume=None, shell=False):
     """One headless ZCode turn. The request travels as an attached file, never
     on the command line; plan mode plus a tool denylist keeps reads read-only
-    (the CLI has no allowlist), and implementation gets file edits but no shell."""
+    (the CLI has no allowlist), and implementation gets file edits. shell=True
+    leaves Bash on: headless ZCode then runs read-only commands and refuses the
+    rest itself. The CI reviewer never sets it, because it reads untrusted PRs."""
+    denied = ZCODE_WRITE_DENIED_TOOLS if writable else ZCODE_READONLY_TOOLS
+    if shell:
+        denied = ",".join(t for t in denied.split(",") if t != "Bash")
     cmd = list(prefix) + ["-p", ZCODE_ATTACHED_PROMPT, "--attach", prompt_file, "--json",
-                          "--cwd", work, "--mode", "edit" if writable else "plan",
-                          "--disallowed-tools",
-                          ZCODE_WRITE_DENIED_TOOLS if writable else ZCODE_READONLY_TOOLS]
+                          "--cwd", work, "--mode", "edit" if writable else "plan"]
+    if denied:
+        cmd += ["--disallowed-tools", denied]
     if resume:
         cmd += ["--resume", resume]
     return cmd
