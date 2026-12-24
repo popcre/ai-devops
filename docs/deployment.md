@@ -25,9 +25,8 @@ is no cloud release, container, or CI/CD. Canonical guide:
   popcre/ai-devops#3203.
   `chat_transcripts/edge-dev3/` in Dropbox is history and is never rewritten.
   Dated notes below that name edge-dev3 describe the old Ubuntu install.
-  **edge-dev3 no longer exists.** Tailscale still listed it as an offline Linux
-  device on 2026-12-24; that entry is a leftover, not a computer to reach,
-  check or update.
+  **edge-dev3 no longer exists.** Its leftover Tailscale entry was removed on
+  2026-12-24 (owner instruction). It is not a computer to reach, check or update.
 - **t16 (owner ruling 2026-12-24): no GLM, almost no development work.** Do not
   repair, rekey or check GLM on t16. Its GLM server has failed to start since at
   least 2026-12-19 because its settings name a 1Password item that no longer
