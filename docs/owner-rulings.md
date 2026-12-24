@@ -760,10 +760,10 @@ Claude. Existing groups: "Carlos+Claude+Albert" and "Licensing+Claude+Albert"
 (Ilona and Laura in Licensing). For anyone else, use or create a group named
 `<Name>+Claude+Albert`. Name chats by title in public repositories, never by
 chat id. This replaces any text telling an AI to message staff one to one. It
-grants no new permission to send: the rules on when a message may go out still
-apply.
+decides where a message goes. Whether a question needs Albert's OK is settled
+in "Asking employees questions needs no permission" (2026-12-24): it does not.
 
-An AI messages a staff member only in a shared Teams group chat that includes that person, Albert Hazan and Albert's Claude, never privately; this grants no new permission to send.
+An AI messages a staff member only in a shared Teams group chat that includes that person, Albert Hazan and Albert's Claude, never privately.
 
 Evidence: docs/owner-rulings.md#2026-12-22 — Staff are asked only in a shared group chat
 
@@ -872,9 +872,28 @@ will act on still needing it, he answered: "yes".
 Current rule: an ordinary question or update sent to a Teams group chat titled
 `<Name>+Claude+Albert` that includes Albert Hazan needs no `ai-kb delivery`
 check. A merchandise-group or ColdLion code request, or a file staff will act
-on, still needs it. Private staff messages stay banned. This grants no
-permission to send.
+on, still needs it. Private staff messages stay banned. Since 2026-12-24 a
+question to an employee also needs no OK from Albert.
 
 An ordinary question or update in a shared +Claude+Albert group chat needs no delivery check; code-change requests and files staff will act on still do.
+
+Evidence: docs/owner-rulings.md
+
+## 2026-12-24 — Asking employees questions needs no permission
+
+Verbatim (Albert Hazan, 2026-12-24, about 4:46 PM EST, in the Claude chat "dflow
+clear github issues", answering whether AI may ask Licensing a question): "Yes,
+and you no longer have to ask me permission to ask questions of employees. just
+ask"
+
+Current rule: an AI asks an employee a question without first asking Albert, and
+does not put "may I ask X?" on his questions page. Everything else stays: only
+in a shared `<Name>+Claude+Albert` group chat, only for that person's own
+judgment or decision, after checking records and live systems first. A
+merchandise-group or ColdLion code request, or a file staff will act on, still
+needs the `ai-kb delivery` check. This covers questions to POP employees; it
+does not cover messages to anyone outside POP.
+
+An AI may ask a POP employee a question in a shared +Claude+Albert group chat without asking Albert for permission first.
 
 Evidence: docs/owner-rulings.md
