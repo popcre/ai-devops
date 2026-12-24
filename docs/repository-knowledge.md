@@ -104,6 +104,16 @@ and a 45-second timeout. Leave other hook sources enabled. Check for duplicate
 execution if the user later trusts the original. To undo, remove only this
 managed entry and its dedicated copy, preserving any shared directory settings.
 
+The same file holds the delivery checks (owner approval December 24, 2026 EST). Beside
+`knowledge-hook` is `delivery-hook`, an administrator-owned copy of the release's
+`bin/ai-completion-check-hook`. `PostToolUse`, `Stop` and `UserPromptSubmit` run it with
+`--delivery-only`, and `PreToolUse` runs it with `--before-tool`. Fleet sync does not
+refresh this copy, so replace it as administrator after every release that changes the hook.
+A backup of the earlier settings is beside it as `requirements.toml.before-q41`.
+To undo, first check that nothing else changed since, then put that backup back. Tried on hetz on
+December 24, 2026 EST: with the backup Codex wrote a forbidden practice file, and with the
+entries restored it was stopped again.
+
 For the managed Codex prompt hook on Windows, put Git for Windows usr/bin first on the hook process PATH so Bash resolves GNU timeout and grep. Check the ranked sections in a fresh normal session. A completed hook alone can hide a failed lookup.
 
 Evidence: bin/ai-knowledge-hook
@@ -304,7 +314,7 @@ is withheld as before. [Limits](bake-offs/2026-12-23-receiving-side.md#a-questio
 `ai-install-knowledge-hook` registers the check for Claude and Codex. Antigravity
 is separate: `--client antigravity`. A changed Codex hook needs a person's trust
 before it runs, and managed Codex copies need the entry in their own
-`requirements.toml`.
+`requirements.toml`. [How](#startup-hook).
 
 A script that writes or sends by itself, a job with no client, a PDF or picture, and
 typing in a browser never reach this check. The
