@@ -764,6 +764,11 @@ chat id. This replaces any text telling an AI to message staff one to one. It
 grants no new permission to send: the rules on when a message may go out still
 apply.
 
+Exception for Oracle only, verbatim (Albert Hazan, 2026-12-24, about 5:07 PM
+EST): "ORacle (not the other repos) may ask people questions directly in a
+one-on-one chat." He was answering whether Oracle's interview bot may ask staff
+one to one. Every other repository and AI chat still uses the shared group.
+
 An AI messages a staff member only in a shared Teams group chat that includes that person, Albert Hazan and Albert's Claude, never privately; this grants no new permission to send.
 
 Evidence: docs/owner-rulings.md#2026-12-22 — Staff are asked only in a shared group chat
