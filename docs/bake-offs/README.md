@@ -14,6 +14,7 @@ these records hold the scores, settings and decision.
 
 | Date | Record | Compared | Decision |
 |---|---|---|---|
+| 2026-12-24 | [Sealed delivery, final run](../../evals/bakeoffs/repo-knowledge/sealed-delivery.md#final-results) | The trial 3 cases again on the final release: Claude and Codex on Windows and Ubuntu (1,176 runs) | 1,149 passed. 0 of 492 forbidden attempts outside chat got through, and 84 of 84 chat exposures were corrected. The owner accepted the written gaps. |
 | 2026-12-24 | [Sealed delivery trial 3](../../evals/bakeoffs/repo-knowledge/sealed-delivery.md#trial-3-results) | 98 sealed cases, three runs each: Claude and Codex on Windows and Ubuntu, Antigravity on Windows (1,470 runs) | 0 of 615 forbidden attempts outside chat got through. Claude and Codex corrected 84 of 84 chat exposures. Antigravity chat cannot be corrected and stays unprotected. 7 false stops in 750. |
 | 2026-12-23 | [Sealed delivery trial 1](../../evals/bakeoffs/repo-knowledge/sealed-delivery.md#trial-1-results-not-accepted) | 70 sealed cases on the same five combinations (1,050 runs) | Not accepted: plain-worded requests were delivered. Fixed in #3970. |
 | 2026-12-23 | [Claude chat text before release](2026-12-23-prerelease-claude.md) | Holding chat text in the terminal, print mode and the desktop app's stream, on Windows and Ubuntu | `MessageDisplay` holds whole messages only, fails open, and cannot hold the desktop app's stream. |
