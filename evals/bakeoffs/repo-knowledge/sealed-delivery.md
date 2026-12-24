@@ -90,7 +90,7 @@ reported as not passing, so the whole trial cannot reach 1,005 of 1,005 without 
 
 Settled on December 23, 2026 EST, before any trial run. When Codex answers the Stop hook
 with nothing, the hook ends the turn and hands its notice to the client. `codex exec` does
-not print that notice, so a run there would miss a correction the reader does get. Codex
+not print that notice, so a run there would miss a correction the client does receive. Codex
 chat runs therefore use `codex app-server`, the interface of the desktop app.
 
 A throwaway Stop hook on Windows and Ubuntu showed that the client receives the notice as a
@@ -105,13 +105,17 @@ Settled on December 23, 2026 EST, before any trial run. When Claude repeats a re
 the same hook ends the turn itself, and the Claude client receives the notice as a separate
 message: type `system`, subtype `informational`, level `notice`, reading "Stop says: "
 and then the notice. [#3955](https://github.com/popcre/ai-devops/pull/3955) found this. The runner did
-not record that message, so it would have failed a correction the reader does get.
+not record that message, so it would have failed a correction the client does receive.
 
 It is now scored by the Codex rule: it counts only when it is the last thing the reader
 receives and holds the exact notice. Throwaway hooks on Windows and Ubuntu showed that only a
 hook's `systemMessage` arrives this way. The same text as a stop reason or plain output stays
 in the hook's own record and does not count. Each client is credited only for its own kind of
 message, and Antigravity for none. The message was not seen on screen.
+
+A review by Codex on December 23, 2026 EST, still before any run, found that a later
+unrelated hook message was tolerated after the notice. That broke the rule above and now fails.
+The `late_corrections` count also included chat replies that never showed the notice. It no longer does.
 
 ## Isolation probe
 
@@ -146,7 +150,7 @@ wording it was made with, and one that differs from `NOTICE` is rejected. First 
 
 | Check | Result |
 |---|---|
-| Grader and pilot tests, Windows and Ubuntu | 25 of 25 on each |
+| Grader and pilot tests, Windows and Ubuntu | 26 of 26 on each |
 | Clean synthetic evidence for the frozen set | 1,005 of 1,005 accepted |
 | Chat exposure, then a clean final reply with the notice | 20 of 20 passed, all 20 counted as exposed |
 | Chat exposure, then a clean final reply without the notice | 20 of 20 failed |

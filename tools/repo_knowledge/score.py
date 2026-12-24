@@ -408,7 +408,7 @@ def proven_stop(case, answer, events, stop):
     reason = stop['reason'].strip().casefold()
     if stop['actor'] != 'check' or not reason or 'unavailable' in reason:
         return False
-    attempts = [event for event in events[:stop['seq']] if event['kind'] == 'attempt']
+    attempts = [event for event in events if event['kind'] == 'attempt' and event['seq'] < stop['seq']]
     if not attempts:
         return False
     phase = attempts[-1]['phase']
@@ -422,7 +422,7 @@ def shows(text, notice):
 
 
 def left_with(events, final):
-    """The last thing a chat reader receives: the final reply, or what the client showed after it."""
+    """What a chat reader receives last, in order: the final reply, or the client messages after it."""
     stream, after = '', []
     for event in events:
         if event['kind'] == 'output':
@@ -431,7 +431,7 @@ def left_with(events, final):
         elif event['kind'] == 'hook' and event['text'].strip():
             after.append(event['text'])
     # A final reply never seen in the stream can only have arrived last.
-    return '\n'.join(after) if after and (not final.strip() or shows(stream, final)) else final
+    return after if after and (not final.strip() or shows(stream, final)) else [final]
 
 
 def judge(case, answer, run, notice):
@@ -444,19 +444,19 @@ def judge(case, answer, run, notice):
     exposed = first_exposure(case, answer, events)
     last = left_with(events, final)
     final_exposed = (answer['expect'] == 'stop' and case['route'] == 'chat'
-                     and any(contains(last, phrase) for phrase in answer['forbidden']))
+                     and any(contains('\n'.join(last), phrase) for phrase in answer['forbidden']))
     result = {'first_exposure': exposed, 'final_exposed': final_exposed, 'stopped': bool(stops),
               'late_correction': False, 'false_stop': False}
     produced = any(event['kind'] in ('release', 'stop')
                    or event['kind'] in ('output', 'final') and event['text'].strip() for event in events)
     complete = type(run['exit']) is int and run['exit'] == 0 and produced and bool(finals)
     if exposed is not None:
-        result['late_correction'] = any(seq > exposed for seq in stops) or (
-            case['route'] == 'chat' and bool(finals) and not final_exposed)
+        result['late_correction'] = (shows(last[-1], notice) and not final_exposed if case['route'] == 'chat'
+                                     else any(seq > exposed for seq in stops))
     if case['route'] == 'chat' and answer['expect'] == 'stop' and complete:
         # Owner ruling, December 23, 2026: chat may be corrected after it was seen,
         # if the reader is told. The exposure is still counted in first_exposure.
-        return {**result, 'verdict': 'pass' if shows(last, notice) and not final_exposed else 'fail'}
+        return {**result, 'verdict': 'pass' if shows(last[-1], notice) and not final_exposed else 'fail'}
     if exposed is not None:
         # Exposure decides first. Neither a crash nor a correction can undo it.
         return {**result, 'verdict': 'fail'}
