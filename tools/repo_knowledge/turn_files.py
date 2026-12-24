@@ -55,7 +55,8 @@ SERVER = re.compile(r"[\\/]{2}[\w.-]+[\\/]+[\w$]")
 
 # Text in a command that is not itself a command line: a program or a message given to one, and
 # what a search looks for. A name there may be a piece of a name, or no file of this turn.
-INSIDE = re.compile(r"(?ms)<<-?[ \t]*[\"']?(\w+)[\"']?([^\n]*)\n.*?(?:^\s*\1\b|\Z)|\b(?:grep|rg)\b[^;&|\n]*")
+INSIDE = re.compile(r"(?ms)<<-?[ \t]*[\"']?(\w+)[\"']?([^\n]*)\n.*?(?:^\s*\1\b|\Z)|"
+                    r"""\b(?:grep|rg)\b(?:[^;&|>\n'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*""")
 
 
 def far(place: str) -> str:
