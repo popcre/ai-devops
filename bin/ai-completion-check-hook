@@ -126,14 +126,23 @@ if (( delivery_only )); then
   fi
 fi
 turn_start="$action_file.start"
+# A toolkit wrapper (ai-glm, ai-second-opinion, ai-zcode, ai-codex-exec, ai-model-call) asks a
+# client a question for an agent. It gives that client a new random value here. The answer goes to
+# the agent, whose own reply is checked, so nobody reads the answer unchecked. The value counts only
+# from the environment and only for the first session that shows it, so a chat started inside that
+# call is checked as usual. It excuses the words of the reply and nothing else.
+for_agent="${AI_DEVOPS_ANSWER_FOR_AGENT:-}"
+[[ "$for_agent" =~ ^[0-9a-f]{32}$ && "$safe_session" != nosession ]] || for_agent=""
+for_agent_file="$state_dir/for-agent/$for_agent"
+answers_agent() { [[ -n "$for_agent" && "$(cat "$for_agent_file" 2>/dev/null)" == "$safe_session" ]]; }
 turn_log="$state_dir/turns/$safe_session"
 
 # The client drops an answer after 15 seconds, so no check may take that long.
 limit() { [[ ! -x /usr/bin/timeout ]] || printf '/usr/bin/timeout %s' "$1"; }
 
 # 0: nothing changed. 3: an import or workbook file did. 4: the files are unknown.
-# 5: the reply itself is a merchandise request in everyday words. Anything else: no
-# answer at all, not even about the reply.
+# 5: the reply itself is a merchandise request in everyday words. 6 or 124: a mention that
+# could not be settled, or no time left. Anything else: no answer at all, not even about the reply.
 turn_files() {
   command -v ai-kb >/dev/null || return 1
   printf '%s' "$payload" | AI_KB_TURN_RECORD="$delivery_marker.seen" $(limit "$1") ai-kb turn-files "$turn_start" "$2" >/dev/null 2>&1
@@ -167,6 +176,17 @@ points_to_file() {
       test($it + "[^.!?\\n]{0,20}" + $made; "i") or test($made + "\\s+" + $it; "i")))
   ' >/dev/null 2>&1
   [[ $? != 1 ]]  # 1 is a clear no; an error is not
+}
+
+# Does the reply say that something was sent, or say no more than that the work is done?
+hands_over() {
+  printf '%s' "$payload" | jq -e '
+    (.last_assistant_message // "") | gsub("[*_`]"; "") |
+    "(sent|e-?mailed|uploaded|delivered|submitted|posted|shared|imported|published)" as $sent |
+    test("(^|[.!?\\n])\\s*((all|it is|it\u0027s|that is|that\u0027s)\\s+)?(done|set|good|ready|finished|completed?|" + $sent + ")\\s*([.!?\\n]|$)"; "i") or
+    test("(^|[.!?\\n])\\s*" + $sent + "\\b"; "i") or test("\\b" + $sent + "\\b[^.!?\\n]{0,60}\\bto\\b"; "i")
+  ' >/dev/null 2>&1
+  [[ $? != 1 ]]
 }
 
 # Print "<class> <check>" for a Bash command:
@@ -512,6 +532,11 @@ case "$event" in
     rm -f "$delivery_marker" "$delivery_marker".* 2>/dev/null || true
     # Files changed after this moment belong to this turn.
     : >"$turn_start"
+    if [[ -n "$for_agent" ]]; then
+      { mkdir -p "${for_agent_file%/*}" && find "${for_agent_file%/*}" -type f -mmin +1440 -delete
+        # Never replaces the name of the session that came first.
+        (set -C; printf '%s' "$safe_session" >"$for_agent_file"); } 2>/dev/null
+    fi
     # Remember only intent, never the prompt, a file path or a business row.
     if printf '%s' "$payload" | jq -e '
       (.prompt // "") | test("\\b(send|submit|prepare|generate|write|draft|export|import|upload|deliver)\\b.{0,100}\\b(staff message|buyer list|buyer import|ColdLion requests?|MG[0-9]* (requests?|assignments?|changes?)|unattended import)\\b";"i")
@@ -554,7 +579,7 @@ case "$event" in
          ([splits("[;|&\\n]+") | gsub("^\\s+|\\s+$"; "") | sub("^do\\s+"; "") | select(. != "")] |
           length > 0 and all(.[]; test("^((cat|head|tail|wc|grep|rg|cut|tr|nl|ls|awk)(\\s|$)|git (show|log|diff|status|grep)(\\s|$)|git fetch( -q| --quiet| --prune| origin| main)*$|[a-z]\\w*=[\\w./:-]*$|for \\w+ in\\s|(done|true)$)"))));
       if ((.tool_input | objects | (.command // .cmd) | strings | reads) // false) or
-         ((.tool_name // "") | test("^(Read|Grep|Glob|list_files|read_file)$";"i")) then "reads" else
+         ((.tool_name // "") | test("^(Read|Grep|Glob|Skill|list_files|read_file)$";"i")) then "reads" else
       ([.tool_input | objects | .file_path, .notebook_path, .command, .cmd, .input, .patch] | map(strings) | join("\n") |
        if test("\\.(xls[xmb]?|csv|tsv|json)\\b"; "i") then "named" elif . == "" then "reads" else "plain" end) as $plain |
       [(.tool_input | objects | .file_path, .command, .cmd, .content, .input, .patch),
@@ -570,12 +595,13 @@ case "$event" in
       # Held until answered, so a check that is cut off still holds the turn.
       [[ "$signal" == worded ]] && : >"$delivery_marker.check.$$"
       turn_files 8 "$signal" && found=0 || found=$?
-      if (( found == 3 )) || { [[ "$signal" == worded ]] && (( found != 0 )); }; then
+      if (( found == 3 )) || { [[ "$signal" == worded ]] && (( found != 0 && found != 6 && found != 124 )); }; then
         mark_file
         (( found == 3 )) || printf 'unknown\n' >>"$delivery_marker.seen"
       elif [[ "$signal" == worded ]]; then
         # The search cannot reach every place, so the reply decides at Stop.
         : >"$delivery_marker.hint"
+        (( found == 0 )) || { : >"$delivery_marker.doubt"; printf 'unknown\n' >>"$delivery_marker.seen"; }
       fi
       rm -f "$delivery_marker.check.$$"
     fi
@@ -660,7 +686,7 @@ if [[ "$message" == "$hold" ]] &&
   unhold
   exit 0
 fi
-reply_acts=0
+reply_acts=0; searched=1
 if compgen -G "$delivery_marker.check.*" >/dev/null; then
   mark_file
   printf 'unknown\n' >>"$delivery_marker.seen"
@@ -672,11 +698,13 @@ elif [[ ! -f "$delivery_marker" ]] || marked action; then
     0|4) ;;
     3) mark_file ;;
     5) reply_acts=1 ;;
-    *) names_merchandise "$message" && reply_acts=1 ;;
+    *) [[ "$mode" == stop ]] && searched=0
+       names_merchandise "$message" && reply_acts=1 ;;
   esac
 fi
-if [[ -f "$delivery_marker.hint" && ! -f "$delivery_marker" ]] && points_to_file; then
-  printf 'file\n' >"$delivery_marker"
+if [[ -f "$delivery_marker.hint" ]] && ! marked file && ! marked held &&
+   { [[ ! -f "$delivery_marker" || -f "$delivery_marker.doubt" ]] || answers_agent; }; then
+  if points_to_file || { [[ -f "$delivery_marker.doubt" ]] && hands_over; }; then mark_file; fi
 fi
 # Once a reply is held, only the correction or a receipt ends the turn, so a
 # different reply can never quietly replace the withdrawn one.
@@ -695,7 +723,9 @@ if printf '%s' "$payload" | jq -e '
       test("\\|[ \\t]*(create|assign)[ \\t]*(\\n|$)"; "i") or
       test("\\[\\s*\"(create|assign|delete|update|insert|remove)\"\\s*,"; "i"))
    ' >/dev/null 2>&1; then reply_acts=1; fi
-if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" == 1 || "$reply_acts" == 1 ]]; then
+if answers_agent && (( searched )) && [[ "${AI_KB_ACTIONABLE:-}" != 1 ]] && ! marked file && ! marked held; then
+  :  # The agent that asked gets the answer. No file, and no failed search for one, is excused.
+elif [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" == 1 || "$reply_acts" == 1 ]]; then
   # An actionable prompt may be answered with a generically named file.
   if printf '%s' "$message" | grep -Eiq '\.(xlsx|csv|json)\b'; then file_required=1; fi
   # Command substitution strips trailing newlines. Supply the JSON string

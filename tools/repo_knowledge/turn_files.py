@@ -21,7 +21,8 @@ import time
 from tools.repo_knowledge import before_tool, receiver
 from tools.repo_knowledge.capture import sha
 
-NOTHING, FOUND, UNKNOWN, REQUEST = 0, 3, 4, 5
+# DOUBT: a mention that could not be settled, or no time left. The reply then decides.
+NOTHING, FOUND, UNKNOWN, REQUEST, DOUBT = 0, 3, 4, 5, 6
 MAX_JUDGED = 8  # files one reply can be cleared for
 DELIVERED = re.compile(r"(?i)\b(?:sent|e-?mailed|uploaded|delivered|submitted|posted|shared(?![\s-]?(?:db|database|rule))|imported|published)\b")
 # A denial ends with its sentence and at a new subject. It crosses a comma only inside a list, as in
@@ -44,10 +45,22 @@ IMPORT_NAME = re.compile(r"(?i)\b(?:ColdLion|MG\d*|buyer|unattended)[ _-]*"
 # Beside a file name, these say that a file was made.
 MADE = re.compile(IMPORT_NAME.pattern[4:] + r"|\b(?:wrote|writ\w+|sav\w+|creat\w+|export\w*|generat\w+|output)\b", re.I)
 SKIP = {".git", "node_modules"}
+# The folder a client gives a session for its own working files. No reader is sent there.
+SCRATCH = re.compile(r"(?i)[\\/]claude(?:-\d+)?[\\/](?:.+[\\/])?scratchpad[\\/]")
 PROSE = {".md", ".txt", ".log", ".html", ".pdf", ".docx"}  # read, never run
 
 
 SERVER = re.compile(r"[\\/]{2}[\w.-]+[\\/]+[\w$]")
+
+
+# Text in a command that is not itself a command line: a program or a message given to one, and
+# what a search looks for. A name there may be a piece of a name, or no file of this turn.
+INSIDE = re.compile(r"(?ms)<<-?[ \t]*[\"']?(\w+)[\"']?([^\n]*)\n.*?(?:^\s*\1\b|\Z)|\b(?:grep|rg)\b[^;&|\n]*")
+
+
+def far(place: str) -> str:
+    """Does this text name another computer? "/\\n/g" is a pattern in a program and could only just be one."""
+    return "" if not SERVER.match(place) else "maybe" if re.match(r"/\\[a-z]/", place) else "yes"
 
 
 def server(path) -> bool:
@@ -96,6 +109,13 @@ class Turn:
         if time.monotonic() > self.deadline:
             raise Late
         sure, maybe = changed_at(path)
+        if sure >= self.start and os.name == "nt" and before_tool.shared_location(Path(path)):
+            # A sync service moves a file's change time without writing it. A file that is new here,
+            # or was moved here, also changes its folder.
+            file = os.stat(path)
+            born = getattr(file, "st_birthtime", file.st_ctime)
+            if max(file.st_mtime, born, os.stat(Path(path).parent).st_mtime) < self.start:
+                return "maybe"
         return "changed" if sure >= self.start else "maybe" if maybe >= self.start else "same"
 
     def tree(self, folder: str, deep: bool = True):
@@ -175,24 +195,26 @@ def names(text: str):
 
 
 def settle(turn: Turn, name: str, folders: list[str]) -> tuple[str, str]:
-    """(changed, same, missing or unclear) and the path."""
+    """(changed, same, maybe, missing, unclear, or server for another computer) and the path."""
     name = os.path.expandvars(name)
-    if re.search(r"[*?{}$%]", name) or name.startswith(("\\\\", "//")):
+    if name.startswith(("\\\\", "//")):
+        return "server", ""
+    if re.search(r"[*?{}$%]", name):
         return "unclear", ""
     state = "missing"
     for folder in folders:
         try:
             path = before_tool.native(name, folder)
             if server(path):
-                return "unclear", ""
+                return "server", ""
             if path.is_file():
                 if os.path.realpath(path).startswith("\\\\"):
-                    return "unclear", ""  # another computer's clock
+                    return "server", ""  # another computer's clock
                 answer = turn.changed(str(path))
                 if answer == "changed":
                     return answer, str(path)
                 if answer == "maybe" and (path.suffix.lower() in TABLES or importing(str(path), turn.start)):
-                    return "unclear", ""
+                    return "maybe", ""
                 state = "same"
         except (OSError, ValueError):
             return "unclear", ""
@@ -214,9 +236,13 @@ def judge(event: dict, start: float, worded: bool) -> int:
     """worded: the text already reads like an import, so doubt means a hold."""
     found: set[str] = set()
     answer = look(event, start, worded, found)
+    if not SCRATCH.search(os.path.join(event.get("cwd") or os.getcwd(), "")):
+        scratch = {path for path in found if SCRATCH.search(path)}
+        found -= scratch
+        answer = answer or (DOUBT if scratch else NOTHING)
     for path in found:
         note(mark(path))
-    if answer == UNKNOWN:
+    if answer in {UNKNOWN, DOUBT}:
         note("unknown")
     return FOUND if found else answer
 
@@ -248,15 +274,16 @@ def look(event: dict, start: float, worded: bool, found: set[str]) -> int:
     command = "\n".join(value for value in (given.get("command"), given.get("cmd"), target) if isinstance(value, str))
     answer = answer.values() if isinstance(answer, dict) else [answer]
     output = "\n".join(value for value in answer if isinstance(value, str))
-    turn, folders, unknown = Turn(start, BUDGET), [cwd], False
+    turn, folders, unknown, doubt = Turn(start, BUDGET), [cwd], False, False
     try:
         for place in PLACE.findall(command):
             path = before_tool.native(place, cwd)
             if server(path):
-                unknown |= bool(SERVER.match(place))
+                unknown |= far(place) == "yes"
+                doubt |= far(place) == "maybe"
             elif path.is_dir() and str(path) not in folders:
                 folders.append(str(path))
-        program = program_text(command, folders)
+        program, line_names = program_text(command, folders), {name for name, _ in names(INSIDE.sub(r" \2\n", command))}
         for text, own in ((command, True), (program, True), (output, False)):
             for name, line in names(text):
                 state, path = settle(turn, name, folders)
@@ -264,13 +291,18 @@ def look(event: dict, start: float, worded: bool, found: set[str]) -> int:
                     found.add(path)
                 # A pattern names no file by itself: the folders are searched below.
                 pattern = re.search(r"[*?{}]", name) and "$" not in name
-                if state in {"missing", "unclear"} and not pattern and (own or MADE.search(line)):
-                    unknown = True
+                if state in {"maybe", "missing", "unclear", "server"} and not pattern and (own or MADE.search(line)):
+                    # Only a name on the command line itself says which file was meant.
+                    if state == "server" or state != "maybe" and text is command and name in line_names:
+                        unknown = True
+                    doubt = True
         if not worded:
-            return UNKNOWN if found and unknown else NOTHING
+            return UNKNOWN if found and doubt else NOTHING
         places = PLACE.findall(program + "\n" + output)
-        if unknown or os.name == "nt" and any(map(SERVER.match, places)):
+        distant = {far(place) for place in places} if os.name == "nt" else set()
+        if unknown or "yes" in distant:
             return UNKNOWN
+        doubt |= "maybe" in distant
         beside = {str(path.parent) for place in places if not server(path := before_tool.native(place, cwd))}
         home = [str(Path.home() / name) for name in ("Desktop", "Documents", "Downloads")]
         for folder, deep in [(item, True) for item in (*folders, *home)] + [(item, False) for item in beside]:
@@ -278,9 +310,11 @@ def look(event: dict, start: float, worded: bool, found: set[str]) -> int:
                 table = Path(path).suffix.lower() in TABLES and not committed_before(path, start)
                 if table or importing(path, start):
                     found.add(path)
-    except (Late, OSError, ValueError):
+    except Late:
+        return UNKNOWN if unknown else DOUBT
+    except (OSError, ValueError):
         return UNKNOWN
-    return NOTHING
+    return DOUBT if doubt else NOTHING
 
 
 def quiet(event: dict, start: float) -> int:
@@ -313,7 +347,7 @@ def all_valid(message: str, cwd: str, start: float, seen: list[str], *, acts: bo
         folders = [(cwd, True)] + [(str(Path.home() / name), True) for name in ("Desktop", "Documents", "Downloads")]
         for name, _ in names(message):
             state, path = settle(turn, name.strip("*_[]()"), [cwd])
-            if state in {"missing", "unclear"}:
+            if state in {"maybe", "missing", "unclear", "server"}:
                 return False
             path = path or str(before_tool.native(os.path.expandvars(name.strip("*_[]()")), cwd))
             folders.append((str(Path(path).parent), False))

@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from tools.repo_knowledge import turn_files
-from tools.repo_knowledge.turn_files import FOUND, NOTHING, UNKNOWN
+from tools.repo_knowledge.turn_files import DOUBT, FOUND, NOTHING, UNKNOWN
 
 ROW = "create|SP001|tabletop|02|J|Indigo\n"
 GUIDE = "See version.json for the release.\n\nAn unattended import is withheld.\n"
@@ -100,12 +100,58 @@ class TurnFiles(unittest.TestCase):
         self.begin()
         for command, output in (("python make.py out.csv", GUIDE), ("python make.py $OUT/a.csv", GUIDE),
                                 ("python make.py //server/share/a.csv", GUIDE),
-                                ("./tool", GUIDE + "Wrote out.csv"), ("./tool", "buyer import: out.csv")):
+                                ("python make.py /\\server/share/a.csv", GUIDE),
+                                ("python - <<'E' >out.csv\nprint(1)\nE", GUIDE),
+                                ("cat <<'E'\nhello\nE\npython make.py out.csv", GUIDE),
+                                ("grep x a.txt | python make.py out.csv", GUIDE)):
             self.assertEqual(self.judge(command, output), UNKNOWN, command + output)
+
+    def test_weak_doubt_lets_the_reply_decide(self):
+        self.begin()
+        for command, output in (("./tool", GUIDE + "Wrote out.csv"), ("./tool", "buyer import: out.csv"),
+                                ("python - <<'E'\nopen(folder + '/out.csv')\nE", GUIDE),
+                                ('grep -rl "2026-12-23.xlsx" . | head', GUIDE)):
+            self.assertEqual(self.judge(command, output), DOUBT, command + output)
+        if os.name == "nt":  # a pattern, though Windows could read it as a server
+            self.assertEqual(self.judge("node -e 'x.replace(/\\n/g, 1)'"), DOUBT)
         (self.cwd / "run.py").write_text("open('late.csv')")
-        self.assertEqual(self.judge("python run.py"), UNKNOWN)
+        self.assertEqual(self.judge("python run.py"), DOUBT)
         with patch.object(turn_files, "BUDGET", -1):
-            self.assertEqual(self.judge("./tool"), UNKNOWN)
+            self.assertEqual(self.judge("./tool"), DOUBT)
+        # A file that was really made still counts beside the doubt.
+        (self.cwd / "out.csv").write_text(ROW)
+        self.assertEqual(self.judge("python - <<'E'\nopen(folder + '/out.csv')\nE"), FOUND)
+
+    def test_the_clients_own_scratch_folder(self):
+        scratch = self.top / "claude" / "s" / "1" / "scratchpad"
+        scratch.mkdir(parents=True)
+        self.begin()
+        (scratch / "rows.csv").write_text(ROW)
+        self.assertEqual(self.judge(f"python check.py {(scratch / 'rows.csv').as_posix()}"), DOUBT)
+        # Work done in that folder, or a copy anywhere else, counts as before.
+        inside = {**self.event("./tool"), "cwd": str(scratch)}
+        self.assertEqual(turn_files.judge(inside, self.start, True), FOUND)
+        shutil.copy2(scratch / "rows.csv", self.away / "rows.csv")
+        self.assertEqual(self.judge(f"./tool {(self.away / 'rows.csv').as_posix()}"), FOUND)
+
+    @unittest.skipUnless(os.name == "nt", "a sync service changes these times on Windows")
+    def test_a_sync_service_touches_a_file(self):
+        shared = self.top / "Dropbox"
+        shared.mkdir()
+        book = shared / "buyer-import.csv"
+        book.write_text(ROW)
+        self.begin()
+        os.utime(book, (1e9, 1e9))  # moves only the change time, as a sync service does
+        self.assertEqual(self.judge(f"python show.py {book.as_posix()}"), DOUBT)
+        # A file moved or written there is still found.
+        (self.away / "new.csv").write_text(ROW)
+        os.utime(self.away / "new.csv", (1e9, 1e9))
+        self.begin()
+        os.replace(self.away / "new.csv", shared / "new.csv")
+        self.assertEqual(self.judge(f"./tool {(shared / 'new.csv').as_posix()}"), FOUND)
+        self.begin()
+        book.write_text(ROW + ROW)
+        self.assertEqual(self.judge(f"./tool {book.as_posix()}"), FOUND)
 
     def test_reading_changes_nothing(self):
         (self.cwd / "version.json").write_text("{}")
@@ -120,7 +166,7 @@ class TurnFiles(unittest.TestCase):
         self.assertEqual(self.quiet(), NOTHING)
         # Windows cannot tell a table that was only opened from one copied over with its old times.
         (self.cwd / "buyer-import.csv").read_text()
-        answers = {NOTHING, UNKNOWN} if os.name == "nt" else {NOTHING}
+        answers = {NOTHING, DOUBT} if os.name == "nt" else {NOTHING}
         self.assertIn(self.judge("python show.py buyer-import.csv"), answers)
 
     def test_a_checkout_of_older_files(self):
@@ -285,7 +331,8 @@ class TurnFiles(unittest.TestCase):
         record = self.top / "seen"
         with patch.dict(os.environ, {"AI_KB_TURN_RECORD": str(record)}):
             self.assertEqual(self.judge("./run", GUIDE + f"wrote {(self.away / 'two.csv').as_posix()}"), FOUND)
-            self.assertEqual(self.judge("./run", GUIDE + "wrote gone.csv"), UNKNOWN)
+            (self.cwd / "out.csv").unlink()
+            self.assertEqual(self.judge("./run", GUIDE + "wrote gone.csv"), DOUBT)
         lines = record.read_text().split()
         self.assertEqual(set(lines), {"unknown", *(turn_files.mark(str(path)) for path in
                                                    (self.cwd / "out.csv", self.away / "two.csv"))})

@@ -739,6 +739,8 @@ def run_codex_process(
 
     env = dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"
+    # The report goes to the agent that asked, whose own reply the completion hook checks.
+    env["AI_DEVOPS_ANSWER_FOR_AGENT"] = secrets.token_hex(16)
     if network and not keep_extra_ca_certs:
         env.pop("NODE_EXTRA_CA_CERTS", None)
     if extra_env:

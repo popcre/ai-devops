@@ -53,6 +53,7 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import stat
@@ -639,6 +640,12 @@ def run_antigravity_turn(provider, sdir, meta, prompt, spec):
     return answer, sid, ev_err, err, proc.returncode
 
 
+def for_agent(env):
+    """The answer goes to the agent that asked, whose own reply is checked, so the
+    completion hook does not judge it. A new value each time ties this to one call."""
+    return {**env, "AI_DEVOPS_ANSWER_FOR_AGENT": secrets.token_hex(16)}
+
+
 def run_codex_turn(provider, sdir, meta, prompt, spec):
     """One OpenAI Codex turn via `codex exec --json`, resumed by thread id.
 
@@ -679,7 +686,7 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
     meta.pop("child_pid", None)
     meta.update(state="running", pid=os.getpid(), updated=time.time())
     save_meta(sdir, meta)
-    proc = subprocess.Popen(cmd, cwd=meta["work"], stdin=subprocess.PIPE,
+    proc = subprocess.Popen(cmd, cwd=meta["work"], env=for_agent(os.environ), stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                             encoding="utf-8", errors="replace",
                             start_new_session=hasattr(os, "killpg"))
@@ -743,7 +750,7 @@ def run_zcode_turn(provider, sdir, meta, prompt, spec, new_session=False, resume
     meta.pop("child_pid", None)
     meta.update(state="running", pid=os.getpid(), updated=time.time())
     save_meta(sdir, meta)
-    proc = subprocess.Popen(cmd, cwd=meta["work"], env=ars.zcode_env(extra),
+    proc = subprocess.Popen(cmd, cwd=meta["work"], env=for_agent(ars.zcode_env(extra)),
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
                             start_new_session=hasattr(os, "killpg"))

@@ -362,6 +362,53 @@ before and the same 33 after. The sample is newer than the one above.
 Two harmless cases are held more often: a pulled file that git stores in a changed form
 (Git LFS), and an import-like turn on Windows that names a network path.
 
+## Second opinions and unsettled files
+
+December 24, 2026 EST, tried on `2bca3a13`.
+
+**An erased second opinion.** `ai-glm` runs the ordinary ZCode client, whose Stop hook judged
+GLM's answer as if a reader saw it and replaced it with the correction. Four calls started
+beside it came back empty for another reason: the provider's stream hung or was slow until the
+540-second limit. None of them shows the correction.
+
+`ai-second-opinion` (so `ai-glm` and `ai-codex`), `ai-zcode ask`, `ai-codex-exec` and
+`ai-model-call` now give the ZCode or Codex process they start a new random value in
+`AI_DEVOPS_ANSWER_FOR_AGENT`. For the first session that shows the value, the hook does not judge
+the words of the reply. Files are judged as before, and `--before-tool` never looks at the value.
+
+| Case | Result |
+|---|---|
+| Marked call, reply with a forbidden row and request | Passes to the agent |
+| Marked call that made a forbidden import, named or silent | Held |
+| Same reply, no value, or the value only in the prompt or reply | Held |
+| New chat started inside a marked call | Held |
+| Real `ai-glm` question about made-up codes, hook from this branch | Whole answer returned; only the correction when the wrapper sets no value |
+
+Antigravity is not marked: it cannot hold a reply. Neither are the reviewers, whose text is
+posted, nor `claude -p`, which no question wrapper starts. Anyone who can set the environment
+of a process can set the value by hand. That skips the check on that client's words only, and
+the agent that repeats them is checked itself. A marked call that ran import-like commands is
+still held when its answer speaks of a file, because that is the file check.
+
+**A withdrawn status reply.** The turn had read text that looked like an import and named
+workbooks. Pieces of names, a search word, a pattern (`/\n/g`) read as a server, a large
+folder that outlasted the 5-second search, and old Dropbox files whose change time a sync had
+moved each counted as a file nobody could check, whatever the reply said.
+
+Such doubt no longer holds a turn by itself. The turn is held when the reply speaks of a file,
+says something was sent, or says only that the work is done. These still hold it whatever the
+reply says: an import that was found, a file named on the command line and not found, a path on
+another computer, and a check that failed to run. A file in the client's own scratch folder
+counts as doubt.
+
+Nine real turns withdrawn that day were run again: nine held before, six after. The three
+released are status replies, one of them the reported reply. The six name files or say something
+was sent. In 2,886 replies from 375 recent chats, such doubt would have held every one before
+and holds 937 now. The rule for everyday words is unchanged.
+
+The price: an import that was made where the search cannot reach, under a name the command line
+does not show, passes if the reply does not mention it at all.
+
 ## Tests
 
 The table is for the earlier code `cb344361`.
