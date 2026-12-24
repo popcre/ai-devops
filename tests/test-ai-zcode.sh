@@ -29,6 +29,7 @@ printf '%s\n' "$@" > "$MOCK_ARGS"
   echo "bundled=${ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE:-UNSET}"
   echo "personal=${ZCODE_PERSONAL_PROVIDER_CONFIG_FILE:-UNSET}"
   echo "electron_node=${ELECTRON_RUN_AS_NODE:-UNSET}"
+  echo "for_agent=${AI_DEVOPS_ANSWER_FOR_AGENT:-UNSET}"
 } > "$MOCK_ENV"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -110,6 +111,7 @@ check "ask pins --mode plan" "grep -q -- '--mode' "$TMP/args" && grep -q 'plan' 
 check "ask pins the write/bash denylist" "grep -q -- '--disallowed-tools' "$TMP/args" && grep -qi 'Edit,Write,ApplyPatch,Bash' "$TMP/args""
 check "ask passes --json and -p" "grep -q -- '--json' "$TMP/args" && grep -q -- '-p' "$TMP/args""
 check "ask never passes a rejected flag" "! grep -qE -- '--max-turns|--settings|--allowed-tools' "$TMP/args""
+check "the answer is marked as going to an agent" "grep -Eq '^for_agent=[0-9a-f]{32}\$' \"$TMP/env\""
 check "provider env assembled (builtin)" "grep -q '^builtin=.*zcode-builtin.json' \"$TMP/env\""
 if grep -q '^bundled=.*json' "$TMP/env" && ! grep -q '^bundled=UNSET' "$TMP/env"; then
   ok "provider env assembled (bundled)"

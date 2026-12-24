@@ -60,6 +60,7 @@ FAKE_CODEX = textwrap.dedent("""\
                     "COREPACK_HOME",
                 )
             },
+            "for_agent": os.environ.get("AI_DEVOPS_ANSWER_FOR_AGENT"),
         }
         with open(os.path.join(state, "codex_calls.jsonl"), "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec) + "\\n")
@@ -548,6 +549,7 @@ class CodexExecTests(unittest.TestCase):
         meta, call = run_and_read("--network")
         self.assertIn("sandbox_workspace_write.network_access=true", call["argv"])
         self.assertIsNone(call["env_pkg"]["NODE_EXTRA_CA_CERTS"])
+        self.assertRegex(call["for_agent"], "^[0-9a-f]{32}$")
         cache_vars = ("npm_config_cache", "PIP_CACHE_DIR", "UV_CACHE_DIR", "YARN_CACHE_FOLDER", "PNPM_STORE_DIR", "COREPACK_HOME")
         self.assertTrue(all(call["env_pkg"][key] for key in cache_vars))
         cache_root = os.path.dirname(call["env_pkg"]["npm_config_cache"])

@@ -25,6 +25,8 @@ validate_codex(){
   case " $command " in *' -m gpt-5.6-sol '*|*' --model gpt-5.6-sol '*) ;; *) die 'Codex stage commands must explicitly pin gpt-5.6-sol.';; esac
   printf '%s' "$command" | grep -Eq 'model_reasoning_effort=(low|medium)([^A-Za-z]|$)' || die 'Codex reasoning must be explicitly low or medium.'
   read -r -a MODEL_ARGS <<< "$command"; command -v "${MODEL_ARGS[0]}" >/dev/null 2>&1 || die "model command not found: ${MODEL_ARGS[0]}"
+  # Stage output goes to the calling pipeline, not to a reader: see bin/ai-completion-check-hook.
+  AI_DEVOPS_ANSWER_FOR_AGENT="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"; export AI_DEVOPS_ANSWER_FOR_AGENT
 }
 review_stage(){
   local mode="$1" report rc brief

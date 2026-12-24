@@ -7,7 +7,7 @@ PASS=0; FAIL=0; ok(){ printf '  ok   %s\n' "$1"; PASS=$((PASS+1)); }; bad(){ pri
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT; R="$TMP/repo"; mkdir -p "$R"; git -C "$R" init -q; git -C "$R" config user.name T; git -C "$R" config user.email t@e; echo x > "$R/a"; git -C "$R" add a; git -C "$R" commit -qm i; echo prompt > "$TMP/prompt"
 STUB="$TMP/codex"; cat > "$STUB" <<'EOF'
 #!/usr/bin/env bash
-cat >/dev/null; printf 'model-output\n'
+cat >/dev/null; printf 'model-output\n'; printf 'for_agent=%s\n' "${AI_DEVOPS_ANSWER_FOR_AGENT:-}"
 EOF
 REVIEW="$TMP/review"; cat > "$REVIEW" <<'EOF'
 #!/usr/bin/env bash
@@ -18,6 +18,7 @@ export AI_DEVOPS_MODELS_ENV="$GOOD" AI_REVIEW_BIN="$REVIEW" AI_MODEL_TEST_REVIEW
 echo '== ai-model-call and ai-review gate'
 check 'read-only plan command succeeds' "cd '$R' && '$SCRIPT' plan '$TMP/prompt' '$TMP/plan.out'"
 check 'writable implementation command succeeds' "cd '$R' && '$SCRIPT' implement '$TMP/prompt' '$TMP/impl.out'"
+check 'its answer is marked as going to an agent' "grep -Eq '^for_agent=[0-9a-f]{32}\$' '$TMP/plan.out'"
 check 'review routes through a registered pool provider' "cd '$R' && '$SCRIPT' plan-review '$TMP/prompt' '$TMP/review.out' && grep -qx 'muse plan-review' '$TMP/review.args'"
 check 'review output is copied as immutable artifact' "grep -q '^APPROVE$' '$TMP/review.out'"
 check 'existing output is never replaced' "cd '$R' && ! '$SCRIPT' plan '$TMP/prompt' '$TMP/plan.out'"

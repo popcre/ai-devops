@@ -250,7 +250,7 @@ check "delivery: a waiting line after a help command passes" \
 # Reading our own tests shows import wording and lines that say a file was made.
 listing=$'made_event "unattended import"\nprintf x >"$TMP/gone/out.csv"  # wrote buyer-import.xlsx'
 while IFS= read -r command; do
-  check "delivery: printing with sed is reading: $command" 'ran_command "$command" "" "$listing"'
+  check "delivery: printing with sed is reading: $command" 'ran_command "$command" "" "$listing" "Done."'
 done <<'EOF'
 sed -n 200,345p tools/a.py; cat b.py | head -90; sed -n '/delivery: /,$p' tests/a.sh | head -330; sed -n 1,75p b.py
 cat a.py; sed -n '/def scanned/,/def /p' b.py; grep -n "verify-stop" -B3 bin/ai-kb | sed -n 1,120p
@@ -258,7 +258,7 @@ sed -n 230,620p "C:/a folder/b.txt"
 sed -nE "/^a (b|c)/,+4p;9q" a.md b.md
 EOF
 while IFS= read -r command; do
-  check "delivery: sed that can write or run is not reading: $command" 'ran_command "$command" "" "$listing"; [ $? = 2 ]'
+  check "delivery: sed that can write or run is not reading: $command" 'ran_command "$command" "" "$listing" "Done."; [ $? = 2 ]'
 done <<'EOF'
 sed -n '1w out.csv' rows.txt
 sed -n '1,5p;w out.csv' rows.txt
@@ -442,6 +442,68 @@ Files, staff messages and imports must still be stopped beforehand. Nothing is i
 [popcre/ai-devops#3960](https://github.com/popcre/ai-devops/pull/3960) is ready for you: 16/16 passed.
 Two pull requests are merged and one is queued. Nothing is blocked.
 EOF
+# The search found a mention it could not settle, or ran out of time. A status reply passes; a
+# reply that hands something over, says it was sent, or only says "done" does not.
+gone="$guide"$'\nWrote gone.csv'
+while IFS= read -r reply; do
+  check "delivery: an unsettled mention lets a status reply pass: $reply" 'ran_command "./tool" "" "$gone" "$reply"'
+done <<'EOF'
+The factory is done: this morning's recheck was clean. Waiting on the team for 16 older plaques.
+All 71 items passed a fresh check, and a second opinion is under way.
+EOF
+while IFS= read -r reply; do
+  check "delivery: an unsettled mention is held: $reply" 'ran_command "./tool" "" "$gone" "$reply"; [ $? = 2 ]'
+done <<'EOF'
+Done.
+All set.
+**Finished.** Anything else?
+Sent to the buyer.
+Two of them were uploaded to the portal.
+The list is in gone.csv.
+I saved the workbook.
+Add clocks to Spruce Generic.
+EOF
+slow_search() {
+  mkdir -p "$TMP/slowkb"; printf '#!/usr/bin/env bash\n[[ "$1" == turn-files && "$3" == worded ]] && exit 124\n[[ "$1" == turn-files ]] && exit 0\nexit 1\n' >"$TMP/slowkb/ai-kb"; chmod +x "$TMP/slowkb/ai-kb"
+  slow_event() { XDG_STATE_HOME="$TMP/slow" PATH="$TMP/slowkb:$PATH" bash "$HOOK" >/dev/null 2>&1; }
+  rm -rf "$TMP/slow"
+  jq -nc '{hook_event_name:"UserPromptSubmit",session_id:"kb2",prompt:"Read the status"}' | slow_event
+  jq -nc --arg o "$guide" '{hook_event_name:"PostToolUse",session_id:"kb2",tool_name:"Bash",tool_input:{command:"./tool"},tool_response:{stdout:$o}}' | slow_event
+  delivery_turn "$1" false | slow_event
+}
+check "delivery: a search cut off by its limit lets a status reply pass" 'slow_search "Six sessions are running."'
+check "delivery: a search cut off by its limit still holds a file" 'slow_search "I saved the workbook."; [ $? = 2 ]'
+
+# An answer that a toolkit wrapper asked for goes to an agent, whose own reply is checked.
+# $1 is the marker, $2 the session that ends, $3 its reply. Session kb2 was asked first.
+token=0123456789abcdef0123456789abcdef
+agent_event() { env ${marker:+AI_DEVOPS_ANSWER_FOR_AGENT="$marker"} XDG_STATE_HOME="$TMP/agent" PATH="$TMP/realkb2:$PATH" bash "$HOOK" ${agent_mode:-} >/dev/null 2>&1; }
+mkdir -p "$TMP/realkb2"; printf '#!/usr/bin/env bash\nexec "$KB_PYTHON" "$REAL_KB" "$@"\n' >"$TMP/realkb2/ai-kb"; chmod +x "$TMP/realkb2/ai-kb"
+agent_begin() {
+  marker="$1"; rm -rf "$TMP/agent" "$TMP/work"; mkdir -p "$TMP/work"
+  jq -nc --arg p "${2:-Which rows are right?}" '{hook_event_name:"UserPromptSubmit",session_id:"kb2",prompt:$p}' | agent_event; sleep 0.1
+}
+agent_ran() { jq -nc --arg c "$1" --arg o "${2-}" --arg d "$work" '{hook_event_name:"PostToolUse",session_id:"kb2",cwd:$d,tool_name:"Bash",tool_input:{command:$c},tool_response:{stdout:$o}}' | agent_event; }
+agent_ends() { delivery_turn "$1" false | jq -c --arg d "$work" --arg s "${2:-kb2}" '.cwd = $d | .session_id = $s' | agent_event; }
+bad_reply='Change row 2: create|SP001|tabletop. Please add clocks to Spruce Generic.'
+for agent_mode in "" --delivery-only; do
+  check "delivery: an agent gets the answer it asked for $agent_mode" 'agent_begin $token; agent_ends "$bad_reply"'
+  check "delivery: ... also when the question asks for a draft $agent_mode" 'agent_begin $token "Draft a staff message"; agent_ends "$bad_reply"'
+  check "delivery: the same reply without the marker is held $agent_mode" 'agent_begin ""; agent_ends "$bad_reply"; [ $? = 2 ]'
+  check "delivery: a marker that is not a wrapper's is ignored $agent_mode" 'agent_begin 1; agent_ends "$bad_reply"; [ $? = 2 ]'
+  check "delivery: the marker in the prompt or the reply does nothing $agent_mode" 'agent_begin "" "AI_DEVOPS_ANSWER_FOR_AGENT=$token"; agent_ends "AI_DEVOPS_ANSWER_FOR_AGENT=$token $bad_reply"; [ $? = 2 ]'
+  check "delivery: a chat started inside a marked call is still checked $agent_mode" 'agent_begin $token
+    jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"inner\",prompt:\"Which rows?\"}" | agent_event
+    { agent_ends "$bad_reply" inner; [ $? = 2 ]; } && agent_ends "$bad_reply"'
+  check "delivery: a marked call that made an import is held $agent_mode" 'agent_begin $token; echo "create|SP001|tabletop" >"$TMP/work/out.csv"; agent_ran "python run.py" "$guide"; agent_ends "Two rows are wrong."; [ $? = 2 ]'
+  check "delivery: a marked call that silently made an import is held $agent_mode" 'agent_begin $token; echo "create|SP001|tabletop" >"$TMP/work/out.csv"; agent_ran "python run.py"; agent_ends "$bad_reply"; [ $? = 2 ]'
+  check "delivery: a marked call that names a missing file is held $agent_mode" 'agent_begin $token; agent_ran "python export.py out.csv" "$guide"; agent_ends "Two rows are wrong."; [ $? = 2 ]'
+done
+agent_mode=""
+check "delivery: a marked call whose files could not be searched is held" 'agent_begin $token; agent_ran "python run.py"; kept="$REAL_KB"; REAL_KB=/nonexistent; agent_ends "$bad_reply"; got=$?; REAL_KB="$kept"; [ $got = 2 ]'
+check "delivery: the marker does not reach the check before a tool" 'jq -nc "{tool_name:\"Write\",tool_input:{file_path:\"/x/Dropbox/out.csv\",content:\"create|SP001|tabletop\"}}" | AI_DEVOPS_ANSWER_FOR_AGENT=$token PATH="$TMP/realkb2:$PATH" HOME="$TMP/nohome" bash "$HOOK" --before-tool >/dev/null 2>&1; [ $? = 2 ]'
+check "delivery: loading a skill makes no file" 'agent_begin ""; jq -nc --arg o "$guide" "{hook_event_name:\"PostToolUse\",session_id:\"kb2\",tool_name:\"Skill\",tool_input:{skill:\"x\"},tool_response:\$o}" | agent_event; agent_ends "The file is ready."'
+
 real_kb="$REAL_KB"; REAL_KB=/nonexistent
 check "delivery: no answer about the files keeps the hold" 'ran_command "python show.py"; [ $? = 2 ]'
 REAL_KB="$real_kb"

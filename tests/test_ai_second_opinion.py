@@ -678,7 +678,8 @@ CODEX_FAKE = textwrap.dedent("""\
     prompt = sys.stdin.read()
     args = sys.argv[1:]
     with open(os.path.join(state, "codex-calls.jsonl"), "a") as fh:
-        fh.write(json.dumps({"args": args, "prompt": prompt, "cwd": os.getcwd()}) + "\\n")
+        fh.write(json.dumps({"args": args, "prompt": prompt, "cwd": os.getcwd(),
+                             "for_agent": os.environ.get("AI_DEVOPS_ANSWER_FOR_AGENT")}) + "\\n")
     mode = open(os.path.join(state, "mode")).read().strip() if os.path.exists(os.path.join(state, "mode")) else "ok"
     print(json.dumps({"type": "thread.started", "thread_id": "th_fake1"}))
     print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "CODEX: " + prompt.splitlines()[-1]}}))
@@ -739,6 +740,7 @@ class CodexSecondOpinion(AntigravitySecondOpinion):
         self.assertIn("CODEX_NEW.txt", r.stdout)
         self.assertFalse(os.path.exists(os.path.join(self.repo, "CODEX_NEW.txt")))
         args = self.calls()[0]["args"]
+        self.assertRegex(self.calls()[0]["for_agent"], "^[0-9a-f]{32}$")
         self.assertIn('sandbox_mode="workspace-write"', args)
         self.assertIn("sandbox_workspace_write.network_access=false", args)
         self.assertEqual(self.run_tool("codex", "ask", "imp1", "follow up").returncode, 2)
@@ -1077,6 +1079,7 @@ FAKE_ZCODE = textwrap.dedent("""\
     request = open(args[args.index("--attach") + 1], encoding="utf-8").read()
     with open(os.path.join(state, "zcode-calls.jsonl"), "a") as fh:
         fh.write(json.dumps({"args": args, "request": request, "cwd": os.getcwd(),
+                             "for_agent": os.environ.get("AI_DEVOPS_ANSWER_FOR_AGENT"),
                              "keys": sorted(k for k in os.environ if "KEY" in k)}) + "\\n")
     if "edit" in args:
         with open("NEW.txt", "w") as fh:
@@ -1239,6 +1242,8 @@ class ProductionEngines(unittest.TestCase):
             self.assertEqual(args[args.index("--mode") + 1], "plan")
             self.assertEqual(args[args.index("--disallowed-tools") + 1], "Bash,Edit,Write,ApplyPatch")
             self.assertEqual(call["keys"], [])
+            self.assertRegex(call["for_agent"], "^[0-9a-f]{32}$")
+        self.assertNotEqual(first["for_agent"], second["for_agent"])
         self.assertIn("is this bounded?", first["request"])
         self.assertNotIn("--resume", first["args"])
         self.assertEqual(second["args"][second["args"].index("--resume") + 1], "sess_fake1")

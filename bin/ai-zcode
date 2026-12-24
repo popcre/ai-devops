@@ -59,11 +59,10 @@
 #     projection{status,turnCount,...}. Completion is proven by the document
 #     parsing AND response being non-empty AND projection.status == "idle".
 #     Stderr may carry a harmless "ZCode Built-in skipped (not-due)" line.
-#   HOOKS DO NOT FIRE in headless -p runs (0.16.5): user-scope and
-#     workspace-scope config hooks were both probed and never dispatched
-#     (workspace hooks sit behind a disabled trust feature). The
-#     completion-check hook registration therefore targets interactive
-#     sessions; doctor verifies it structurally only.
+#   HOOKS FIRE in headless -p runs (seen in 0.18.4 on December 24, 2026;
+#     they did not in 0.16.5), so ask marks its answer as going to
+#     an agent: see bin/ai-completion-check-hook. doctor still verifies the hook
+#     registration structurally only.
 # ---------------------------------------------------------------------------
 
 set -euo pipefail
@@ -211,7 +210,9 @@ cmd_ask() {
   out="$(mktemp)"; err="$(mktemp)"
   trap 'rm -f "$out" "$err"' EXIT
   rc=0
-  ( provider_env; cd "${cwd:-$(pwd)}" && timeout "$ASK_TIMEOUT"s "$app" "${argv[@]}" ) >"$out" 2>"$err" || rc=$?
+  # The answer goes to the agent that asked, whose own reply the completion hook checks.
+  ( provider_env; export AI_DEVOPS_ANSWER_FOR_AGENT="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+    cd "${cwd:-$(pwd)}" && timeout "$ASK_TIMEOUT"s "$app" "${argv[@]}" ) >"$out" 2>"$err" || rc=$?
 
   if [ "$rc" -eq 124 ]; then
     die "ask timed out after ${ASK_TIMEOUT}s (ceiling: AI_ZCODE_ASK_TIMEOUT). The provider may still be running; no answer was parsed."
