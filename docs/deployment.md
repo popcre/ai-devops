@@ -845,10 +845,14 @@ edge-dev, edge-dev3, and hetz; verified, not theory):
 
 ## Rollback
 
-- **Code:** `git -C /worksp/ai-devops checkout <previous-sha>` then
-  `./install.sh`, then `ai-review-preflight requalify`. The rolled-back
-  wrapper hashes no longer match the live qualification records, and the
-  post-merge hook only requalifies `origin/main` results, so requalify by hand.
+- **Whole release:** revert the bad change in a pull request, merge it, and install that
+  commit with `bin/ai-fleet-sync --target <sha>`. The installers only move forward, and the
+  installed-checkout guard refuses `git checkout <previous-sha>` (seen December 23, 2026).
+- **Delivery checks only, at once:** clone the repository to a temporary folder, check out the
+  previous release there, and run its `bin/ai-install-completion-check-hook --client claude`,
+  `bin/ai-install-knowledge-hook --client claude` and `bin/ai-install-knowledge-hook --client codex`.
+  Tested on Windows and Ubuntu: the older behaviour returned, and the next install brought the
+  newer one back. An administrator-managed Codex copy must be replaced separately.
 - **Symlinks only:** `./uninstall.sh` removes the `/usr/local/bin/ai-*` symlinks.
 - Config in `/etc/ai-devops/` is preserved by both paths.
 
