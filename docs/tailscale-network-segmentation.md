@@ -90,7 +90,7 @@ internal, allowed).
 | Device | State 2026-12-16 | Treatment |
 |---|---|---|
 | authentik (`tag:server`) | offline 202 days | Unassigned; candidate for removal |
-| edge-dev3 | offline; machine retired (now edge-dev4) | Remove from the tailnet |
+| edge-dev3 | offline; machine retired (now edge-dev4) | Removed from the tailnet 2026-12-24 |
 
 ## How it is enforced
 
