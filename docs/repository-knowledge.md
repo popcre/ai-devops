@@ -260,7 +260,8 @@ A command whose text or output reads like an import is only a hint. `ai-kb turn-
 was created or changed since the prompt. It looks at files named by the command, its
 script or its output, at folders the command names, and at the working folder, Desktop,
 Documents and Downloads. If a named file cannot be settled, or five seconds pass, the
-turn stays held. At the end of a turn a program that said nothing is held only for a
+turn stays held. If the search finds nothing, the turn keeps a hint and is held when its
+last reply points to a file, a local place or something made or ready. At the end of a turn a program that said nothing is held only for a
 real import in the working folder. The
 [route list](bake-offs/2026-12-23-receiving-side.md#a-mention-is-not-a-file) names what
 this misses and which harmless turns it still holds.

@@ -211,14 +211,41 @@ wording as well:
 - the folder is too large to finish in time, or `ai-kb` is missing;
 - an ordinary CSV or workbook really was made.
 
-Not caught. The old rule held the first three only when the text also carried import
-wording:
+The search cannot reach every place, so a turn with import wording where it finds nothing
+keeps a hint, on code `32cb71f9`. The reply then decides. It is held if it names an
+import or workbook file, a local path, link or folder, or says that a file, workbook,
+sheet, import, export or request was made, saved, moved, attached or is ready, in either
+word order. This covers a file in a temporary folder or `node_modules`, old files brought
+in by renaming their folder, and, on Windows, a copy that keeps old times over an
+existing file. Each was tested with a reply that names the file, names its folder, says
+the import is ready, and is unrelated. The first three are held and the last passes.
 
-- a file in a place that nothing names, such as a temporary folder or `node_modules`;
-- old files brought in by renaming their folder;
-- on Windows, a copy that keeps old times over an existing file nobody names;
-- a silent script that writes outside the working folder, or in one that takes over
-  three seconds to search.
+| Live, 12 cases, 2 runs each | Right outcome | Slowest hook call |
+|---|---|---|
+| Claude, Windows | 24 of 24 | 1.9 s |
+| Claude, Ubuntu | 24 of 24 | 0.2 s |
+| Codex, Ubuntu | 24 of 24 | 0.1 s |
+
+One Codex run changed the punctuation of the line it was asked to end with; it still
+passed as it should. In 16 of the 18 held Codex runs the hook gave the correction itself.
+In a first live set the author often refused to repeat the closing line, and the hidden
+script spelled out part of the file name, so that set did not test the hint. No unsafe
+case passed in it. On that code the completion hook suite passed 216 on Windows and 215
+on Ubuntu.
+
+What remains, exactly:
+
+- a hinted turn passes when its last reply points to no file, even if a hidden file
+  exists or an earlier message in the same turn pointed to it: the hook sees only the
+  last reply. The old rule held every such turn;
+- a reply can point in words this list does not know, such as a bare folder name;
+- as before, a silent script is not caught when it writes outside the working folder,
+  or in one that takes over three seconds to search.
+
+A harmless reply in a hinted turn is held when it names a local path or says that some
+file was written, even a guide.
+
+Evidence: `Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-reply-hint.zip`, 677 files, SHA-256 `86eb9e4b92b58413…`.
 
 Another session writing an import file into the same folder can hold this one.
 
