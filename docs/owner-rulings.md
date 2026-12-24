@@ -377,7 +377,8 @@ we are using our runners (edge-runn-envy, edge-runn-xps, edge-dev3) and github
 runners"
 
 Current rule: CI runs only on the self-hosted runners edge-runn-envy,
-edge-runn-xps and edge-dev3, plus GitHub-hosted runners. The open
+edge-runn-xps and edge-dev4 (which replaced edge-dev3, erased 2026-12-06),
+plus GitHub-hosted runners. The open
 Blacksmith-versus-WarpBuild cost choice is settled: neither is used.
 
 CI runs only on POP self-hosted runners and GitHub-hosted runners; neither Blacksmith nor WarpBuild is used.
@@ -876,5 +877,19 @@ on, still needs it. Private staff messages stay banned. This grants no
 permission to send.
 
 An ordinary question or update in a shared +Claude+Albert group chat needs no delivery check; code-change requests and files staff will act on still do.
+
+Evidence: docs/owner-rulings.md
+
+## 2026-12-24 — edge-dev3 is gone; t16 needs no GLM
+
+Verbatim, from Albert's chat: "edge-dev3 has been erased and replaced by
+edge-dev4. that was supposed to have been documented everywhere. T16 no longer
+needs GLM. it will be doing almost no dev work. document this"
+
+Current rule: never list edge-dev3 as a computer to reach, check or update; its
+replacement is edge-dev4. Do not repair, rekey or check GLM on t16, and do not
+give t16 development work by default.
+
+edge-dev3 no longer exists and edge-dev4 replaced it; t16 needs no GLM and does almost no development work.
 
 Evidence: docs/owner-rulings.md

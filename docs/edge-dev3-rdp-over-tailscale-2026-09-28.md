@@ -2,10 +2,12 @@
 summary: Record of getting RDP to edge-dev3 working over Tailscale with KRDP, resolved 2026-09-28 and 2026-09-30.
 kind: proof
 status: done
-read-when: Troubleshooting RDP access to edge-dev3
+read-when: Looking up how RDP to the old Ubuntu edge-dev3 worked (history; machine erased 2026-12-06)
 ---
 
 # edge-dev3 Remote Desktop over Tailscale — incident record (2026-09-28)
+
+> **History.** edge-dev3 was erased 2026-12-06 and replaced by edge-dev4 (Windows).
 
 Status: **resolved** 10:05 AM EDT, September 28, 2026. Verified from two Windows
 clients (`edge-dev`, on a different subnet, and Albert's home computer, on the

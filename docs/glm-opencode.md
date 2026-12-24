@@ -94,6 +94,9 @@ Ubuntu. Only the service manager differs (Scheduled Task instead of systemd), an
 Albert never opens Git Bash. `ai-glm` is on the PATH and the syntax is identical to
 Ubuntu.
 
+**Not on t16** (owner ruling 2026-12-24): t16 no longer needs GLM. Its failing GLM
+server is left as it is; do not repair, rekey or check it.
+
 `bin/setup-machine.ps1` runs this automatically, so a normal machine setup needs no
 extra step. To install or repair GLM on its own:
 
