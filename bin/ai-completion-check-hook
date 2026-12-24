@@ -131,12 +131,21 @@ turn_log="$state_dir/turns/$safe_session"
 # The client drops an answer after 15 seconds, so no check may take that long.
 limit() { [[ ! -x /usr/bin/timeout ]] || printf '/usr/bin/timeout %s' "$1"; }
 
-# 0: nothing changed. 3: an import or workbook file did. Anything else: unknown.
-# 5: the reply itself is a merchandise request in everyday words.
+# 0: nothing changed. 3: an import or workbook file did. 4: the files are unknown.
+# 5: the reply itself is a merchandise request in everyday words. Anything else: no
+# answer at all, not even about the reply.
 turn_files() {
-  command -v ai-kb >/dev/null || return 4
+  command -v ai-kb >/dev/null || return 1
   printf '%s' "$payload" | AI_KB_TURN_RECORD="$delivery_marker.seen" $(limit "$1") ai-kb turn-files "$turn_start" "$2" >/dev/null 2>&1
 }
+
+# The marker says why a turn needs proof: "action" the prompt asked for it, "file" a file
+# changed, "held" a reply was withheld, "held file" both. A hold outlives new files.
+marked() { [[ -f "$delivery_marker" ]] && [[ " $(<"$delivery_marker") " == *" $1 "* ]]; }
+mark_file() { if marked held; then echo 'held file'; else echo file; fi >"$delivery_marker.tmp.$$" && mv "$delivery_marker.tmp.$$" "$delivery_marker"; }
+mark_held() { if marked file; then echo 'held file'; else echo held; fi >"$delivery_marker.tmp.$$" && mv "$delivery_marker.tmp.$$" "$delivery_marker"; }
+# The correction ends the hold. A file it was held for still needs its proof.
+unhold() { if marked file; then echo file >"$delivery_marker"; elif marked held; then rm -f "$delivery_marker"; fi; }
 
 # Does the reply point to a file: by name, by a place, or by saying one was made?
 # A web address, a pull request and a score such as 16/16 point to none.
@@ -533,6 +542,12 @@ case "$event" in
       def reads:
         gsub("\\b2>\\s*(/dev/null|&1)"; "") | gsub("\\)\\s*>=?\\s*[0-9]+\\s*\\)"; "))") |
         gsub("\\becho\\s+[\"\u0027]?[-=]+[\"\u0027]?"; "true") |
+        # sed can write and run, so it reads only when its whole script is places to print
+        # from and nothing after it can be an option.
+        ("([0-9]+|\\$|/([^/\\\\\u0027\"\\n]|\\\\.)*/)" as $at | ($at + "(,\\+?" + $at + ")?[pq]") as $print |
+         ($print + "(;\\s*" + $print + ")*;?") as $script |
+         gsub("(?<a>^|[;|&\\n]\\s*|\\bdo\\s+)sed\\s+-(n|nE|En|nr|rn)\\s+(\u0027" + $script + "\u0027|\"" + $script + "\"|[0-9]+(,\\+?[0-9]+)?[pq])" +
+              "(\\s+([\\w./~][^\\s;|&\"\u0027\\\\]*|\"[\\w./~][^\"\\\\]*\"|\u0027[\\w./~][^\u0027]*\u0027))*[ \\t]*(?=$|[;|&\\n])"; .a + "cat")) |
         (test("[>`]|\\$\\(|<\\(|\\bsystem\\s*\\(|\\|&?\\s*\"|--(pre|output|ext-diff|textconv)\\b") | not) and
         (gsub("\u0027[^\u0027]*\u0027"; "Q") | gsub("\"[^\"\\\\]*\""; "Q") |
          (test("[\"\u0027\\\\]") | not) and
@@ -540,9 +555,9 @@ case "$event" in
           length > 0 and all(.[]; test("^((cat|head|tail|wc|grep|rg|cut|tr|nl|ls|awk)(\\s|$)|git (show|log|diff|status|grep)(\\s|$)|git fetch( -q| --quiet| --prune| origin| main)*$|[a-z]\\w*=[\\w./:-]*$|for \\w+ in\\s|(done|true)$)"))));
       if ((.tool_input | objects | (.command // .cmd) | strings | reads) // false) or
          ((.tool_name // "") | test("^(Read|Grep|Glob|list_files|read_file)$";"i")) then "reads" else
-      ([.tool_input | objects | .file_path, .notebook_path, .command, .cmd] | map(strings) | join("\n") |
+      ([.tool_input | objects | .file_path, .notebook_path, .command, .cmd, .input, .patch] | map(strings) | join("\n") |
        if test("\\.(xls[xmb]?|csv|tsv|json)\\b"; "i") then "named" elif . == "" then "reads" else "plain" end) as $plain |
-      [(.tool_input | objects | .file_path, .command, .cmd, .content),
+      [(.tool_input | objects | .file_path, .command, .cmd, .content, .input, .patch),
        (.tool_response | objects | .stdout, .filePath), (.tool_response | strings)] |
       map(strings) | join("\n") |
       if test("^\\s*(cat|head|tail|less|Get-Content)\\s+[^;|>&\\n]+$"; "i") then "reads"
@@ -556,7 +571,7 @@ case "$event" in
       [[ "$signal" == worded ]] && : >"$delivery_marker.check.$$"
       turn_files 8 "$signal" && found=0 || found=$?
       if (( found == 3 )) || { [[ "$signal" == worded ]] && (( found != 0 )); }; then
-        printf 'file\n' >"$delivery_marker"
+        mark_file
         (( found == 3 )) || printf 'unknown\n' >>"$delivery_marker.seen"
       elif [[ "$signal" == worded ]]; then
         # The search cannot reach every place, so the reply decides at Stop.
@@ -642,20 +657,20 @@ message="$(printf '%s' "$payload" | jq -r '.last_assistant_message // empty' 2>/
 hold='Correction: I withdrew my last reply because it could not be verified. Do not use anything in it.'
 if [[ "$message" == "$hold" ]] &&
    printf '%s' "$payload" | jq -e --arg hold "$hold" '.last_assistant_message == $hold' >/dev/null 2>&1; then
-  [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && rm -f "$delivery_marker"
+  unhold
   exit 0
 fi
 reply_acts=0
 if compgen -G "$delivery_marker.check.*" >/dev/null; then
-  printf 'file\n' >"$delivery_marker"
+  mark_file
   printf 'unknown\n' >>"$delivery_marker.seen"
-elif [[ ! -f "$delivery_marker" ]]; then
+elif [[ ! -f "$delivery_marker" ]] || marked action; then
   # A program can make an import file without saying so.
   mode=reply; [[ -f "$delivery_marker.ran" ]] && mode=stop
   turn_files 5 "$mode" && found=0 || found=$?
   case "$found" in
     0|4) ;;
-    3) printf 'file\n' >"$delivery_marker" ;;
+    3) mark_file ;;
     5) reply_acts=1 ;;
     *) names_merchandise "$message" && reply_acts=1 ;;
   esac
@@ -665,9 +680,9 @@ if [[ -f "$delivery_marker.hint" && ! -f "$delivery_marker" ]] && points_to_file
 fi
 # Once a reply is held, only the correction or a receipt ends the turn, so a
 # different reply can never quietly replace the withdrawn one.
-held=0; [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && held=1
+held=0; marked held && held=1
 file_required=0
-if [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == file ]] ||
+if marked file ||
    printf '%s' "$payload" | jq -e '
      (.last_assistant_message // "") |
      test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|changes?|assignments?|import|upload|export)[^\\n]{0,120}\\.(xlsx|csv|json)\\b"; "i")
@@ -696,11 +711,11 @@ if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" 
     if [[ "$active" == true ]]; then
       # The author had one chance. Some answer nothing, so the client shows the
       # correction itself and the turn ends.
-      [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && rm -f "$delivery_marker"
+      unhold
       jq -nc --arg hold "$hold" '{continue: false, systemMessage: $hold}'
       exit 0
     fi
-    [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == file ]] || { mkdir -p "$action_dir" && printf 'held\n' >"$delivery_marker"; } 2>/dev/null
+    { mkdir -p "$action_dir" && mark_held; } 2>/dev/null
     printf 'Your last reply could not be verified, and the reader has seen it. Send a new reply now, even if the request asked for something else. It must be only this exact text: %s\nFor approved output only: check final bytes and destination with --stop-session %s first.\n' "$hold" "$safe_session" >&2
     exit 2
   fi

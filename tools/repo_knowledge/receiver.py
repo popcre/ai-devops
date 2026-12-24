@@ -125,7 +125,8 @@ def assess(payload: delivery.Payload, target: delivery.Target) -> delivery.Asses
         return refused
     texts = [payload.message, *(item.data for item in payload.attachments if item not in books)]
     try:
-        rows = [row for text in texts if text for row in request_rows(text.decode("utf-8-sig"), target.route)]
+        # Without a file there is no message to read. An empty import file has no rows and fails.
+        rows = [row for text in texts if text or payload.label for row in request_rows(text.decode("utf-8-sig"), target.route)]
     except (ValueError, TypeError):
         return refused
     operations = {row.get("operation") for row in rows}

@@ -231,6 +231,25 @@ class TestReceiver(unittest.TestCase):
             self.put(second, "b.json")
             self.assertEqual(self.call("check"), (3, reason))
 
+    def test_no_import_is_empty(self):
+        self.authority("unattended-import")
+        for name in ("a.json", "c.json"):
+            for empty in ("", " \n", "[]"):
+                self.put(json.dumps([GOOD]), "b.json")
+                self.put(empty, name)
+                code, reason = self.call("check")
+                self.assertEqual((code, self.released()), (3, {}), (name, empty, reason))
+            (self.stage / "ops" / name).unlink()
+        self.assertEqual(self.call("check"), (0, "passed"))
+
+    def test_a_secret_hidden_in_the_first_import(self):
+        self.authority("unattended-import")
+        hidden = "".join(f"\\u{ord(char):04x}" for char in "gh" + "p_" + "A" * 32)
+        for name in ("a.json", "a.txt"):
+            self.put(json.dumps([GOOD]).replace("Violet", hidden), name)
+            self.stopped("check", "message-boundary-rejected")
+            (self.stage / "ops" / name).unlink()
+
     def test_a_request_in_everyday_words(self):
         self.authority()
         for text in ("Could we get a garden group for Spruce Generic?", GOOD + "\nPOP also needs clocks opened."):

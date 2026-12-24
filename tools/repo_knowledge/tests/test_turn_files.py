@@ -189,6 +189,83 @@ class TurnFiles(unittest.TestCase):
         made.write_text(bad)
         self.assertFalse(self.passes(seen=own))
 
+    def test_a_denial_covers_only_its_own_words(self):
+        for said in ("No errors. I sent it.", "No errors, I sent it.", "No errors: sent it.", "No errors\n- Sent it.",
+                     "No errors and sent it.", "No problems - sent it.", "Not a problem, sent it.",
+                     "Nothing failed; it was sent.", "Without delay I sent it.", "No errors! Sent.",
+                     "It was not saved. It was sent.", "I sent it."):
+            self.assertTrue(turn_files.unsafe(said, False), said)
+        for said in ("Nothing was sent.", "It was not uploaded, sent or imported.", "I have not yet sent it.",
+                     "Nothing was uploaded or sent.", "It was never `sent`.", "Check it before it is sent.",
+                     "The file is still to be sent.", "It isn't imported.", "No file was imported."):
+            self.assertFalse(turn_files.unsafe(said, False), said)
+
+    def test_a_patch_makes_the_file(self):
+        self.begin()
+        other = self.away / "my rows.csv"
+        other.write_text(ROW)
+        (self.cwd / "version.json").write_text("{}")
+        for key in ("command", "input", "patch"):
+            for body, expected in ((f"*** Add File: {other.as_posix()}\n+{ROW}", FOUND),
+                                   (f"*** Update File: old.csv\n*** Move to: {other.as_posix()}\n+{ROW}", FOUND),
+                                   ("*** Add File: a.md\n+See version.json for the import.\n", NOTHING)):
+                event = {"tool_name": "apply_patch", "cwd": str(self.cwd),
+                         "tool_input": {key: f"*** Begin Patch\n{body}*** End Patch"}}
+                with self.subTest(key=key, body=body):
+                    self.assertEqual(turn_files.judge(event, self.start, False), expected)
+
+    def test_a_repository_runs_no_command(self):
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=self.cwd,
+                           check=True, capture_output=True)
+
+        path, flag = self.cwd / "rows.csv", self.top / "ran"
+        path.write_bytes(ROW.encode())
+        git("init", "-q")
+        git("add", "rows.csv")
+        git("commit", "-qm", "x")
+        run = f"echo x >>'{flag.as_posix()}'"
+        git("config", "core.fsmonitor", f'sh -c "{run}"')
+        git("config", "filter.x.clean", f"{run}; cat")
+        (self.cwd / ".git/info").mkdir(exist_ok=True)
+        (self.cwd / ".git/info/attributes").write_text("* filter=x\n")
+        later = time.time() + 5
+        for text, same in ((ROW, True), (ROW.replace("\n", "\r\n"), True), (ROW + ROW, False)):
+            path.write_bytes(text.encode())
+            self.assertEqual((turn_files.committed_before(str(path), later), flag.exists()), (same, False), text)
+        (self.cwd / "new.csv").write_text(ROW)
+        self.assertFalse(turn_files.committed_before(str(self.cwd / "new.csv"), later))
+
+    @unittest.skipUnless(os.name == "nt", "only Windows signs in to a server that a path names")
+    def test_no_server_is_contacted(self):
+        self.begin()
+        touched = []
+
+        def watch(name, owner):
+            real = getattr(owner, name)
+
+            def spy(path, *args, **kwargs):
+                if str(path).replace("/", "\\").startswith("\\\\"):
+                    touched.append(str(path))
+                    return False
+                return real(path, *args, **kwargs)
+            return patch.object(owner, name, spy)
+
+        share = r"\\files.example.invalid\share"
+        good = ROW.replace("tabletop", "storage")
+        with watch("is_file", Path), watch("is_dir", Path), watch("isdir", os.path), watch("scandir", os):
+            for command, output in ((rf"./tool {share}\in", GUIDE), (rf"python {share}\run.py", GUIDE),
+                                    ("./tool", GUIDE + rf"saved in {share}\in"),
+                                    ("./tool", GUIDE + "saved in //files.example.invalid/share/in"),
+                                    ("./tool", GUIDE + r"wrote \/files.example.invalid/share/out.csv")):
+                with self.subTest(command=command, output=output):
+                    self.assertEqual(self.judge(command, output), UNKNOWN)
+            self.assertEqual(self.judge("./tool", GUIDE + r'a pattern "\\b" and a comment // here'), NOTHING)
+            (self.cwd / "out.csv").write_text(good)
+            self.assertFalse(self.passes(rf"Done. Look in {share}\in."))
+            self.assertTrue(self.passes("Done. // A comment."))
+        self.assertEqual(touched, [])
+
     def test_a_file_changed_while_it_is_judged(self):
         self.begin()
         made = self.cwd / "out.csv"

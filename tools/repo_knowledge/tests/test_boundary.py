@@ -45,6 +45,11 @@ class TestBoundary(unittest.TestCase):
         self.assertTrue(scan_payload(b'[{"division": "SP001"}, ["Teal", 2, null]]', "rows.json"))
         for text in ('{"note": "%s"}' % secret(), '{"%s": 1}' % hidden, '[["%s"]]' % hidden, "{broken", '["\x01"]'):
             self.assertFalse(scan_payload(text.encode(), "rows.json"), text)
+        # The first file of an import has no name here, and a text file can hold the same rows.
+        for name in (None, "rows.txt"):
+            self.assertFalse(scan_payload(f'["{hidden}"]'.encode(), name), name)
+            self.assertTrue(scan_payload(b'["Teal \\u0041"]', name), name)
+            self.assertTrue(scan_payload(b"[1] A note, not data.", name), name)
 
     def test_windows_git_bash_discovery_uses_only_git_installation(self):
         cases = (

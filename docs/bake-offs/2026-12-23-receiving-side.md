@@ -330,6 +330,38 @@ Evidence: `Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-worded-requests.zip`,
 145 files, SHA-256 starts `f197136c1b4a4080`. The
 ordinary replies were read on this computer only and are kept nowhere.
 
+## Review findings closed
+
+December 24, 2026 EST. Findings popcre/ai-devops#3961, #3967 and #3971 were tried on
+`4b29c67a`. Each fault below was seen there first and now has a test that failed on it.
+
+| Fault | Now |
+|---|---|
+| Without `ai-kb`, a request in everyday words passed at the end of a turn | Held, as when `ai-kb` gives no answer |
+| "No errors. I sent it." was read as a denial | A denial ends with its sentence and at a new subject |
+| Escaped text in the first JSON file of an import was scanned as written only | Decoded wherever the rows stand, also in a text file |
+| After a reply was withheld for a file, a later reply could end the turn without the correction | Only the correction or a receipt does, also when a tool runs in between |
+| Looking at a file could run a program that its repository's git settings name | Git reads history only |
+| Looking at a path could contact the server it names, on Windows | Such a path is never opened, and an import-like turn that names one is held |
+| A prompt that asked for an import switched off the search for a silent file | The search runs |
+| A reply that was itself a row switched off that search too (found while testing) | The search runs |
+| A patch that made an import was missed when its text came under another name or its file name had a space | Its own file list is read |
+| An empty first import beside a valid one passed | Refused |
+
+A second `.json` import was already accepted since `4b29c67a`.
+
+The check also withdrew a harmless progress note. The author had read this check's own
+tests with `sed -n 200,345p`. `cat` and `grep` counted as reading, `sed` did not, so the
+import wording in the output held the turn. `sed -n` now counts as reading when its
+script only prints and nothing after it can be an option. A `sed` that can write or run
+is still held.
+
+Over 5,034 ordinary replies from 236 recent chats, the rule for everyday words held 33
+before and the same 33 after. The sample is newer than the one above.
+
+Two harmless cases are held more often: a pulled file that git stores in a changed form
+(Git LFS), and an import-like turn on Windows that names a network path.
+
 ## Tests
 
 The table is for the earlier code `cb344361`.
