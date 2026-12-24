@@ -25,6 +25,15 @@ is no cloud release, container, or CI/CD. Canonical guide:
   popcre/ai-devops#3203.
   `chat_transcripts/edge-dev3/` in Dropbox is history and is never rewritten.
   Dated notes below that name edge-dev3 describe the old Ubuntu install.
+  **edge-dev3 no longer exists.** Tailscale still listed it as an offline Linux
+  device on 2026-12-24; that entry is a leftover, not a computer to reach,
+  check or update.
+- **t16 (owner ruling 2026-12-24): no GLM, almost no development work.** Do not
+  repair, rekey or check GLM on t16. Its GLM server has failed to start since at
+  least 2026-12-19 because its settings name a 1Password item that no longer
+  exists; leave it. `bin/setup-machine.ps1` still tries the GLM step on every
+  Windows machine, so a GLM warning from t16 is expected and needs no action.
+  See [`owner-rulings.md`](owner-rulings.md) (2026-12-24).
 
 ### Why edge-dev4 keeps eight Linux runners ready
 
@@ -833,7 +842,7 @@ edge-dev, edge-dev3, and hetz; verified, not theory):
   plan-index link). Fix the named defects through the normal docs-only PR
   route, pin the new merged SHA, and re-review; do not shop for a reviewer
   that ignores the finding.
-- edge-dev3 specifics: the codex symlink lives in `~/.local/bin`
+- edge-dev3 specifics (machine since erased): the codex symlink lives in `~/.local/bin`
   (`codex -> /usr/lib/chatgpt/resources/codex`), which non-interactive ssh does
   not put on PATH; without it the required `ai-devops doctor` stage FAILs with
   `review provider codex status invalid` and the install stops. Export

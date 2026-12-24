@@ -7,6 +7,9 @@
 #                    <drive>:\repos\ai-devops (default C). edge-dev4 and 916 install on D:.
 # Networking-only hosts (edge-alien, edge-runn-envy, edge-runn-xps) never belong here;
 # bin/ai-fleet-sync refuses them even if added (AGENTS.md, Machine classes).
+# edge-dev3 was erased 2026-12-06 and replaced by edge-dev4: never add it back.
+# t16 does almost no dev work and needs no GLM (owner ruling 2026-12-24); GLM
+# setup or server failures there are expected and are not repaired.
 # hetz must be reached as the ai user with the 916-alien key: the plain `hetz`
 # alias logs in as the wrong user and is refused (2026-12-14).
 edge-dev	windows	edge-dev	-	edge-dev

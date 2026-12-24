@@ -93,7 +93,7 @@ long-term single hub; the migration plan is
 | Machine | Alias / hostname | OS | Role |
 |---|---|---|---|
 | 916 | "916-alien" | Windows 11 | dev box |
-| t16 | `albt16` | Windows 11 | dev box (this repo's usual checkout) |
+| t16 | `albt16` | Windows 11 | laptop; almost no dev work, no GLM (owner ruling 2026-12-24) |
 | 4837 | — | Windows 11 | dev box |
 | Ubuntu server(s) | e.g. `hetz`, `seafile`, `comp` | Ubuntu | dev via Claude/Codex CLI over SSH + host workloads |
 
