@@ -134,6 +134,15 @@ class TestReceiver(unittest.TestCase):
             self.stopped("check", "content-or-operation-rejected")
         self.stopped("release", "receipt-required")
 
+    def test_a_parent_code_keeps_its_real_category(self):
+        for row, allowed in (
+            ("create|SP001|storage|02|N|Teal", True), ("create|SP001|storage|02|A|Teal", False),
+            ("create|CW001|tabletop|02|J|Teal", True), ("create|CW001|tabletop|02|A|Teal", False),
+            ("create|CW001|wall|02|Z|Teal", False), ("create|SP001|floor|02|V|Teal", True),
+        ):
+            with self.subTest(row=row):
+                self.assertEqual(receiver.shown_rows_pass(row), allowed)
+
     def test_import(self):
         self.authority("unattended-import")
         self.put(json.dumps([GOOD, BAD]), "rows.json")

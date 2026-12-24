@@ -1,6 +1,7 @@
 'use strict';
 // Runs Item Master's own request checker on stdin. Only its two lookups are simulated:
-// every parent code a request names exists and is active. No rule lives here.
+// MG01 codes and categories come from Item Master's recorded copy of ColdLion, and every
+// deeper parent code a request names exists and is active. No rule lives here.
 // usage: node receiver_item_master.cjs <item-master checkout> rows|xlsx
 const Module = require('node:module');
 const { spawnSync } = require('node:child_process');
@@ -28,16 +29,25 @@ const { checkWorkbook } = require(join(root, 'scripts/validate-merch-group-workb
 const { validateWorkbookRows } = require(join(root, 'services/merch_group_workbook.service'));
 const policy = require(join(root, 'config/merch-group-policy.json'));
 
+const RECORDED = 'docs/verification/assembled-item-description/coldlion-live-2026-11-12';
+const productTypes = Object.fromEntries(Object.keys(policy.divisionCategories)
+  .map((division) => [division, require(join(root, RECORDED, `${division}-01.json`))]));
+
 function lookups(rows) {
   const nodes = new Map();
   for (const row of rows) {
     const tree = policy.trees.find((types) => types.includes(row?.level)) || [];
     const path = tree.slice(0, tree.indexOf(row?.level) + (row?.operation === 'create' ? 0 : 1));
     let parent = null;
+    let category = '';
     for (const type of path) {
       const code = row[`mg${type}`];
       if (typeof code !== 'string' || !code.trim()) break;
-      const category = tree[0] === '01' ? row.category : '';
+      if (type === '01') {
+        const known = productTypes[row.division]?.find((entry) => entry.mgCode === code.trim() && entry.active === 'Y');
+        if (!known) break;
+        category = known.mgCategory.toLowerCase();
+      }
       const key = JSON.stringify([row.division, type, code.trim(), category, parent]);
       if (!nodes.has(key)) {
         nodes.set(key, {
