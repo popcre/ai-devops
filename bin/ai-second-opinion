@@ -572,9 +572,10 @@ AGY_READ_PREFIX = (
 )
 
 ZCODE_SHELL_NOTE = (
-    "You can run read-only shell commands such as git log, git show, grep and gh "
-    "issue view; commands that change anything are refused. This copy has no git "
-    "remote, so give gh a --repo. Never print a secret.\n\n"
+    "You can run read-only shell commands: git history, text search, and the "
+    "GitHub CLI for issues and pull requests. Commands that change anything are "
+    "refused. This copy has no git remote, so name the repository with --repo. "
+    "Never print a secret.\n\n"
 )
 
 AGY_WRITE_PREFIX = (
