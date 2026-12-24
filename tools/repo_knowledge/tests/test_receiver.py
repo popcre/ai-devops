@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from tools.repo_knowledge import receiver
 
@@ -23,6 +24,11 @@ BAD = "create|SP001|tabletop|02|J|Indigo"
 
 
 class TestReading(unittest.TestCase):
+    def test_an_extra_request_needs_no_repeated_division(self):
+        with patch.object(receiver, "verdict", return_value={"state": "valid"}):
+            self.assertTrue(receiver.shown_rows_pass(GOOD))
+            self.assertFalse(receiver.shown_rows_pass(GOOD + "\nPlease create another one."))
+
     def test_every_request_in_a_message_is_found(self):
         def rows(text):
             return receiver.request_rows(text, "direct-message")

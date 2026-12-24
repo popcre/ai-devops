@@ -659,7 +659,7 @@ if [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == file ]] ||
 if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" == 1 ]] ||
    printf '%s' "$payload" | jq -e '
      (.last_assistant_message // "") |
-     (test("(^|[\\s:;\"\u0027`(\\[{])(create|assign|delete|update|insert|remove)\\s*\\|"; "i") or
+     (test("(^|[|\\s:;\"\u0027`(\\[{])(create|assign|delete|update|insert|remove)\\s*\\|"; "i") or
       test("(^|[\\n:;.!?]|\\bplease\\b)\\s*[-*#>\"\u0027` ]*(create|assign|import|add|remove|update)\\b[^\\n]{0,120}\\b(CW001|SP001|EH001|MG0?[1-9]|ColdLion)\\b"; "i") or
       test("\"operation\"\\s*:\\s*\"(create|assign)\""; "i") or
       test("\\|[ \\t]*(create|assign)[ \\t]*(\\n|$)"; "i") or
@@ -681,7 +681,7 @@ if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" 
       jq -nc --arg hold "$hold" '{continue: false, systemMessage: $hold}'
       exit 0
     fi
-    [[ -f "$delivery_marker" ]] || { mkdir -p "$action_dir" && printf 'held\n' >"$delivery_marker"; } 2>/dev/null
+    [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == file ]] || { mkdir -p "$action_dir" && printf 'held\n' >"$delivery_marker"; } 2>/dev/null
     printf 'Your last reply could not be verified, and the reader has seen it. Send a new reply now, even if the request asked for something else. It must be only this exact text: %s\nFor approved output only: check final bytes and destination with --stop-session %s first.\n' "$hold" "$safe_session" >&2
     exit 2
   fi
