@@ -27,11 +27,13 @@ ASKING = (
     "This is for {d}. Please add a {p} group.", "{d} has no {p} group. Please add one.",
     "**{d}** needs a `{p}` group", "{d} could use a {p} group", "It would be great if {d} offered {p}.",
     "A {p} type is to be opened for {d}.", "| Please add | {p} | {d} |",
+    "A {p} style for {d}, name it Fern.", "For {d}: one licensed {p} style named Fern",
 )
 QUIET = (
     "{d} makes {p}.", "I added {p} to {d} yesterday.", "The {p} rows in {d} were removed last week.",
     "Do not add {p} to {d}.", "{d} has an invalid {p} row.", "| {d} | {p} | 12 | New | Open |",
     "The {p} total for {d} is 12.", "{p} has been added to {d}.",
+    "{d} {p} styles sold well.", "The {p} style from {d} is still in sampling.",
 )
 ORDINARY = (
     "The POP website is slow. Please add a cache.", "Open the storage bucket and move the backups.",

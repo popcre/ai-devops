@@ -111,13 +111,13 @@ WANTED = re.compile(r"(?i)\b(?P<frame>can|could|would|should|must|shall|will|may
                     rf"|love|let|get)\b(?P<gap>[^.!?]{{0,90}}?)\b{DONE}\b")
 QUESTION = re.compile(r"(?i)\b(?:can|could|would|will|may|shall|should)\b[^.!?]*\?")
 NEW = r"(?:new|another|additional|addl|extra|(?:one|1) more|second|third)"
-# A division, a product and a word such as "group" or "code" are a request unless the sentence describes or reports.
-GROUP = re.compile(r"(?i)\b(?:merch\w*|groups?|grp|types?|categor(?:y|ies)|codes?|sub-?types?)\b")
+# A division, a product and a word such as "group", "code" or "style" are a request unless the sentence describes or reports.
+GROUP = re.compile(r"(?i)\b(?:merch\w*|groups?|grp|types?|categor(?:y|ies)|codes?|sub-?types?|style|(?:name|call)\s+(?:it|them|this))\b")
 DESCRIBES = re.compile(rf"""(?xi)
-    \b(?:was|were|did|{DONE}|\w{{3,}}ed)\b | \b(?:has|have|had)\s+(?:now\s+|already\s+|just\s+)?(?:been|no|an?|the|\d+)\b
+    \b(?:was|were|did|{DONE}|sold|(?!(?:un)?licensed|framed|stretched|named|called)\w{{3,}}ed)\b | \b(?:has|have|had)\s+(?:now\s+|already\s+|just\s+)?(?:been|no|an?|the|\d+)\b
   | \b(?:not|never|cannot|no|none|\w+n't)\b
   | \b(?:makes?|made|produces?|covers?|contains?|includes?|exists?|means?|holds?|lists?|shows?|carr(?:y|ies)|sells?|uses?|says?
-      |belongs?|matches|runs?|sits?|stays?|remains?|applies|allows?|refers?|represents?|comes?|works?|passes|fails|equals)\b
+      |belongs?|matches|runs?|sits?|stays?|remains?|applies|allows?|refers?|represents?|comes?|works|passes|fails|equals)\b
   | \b(?:is|are|stays?|remains?)\s+(?:(?:now|still|already|both|all|only|currently|also|the|an?)\s+)*
       (?:in|on|at|under|valid|invalid|active|inactive|live|correct|wrong|right|allowed|unchanged|\d+|one|part|\w+ed)\b
 """)
