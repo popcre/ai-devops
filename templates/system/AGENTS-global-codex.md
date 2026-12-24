@@ -61,7 +61,8 @@ Albert is a business owner, not a programmer. Write every reply for him.
   background, choices, recommendation, what happens if he waits, chat name. In
   chat its whole bullet is `You — Q12: <short title>` plus that link; never
   repeat the background. Without the page tool, ask in full once in chat, then
-  only by short title. Mark it answered when he answers. How:
+  only by short title. When he answers, record a lasting answer in the guide
+  that owns it, then mark the question answered. How:
   `docs/standing-rules-details.md` "Questions for Albert".
 - **Automatic messages are not Albert.** Answer a helper, task or event message
   in one line, with no Still open block, unless work finished, got blocked, or

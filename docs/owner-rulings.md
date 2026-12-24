@@ -787,6 +787,49 @@ Each question for Albert is written once in full on the Questions for Albert pag
 
 Evidence: docs/owner-rulings.md
 
+## 2026-12-24 — The questions page is pruned; lasting answers go to the guides
+
+Verbatim (Albert Hazan, 2026-12-24): "do they get taken out at any point? if
+this just grows without pruning in 2 weeks a session will have to read through 1
+million tokens before asking me a question. not smart. my answers that would be
+useful to future sessions or are relevant longer than a day or 2 should probably
+be in the repo knowledge base, no?"
+
+Current rule: before asking, a session checks the guides and reads only the open
+questions. An answer that matters for more than two days is recorded in the
+guide that owns the subject. Answered questions leave the page two days after
+the answer, once the record is merged or the answer is marked one-time.
+
+Lasting answers from the Questions for Albert page are recorded in the owning guide, and answered questions are removed after two days.
+
+Evidence: docs/owner-rulings.md
+
+## 2026-12-24 — Allowed AI models and backups are set in Central Admin
+
+Verbatim (Albert Hazan, 2026-12-24, Q57): "anything to do with allowed ai models
+or which models to use, or which are backups is all done through central_admin.
+so choice A is approved, but it has to be done in the right place."
+
+Current rule: which AI models an application may use, which one it uses and which
+is the backup are set in Central Admin, never in the application's own list.
+
+Allowed AI models, the model in use and its backups are set only in Central Admin.
+
+Evidence: docs/owner-rulings.md
+
+## 2026-12-23 — A wrong merchandise code in chat is corrected, with a notice
+
+Verbatim (Albert Hazan, 2026-12-23, Q13): "yes correct it, and let me know there
+was a correction."
+
+Current rule: a wrong merchandise code may appear in Albert's own chat window for
+a moment, but it is then corrected and Albert is told. This covers chat only. A
+file, staff message or import must still be stopped before anyone gets it.
+
+A wrong merchandise code shown in chat is corrected and Albert is told there was a correction.
+
+Evidence: docs/owner-rulings.md
+
 ## 2026-12-23 — Say who acts, never "another session"
 
 Verbatim (Albert Hazan, 2026-12-23): "those same rules something say "another
