@@ -266,6 +266,15 @@ real import in the working folder. The
 [route list](bake-offs/2026-12-23-receiving-side.md#a-mention-is-not-a-file) names what
 this misses and which harmless turns it still holds.
 
+A turn that made only valid files ends quietly: Item Master's checker must accept every
+merchandise file that changed, and the reply may ask for nothing and claim no delivery.
+Doubt about any file keeps the hold. This is no permission to deliver.
+
+A request in everyday words, such as "please open a garden group for Spruce Generic", is
+a merchandise request in chat, before a tool and in the receiver.
+`tools/repo_knowledge/worded_request.py` is the one rule for all three. Add a name or a
+phrase there, never in a copy.
+
 ### Check before a tool runs
 
 `ai-kb delivery --before-tool` judges the exact content of a connector send or a
