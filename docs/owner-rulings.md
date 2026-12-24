@@ -893,3 +893,20 @@ give t16 development work by default.
 edge-dev3 no longer exists and edge-dev4 replaced it; t16 needs no GLM and does almost no development work.
 
 Evidence: docs/owner-rulings.md
+
+## 2026-12-24 — Microsoft 365 is the company single sign-on; Authentik is mothballed
+
+Verbatim (Albert Hazan, 2026-12-24, about 4:51 PM EST): "authentik has been
+mothballed until further notice. right now everything uses M365 SSO and we're
+going to keep it that way for the foreseeable future. make sure this is
+reflected in the code and repo documentation"
+
+Current rule: company single sign-on is Microsoft 365. Do not build on, turn on
+or recommend Authentik for any company system without a new ruling from Albert.
+Mothballed means kept but off: existing Authentik code is not deleted. Other
+kinds of sign-in, such as Google or email and password, are not affected.
+PopDAM's details are in `u2giants/popdam3` `docs/AUTHENTICATION.md`.
+
+Microsoft 365 is the company single sign-on; Authentik is mothballed until Albert rules otherwise.
+
+Evidence: docs/owner-rulings.md
