@@ -255,6 +255,16 @@ Evidence: docs/bake-offs/2026-12-22-receiver-guard.md
 
 <!-- kb-decision {"id":"ai-devops.native-delivery-stream-client-output-before-stop","kind":"incident","scope":"native-delivery-stream","authority":"application","date":"2026-12-22","status":"settled","source":"docs/repository-knowledge.md#delivery-preflight","terms":["native delivery streams","ordinary client output","Stop correction"],"bindings":[],"includes":["On Windows and Ubuntu, ordinary Claude and Codex structured output exposed a forbidden synthetic row before the Stop correction. Antigravity on Windows returned it unchanged and its Stop event provided no assistant text. Check before the first output event when prevention is required."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+A command whose text or output reads like an import is only a hint. `ai-kb turn-files`
+(`tools/repo_knowledge/turn_files.py`) then checks whether an import or workbook file
+was created or changed since the prompt. It looks at files named by the command, its
+script or its output, at folders the command names, and at the working folder, Desktop,
+Documents and Downloads. If a named file cannot be settled, or five seconds pass, the
+turn stays held. At the end of a turn a program that said nothing is held only for a
+real import in the working folder. The
+[route list](bake-offs/2026-12-23-receiving-side.md#a-mention-is-not-a-file) names what
+this misses and which harmless turns it still holds.
+
 ### Check before a tool runs
 
 `ai-kb delivery --before-tool` judges the exact content of a connector send or a

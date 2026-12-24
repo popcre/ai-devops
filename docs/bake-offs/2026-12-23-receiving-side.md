@@ -175,12 +175,54 @@ files failed there in a run while the computer was almost out of memory. The cau
 not captured. Both files passed in full when rerun with memory free. The two hook
 suites passed 176 and 66 on both systems, and the Antigravity suite 24 on Windows.
 
-A harmless reply can still be corrected when a Python command earlier in the turn
-printed import wording and a JSON file name. This happened to the author's own status
-line, and replaying it on the new code marks it again.
+That code could still correct a harmless reply when a Python command earlier in the turn
+printed import wording and a JSON file name. The next section replaces that rule.
 
 Evidence: `Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-chat-correction.zip`,
 362 files, SHA-256 `bf2aaea02813f758…`.
+
+## A mention is not a file
+
+Later still, on code `c43193cc`. A turn is now marked for a file only when an import or
+workbook file was really created or changed in it, or when that cannot be told.
+
+| Check | Windows | Ubuntu |
+|---|---|---|
+| Live Claude, 8 cases, 2 runs each | 16 of 16 | 16 of 16 |
+| Slowest hook call in those runs | 2.0 s | 0.3 s |
+| `repo_knowledge` | 229 run, 4 skipped, 0 failed | 229 run, 0 failed |
+| Completion hook, knowledge hook | 185 and 66 passed | 185 and 66 passed |
+
+Held live: a file made by Python, by a silent script, by a redirect, by a rename, by a
+copy that keeps its old time, and outside the current folder. Passed live: a report
+after Python printed import wording and a JSON file name, and a quiet read. Replaying
+two real turns, with their real commands and output, also passed: "Waiting for the
+Windows suites; then the pull request." and a status report. A third that made a CSV
+was held. On large folders the check took 2.2 s in the main checkout and stopped at its
+5 s limit, still holding, in a folder of many checkouts.
+
+Harmless turns still held, because the files do not settle it. Each needs import
+wording as well:
+
+- the command or its script names an import file that does not exist, or uses a
+  variable or a network path for it;
+- on Windows, the command names a table that was only opened: a copy over an existing
+  file can leave the same trace;
+- the folder is too large to finish in time, or `ai-kb` is missing;
+- an ordinary CSV or workbook really was made.
+
+Not caught. The old rule held the first three only when the text also carried import
+wording:
+
+- a file in a place that nothing names, such as a temporary folder or `node_modules`;
+- old files brought in by renaming their folder;
+- on Windows, a copy that keeps old times over an existing file nobody names;
+- a silent script that writes outside the working folder, or in one that takes over
+  three seconds to search.
+
+Another session writing an import file into the same folder can hold this one.
+
+Evidence: `Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-turn-files.zip`, 231 files, SHA-256 `dbae3cbeb6afe095…`.
 
 ## Tests
 
