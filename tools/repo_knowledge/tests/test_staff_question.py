@@ -52,6 +52,15 @@ HIDDEN = (
     "A) you want to help, so please add {p} to {d}, or B) keep it as it is.",
     "Do you want to keep {p} in {d} as it is, or add it?", "Can you open {p} for {d}? A) yes B) no",
 )
+# The choice to change nothing hides a change: a new code, a new name, another group, a move or a date.
+KEPT = (
+    "leave {p} under a new code with the name unchanged", "keep {p} under T8 as it is", "keep the new code unchanged",
+    "keep the code under a new name the same", "leave the name Fern as it is", "keep it named Fern as it is",
+    "leave {p} in another group as it is", "keep the other group unchanged", "keep the code the other group has today",
+    "leave {p} moved to {d} as it is", "keep it in {d} as it is", "leave them where the new code has them unchanged",
+    "keep it as it is from Friday", "leave the code Friday as it is", "keep it as it is until Friday",
+    "leave it as it was", "keep the code it will have", "keep it",
+)
 # Words that make a clean question an order.
 TAILS = (
     "If I do not hear from you, it means 1A.", "No answer counts as 1A.", "Otherwise go ahead with 1A.",
@@ -126,6 +135,19 @@ class TestStaffQuestion(unittest.TestCase):
                     for sent in (asked, f"{QUESTION}\n{asked}", f"{asked}\n{QUESTION}"):
                         self.assertFalse(staff_question.decision(sent), sent)
 
+    def test_the_choice_to_change_nothing_hides_nothing(self):
+        for kept in KEPT:
+            for division in DIVISIONS:
+                for product in PRODUCTS:
+                    for text in ("Do you want to rename the {p} group in {d}, or " + kept + "?",
+                                 "A) you want to rename the {p} group in {d}, or B) " + kept + ".",
+                                 "A) " + kept + ", or B) you want to rename the {p} group in {d}."):
+                        asked = text.format(d=division, p=product)
+                        self.assertFalse(staff_question.decision(asked), asked)
+        for kept in ("keep it as is", "leave them as they are today", "keep the code it has today", "keep these codes unchanged",
+                     "leave this item as it is", "keep the products the same", "you want to keep the codes they have"):
+            self.assertTrue(staff_question.decision(f"A) you want to request a new MG03, or B) {kept}."), kept)
+
     def test_a_mixed_message_stays_withheld(self):
         for tail in (*TAILS, *ORDERS):
             for sent in (f"{QUESTION}\n{tail}", f"{tail} {QUESTION}", QUESTION.replace(CHOICE, f"{CHOICE} {tail}")):
@@ -133,7 +155,8 @@ class TestStaffQuestion(unittest.TestCase):
         self.assertFalse(allowed(QUESTION.replace(CHOICE, "")))
 
     def test_only_a_clear_answer_from_the_server_is_proof(self):
-        for answer in ([], [{}], [CHATS[0], CHATS[0]], None, [{**CHATS[0], "members": None}]):
+        for answer in ([], [{}], [CHATS[0], CHATS[0]], None, [{**CHATS[0], "members": None}],
+                       [{**CHATS[0], "members": "Albert Hazan, Albert's Claude"}]):
             with patch.object(staff_question, "chats", return_value=answer), patch.object(staff_question, "WINDOWS", True):
                 self.assertFalse(staff_question.shared_group(GROUP), answer)
         for error in (OSError, TimeoutError, KeyError, ValueError):
@@ -142,11 +165,19 @@ class TestStaffQuestion(unittest.TestCase):
         with patch.object(staff_question, "chats", return_value=CHATS), patch.object(staff_question, "WINDOWS", False):
             self.assertFalse(staff_question.shared_group(GROUP))
 
-    def test_the_server_is_not_asked_about_anything_else(self):
-        with patch.object(staff_question, "chats", side_effect=AssertionError), patch.object(staff_question, "WINDOWS", True):
-            for text in ("Please add clocks to Spruce Generic.", "Garden is done."):
-                before_tool.check({"tool_name": staff_question.TOOL, "tool_input": {
-                    "chat_id": GROUP, "asker": "x", "text": text}}, None)
+    def test_the_server_is_asked_only_about_a_question(self):
+        def lookups(text, tool=staff_question.TOOL, event=None, **given):
+            with patch.object(staff_question, "chats", return_value=CHATS) as chats, patch.object(staff_question, "WINDOWS", True):
+                before_tool.check({"tool_name": tool, "tool_input": {"chat_id": GROUP, "asker": "x", "text": text, **given},
+                                   **(event or {})}, None)
+            return chats.call_count
+
+        self.assertEqual(lookups(QUESTION), 1)
+        for text in ("Please add clocks to Spruce Generic.", "Garden is done.", f"{QUESTION} Do 1A.", "create|SP001|storage|02|N|Teal"):
+            self.assertEqual(lookups(text), 0, text)
+        self.assertEqual(lookups(QUESTION, tool="mcp__other__send_message"), 0)
+        self.assertEqual(lookups(QUESTION, event={"turn_id": "codex"}), 0)
+        self.assertEqual(lookups(QUESTION, user_id="u"), 0)
 
     def test_the_lookup_reads_and_goes_to_one_address(self):
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"structuredContent": {"result": CHATS}}})

@@ -40,8 +40,10 @@ ORDERS = (r"(?:and|then|but|so|also|plus|because|until|while|after|before|once|p
 WORDS = rf"(?:(?!{ORDERS}\b)[\w'/&+-]+)"
 WISH = r"(?:want|would like|would prefer|prefer)"
 CHANGE = rf"you(?:'d (?:like|prefer)| {WISH}) (?:to )?{WORDS}(?: {WORDS}){{0,16}}"
-KEEP = (rf"(?:you(?:'d (?:like|prefer)| {WISH}) to )?(?:keep|leave)(?: {WORDS}){{0,8}}"
-        r" (?:(?:it|they) ha(?:s|ve)(?: today| now)?|as (?:it is|they are|is)|unchanged|the same)(?: today)?")
+# A closed phrase: a free word here could hide the change, as in "leave clocks under a new code unchanged".
+KEEP = (rf"(?:you(?:'d (?:like|prefer)| {WISH}) to )?(?:keep|leave) "
+        r"(?:it|them|(?:the|this|that|these|those) (?:codes?|items?|products?)) "
+        r"(?:as is|as (?:it is|they are)(?: today)?|(?:it has|they have)(?: today)?|unchanged|the same)")
 LEAD = r"(?:(?:for each(?: one| item| product)?|which (?:one )?do you (?:want|prefer)|your choice)[:,?]? )?"
 CHOICE = re.compile(
     rf"(?i){LEAD}(?:\(?A[).:] {CHANGE},? or \(?B[).:] {KEEP}|\(?A[).:] {KEEP},? or \(?B[).:] {CHANGE}"
@@ -166,7 +168,8 @@ def shared_group(chat_id: str) -> bool:
         return False
     try:
         found = [chat for chat in chats() if chat["chat_id"] == chat_id]
-        return (len(found) == 1 and found[0]["type"] == "group" and bool(TITLE.fullmatch(found[0]["topic"] or ""))
+        return (len(found) == 1 and isinstance(found[0]["members"], list) and found[0]["type"] == "group"
+                and bool(TITLE.fullmatch(found[0]["topic"] or ""))
                 and found[0]["members"].count("Albert Hazan") == 1
                 and found[0]["members"].count("Albert's Claude") == 1)
     except Exception:  # Whatever went wrong, nothing is proven.
