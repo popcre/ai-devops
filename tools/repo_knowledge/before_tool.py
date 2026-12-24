@@ -30,6 +30,8 @@ from tools.repo_knowledge.boundary import Uninspectable
 
 
 MAX_EVENT = 32 * 1024 * 1024
+MAX_TEXT = 32 * 1024 * 1024  # More text than this cannot be judged inside the hook's time limit.
+PIECE, OVERLAP = 4 * 1024 * 1024, 64 * 1024
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit", "apply_patch"}
 OUTBOUND = re.compile(r"(?i)(send|reply|respond|forward|post|publish|create|upload|update|put|append|write"
                       r"|import|insert|add|comment|edit|set|batch|submit|share)")
@@ -80,16 +82,37 @@ def plain(text: str) -> str:
     return "".join(char for char in text if unicodedata.category(char) != "Cf")
 
 
-def actionable(text: str) -> bool:
-    for view in {text, plain(text)}:
-        # A task list may say "Create | logo". Only merchandise group work is judged.
-        if SUBJECT.search(view):
-            if any(pattern.search(view) for pattern in (*ACTIONS, JSON_VERB)):
+def pieces(text: str):
+    """The whole text in parts. Each repeats the end of the one before, and starts on a new line if it can."""
+    start = 0
+    while True:
+        end = start + PIECE
+        yield text[start:end + OVERLAP]
+        if end + OVERLAP >= len(text):
+            return
+        start = text.find("\n", end, end + OVERLAP // 2) + 1 or end
+
+
+def asks(view: str) -> bool:
+    if any(pattern.search(view) for pattern in (*ACTIONS, JSON_VERB)):
+        return True
+    for line in view.splitlines():
+        if re.search(r"(?i)create|assign", line):
+            cells = [cell.strip().strip("\"'") for cell in re.split(r"[|,;\t]", line)]
+            if (len(cells) > 2 or "|" in line) and any(ROW_VERB.fullmatch(cell) for cell in cells):
                 return True
-            for line in view.splitlines():
-                cells = [cell.strip().strip("\"'") for cell in re.split(r"[|,;\t]", line)]
-                if (len(cells) > 2 or "|" in line) and any(ROW_VERB.fullmatch(cell) for cell in cells):
-                    return True
+    return False
+
+
+def actionable(text: str) -> bool:
+    for view in (str, plain):
+        # A task list may say "Create | logo". Only merchandise group work is judged.
+        subject = action = False
+        for part in map(view, pieces(text)):
+            subject = subject or bool(SUBJECT.search(part))
+            action = action or asks(part)
+            if subject and action:
+                return True
     return False
 
 
@@ -156,10 +179,12 @@ def readable(data: bytes) -> bool:
 def holds_action(data: bytes, name: str = "") -> bool:
     suffix = Path(name.replace("\\", "/")).suffix.lower()
     if len(data) > delivery.MAX_BYTES:
-        # Too large to judge in full. Pictures and video are not judged at any size.
-        if suffix in IMPORT_FILES or readable(data):
+        # Pictures and video are not judged at any size. Text is, up to its own limit.
+        text = readable(data)
+        if suffix in WORKBOOKS or len(data) > MAX_TEXT and (text or suffix in IMPORT_FILES):
             raise Unreadable
-        return False
+        if not text and suffix not in IMPORT_FILES:
+            return False
     if suffix in OFFICE or data.startswith(b"PK\x03\x04"):
         try:
             return actionable(office_text(data))
@@ -168,7 +193,8 @@ def holds_action(data: bytes, name: str = "") -> bool:
                 raise
             return False
     try:
-        return actionable(data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"))
+        return actionable(data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig",
+                                      "replace" if suffix in IMPORT_FILES else "strict"))
     except UnicodeDecodeError:
         return False
 
@@ -205,6 +231,9 @@ def file_bytes(value: str, cwd: str = "") -> tuple[bytes, str] | None:
         try:
             if path.is_file():
                 data = delivery.read_file(path)[0]
+                if len(data) > delivery.MAX_BYTES and (readable(data) or path.suffix.lower() in IMPORT_FILES):
+                    with path.open("rb") as stream:
+                        data = stream.read(MAX_TEXT + 1)
                 if match and len(data) <= delivery.MAX_BYTES and delivery.digest(data) != match[1]:
                     raise Unreadable
                 return data, path.name

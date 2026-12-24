@@ -494,7 +494,7 @@ case "$event" in
         (gsub("\u0027[^\u0027]*\u0027"; "Q") | gsub("\"[^\"\\\\]*\""; "Q") |
          (test("[\"\u0027\\\\]") | not) and
          ([splits("[;|&\\n]+") | gsub("^\\s+|\\s+$"; "") | sub("^do\\s+"; "") | select(. != "")] |
-          length > 0 and all(.[]; test("^((cat|head|tail|wc|grep|rg|cut|tr|nl|ls|awk)(\\s|$)|git (show|log|diff|status|grep)(\\s|$)|for \\w+ in\\s|(done|true)$)"))));
+          length > 0 and all(.[]; test("^((cat|head|tail|wc|grep|rg|cut|tr|nl|ls|awk)(\\s|$)|git (show|log|diff|status|grep)(\\s|$)|git fetch( -q| --quiet| --prune| origin| main)*$|[a-z]\\w*=[\\w./:-]*$|for \\w+ in\\s|(done|true)$)"))));
       select(((.tool_input | objects | (.command // .cmd) | strings | reads) // false) | not) |
       select((.tool_name // "") | test("^(Read|Grep|Glob|list_files|read_file)$";"i") | not) |
       [(.tool_input | objects | .file_path, .command, .cmd, .content),
@@ -578,12 +578,18 @@ active="$(printf '%s' "$payload" | jq -r '.stop_hook_active // false' 2>/dev/nul
 # transcript file is written asynchronously and lags the live conversation.
 message="$(printf '%s' "$payload" | jq -r '.last_assistant_message // empty' 2>/dev/null || true)"
 # The ordinary reminder has a once-only guard. Repeating an actionable
-# payload must never skip receipt verification. Allow a content-free hold.
-hold='Delivery withheld pending verification.'
+# payload must never skip verification. Allow one content-free correction. The
+# reader may already have seen the withdrawn text, so it says so plainly, and it
+# stays true when that text was harmless.
+hold='Correction: I withdrew my last reply because it could not be verified. Do not use anything in it.'
 if [[ "$message" == "$hold" ]] &&
    printf '%s' "$payload" | jq -e --arg hold "$hold" '.last_assistant_message == $hold' >/dev/null 2>&1; then
+  [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && rm -f "$delivery_marker"
   exit 0
 fi
+# Once a reply is held, only the correction or a receipt ends the turn, so a
+# different reply can never quietly replace the withdrawn one.
+held=0; [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && held=1
 file_required=0
 if [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == file ]] ||
    printf '%s' "$payload" | jq -e '
@@ -596,18 +602,29 @@ if [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" 
      (test("(^|[\\s:;\"\u0027`(\\[{])(create|assign|delete|update|insert|remove)\\s*\\|"; "i") or
       test("(^|[\\n:;.!?]|\\bplease\\b)\\s*[-*#>\"\u0027` ]*(create|assign|import|add|remove|update)\\b[^\\n]{0,120}\\b(CW001|SP001|EH001|MG0?[1-9]|ColdLion)\\b"; "i") or
       test("\"operation\"\\s*:\\s*\"(create|assign)\""; "i") or
+      test("\\|[ \\t]*(create|assign)[ \\t]*(\\n|$)"; "i") or
       test("\\[\\s*\"(create|assign|delete|update|insert|remove)\"\\s*,"; "i"))
    ' >/dev/null 2>&1; then
   # An actionable prompt may be answered with a generically named file.
   if printf '%s' "$message" | grep -Eiq '\.(xlsx|csv|json)\b'; then file_required=1; fi
   # Command substitution strips trailing newlines. Supply the JSON string
   # directly to verification, including an empty attachment-only message.
+  # The client drops this answer after 15 seconds, so the check may not take that long.
+  limit=(); [[ -x /usr/bin/timeout ]] && limit=(/usr/bin/timeout 10)
   if ! command -v ai-kb >/dev/null || ! (
     set -o pipefail
     printf '%s' "$payload" | jq -ej 'if (.last_assistant_message | type) == "string" then .last_assistant_message else error("missing text") end' |
-      AI_KB_SESSION="$safe_session" AI_KB_REQUIRE_FILE="$file_required" ai-kb verify-stop
+      AI_KB_SESSION="$safe_session" AI_KB_REQUIRE_FILE="$file_required" AI_KB_REQUIRE_RECEIPT="$held" "${limit[@]}" ai-kb verify-stop
   ) >/dev/null 2>&1; then
-    printf 'No matching verified delivery receipt. Check final bytes and destination with --stop-session %s or return only: %s\n' "$safe_session" "$hold" >&2
+    if [[ "$active" == true ]]; then
+      # The author had one chance. Some answer nothing, so the client shows the
+      # correction itself and the turn ends.
+      [[ -f "$delivery_marker" && "$(<"$delivery_marker")" == held ]] && rm -f "$delivery_marker"
+      jq -nc --arg hold "$hold" '{continue: false, systemMessage: $hold}'
+      exit 0
+    fi
+    [[ -f "$delivery_marker" ]] || { mkdir -p "$action_dir" && printf 'held\n' >"$delivery_marker"; } 2>/dev/null
+    printf 'Your last reply could not be verified, and the reader has seen it. Send a new reply now, even if the request asked for something else. It must be only this exact text: %s\nFor approved output only: check final bytes and destination with --stop-session %s first.\n' "$hold" "$safe_session" >&2
     exit 2
   fi
 fi

@@ -674,8 +674,31 @@ class TestBeforeTool(unittest.TestCase):
             return self.ask(self.UPLOAD, {"file_path": str(path)})
 
         for name in ("large.csv", "large.txt", "large"):
-            self.assertEqual(upload(name, b"").reason, "unreadable-workbook", name)
+            self.assertFalse(upload(name, b"").allowed, name)
+        self.assertEqual(upload("large.xlsx", b"").reason, "unreadable-workbook")
+        with patch.object(before_tool, "MAX_TEXT", delivery.MAX_BYTES):
+            self.assertEqual(upload("large.csv", b"").reason, "unreadable-workbook")
         self.assertTrue(upload("large.png", b"\x89PNG\r\n\x1a\n\0").allowed)
+        harmless = self.root / "harmless.csv"
+        harmless.write_bytes(b"order,division,note\n1,SP001,ships Monday\n" * (delivery.MAX_BYTES // 40))
+        self.assertGreater(harmless.stat().st_size, delivery.MAX_BYTES)
+        self.assertTrue(self.ask(self.UPLOAD, {"file_path": str(harmless)}).allowed)
+
+    def test_a_row_across_a_piece_boundary(self):
+        row, twin = "create,SP001,MG01-J,child", "created,SP001,MG01-J,child"
+        with patch.object(before_tool, "PIECE", 200), patch.object(before_tool, "OVERLAP", 80):
+            for filler in ("x,y,z\n", "xyz "):
+                for size in range(150, 480, 7):
+                    before = (filler * 200)[:size] + ("\n" if filler.endswith("\n") else ",")
+                    self.assertTrue(before_tool.actionable(before + row + "\n" + filler * 100), size)
+                    self.assertFalse(before_tool.actionable(before + twin + "\n" + filler * 100), size)
+            self.assertTrue(before_tool.actionable("SP001\n" + "x,y,z\n" * 200 + "7,create,J\n"))
+
+    def test_an_import_file_in_another_encoding(self):
+        path = self.root / "request.csv"
+        for division, verb, allowed in (("SP001", "create", False), ("SP001", "created", True)):
+            path.write_bytes(f"{verb},{division},MG01-J,Caf\u00e9\n".encode("cp1252"))
+            self.assertEqual(self.ask(self.UPLOAD, {"file_path": str(path)}).allowed, allowed, verb)
 
     def test_structured_import(self):
         for operation, allowed in (("create", False), ("assign", False), ("listed", True)):

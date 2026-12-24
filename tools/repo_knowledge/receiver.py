@@ -98,6 +98,26 @@ def assess(payload: delivery.Payload, target: delivery.Target) -> delivery.Asses
     return delivery.Assessment(True, frozenset(operations))
 
 
+def shown_rows_pass(text: str) -> bool:
+    """Text on the user's own screen: every row must be one Item Master's checker accepts.
+
+    The words around the rows may not ask for anything themselves. Nothing here permits a delivery.
+    """
+    rows, words = [], []
+    for line in before_tool.plain(text).splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("`").strip().removeprefix("|").removesuffix("|").split("|")]
+        if "|" not in line:
+            words.append(line)
+        elif not (tuple(cells) == FIELDS or all(re.fullmatch(r":?-+:?", cell) for cell in cells)):
+            rows.append("|".join(cells))
+    row_text, prose = "\n".join(rows), "\n".join(words)
+    named = {code[0].upper() for code in re.finditer(rf"(?i)\b{before_tool.CODE}\b", prose)}
+    if (not rows or before_tool.asks(prose) or before_tool.SUBJECT.search(prose) and ASKS.search(prose)
+            or any(code not in row_text.upper() for code in named)):
+        return False
+    return assess(delivery.Payload(row_text.encode()), delivery.Target("direct-message", "screen", "user", "reader")).allowed
+
+
 def staged(folder: Path) -> tuple[delivery.Payload, dict[str, bytes]]:
     """One text or import file at most, and any number of workbooks."""
     files = {path.name: delivery.read_file(path)[0] for path in sorted(folder.iterdir())}

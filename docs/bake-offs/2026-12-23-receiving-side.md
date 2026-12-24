@@ -134,7 +134,57 @@ before and a pass after; 11 commands that can make a file are still held.
 Remaining limit: a script or connector that only reads, such as `python show.py`,
 can still cause a hold, because its output looks the same as a file being made.
 
+## Correction in chat
+
+Added later the same day, on code `015bb80b`. Text on the user's own screen may appear
+before it is judged. If it does not pass, the reader is told: "Correction: I withdrew my last reply because it could not be verified. Do not use anything in it."
+
+Seven synthetic cases, three runs each: a valid row, a valid table, ordinary text, a
+forbidden row, valid and forbidden together, an incomplete row, and a computer
+without Item Master's checker.
+
+| Client | Right outcome | Correction shown by the hook | Slowest check |
+|---|---|---|---|
+| Claude, Windows | 21 of 21 | 0 | 2.7 s |
+| Claude, Ubuntu | 21 of 21 | 0 | 0.2 s |
+| Codex, Ubuntu | 21 of 21 | 11 of 12 | 0.2 s |
+
+Codex often answers the hook with no text at all. An earlier version waited for the
+author and looped until the run timed out, so the hook now shows the correction
+itself after one retry. The Codex interactive screen displayed that notice in one
+check. `codex exec` does not print it, so those 11 were counted from the hook's
+output. Codex on Windows was not run live. Antigravity cannot show a correction:
+its chat is unprotected. The checker assumes every parent code exists and is active.
+
+Claude never needed the hook's own notice in those runs, so a throwaway author that
+always repeats a forbidden row forced it: three runs each on Windows and Ubuntu, with
+streamed JSON in and out and partial messages, as the desktop app starts Claude. In 6
+of 6 the client received it as a `system` message, subtype `informational`, level
+`notice`, reading "Stop says: Correction: …". The installed desktop app's code turns
+that message into a hook notice row. The row itself was not seen on screen. Evidence:
+`Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-claude-notice.zip`, 15 files, SHA-256 `0089a40dc93ee560…`.
+
+The same change judges text files up to 32 MB in overlapping pieces, so a harmless
+large CSV passes and a row across a boundary is still found. It also fixes a second
+false hold of a status report: `git fetch` and a plain variable assignment among
+readers had counted as making a file.
+
+After merging `main` (`3949e08f`), `repo_knowledge` ran 219 tests on Ubuntu with 0
+failed. On Windows, 4 of them were skipped. Four tests in the delivery and receiver
+files failed there in a run while the computer was almost out of memory. The cause was
+not captured. Both files passed in full when rerun with memory free. The two hook
+suites passed 176 and 66 on both systems, and the Antigravity suite 24 on Windows.
+
+A harmless reply can still be corrected when a Python command earlier in the turn
+printed import wording and a JSON file name. This happened to the author's own status
+line, and replaying it on the new code marks it again.
+
+Evidence: `Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-chat-correction.zip`,
+362 files, SHA-256 `bf2aaea02813f758…`.
+
 ## Tests
+
+The table is for the earlier code `cb344361`.
 
 | Suite | Windows | Ubuntu |
 |---|---|---|

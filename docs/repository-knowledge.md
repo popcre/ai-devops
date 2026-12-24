@@ -230,8 +230,18 @@ by the hook. Use the same final message, files, target, checker and operation.
 The working copy must match the current official revision. The Stop callback
 verifies the signed session record, file contents, current grant and expiry
 again. A staff message receipt cannot cover a flagged workbook. Withhold
-unsupported output. The content-free reply `Delivery withheld pending verification.`
-allows the assistant to stop without presenting the material.
+unsupported output.
+
+Chat text on the user's own screen is corrected after it appears, not stopped
+beforehand. Files, staff messages and imports are still stopped first. Without a
+receipt, `ai-kb verify-stop` judges standard rows with the receiver's Item Master
+checker (`receiver.shown_rows_pass`). Valid rows pass silently. Anything invalid,
+unreadable, unjudgeable or asked for in prose, or a computer without the checker or
+Node, gets this exact text: `Correction: I withdrew my last reply because it could not be verified. Do not use anything in it.`
+The author gets one retry to send it. After that the hook shows it itself. A pass
+here is not a receipt and permits no delivery, and a reply that names a file still
+needs a receipt. `codex exec` does not print the hook's own notice; the interactive
+screen does. Antigravity cannot show a correction, so its chat is unprotected.
 
 The Codex installer registers PostToolUse and Stop separately from startup.
 Registration alone cannot establish trust. Keep the existing prompt command
@@ -260,7 +270,8 @@ content as `identifier`, so an added recipient is a new destination. Checker
 `popcre/ai-devops:approved-file` accepts one attachment on route `workbook` with
 `approved_digests` only. A partial edit of a shared file that holds an action is
 refused: write the whole file. An import file that is named but cannot be read is
-withheld too.
+withheld too. Text up to 32 MB is judged whole, in overlapping pieces. Larger text
+and workbooks over 16 MB are withheld.
 
 `ai-install-knowledge-hook` registers the check for Claude and Codex. Antigravity
 is separate: `--client antigravity`. A changed Codex hook needs a person's trust
