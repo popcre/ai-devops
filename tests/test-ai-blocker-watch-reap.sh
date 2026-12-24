@@ -31,7 +31,8 @@ ts_ago(){ date -u -d "$1 ago" +%Y-%m-%dT%H:%M:%SZ; }
 
 # --- fixtures ----------------------------------------------------------------
 # 1. Orphaned (terminal) past TTL — must be reaped.
-jq -n --arg at "$(ts_ago '30 hours')" --arg cwd "$TMP/work-clean" \
+# Keep the 30h audit check away from the rounding boundary if the clock steps back.
+jq -n --arg at "$(ts_ago '1830 minutes')" --arg cwd "$TMP/work-clean" \
   '{id:"orphan-old", state:"orphaned", harness:"claude", session:"s-orphan",
     cwd:$cwd, registered_at:$at, checked_at:$at, attempts:1}' > "$WAITS/orphan-old.json"
 # 2. Failed terminal past TTL — must be reaped.
