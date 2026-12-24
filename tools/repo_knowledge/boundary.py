@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
@@ -67,6 +68,19 @@ def xml_fragments(data: bytes, *, workbook_xml: bool = False) -> list[str]:
     if workbook_xml:
         fragments = [excel_text(text) for text in fragments]
     return [source, *fragments]
+
+
+def json_text(data: bytes) -> str:
+    """The file as written, then every name and text in it, because an escape can hide either."""
+    source = text_bytes(data)
+    found, todo = [source], [json.loads(source, object_pairs_hook=lambda pairs: [list(pair) for pair in pairs])]
+    while todo:
+        value = todo.pop()
+        if isinstance(value, list):
+            todo.extend(value)
+        elif isinstance(value, str):
+            found.append(value)
+    return "\n".join(found)
 
 
 def validate_zip_layout(payload: bytes, archive: zipfile.ZipFile,
@@ -233,6 +247,8 @@ def scan_payload(payload: bytes, filename: str | Path | None = None, *,
             text = workbook_text(payload)
         elif suffix == ".xml":
             text = "\n".join(xml_fragments(payload))
+        elif suffix == ".json":
+            text = json_text(payload)
         elif suffix in TEXT_SUFFIXES:
             text = text_bytes(payload)
         else:

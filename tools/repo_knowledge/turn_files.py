@@ -17,9 +17,15 @@ import subprocess
 import sys
 import time
 
-from tools.repo_knowledge import before_tool
+from tools.repo_knowledge import before_tool, receiver
+from tools.repo_knowledge.capture import sha
 
-NOTHING, FOUND, UNKNOWN = 0, 3, 4
+NOTHING, FOUND, UNKNOWN, REQUEST = 0, 3, 4, 5
+MAX_JUDGED = 8  # files one reply can be cleared for
+DELIVERED = re.compile(r"(?i)\b(?:sent|e-?mailed|uploaded|delivered|submitted|posted|shared(?![\s-]?(?:db|database|rule))|imported|published)\b")
+UNDELIVERED = re.compile(r"(?i)(?:\b(?:not|nothing|never|no|none|without|isn't|wasn't|hasn't|haven't|before|until|to be|be)\b"
+                         r"(?:\W+\w+){0,3}\W+)$")
+ELSEWHERE = re.compile(r"(?i)[\w.~-][/\\]|[/\\][\w.~-]|\b(?:folders?|director(?:y|ies)|node_modules|te?mp)\b|\]\(\s*[^)\s#]")
 BUDGET, QUIET_BUDGET = 5.0, 3.0  # seconds; the client drops the hook's answer after 15
 SUFFIXES = tuple(sorted(before_tool.IMPORT_FILES))
 TABLES = before_tool.IMPORT_FILES - {".json"}
@@ -167,8 +173,29 @@ def settle(turn: Turn, name: str, folders: list[str]) -> tuple[str, str]:
     return state, ""
 
 
+def note(line: str) -> None:
+    """For the end of the turn: a digest of the path that was found, or that something stayed unknown."""
+    if record := os.environ.get("AI_KB_TURN_RECORD"):
+        with open(record, "a", encoding="ascii") as stream:
+            stream.write(line + "\n")
+
+
+def mark(path: str) -> str:
+    return sha(os.path.normcase(os.path.realpath(path)).encode("utf-8", "surrogatepass"))
+
+
 def judge(event: dict, start: float, worded: bool) -> int:
     """worded: the text already reads like an import, so doubt means a hold."""
+    found: set[str] = set()
+    answer = look(event, start, worded, found)
+    for path in found:
+        note(mark(path))
+    if answer == UNKNOWN:
+        note("unknown")
+    return FOUND if found else answer
+
+
+def look(event: dict, start: float, worded: bool, found: set[str]) -> int:
     given, answer = event.get("tool_input"), event.get("tool_response")
     given = given if isinstance(given, dict) else {}
     cwd = event.get("cwd") or os.getcwd()
@@ -177,7 +204,9 @@ def judge(event: dict, start: float, worded: bool) -> int:
         path = str(before_tool.native(target, cwd))
         if not path.lower().endswith(SUFFIXES):
             return NOTHING
-        return FOUND if worded or importing(path, start) else NOTHING
+        if worded or importing(path, start):
+            found.add(path)
+        return NOTHING
     command = "\n".join(value for value in (given.get("command"), given.get("cmd"), target) if isinstance(value, str))
     answer = answer.values() if isinstance(answer, dict) else [answer]
     output = "\n".join(value for value in answer if isinstance(value, str))
@@ -192,13 +221,13 @@ def judge(event: dict, start: float, worded: bool) -> int:
             for name, line in names(text):
                 state, path = settle(turn, name, folders)
                 if state == "changed" and (worded or importing(path, start)):
-                    return FOUND
+                    found.add(path)
                 # A pattern names no file by itself: the folders are searched below.
                 pattern = re.search(r"[*?{}]", name) and "$" not in name
                 if state in {"missing", "unclear"} and not pattern and (own or MADE.search(line)):
                     unknown = True
         if not worded:
-            return NOTHING
+            return UNKNOWN if found and unknown else NOTHING
         if unknown:
             return UNKNOWN
         beside = {str(before_tool.native(place, cwd).parent) for place in PLACE.findall(program + "\n" + output)}
@@ -207,7 +236,7 @@ def judge(event: dict, start: float, worded: bool) -> int:
             for path in turn.tree(folder, deep) if os.path.isdir(folder) else ():
                 table = Path(path).suffix.lower() in TABLES and not committed_before(path, start)
                 if table or importing(path, start):
-                    return FOUND
+                    found.add(path)
     except (Late, OSError, ValueError):
         return UNKNOWN
     return NOTHING
@@ -224,10 +253,82 @@ def quiet(event: dict, start: float) -> int:
     return NOTHING
 
 
+def unsafe(message: str, acts: bool) -> bool:
+    """The reply asks for something itself, or says that something was delivered."""
+    if (acts or before_tool.actionable(message)) and not receiver.shown_rows_pass(message):
+        return True
+    return any(not UNDELIVERED.search(message[:found.start()]) for found in DELIVERED.finditer(message))
+
+
+def all_valid(message: str, cwd: str, start: float, seen: list[str], *, acts: bool, hint: bool) -> bool:
+    """Every merchandise file this turn really changed is one Item Master's checker accepts.
+
+    Anything unclear is a no. A yes only ends the turn quietly: it permits no delivery.
+    """
+    if "unknown" in seen or unsafe(message, acts):
+        return False
+    turn, files, changed = Turn(start, QUIET_BUDGET), {}, False
+    try:
+        folders = [(cwd, True)] + [(str(Path.home() / name), True) for name in ("Desktop", "Documents", "Downloads")]
+        for name, _ in names(message):
+            state, path = settle(turn, name.strip("*_[]()"), [cwd])
+            if state in {"missing", "unclear"}:
+                return False
+            path = path or str(before_tool.native(os.path.expandvars(name.strip("*_[]()")), cwd))
+            folders.append((str(Path(path).parent), False))
+            if state == "changed" or importing(path, 0):
+                files[mark(path)] = path
+        for place in PLACE.findall(message):
+            folders.append((str(before_tool.native(place.rstrip(".,;:"), cwd)), False))
+        for folder, deep in dict.fromkeys(folders):
+            for path in turn.tree(folder, deep) if os.path.isdir(folder) else ():
+                data, name = before_tool.file_bytes(path) or (b"", "")
+                acting = before_tool.holds_action(data, name)  # Unreadable is a no.
+                if mark(path) in seen or (acting or IMPORT_NAME.search(name)) and not committed_before(path, start):
+                    files[mark(path)] = path
+        if not files or len(files) > MAX_JUDGED or not set(seen) <= set(files):
+            return False
+        for path in files.values():
+            changed |= turn.changed(path) == "changed"
+            data = Path(path).read_bytes()
+            # A synced folder is a delivery, which only a receipt can clear.
+            if (os.path.islink(path) or before_tool.shared_location(Path(path))
+                    or not receiver.file_valid(Path(path).name, data) or Path(path).read_bytes() != data):
+                return False
+    except (Late, OSError, ValueError, subprocess.SubprocessError, KeyError, TypeError):
+        return False
+    rest = message
+    for path in files.values():
+        rest = re.sub(r"[\w:~./\\-]*" + re.escape(Path(path).name), " ", rest)
+    return changed and not (hint and ELSEWHERE.search(rest))
+
+
+def turn_passes(message: str) -> bool:
+    """The end of a turn, as bin/ai-completion-check-hook describes it."""
+    record, stamp = Path(os.environ.get("AI_KB_TURN_RECORD") or os.devnull), os.environ.get("AI_KB_TURN_START")
+    try:
+        start = os.stat(stamp).st_mtime if stamp else 0
+        seen = record.read_text(encoding="ascii").split() if record.is_file() else []
+    except (OSError, ValueError):
+        return False
+    return bool(start) and all_valid(message, os.environ.get("AI_KB_TURN_CWD") or os.getcwd(), start, seen,
+                                     acts=os.environ.get("AI_KB_REPLY_ACTS") == "1",
+                                     hint=os.environ.get("AI_KB_TURN_HINT") == "1")
+
+
 def main(stamp: str, mode: str) -> int:
     event = json.loads(sys.stdin.buffer.read(before_tool.MAX_EVENT + 1))
     try:
         start = os.stat(stamp).st_mtime
     except OSError:
-        return UNKNOWN
-    return quiet(event, start) if mode == "quiet" else judge(event, start, mode == "worded")
+        start = 0.0
+        if mode not in {"reply", "stop"}:
+            return UNKNOWN
+        mode = "reply"
+    if mode not in {"reply", "stop"}:
+        return judge(event, start, mode == "worded")
+    # The end of a turn. The reply is read first, then a program that said nothing is looked for.
+    message = event.get("last_assistant_message")
+    if isinstance(message, str) and before_tool.worded(message):
+        return REQUEST
+    return quiet(event, start) if mode == "stop" else NOTHING

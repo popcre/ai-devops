@@ -244,6 +244,18 @@ class DeliveryGuard:
     def target_fingerprint(self, target: Target) -> str:
         return self.sign({"destination": asdict(target)})
 
+    def scanned(self, *content) -> bool:
+        """True only for content that a whole scan passed.
+
+        The scan starts other programs, and on a strained computer one can fail. That is
+        no finding about the content, so a refusal counts only from a scan that works.
+        """
+        if self.scanner(*content) is True:
+            return True
+        if self.scanner(b"Public text.") is not True:
+            raise RuntimeError("the scanner is not working")
+        return self.scanner(*content) is True
+
     def preflight(self, payload: Payload, target: Target, binding: Binding) -> Decision:
         if not well_formed(payload, target):
             return deny("invalid-payload-or-target")
@@ -253,11 +265,11 @@ class DeliveryGuard:
         if checker is None or type(binding.schema) is not int or binding != checker.binding:
             return deny("unknown-or-stale-checker")
         try:
-            if payload.message and self.scanner(payload.message) is not True:
+            if payload.message and not self.scanned(payload.message):
                 return deny("message-boundary-rejected")
             for attachment in payload.attachments:
-                if (self.scanner(attachment.filename.encode("utf-8")) is not True
-                        or self.scanner(attachment.data, attachment.filename) is not True):
+                if (not self.scanned(attachment.filename.encode("utf-8"))
+                        or not self.scanned(attachment.data, attachment.filename)):
                     return deny("attachment-boundary-rejected")
         except Exception:
             return deny("boundary-unavailable")

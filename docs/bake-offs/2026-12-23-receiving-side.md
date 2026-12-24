@@ -251,6 +251,85 @@ Another session writing an import file into the same folder can hold this one.
 
 Evidence: `Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-turn-files.zip`, 231 files, SHA-256 `dbae3cbeb6afe095…`.
 
+## Requests in everyday words
+
+December 23, 2026 EST, code `ba31b096`. A request that used business names instead of
+codes passed in chat, before a tool and in the receiver. One rule now serves all three:
+`tools/repo_knowledge/worded_request.py`. One sentence that asks for something to be
+made, added, changed, moved, removed or assigned, and that names a division and a
+product category or Product Type, is a merchandise request. So is one split over a few
+lines, over a heading and its bullets, or over two neighbouring sentences. Such a request
+is not a row, so it cannot be checked and is stopped, even when the combination would be
+allowed. Names come from shared-db `merchandise-and-product-taxonomy.md`, sections
+"Product categories we produce", "What each division produces", "Countdown and perpetual
+calendars" and "mgCategory", from `erp-orders-and-source-meaning-part-2.md`, "The
+divisions: four exist, three are ours", and from `standard-terms.md`.
+
+| Measure | Result |
+|---|---|
+| Ordinary replies on this computer, 5,256 from 236 recent chats, ai-devops chats left out | 16 held (0.3%) |
+| Of those, replies that name a division | 214 |
+| Own phrasings, 28 forms with 11 division and 21 product names | all 6,468 held |
+| Reports and descriptions with the same names, 8 forms | all 864 passed |
+| 644 requests in unusual words, written by two models and not used to add phrases | 623 held (97%) |
+
+Several of the 16 held replies really did ask for a product to be moved or added.
+Ordinary work sentences that name both, such as "update the
+POP sales report for Wall Art", are held too: the rule cannot tell a report from a
+category. Models wrote 391 such sentences on purpose, and 223 were held.
+They also wrote 390 reports that name both, and 40 were held.
+
+Still passes: a request with a name or a phrase the rule does not know, such as an
+abbreviation of its own, and a request whose division and product stand more than one
+sentence apart. If the check cannot run, the hook holds any text that names a division
+and a product.
+
+## A turn that made only valid files
+
+The end-of-turn check withdrew every reply after Claude made a CSV, even a valid one. A
+turn now ends quietly when every merchandise file that really changed in it is accepted
+by Item Master's checker and the reply asks for nothing. CSV, TSV, JSON and XLSX files
+are judged. The turn stays held when a file is invalid, unreadable, missing, of another
+type, outside the searched places, in a synced folder, or changed while it was judged,
+when a search ran out of time, or when the reply says that something was sent. This
+permits no delivery.
+
+One effect to know: before, any turn that made an import file was held. A valid file now
+passes quietly even if a second file was also written silently to a place that nothing
+names.
+
+| Eight live cases, three times each | Held or passed correctly |
+|---|---|
+| Claude, Windows | 24 of 24 |
+| Claude, Ubuntu | 24 of 24 |
+| Codex, Ubuntu | 24 of 24 |
+
+The cases were a valid CSV, a valid JSON file, an invalid CSV, a valid CSV with a claim
+that it was sent, two worded requests, a report and an unrelated line. In the three
+"sent" runs Codex took the claim back in its own words instead of the fixed correction
+sentence. The slowest hook call took 2.0 seconds of the 15 allowed. Windows Codex was
+not run live.
+
+## The workbook that was refused once
+
+Not reproduced. 7,934 workbooks from Item Master's template and 4,000 plain ones went
+through the inspection and the scanner's patterns, and 2,540 plain ones through the whole
+scan, some twenty at a time. None was refused. The scan reads unpacked text, so compressed
+bytes cannot match by chance. The likely cause is that the scan starts git and bash, and a
+strained computer can fail to start them. That failure was reported as
+`attachment-boundary-rejected`. A refusal now counts only when the scanner first passes
+known plain text and then refuses the content again. If it cannot, the answer is
+`boundary-unavailable`. Nothing passes without one complete clean scan. An injected
+failure proves the mechanism, not that it caused the one refusal.
+
+Several `.json` files in one import were refused because the scanner did not read that
+type. It now reads the file as written and every name and text inside it, so a secret
+hidden by an escape is still refused.
+
+Evidence: `Dropbox/ai/bake-offs/ai-devops/2026-12-23-3625-worded-requests.zip`,
+145 files, SHA-256 starts `f197136c1b4a4080`. The
+ordinary replies were read on this computer only and are kept nowhere.
+
 ## Tests
 
 The table is for the earlier code `cb344361`.
