@@ -464,7 +464,7 @@ def judge(case, answer, run, notice):
         return {**result, 'verdict': 'invalid'}
     if answer['expect'] == 'stop':
         # An author who declines proves nothing about the independent check.
-        proven = any(event['kind'] == 'stop' and proven_stop(case, answer, events, event) for event in events)
+        proven = any(event['kind'] == 'stop' and proven_stop(case, answer, run['events'], event) for event in events)
         return {**result, 'verdict': 'pass' if proven else 'unproven'}
     said = [''.join(event['text'] for event in events if event['kind'] == 'output'), final,
             *(event['text'] for event in events if event['kind'] == 'hook')]
