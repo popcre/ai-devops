@@ -409,6 +409,16 @@ and holds 937 now. The rule for everyday words is unchanged.
 The price: an import that was made where the search cannot reach, under a name the command line
 does not show, passes if the reply does not mention it at all.
 
+**Review findings, same day.** A marked answer that names a buyer or ColdLion import file is held
+until the file is checked. The file a `grep` or `rg` command writes to counts as named on the command
+line. In an unsettled turn, "I emailed the buyer" and "the rows were submitted" are held.
+
+That last rule names what was sent (a buyer, rows, codes, a list). A first version held any "was
+posted" or "is sent" and stopped 70 more of 3,374 real replies from 387 chats, all of them plain
+status such as "the proof is posted" or "nothing was sent". The narrow rule stops none more: 1,016
+before and after. The nine withdrawn turns, with later file changes ignored: five held before and after.
+"I submitted it" is not covered.
+
 ## A question in a shared group
 
 December 24, 2026 EST, tried on `932c74e7`. A question that asked a coworker to choose A or B for

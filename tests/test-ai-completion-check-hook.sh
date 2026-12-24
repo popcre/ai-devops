@@ -297,6 +297,8 @@ git fetch --upload-pack=./export origin
 mv rows.txt out.csv
 cp -p rows.txt out.csv
 EOF
+check "delivery: a missing grep output is held" 'ran_command "grep active rows.txt > out.csv"; [ $? = 2 ]'
+check "delivery: a missing rg append target is held" 'ran_command "rg active rows.txt >>out.csv"; [ $? = 2 ]'
 # A request in everyday words is a request, whoever's hook asks.
 for flag in "" --delivery-only; do
   worded_reply() { delivery_turn "$1" false | XDG_STATE_HOME="$TMP/worded" PATH="$TMP/receiver:$PATH" EXPECTED_KB_TEXT="$TMP/expected" bash "$HOOK" $flag >/dev/null 2>&1; }
@@ -450,6 +452,13 @@ while IFS= read -r reply; do
 done <<'EOF'
 The factory is done: this morning's recheck was clean. Waiting on the team for 16 older plaques.
 All 71 items passed a fresh check, and a second opinion is under way.
+The comment was posted.
+The PR is submitted and its checks passed.
+I posted the proof on the issue.
+I sent the coordinator my answer.
+Nothing was sent or changed.
+No rows were submitted.
+The questions have not been sent.
 The list is out of date. If you already sent them that sheet, tell me so I can correct it.
 EOF
 while IFS= read -r reply; do
@@ -461,6 +470,11 @@ If you sent them nothing yet, the sheet is ready.
 All set.
 **Finished.** Anything else?
 Sent to the buyer.
+I emailed the buyer.
+The rows were submitted.
+We have just emailed our newest buyer.
+The new codes have already been uploaded.
+No errors came up and the rows were submitted.
 Two of them were uploaded to the portal.
 The list is in gone.csv.
 I saved the workbook.
@@ -491,6 +505,7 @@ agent_ends() { delivery_turn "$1" false | jq -c --arg d "$work" --arg s "${2:-kb
 bad_reply='Change row 2: create|SP001|tabletop. Please add clocks to Spruce Generic.'
 for agent_mode in "" --delivery-only; do
   check "delivery: an agent gets the answer it asked for $agent_mode" 'agent_begin $token; agent_ends "$bad_reply"'
+  check "delivery: a marked reply naming a buyer import is held $agent_mode" 'agent_begin $token; agent_ends "Here is buyer-import.csv."; [ $? = 2 ]'
   check "delivery: ... also when the question asks for a draft $agent_mode" 'agent_begin $token "Draft a staff message"; agent_ends "$bad_reply"'
   check "delivery: the same reply without the marker is held $agent_mode" 'agent_begin ""; agent_ends "$bad_reply"; [ $? = 2 ]'
   check "delivery: a marker that is not a wrapper's is ignored $agent_mode" 'agent_begin 1; agent_ends "$bad_reply"; [ $? = 2 ]'
