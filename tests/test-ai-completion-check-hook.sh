@@ -187,6 +187,7 @@ check "delivery: the author is given the exact correction" 'delivery_turn "creat
 for flag in "" --delivery-only; do
   check "delivery: a row the checker accepts passes silently $flag" '[ -z "$(delivery_turn sample false | jq -c ".last_assistant_message=\"create|sample\"" | EXPECTED_KB_TEXT=<(printf "create|sample") PATH="$TMP/receiver:$PATH" bash "$HOOK" $flag 2>&1)" ]'
 done
+check "delivery: compact Markdown row requires verification" 'shown "$(delivery_turn "|create|SP001|tabletop|02|J|Indigo|" true)"'
 check "delivery: a row broken before its division is still a row" 'delivery_event "$(delivery_turn "$(printf "SYN-1 | CREATE\nSP001 | TABLETOP")" false)"; [ $? = 2 ]'
 check "delivery: ordinary unmarked request cannot pass" 'delivery_event "$(delivery_turn "Please create Sample under SP001 tabletop J." false)"; [ $? = 2 ]'
 check "delivery: a quoted row is still an action row" 'shown "$(delivery_turn "{\"row\":\"create|SP001|tabletop\"}" true)"'
@@ -204,12 +205,13 @@ held_turn() {
   delivery_event "$(delivery_turn "$1" true)"
 }
 held_shown() {
-  delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
+  delivery_event "$(jq -nc --arg prompt "${2:-Read the status}" '{hook_event_name:"UserPromptSubmit",session_id:"kb2",prompt:$prompt}')"
   delivery_event "$(delivery_turn "create|SP001|tabletop" false)"
   shown "$(delivery_turn "$1" true)"
 }
 check "delivery: a held turn cannot end with another remark" 'held_shown "My previous reply stands."'
 check "delivery: a held turn needs a receipt, not a valid row" 'held_shown sample'
+check "delivery: an actionable prompt also stays held" 'held_shown sample "Prepare a buyer list"'
 check "delivery: a held turn ends with a receipt" 'EXPECTED_HELD=1 held_turn sample'
 check "delivery: a held turn ends with the correction" 'held_turn "$correction" && delivery_event "$(delivery_turn "Nothing changed." false)"'
 delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'

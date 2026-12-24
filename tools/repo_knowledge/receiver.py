@@ -112,7 +112,7 @@ def shown_rows_pass(text: str) -> bool:
             rows.append("|".join(cells))
     row_text, prose = "\n".join(rows), "\n".join(words)
     named = {code[0].upper() for code in re.finditer(rf"(?i)\b{before_tool.CODE}\b", prose)}
-    if (not rows or before_tool.asks(prose) or before_tool.SUBJECT.search(prose) and ASKS.search(prose)
+    if (not rows or before_tool.asks(prose) or ASKS.search(prose)
             or any(code not in row_text.upper() for code in named)):
         return False
     return assess(delivery.Payload(row_text.encode()), delivery.Target("direct-message", "screen", "user", "reader")).allowed
