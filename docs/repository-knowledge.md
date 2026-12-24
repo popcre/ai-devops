@@ -293,6 +293,14 @@ refused: write the whole file. An import file that is named but cannot be read i
 withheld too. Text up to 32 MB is judged whole, in overlapping pieces. Larger text
 and workbooks over 16 MB are withheld.
 
+One ordinary question passes without a grant (owner ruling 2026-12-23): Claude's
+`mcp__teams__send_message` to a group titled `<Name>+Claude+Albert` that includes Albert.
+`tools/repo_knowledge/staff_question.py` decides. The text must offer a choice that
+includes changing nothing, and every other sentence must have a shape listed there. Add a
+shape there when an honest question is withheld, never a list of forbidden words. The
+Teams server itself must confirm the title and the members at that moment. Anything else
+is withheld as before. [Limits](bake-offs/2026-12-23-receiving-side.md#a-question-in-a-shared-group).
+
 `ai-install-knowledge-hook` registers the check for Claude and Codex. Antigravity
 is separate: `--client antigravity`. A changed Codex hook needs a person's trust
 before it runs, and managed Codex copies need the entry in their own
