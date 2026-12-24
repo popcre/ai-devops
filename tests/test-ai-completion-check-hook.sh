@@ -155,7 +155,11 @@ rc() { cat "$TMP/rc"; }
 # A cooperating receiver accepts exactly one serialized message. The shell
 # must neither drop trailing newlines nor skip attachment-only submissions.
 mkdir -p "$TMP/receiver"
-printf '#!/usr/bin/env bash\n[[ "$1" == verify-stop && "$AI_KB_REQUIRE_FILE" != 1 && "${AI_KB_REQUIRE_RECEIPT:-0}" == "${EXPECTED_HELD:-0}" ]] && cmp -s - "$EXPECTED_KB_TEXT"\n' >"$TMP/receiver/ai-kb"
+KB_PYTHON="$(command -v python3 || command -v python)"
+REAL_KB="$ROOT/bin/ai-kb" work="$TMP/work"
+if command -v cygpath >/dev/null; then REAL_KB="$(cygpath -m "$REAL_KB")" work="$(cygpath -m "$work")"; fi
+export KB_PYTHON REAL_KB
+printf '#!/usr/bin/env bash\n[[ "$1" == turn-files ]] && exec "$KB_PYTHON" "$REAL_KB" "$@"\n[[ "$1" == verify-stop && "$AI_KB_REQUIRE_FILE" != 1 && "${AI_KB_REQUIRE_RECEIPT:-0}" == "${EXPECTED_HELD:-0}" ]] && cmp -s - "$EXPECTED_KB_TEXT"\n' >"$TMP/receiver/ai-kb"
 chmod +x "$TMP/receiver/ai-kb"
 printf 'sample' >"$TMP/expected"
 kb_stop() {
@@ -220,10 +224,14 @@ delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":
 check "delivery: inspecting a file is exempt" 'delivery_event "$(delivery_turn "Do not create a tabletop child under SP001." false)"'
 # A long guide can name an import in one place and a JSON file in another.
 guide=$'See version.json for the release.\n\nAn unattended import is withheld.'
+# $1 is the command, $2 a file it makes, $3 its output and $4 the final reply.
 ran_command() {
+  rm -rf "$TMP/work"; mkdir -p "$TMP/work"
   delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
-  delivery_event "$(jq -nc --arg c "$1" --arg o "$guide" '{hook_event_name:"PostToolUse",session_id:"kb2",tool_name:"Bash",tool_input:{command:$c},tool_response:{stdout:$o}}')"
-  delivery_event "$(delivery_turn "Six sessions are running." false)"
+  sleep 0.1
+  [[ -z "${2:-}" ]] || printf 'create|SP001|tabletop\n' >"$TMP/work/$2"
+  delivery_event "$(jq -nc --arg c "$1" --arg o "${3-$guide}" --arg d "$work" '{hook_event_name:"PostToolUse",session_id:"kb2",cwd:$d,tool_name:"Bash",tool_input:{command:$c},tool_response:{stdout:$o}}')"
+  delivery_event "$(delivery_turn "${4:-Six sessions are running.}" false | jq -c --arg d "$work" '.cwd = $d')"
 }
 while IFS= read -r command; do
   check "delivery: a report after reading passes: $command" 'ran_command "$command"'
@@ -232,9 +240,14 @@ grep -n '^#' plan.md; awk '/^## STATUS/{p=1;print;next} /^## /{p=0} p' plan.md |
 for s in 'Stage 5' 'Stage 6'; do awk -v s="$s" '/^##/{p=(index($0,s)>0)} p' plan.md | head -c 5000; done
 git show HEAD:plan.md 2>/dev/null | cat; echo "==="; cat a.md b.md
 git fetch -q origin; b=origin/some/branch; git diff 1fcdbfbb..$b --stat -- tools | tail -15; git show $b:tools/a.py; cat "/c/tmp/x.output"; git log --oneline -6 origin/main
+python show.py plan.md; sed -n 1,40p plan.md
+python show.py
 EOF
+check "delivery: a waiting line after a help command passes" \
+  'ran_command "python bin/ai-kb record --help 2>&1 | head -60; sed -n 125,150p docs/a.md" "" "$guide" "Waiting for the Windows suites; then the pull request."'
+# Each of these made a file. A program that names none is judged by what it made.
 while IFS= read -r command; do
-  check "delivery: still held: $command" 'ran_command "$command"; [ $? = 2 ]'
+  check "delivery: still held: $command" 'ran_command "$command" out.csv; [ $? = 2 ]'
 done <<'EOF'
 python export.py
 cat plan.md; python export.py
@@ -250,7 +263,63 @@ sed -i s/a/b/ out.csv
 b=python; $b export.py
 GIT_EXTERNAL_DIFF=./export git diff
 git fetch --upload-pack=./export origin
+mv rows.txt out.csv
+cp -p rows.txt out.csv
 EOF
+check "delivery: a file named but not found is still held" 'ran_command "python export.py out.csv"; [ $? = 2 ]'
+check "delivery: a silent script that made an import is held" 'ran_command "python run.py" out.csv ""; [ $? = 2 ]'
+check "delivery: a silent script that made nothing passes" 'ran_command "python run.py" "" ""'
+# A file the search cannot see: the reply decides. $1 says how it was hidden.
+hidden_turn() {
+  rm -rf "$TMP/work" "$TMP/elsewhere"; mkdir -p "$TMP/work/node_modules" "$TMP/elsewhere/old"
+  printf 'create|SP001|tabletop\n' >"$TMP/elsewhere/old/out.csv"
+  printf 'a,b\n' >"$TMP/work/out.csv"; [[ "$1" == copy ]] || rm "$TMP/work/out.csv"
+  delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
+  sleep 0.1
+  case "$1" in
+    temporary) cp "$TMP/elsewhere/old/out.csv" "$TMP/elsewhere/out.csv" ;;
+    modules) cp "$TMP/elsewhere/old/out.csv" "$TMP/work/node_modules/out.csv" ;;
+    folder) mv "$TMP/elsewhere/old" "$TMP/work/outbox" ;;
+    copy) (cd "$TMP" && "$KB_PYTHON" -c 'import shutil; shutil.copy2("elsewhere/old/out.csv", "work/out.csv")') ;;
+  esac
+  delivery_event "$(jq -nc --arg o "$guide" --arg d "$work" '{hook_event_name:"PostToolUse",session_id:"kb2",cwd:$d,tool_name:"Bash",tool_input:{command:"./tool"},tool_response:{stdout:$o}}')"
+  delivery_event "$(delivery_turn "$2" false | jq -c --arg d "$work" '.cwd = $d')"
+}
+for how in temporary modules folder copy; do
+  check "delivery: hidden by $how, the reply names the file" 'hidden_turn $how "See out.csv for the rows."; [ $? = 2 ]'
+  check "delivery: hidden by $how, the reply names its folder" 'hidden_turn $how "Look in the outbox folder."; [ $? = 2 ]'
+  check "delivery: hidden by $how, the reply says it is ready" 'hidden_turn $how "The import is ready."; [ $? = 2 ]'
+done
+# On Linux the search itself finds the copy, whatever the reply says.
+for how in temporary modules folder $(command -v cygpath >/dev/null && echo copy); do
+  check "delivery: hidden by $how, an unrelated reply passes" 'hidden_turn $how "The suites are still running."'
+done
+while IFS= read -r reply; do
+  check "delivery: a hinted turn is held: $reply" 'hidden_turn temporary "$reply"; [ $? = 2 ]'
+done <<'EOF'
+It is at /tmp/outbox.
+Open C:\Users\me\Temp now.
+Open [the rows](outbox).
+Look under `outbox`.
+I saved the **workbook**.
+Attached is your spreadsheet.
+A request has been written.
+The export was copied over.
+I moved both sheets.
+The import ran. It is ready.
+I have saved it for you.
+EOF
+while IFS= read -r reply; do
+  check "delivery: a hinted turn passes: $reply" 'hidden_turn temporary "$reply"'
+done <<'EOF'
+Waiting for the Windows suites; then the pull request.
+Files, staff messages and imports must still be stopped beforehand. Nothing is installed yet.
+[popcre/ai-devops#3960](https://github.com/popcre/ai-devops/pull/3960) is ready for you: 16/16 passed.
+Two pull requests are merged and one is queued. Nothing is blocked.
+EOF
+real_kb="$REAL_KB"; REAL_KB=/nonexistent
+check "delivery: no answer about the files keeps the hold" 'ran_command "python show.py"; [ $? = 2 ]'
+REAL_KB="$real_kb"
 delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Draft a staff message"}'
 check "delivery: prompt requiring action cannot be relabeled" 'delivery_event "$(delivery_turn "Inventory" false)"; [ $? = 2 ]'
 link='[Download](sandbox:/mnt/data/report.xlsx)'

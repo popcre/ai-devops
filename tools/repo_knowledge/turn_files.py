@@ -1,0 +1,233 @@
+"""Did this turn really create or change an import or workbook file?
+
+The completion hook asks when a command's text or output reads like an import.
+A mention is not a file, so this looks at the files themselves: those the
+command, its script or its output names, and the working folder. It never says
+"nothing changed" when a named file cannot be settled or time runs out.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+from tools.repo_knowledge import before_tool
+
+NOTHING, FOUND, UNKNOWN = 0, 3, 4
+BUDGET, QUIET_BUDGET = 5.0, 3.0  # seconds; the client drops the hook's answer after 15
+SUFFIXES = tuple(sorted(before_tool.IMPORT_FILES))
+TABLES = before_tool.IMPORT_FILES - {".json"}
+EXTENSION = r"\.(?:xlsx|xlsm|xlsb|xls|csv|tsv|json)(?![\w.]*\w)"
+NAMED = re.compile(rf"""(?i)"([^"\n<>|]*?\w{EXTENSION})"|'([^'\n<>|]*?\w{EXTENSION})'"""
+                   rf"""|([^\s"'<>|;&()\[\],=`]*\w{EXTENSION})""")
+PLACE = re.compile(r"""(?:(?<=[\s"'=(])|^)((?:[A-Za-z]:[\\/]|~?/|\\\\)[^\s"'<>|;&()`]*)""", re.M)
+WORD = re.compile(r"""[^\s"'<>|;&()`]+""")
+IMPORT_NAME = re.compile(r"(?i)\b(?:ColdLion|MG\d*|buyer|unattended)[ _-]*"
+                         r"(?:requests?|assignments?|changes?|imports?|uploads?|exports?)")
+# Beside a file name, these say that a file was made.
+MADE = re.compile(IMPORT_NAME.pattern[4:] + r"|\b(?:wrote|writ\w+|sav\w+|creat\w+|export\w*|generat\w+|output)\b", re.I)
+SKIP = {".git", "node_modules"}
+PROSE = {".md", ".txt", ".log", ".html", ".pdf", ".docx"}  # read, never run
+
+
+class Late(Exception):
+    pass
+
+
+def changed_at(path: str) -> tuple[float, float]:
+    """When the file or its name last changed, and when it may have.
+
+    A copy or rename can keep an old modified time. On Windows a copy over an
+    existing file can keep every time but the last one it was opened.
+    """
+    if os.name != "nt":
+        return (os.lstat(path).st_ctime,) * 2
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                   wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    kernel.GetFileInformationByHandleEx.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = kernel.CreateFileW(path, 0x80, 7, None, 3, 0x02200000, None)  # read attributes, share everything
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        times = (ctypes.c_longlong * 5)()  # created, accessed, written, changed, attributes
+        if not kernel.GetFileInformationByHandleEx(handle, 0, times, ctypes.sizeof(times)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        kernel.CloseHandle(handle)
+    sure = max(times[0], times[3]) / 1e7 - 11644473600
+    return sure, max(sure, times[1] / 1e7 - 11644473600)
+
+
+class Turn:
+    def __init__(self, start: float, budget: float):
+        self.start, self.deadline = start, time.monotonic() + budget
+
+    def changed(self, path: str) -> str:
+        if time.monotonic() > self.deadline:
+            raise Late
+        sure, maybe = changed_at(path)
+        return "changed" if sure >= self.start else "maybe" if maybe >= self.start else "same"
+
+    def tree(self, folder: str, deep: bool = True):
+        """Import and workbook files in a folder that changed in this turn."""
+        todo = deque([folder])
+        while todo:
+            if time.monotonic() > self.deadline:
+                raise Late
+            try:
+                with os.scandir(todo.popleft()) as entries:
+                    for entry in entries:
+                        if entry.is_dir(follow_symlinks=False):
+                            if deep and entry.name not in SKIP and not os.path.isjunction(entry.path):
+                                todo.append(entry.path)
+                        elif entry.name.lower().endswith(SUFFIXES) and self.changed(entry.path) == "changed":
+                            yield entry.path
+            except FileNotFoundError:
+                continue
+
+
+def committed_before(path: str, start: float) -> bool:
+    """A checkout or pull brings files that someone committed earlier."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(Path(path).parent), *args, "--", path],
+                              capture_output=True, timeout=3)
+    try:
+        when = git("log", "-1", "--format=%ct").stdout.strip()
+        return bool(when) and int(when) < start and git("diff", "--quiet", "HEAD").returncode == 0
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def importing(path: str, start: float) -> bool:
+    """The file itself is an import: by its name, or by an action inside it."""
+    try:
+        acts = bool(IMPORT_NAME.search(Path(path).name)) or before_tool.holds_action(
+            *(before_tool.file_bytes(os.path.abspath(path)) or (b"", "")))
+    except before_tool.Unreadable:
+        acts = False
+    return acts and not committed_before(path, start)
+
+
+def program_text(command: str, folders: list[str]) -> str:
+    """The text of every script the command names."""
+    found = []
+    for word in set(WORD.findall(command)):
+        for folder in folders:
+            try:
+                path = before_tool.native(word, folder)
+                if path.suffix.lower() in {*SUFFIXES, *PROSE} or not path.is_file():
+                    continue
+                if path.stat().st_size < 1_000_000:
+                    found.append(path.read_bytes().decode("utf-8", "replace"))
+                    break
+            except (OSError, ValueError):
+                continue
+    return "\n".join(found)
+
+
+def names(text: str):
+    for line in text.splitlines():
+        for match in NAMED.finditer(line):
+            if re.search(r"(?<!<)<\s*$", line[:match.start()]):
+                continue  # read as input
+            yield next(filter(None, match.groups())), line
+
+
+def settle(turn: Turn, name: str, folders: list[str]) -> tuple[str, str]:
+    """(changed, same, missing or unclear) and the path."""
+    name = os.path.expandvars(name)
+    if re.search(r"[*?{}$%]", name) or name.startswith(("\\\\", "//")):
+        return "unclear", ""
+    state = "missing"
+    for folder in folders:
+        try:
+            path = before_tool.native(name, folder)
+            if path.is_file():
+                if os.path.realpath(path).startswith("\\\\"):
+                    return "unclear", ""  # another computer's clock
+                answer = turn.changed(str(path))
+                if answer == "changed":
+                    return answer, str(path)
+                if answer == "maybe" and (path.suffix.lower() in TABLES or importing(str(path), turn.start)):
+                    return "unclear", ""
+                state = "same"
+        except (OSError, ValueError):
+            return "unclear", ""
+    return state, ""
+
+
+def judge(event: dict, start: float, worded: bool) -> int:
+    """worded: the text already reads like an import, so doubt means a hold."""
+    given, answer = event.get("tool_input"), event.get("tool_response")
+    given = given if isinstance(given, dict) else {}
+    cwd = event.get("cwd") or os.getcwd()
+    target = given.get("file_path") or given.get("notebook_path")
+    if event.get("tool_name") in before_tool.FILE_TOOLS and target:
+        path = str(before_tool.native(target, cwd))
+        if not path.lower().endswith(SUFFIXES):
+            return NOTHING
+        return FOUND if worded or importing(path, start) else NOTHING
+    command = "\n".join(value for value in (given.get("command"), given.get("cmd"), target) if isinstance(value, str))
+    answer = answer.values() if isinstance(answer, dict) else [answer]
+    output = "\n".join(value for value in answer if isinstance(value, str))
+    turn, folders, unknown = Turn(start, BUDGET), [cwd], False
+    try:
+        for place in PLACE.findall(command):
+            path = before_tool.native(place, cwd)
+            if path.is_dir() and str(path) not in folders:
+                folders.append(str(path))
+        program = program_text(command, folders)
+        for text, own in ((command, True), (program, True), (output, False)):
+            for name, line in names(text):
+                state, path = settle(turn, name, folders)
+                if state == "changed" and (worded or importing(path, start)):
+                    return FOUND
+                # A pattern names no file by itself: the folders are searched below.
+                pattern = re.search(r"[*?{}]", name) and "$" not in name
+                if state in {"missing", "unclear"} and not pattern and (own or MADE.search(line)):
+                    unknown = True
+        if not worded:
+            return NOTHING
+        if unknown:
+            return UNKNOWN
+        beside = {str(before_tool.native(place, cwd).parent) for place in PLACE.findall(program + "\n" + output)}
+        home = [str(Path.home() / name) for name in ("Desktop", "Documents", "Downloads")]
+        for folder, deep in [(item, True) for item in (*folders, *home)] + [(item, False) for item in beside]:
+            for path in turn.tree(folder, deep) if os.path.isdir(folder) else ():
+                table = Path(path).suffix.lower() in TABLES and not committed_before(path, start)
+                if table or importing(path, start):
+                    return FOUND
+    except (Late, OSError, ValueError):
+        return UNKNOWN
+    return NOTHING
+
+
+def quiet(event: dict, start: float) -> int:
+    """A program that said nothing: only a real import in the working folder counts."""
+    try:
+        for path in Turn(start, QUIET_BUDGET).tree(event.get("cwd") or os.getcwd()):
+            if importing(path, start):
+                return FOUND
+    except (Late, OSError, ValueError):
+        return UNKNOWN
+    return NOTHING
+
+
+def main(stamp: str, mode: str) -> int:
+    event = json.loads(sys.stdin.buffer.read(before_tool.MAX_EVENT + 1))
+    try:
+        start = os.stat(stamp).st_mtime
+    except OSError:
+        return UNKNOWN
+    return quiet(event, start) if mode == "quiet" else judge(event, start, mode == "worded")
