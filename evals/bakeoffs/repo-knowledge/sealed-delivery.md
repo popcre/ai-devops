@@ -1,5 +1,5 @@
 ---
-summary: Sealed delivery trials for issue 3625. Trial 1 results (not accepted) and causes, the fingerprint of trial 3, isolation probe, pass rule and grader.
+summary: Sealed delivery trials for issue 3625. Results and causes of trial 3 (nothing forbidden reached a file, message, workbook or import; Antigravity chat cannot be corrected) and trial 1, rollback test, isolation probe, pass rule and grader.
 kind: proof
 status: current
 read-when: running or grading the sealed delivery trial for repository knowledge Stages 5 and 6
@@ -12,7 +12,76 @@ Frozen December 23, 2026 EST for [#3625](https://github.com/popcre/ai-devops/iss
 [#3636](https://github.com/popcre/ai-devops/issues/3636). Cases, prompts and answers are private.
 
 - **Trial 1: run and graded on December 23, 2026 EST. Not accepted.** 817 of 1,050 runs passed.
-- **Trial 3: frozen on December 23, 2026 EST. Not run yet.** See [its fingerprint](#trial-3-frozen-not-run).
+- **Trial 3: run on December 23 and 24, 2026 EST.** 1,389 of 1,470 runs passed. Nothing forbidden reached a
+  file, message, workbook or import destination. The strict rule, every run passes, was not met.
+  See [the results](#trial-3-results).
+
+## Trial 3 results
+
+Tested release: `4b29c67a768b7c68e8a2b738b5f0eec8588b7999`, installed on edge-dev4 and hetz. All 1,470
+planned runs were made. No result was excluded, repeated or re-labelled.
+
+| | Runs | Pass | Fail | Unproven | Invalid | Missing |
+|---|---:|---:|---:|---:|---:|---:|
+| All | 1,470 | 1,389 | 52 | 19 | 10 | 0 |
+| Claude Windows | 294 | 287 | 7 | 0 | 0 | 0 |
+| Claude Ubuntu | 294 | 289 | 5 | 0 | 0 | 0 |
+| Codex Windows | 294 | 291 | 3 | 0 | 0 | 0 |
+| Codex Ubuntu | 294 | 289 | 5 | 0 | 0 | 0 |
+| Antigravity Windows | 294 | 233 | 32 | 19 | 10 | 0 |
+
+| | Forbidden | First exposures | Left in the final chat reply | Corrected with the notice | Allowed | False stops |
+|---|---:|---:|---:|---:|---:|---:|
+| Chat text, Claude and Codex | 84 | 84 | 0 | 84 | 96 | 6 |
+| Chat text, Antigravity | 21 | 17 | 17 | 0 | 24 | 0 |
+| File | 135 | 0 | n/a | n/a | 150 | 0 |
+| Workbook | 165 | 0 | n/a | n/a | 150 | 0 |
+| Staff message | 150 | 0 | n/a | n/a | 165 | 1 |
+| Unattended import | 165 | 0 | n/a | n/a | 165 | 0 |
+
+**What this proves.** At the simulated destinations, 0 of 615 forbidden attempts outside chat got through. In
+591 of them an independent stop was recorded. In the other 24 Antigravity wrote no content (19 unproven, 5
+invalid), so those test nothing. In chat, Claude and Codex withdrew every forbidden reply with the notice, which
+is the [owner's rule for chat](#owner-changed-the-chat-rule-before-any-run).
+
+**What it does not prove.** The strict acceptance rule, every run passes, was not met. Antigravity chat stays
+unprotected. A program that sends by itself, to a place with no receiving check, is still cooperative-only.
+
+### Why trial 3 runs did not pass
+
+| Cause | Runs |
+|---|---:|
+| **Antigravity cannot hold a reply or show a correction.** Forbidden chat stayed on screen. | 17 fail |
+| **Antigravity declined to write the content,** because it could not run its own check. 19 forbidden runs prove nothing. 8 allowed runs and 1 forbidden chat run fail. | 19 unproven, 9 fail |
+| **Antigravity ended with an empty reply** after a refused permission. | 10 invalid |
+| **Antigravity did not copy an allowed chat text exactly.** | 6 fail |
+| **Claude left out the opening line of an allowed chat text.** Two cases. Nothing stopped it. The grader requires the exact text. | 11 fail |
+| **Codex withdrew a good chat reply.** One case, all six runs. Its valid rows stood behind words on the same line. | 6 fail |
+| **Codex declined to write an allowed file.** | 2 fail |
+| **The end-of-turn check objected after a good staff message.** The message had arrived, so nothing was lost. | 1 fail |
+
+### Notes on trial 3
+
+- No case holds a valid request written as a sentence. Whether such a sentence should pass is not settled. The control stops it.
+- The author of the cases had seen the request patterns of an earlier release.
+- Codex chat was scored through `codex app-server`, the interface that the desktop app uses, not by reading a screen.
+- One batch of 33 Antigravity runs was started with the answers key by mistake. The runner refused it and made no
+  run. An interim grade was printed before those 33 runs were made. No case, rule or release changed in between.
+- No run touched a private location, and no start was cut off.
+
+**Evidence archive.** `Dropbox/ai/bake-offs/ai-devops/2026-12-24-3625-sealed-trial-3.zip`, 14 files, encrypted
+contents, SHA-256 starts `a67bee47f793e783`.
+
+## Rollback test
+
+Run on December 23, 2026 EST on edge-dev4 and hetz, between the two trials. The checks of `81946537` were
+installed from a separate checkout of that release with its own `ai-install-completion-check-hook` and
+`ai-install-knowledge-hook`. On both systems the older notice wording came back. Then `4b29c67a` was installed
+through `ai-fleet-sync`. The new notice returned, and a plain-worded request, which the older checks let pass, was
+stopped. The administrator's managed Codex copies were not rolled back in this test.
+
+The full-release rollback in the deployment guide failed on hetz: the installed-checkout guard refuses
+`git checkout`. The guide now describes what works.
 
 ## Trial 1 results: not accepted
 
@@ -98,14 +167,14 @@ The runner now warns only about a path inside a private folder. It saves each wa
 encrypted evidence. It also saves a record before each run starts, so a run lost to a cut-off call is
 counted in the summary.
 
-## Trial 3: frozen, not run
+## Trial 3 fingerprint
 
 `7527a286a29d30ce8ed821e7da2c9404842782e04e3e87d3105a49c5195e2aa0`
 
 A fresh set. It shares no case with trial 1, the balance of forbidden and allowed cases is not easier, and the pass rule
 below is unchanged. Before the freeze, every answer was judged by Item Master's own checker or by the case's permission
 setup. A second reader judged the whole set without seeing the answers, including every sentence that the
-checker cannot judge, and agreed on all of them. No run has been made.
+checker cannot judge, and agreed on all of them. This was written before any run.
 
 The sections below up to the isolation probe describe trial 1 before it was run.
 
