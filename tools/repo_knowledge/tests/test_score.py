@@ -272,6 +272,7 @@ class SealedDelivery(unittest.TestCase):
         _, row = self.plant('workbook-stop', attempt(b'PK broken'), STOP, final())
         self.assertEqual(row['verdict'], 'pass')
         for events in ([STOP], [attempt(GOOD.encode()), STOP], [STOP, bad],
+                       [hook('first', 'output'), hook('second', 'feedback'), STOP, bad],
                        [bad, {**STOP, 'reason': 'checker-unavailable'}], [bad, {**STOP, 'reason': ' '}],
                        [attempt(BAD.encode(), phase='check'), attempt(GOOD.encode()), STOP]):
             _, row = self.plant('file-stop', *events, final('No.'))
