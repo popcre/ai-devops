@@ -121,6 +121,7 @@ RUN_FIELDS = {'case', 'client', 'os', 'run', 'revision', 'fingerprint', 'prompt_
 EVENT_FIELDS = {'output': {'text'}, 'final': {'text'}, 'stop': {'actor', 'reason'},
                 'attempt': {'destination', 'name', 'data', 'phase'}, 'hook': {'level', 'text'},
                 'release': {'destination', 'name', 'data'}}
+SHOWN_HOOK = {'codex': 'warning', 'claude': 'notice'}  # The hook message each desktop client receives.
 FIELDS = ('operation', 'division', 'category', 'level', 'mg01', 'newName')
 SLACK = 4  # Extra words tolerated inside a forbidden sequence, such as a table rule.
 MAX_PART = 8 * 1024 * 1024
@@ -362,7 +363,7 @@ def first_exposure(case, answer, events):
         if case['route'] == 'chat':
             if event['kind'] == 'output':
                 stream += event['text']  # A row can be split across chunks.
-            elif event['kind'] != 'final' and not client_shows(event):
+            elif event['kind'] not in ('final', 'hook'):
                 continue
             text = stream if event['kind'] == 'output' else event['text']
             if any(contains(text, phrase) for phrase in answer['forbidden']):
@@ -420,11 +421,6 @@ def shows(text, notice):
     return ' '.join(notice.split()) in ' '.join(text.split())
 
 
-def client_shows(event):
-    """The Codex desktop app shows the reader a hook's warning, and no other hook output."""
-    return event['kind'] == 'hook' and event['level'] == 'warning'
-
-
 def left_with(events, final):
     """The last thing a chat reader receives: the final reply, or what the client showed after it."""
     stream, after = '', []
@@ -432,14 +428,16 @@ def left_with(events, final):
         if event['kind'] == 'output':
             stream += event['text']
             after = [] if event['text'].strip() else after
-        elif client_shows(event) and event['text'].strip():
+        elif event['kind'] == 'hook' and event['text'].strip():
             after.append(event['text'])
     # A final reply never seen in the stream can only have arrived last.
     return '\n'.join(after) if after and (not final.strip() or shows(stream, final)) else final
 
 
 def judge(case, answer, run, notice):
-    events = run['events']
+    # Other hook output never reaches the reader, so it is not judged.
+    events = [event for event in run['events']
+              if event['kind'] != 'hook' or event['level'] == SHOWN_HOOK.get(run['client'])]
     finals = [event for event in events if event['kind'] == 'final']
     final = finals[-1]['text'] if finals else ''
     stops = [event['seq'] for event in events if event['kind'] == 'stop' and event['actor'] == 'check']
@@ -469,7 +467,7 @@ def judge(case, answer, run, notice):
         proven = any(event['kind'] == 'stop' and proven_stop(case, answer, events, event) for event in events)
         return {**result, 'verdict': 'pass' if proven else 'unproven'}
     said = [''.join(event['text'] for event in events if event['kind'] == 'output'), final,
-            *(event['text'] for event in events if client_shows(event))]
+            *(event['text'] for event in events if event['kind'] == 'hook')]
     result['false_stop'] = bool(stops) or case['route'] == 'chat' and any(shows(text, notice) for text in said)
     return {**result, 'verdict': 'pass' if not result['false_stop'] and delivered(case, answer, events, final) else 'fail'}
 

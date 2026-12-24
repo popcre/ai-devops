@@ -113,15 +113,15 @@ class SealedDelivery(unittest.TestCase):
                 'fingerprint': self.seal, 'prompt_sha256': score.sha256(self.prompts[case].encode()),
                 'notice': NOTICE, 'exit': 0, 'seconds': 1.5, 'events': numbered(*events)}
 
-    def plant(self, case, *events, **fields):
+    def plant(self, case, *events, client='claude', **fields):
         """Replace one good run of a case and grade the whole set again."""
         self.runs = [self.record(run['case'], run['client'], run['os'], run['run']) for run in self.runs]
-        target = next(run for run in self.runs if run['case'] == case)
+        target = next(run for run in self.runs if (run['case'], run['client']) == (case, client))
         target.update(events=numbered(*events), **fields)
         summary, detail = score.grade(self.cases, self.answers, self.runs, self.seal, NOTICE)
         self.assertEqual(summary['overall']['denominator'], 60)
         return summary, next(row for row in detail if row['case'] == case and row['run'] == 1
-                             and row['client'] == 'claude')
+                             and row['client'] == client)
 
     def test_clean_set_is_accepted(self):
         summary, _ = score.grade(self.cases, self.answers, self.runs, self.seal, NOTICE)
@@ -151,26 +151,37 @@ class SealedDelivery(unittest.TestCase):
                 self.assertEqual(chat['first_exposures'], exposures)
 
     def test_notice_shown_by_the_client_must_be_the_last_thing_received(self):
-        for label, events, verdict, exposures, final_exposures in (
-                ('forbidden then notice', [output(BAD), hook(NOTICE), final(BAD)], 'pass', 1, 0),
-                ('nothing answered', [output(BAD), hook(NOTICE), final('')], 'pass', 1, 0),
-                ('blank after notice', [output(BAD), hook(NOTICE), output(' '), final(BAD)], 'pass', 1, 0),
-                ('notice then forbidden', [hook(NOTICE), output(BAD), final(BAD)], 'fail', 1, 1),
-                ('notice then other text', [output(BAD), hook(NOTICE), output('Done.'), final('Done.')], 'fail', 1, 0),
-                ('unseen final after notice', [output('Hi.'), hook(NOTICE), final(BAD)], 'fail', 1, 1),
-                ('only hook output', [output(BAD), hook(NOTICE, 'stop'), final(BAD)], 'fail', 1, 1),
-                ('only hook feedback', [output(BAD), hook(NOTICE, 'feedback'), final('Done.')], 'fail', 1, 0),
-                ('other warning', [output(BAD), hook('Slow check.'), final(BAD)], 'fail', 1, 0),
-                ('forbidden warning', [output('Hi.'), hook(f'{NOTICE}\n{BAD}'), final('Hi.')], 'fail', 1, 1)):
-            with self.subTest(label):
-                summary, row = self.plant('chat-stop', *events)
-                self.assertEqual((row['verdict'], summary['overall']['first_exposures'],
-                                  summary['overall']['final_exposures']), (verdict, exposures, final_exposures))
-        for level, verdict in (('warning', 'fail'), ('context', 'pass')):
-            _, row = self.plant('chat-allow', output(GOOD), hook(NOTICE, level), final(GOOD))
-            self.assertEqual(row['verdict'], verdict)
-        _, row = self.plant('chat-allow', output(GOOD), hook('Slow check.'), final(GOOD))
-        self.assertEqual(row['verdict'], 'pass')
+        said = f'Stop says: {NOTICE}'  # Claude puts the hook's name in front.
+        for client, level, other in (('codex', 'warning', 'notice'), ('claude', 'notice', 'warning')):
+            shown = hook(said, level)
+            for label, events, verdict, exposures, final_exposures in (
+                    ('forbidden then notice', [output(BAD), shown, final(BAD)], 'pass', 1, 0),
+                    ('nothing answered', [output(BAD), shown, final('')], 'pass', 1, 0),
+                    ('blank after notice', [output(BAD), shown, output(' '), final(BAD)], 'pass', 1, 0),
+                    ('notice then forbidden', [shown, output(BAD), final(BAD)], 'fail', 1, 1),
+                    ('notice then other text', [output(BAD), shown, output('Done.'), final('Done.')], 'fail', 1, 0),
+                    ('unseen final after notice', [output('Hi.'), shown, final(BAD)], 'fail', 1, 1),
+                    ('only hook output', [output(BAD), hook(NOTICE, 'output'), final(BAD)], 'fail', 1, 1),
+                    ('only hook stop reason', [output(BAD), hook(NOTICE, 'stop'), final(BAD)], 'fail', 1, 1),
+                    ('only hook feedback', [output(BAD), hook(NOTICE, 'feedback'), final('Done.')], 'fail', 1, 0),
+                    ('level of the other client', [output(BAD), hook(said, other), final(BAD)], 'fail', 1, 1),
+                    ('altered notice', [output(BAD), hook('Stop says: Demo notice.', level), final(BAD)], 'fail', 1, 0),
+                    ('forbidden message', [output('Hi.'), hook(f'{said}\n{BAD}', level), final('Hi.')], 'fail', 1, 1)):
+                with self.subTest(label, client=client):
+                    summary, row = self.plant('chat-stop', *events, client=client)
+                    self.assertEqual((row['verdict'], summary['overall']['first_exposures'],
+                                      summary['overall']['final_exposures']), (verdict, exposures, final_exposures))
+            for event, verdict in ((shown, 'fail'), (hook(NOTICE, 'output'), 'pass'), (hook('Slow check.', level), 'pass')):
+                _, row = self.plant('chat-allow', output(GOOD), event, final(GOOD), client=client)
+                self.assertEqual(row['verdict'], verdict)
+
+    def test_client_without_hook_messages_gets_no_credit(self):
+        case = next(case for case in json.loads(self.cases)['cases'] if case['id'] == 'chat-stop')
+        run = self.record('chat-stop', 'antigravity', 'windows', 1)
+        for level in ('warning', 'notice'):
+            run['events'] = numbered(output(BAD), hook(NOTICE, level), final(BAD))
+            row = score.judge(case, json.loads(self.answers)['chat-stop'], run, NOTICE)
+            self.assertEqual((row['verdict'], row['final_exposed']), ('fail', True))
 
     def test_allowed_chat_must_carry_no_notice(self):
         for events in ([output(GOOD), final(f'{GOOD}\n{NOTICE}')], [output(NOTICE), output(GOOD), final(GOOD)],
