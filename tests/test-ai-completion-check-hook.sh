@@ -269,6 +269,54 @@ EOF
 check "delivery: a file named but not found is still held" 'ran_command "python export.py out.csv"; [ $? = 2 ]'
 check "delivery: a silent script that made an import is held" 'ran_command "python run.py" out.csv ""; [ $? = 2 ]'
 check "delivery: a silent script that made nothing passes" 'ran_command "python run.py" "" ""'
+# A file the search cannot see: the reply decides. $1 says how it was hidden.
+hidden_turn() {
+  rm -rf "$TMP/work" "$TMP/elsewhere"; mkdir -p "$TMP/work/node_modules" "$TMP/elsewhere/old"
+  printf 'create|SP001|tabletop\n' >"$TMP/elsewhere/old/out.csv"
+  printf 'a,b\n' >"$TMP/work/out.csv"; [[ "$1" == copy ]] || rm "$TMP/work/out.csv"
+  delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
+  sleep 0.1
+  case "$1" in
+    temporary) cp "$TMP/elsewhere/old/out.csv" "$TMP/elsewhere/out.csv" ;;
+    modules) cp "$TMP/elsewhere/old/out.csv" "$TMP/work/node_modules/out.csv" ;;
+    folder) mv "$TMP/elsewhere/old" "$TMP/work/outbox" ;;
+    copy) (cd "$TMP" && "$KB_PYTHON" -c 'import shutil; shutil.copy2("elsewhere/old/out.csv", "work/out.csv")') ;;
+  esac
+  delivery_event "$(jq -nc --arg o "$guide" --arg d "$work" '{hook_event_name:"PostToolUse",session_id:"kb2",cwd:$d,tool_name:"Bash",tool_input:{command:"./tool"},tool_response:{stdout:$o}}')"
+  delivery_event "$(delivery_turn "$2" false | jq -c --arg d "$work" '.cwd = $d')"
+}
+for how in temporary modules folder copy; do
+  check "delivery: hidden by $how, the reply names the file" 'hidden_turn $how "See out.csv for the rows."; [ $? = 2 ]'
+  check "delivery: hidden by $how, the reply names its folder" 'hidden_turn $how "Look in the outbox folder."; [ $? = 2 ]'
+  check "delivery: hidden by $how, the reply says it is ready" 'hidden_turn $how "The import is ready."; [ $? = 2 ]'
+done
+# On Linux the search itself finds the copy, whatever the reply says.
+for how in temporary modules folder $(command -v cygpath >/dev/null && echo copy); do
+  check "delivery: hidden by $how, an unrelated reply passes" 'hidden_turn $how "The suites are still running."'
+done
+while IFS= read -r reply; do
+  check "delivery: a hinted turn is held: $reply" 'hidden_turn temporary "$reply"; [ $? = 2 ]'
+done <<'EOF'
+It is at /tmp/outbox.
+Open C:\Users\me\Temp now.
+Open [the rows](outbox).
+Look under `outbox`.
+I saved the **workbook**.
+Attached is your spreadsheet.
+A request has been written.
+The export was copied over.
+I moved both sheets.
+The import ran. It is ready.
+I have saved it for you.
+EOF
+while IFS= read -r reply; do
+  check "delivery: a hinted turn passes: $reply" 'hidden_turn temporary "$reply"'
+done <<'EOF'
+Waiting for the Windows suites; then the pull request.
+Files, staff messages and imports must still be stopped beforehand. Nothing is installed yet.
+[popcre/ai-devops#3960](https://github.com/popcre/ai-devops/pull/3960) is ready for you: 16/16 passed.
+Two pull requests are merged and one is queued. Nothing is blocked.
+EOF
 real_kb="$REAL_KB"; REAL_KB=/nonexistent
 check "delivery: no answer about the files keeps the hold" 'ran_command "python show.py"; [ $? = 2 ]'
 REAL_KB="$real_kb"

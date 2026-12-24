@@ -131,6 +131,28 @@ turn_files() {
   printf '%s' "$payload" | $(limit "$1") ai-kb turn-files "$turn_start" "$2" >/dev/null 2>&1
 }
 
+# Does the reply point to a file: by name, by a place, or by saying one was made?
+# A web address, a pull request and a score such as 16/16 point to none.
+points_to_file() {
+  printf '%s' "$payload" | jq -e '
+    "\\b(files?|workbooks?|spreadsheets?|sheets?|csvs?|excel|imports?|exports?|requests?)\\b" as $thing |
+    "\\b(made|creat(ed|ing)|built|generated|produced|prepared|sav(ed|ing)|wrote|writ(ten|ing)|exported|cop(ied|y)|moved|renamed|placed|put|dropped|stored|left|attach(ed|ing)|uploaded|sent|deliver(ed|ing)|ready|available|here|done|complete|completed|finished|waiting for you)\\b" as $made |
+    "\\b(it|this|these|those|they|them|everything)\\b" as $it |
+    (.last_assistant_message // "") |
+    gsub("\\bhttps?://[^\\s)>\\]]+"; "") | gsub("\\b[\\w.-]+/[\\w.-]+#[0-9]+"; "") |
+    gsub("\\bpull[ -]requests?\\b"; ""; "i") | gsub("\\b[0-9]+(/[0-9]+)+\\b"; "") | gsub("\\b(and/or|n/a)\\b"; ""; "i") |
+    (test("\\.(xls[xmb]?|csv|tsv|json)\\b"; "i") or
+     test("[\\w.~-][/\\\\]|[/\\\\][\\w.~-]|\\b(file|sandbox):"; "i") or
+     test("\\]\\(\\s*[^)\\s#]") or
+     test("\\b(folders?|director(y|ies)|node_modules|desktop|downloads|dropbox|te?mp)\\b"; "i") or
+     test("\\b(in|into|under|at|to|from)\\s+`"; "i") or
+     (gsub("[*_`]"; "") |
+      test($thing + "[^.!?\\n]{0,200}" + $made; "i") or test($made + "[^.!?\\n]{0,200}" + $thing; "i") or
+      test($it + "[^.!?\\n]{0,20}" + $made; "i") or test($made + "\\s+" + $it; "i")))
+  ' >/dev/null 2>&1
+  [[ $? != 1 ]]  # 1 is a clear no; an error is not
+}
+
 # Print "<class> <check>" for a Bash command:
 #   class: "mutation", "publish", or "inspection" (command-position, quote-aware)
 #   check: "verification", "unavailable", or "inspection"
@@ -528,6 +550,9 @@ case "$event" in
       turn_files 8 "$signal" && found=0 || found=$?
       if (( found == 3 )) || { [[ "$signal" == worded ]] && (( found != 0 )); }; then
         printf 'file\n' >"$delivery_marker"
+      elif [[ "$signal" == worded ]]; then
+        # The search cannot reach every place, so the reply decides at Stop.
+        : >"$delivery_marker.hint"
       fi
       rm -f "$delivery_marker.check.$$"
     fi
@@ -618,6 +643,9 @@ elif [[ -f "$delivery_marker.ran" && ! -f "$delivery_marker" ]]; then
   # A program can make an import file without saying so.
   turn_files 5 quiet && found=0 || found=$?
   (( found == 3 )) && printf 'file\n' >"$delivery_marker"
+fi
+if [[ -f "$delivery_marker.hint" && ! -f "$delivery_marker" ]] && points_to_file; then
+  printf 'file\n' >"$delivery_marker"
 fi
 # Once a reply is held, only the correction or a receipt ends the turn, so a
 # different reply can never quietly replace the withdrawn one.
