@@ -7,6 +7,9 @@ read-when: Deciding how past-session transcripts are stored and queried
 
 # Should transcript data live in an organized store? (2026-10-29)
 
+> **Machine change:** edge-dev3 was erased 2026-12-06. Where this record says edge-dev3,
+> the store's writer is now edge-dev4 (in WSL). See [host history](deployment.md#host-history).
+
 **Question (Albert, 2026-10-29).** Should we set up an organized store, such as a database, for transcript data? Today every question means the AI has to find the transcripts, feed them to ScaleDown, and process the output again from scratch.
 
 ## What we do today, and what it cost

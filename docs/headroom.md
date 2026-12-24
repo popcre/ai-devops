@@ -363,6 +363,8 @@ over Tailscale — **no SSH tunnel required**. The setting takes effect only aft
 
 ### Workflow B′ — Linux desktop (KDE) pointers (edge-dev3, 2026-10-19)
 
+> edge-dev3 was erased 2026-12-06. No Linux desktop is in use now; kept for the next one.
+
 Ubuntu + Claude Desktop + Claude Code. Same proxy (8787). Five traps that
 cost real time — read before wiring another Linux desktop.
 
@@ -724,7 +726,7 @@ retain the documented instant bypass for outages.
 | hetz VPS Claude remote workers (Workflow A′) | ✅ wrapped 2026-10-20 | `ai-headroom wrap-remote` on `~/.claude/remote/ccd-cli/*`; new spawns forced through 8787. Live proof 2026-10-20 10:55 AM EDT. Re-wrap after a Claude Code update. |
 | **edge-dev** (Workflow B) | ✅ yes (2026-08-21) | persistent USER environment variable, set by `ai-headroom on`; proven routing (proxy count 362 → 366) |
 | 4837 (this Windows box) | ✅ yes (verified 2026-08-27) | `ai-headroom status` shows the persistent Windows user env var routing to the proxy; proxy healthy. |
-| **edge-dev3** (Workflow B′, Ubuntu KDE) | ✅ yes (2026-10-19) | `ai-headroom on` + `environment.d` + DietCode `SCALEDOWN_PROXY_UPSTREAM` chain + desktop Claude Code binary wrapper; subscription CLI and desktop Claude Code proven in `proxy.log` ([#1869](https://github.com/popcre/ai-devops/issues/1869)). Chat UI is out of scope. |
+| edge-dev3 (Workflow B′, Ubuntu KDE) | machine erased 2026-12-06; was wired 2026-10-19 | `ai-headroom on` + `environment.d` + DietCode `SCALEDOWN_PROXY_UPSTREAM` chain + desktop Claude Code binary wrapper; subscription CLI and desktop Claude Code proven in `proxy.log` ([#1869](https://github.com/popcre/ai-devops/issues/1869)). Chat UI is out of scope. |
 | AL8960OFC, other Windows boxes | ❓ unknown | run `ai-headroom status` on each; wire with `ai-headroom on`. Do not assume unwired — 4837 turned out to be wired despite this table. |
 | **edge-dev ZCode** (Workflow C) | ✅ wired 2026-10-19, desktop live proof done | provider baseUrl `https://$HEADROOM_HOST:8443/v1` via TLS front; see [`zcode-headroom-runbook.md`](zcode-headroom-runbook.md) |
 
@@ -870,7 +872,7 @@ Then, and only then: `pipx uninstall headroom-ai` as the `ai` user, and
 | Optimization mode | `cache` (prefix freeze strict) — set in the unit, §5b |
 | Output trimming | ON since 2026-10-19, both lanes — shaper + pinned level 2 (§5d) |
 | Output savings | `headroom output-savings` — 23.6% estimated after 2026-10-20 baseline seed (§5d) |
-| Baseline re-learn | on edge-dev3: `headroom learn --verbosity --apply` in the traffic repo, then merge `baseline` into the proxy ledger (§5d) |
+| Baseline re-learn | on the machine with the real session history (was edge-dev3, erased 2026-12-06): `headroom learn --verbosity --apply` in the traffic repo, then merge `baseline` into the proxy ledger (§5d) |
 | Unit backup | `/etc/systemd/system/headroom.service.bak-2026-08-31` |
 | Off switch (any machine) | `ai-headroom off` + fully restart Claude |
 | Check what I'm using | `ai-headroom status` |

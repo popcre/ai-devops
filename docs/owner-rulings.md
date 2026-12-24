@@ -377,7 +377,8 @@ we are using our runners (edge-runn-envy, edge-runn-xps, edge-dev3) and github
 runners"
 
 Current rule: CI runs only on the self-hosted runners edge-runn-envy,
-edge-runn-xps and edge-dev3, plus GitHub-hosted runners. The open
+edge-runn-xps and edge-dev4 (which replaced edge-dev3, erased 2026-12-06),
+plus GitHub-hosted runners. The open
 Blacksmith-versus-WarpBuild cost choice is settled: neither is used.
 
 CI runs only on POP self-hosted runners and GitHub-hosted runners; neither Blacksmith nor WarpBuild is used.
@@ -763,6 +764,11 @@ chat id. This replaces any text telling an AI to message staff one to one. It
 decides where a message goes. Whether a question needs Albert's OK is settled
 in "Asking employees questions needs no permission" (2026-12-24): it does not.
 
+Exception for Oracle only, verbatim (Albert Hazan, 2026-12-24, about 5:07 PM
+EST): "ORacle (not the other repos) may ask people questions directly in a
+one-on-one chat." He was answering whether Oracle's interview bot may ask staff
+one to one. Every other repository and AI chat still uses the shared group.
+
 An AI messages a staff member only in a shared Teams group chat that includes that person, Albert Hazan and Albert's Claude, never privately.
 
 Evidence: docs/owner-rulings.md#2026-12-22 — Staff are asked only in a shared group chat
@@ -879,6 +885,37 @@ An ordinary question or update in a shared +Claude+Albert group chat needs no de
 
 Evidence: docs/owner-rulings.md
 
+## 2026-12-24 — edge-dev3 is gone; t16 needs no GLM
+
+Verbatim, from Albert's chat: "edge-dev3 has been erased and replaced by
+edge-dev4. that was supposed to have been documented everywhere. T16 no longer
+needs GLM. it will be doing almost no dev work. document this"
+
+Current rule: never list edge-dev3 as a computer to reach, check or update; its
+replacement is edge-dev4. Do not repair, rekey or check GLM on t16, and do not
+give t16 development work by default.
+
+edge-dev3 no longer exists and edge-dev4 replaced it; t16 needs no GLM and does almost no development work.
+
+Evidence: docs/owner-rulings.md
+
+## 2026-12-24 — Microsoft 365 is the company single sign-on; Authentik is mothballed
+
+Verbatim (Albert Hazan, 2026-12-24, about 4:51 PM EST): "authentik has been
+mothballed until further notice. right now everything uses M365 SSO and we're
+going to keep it that way for the foreseeable future. make sure this is
+reflected in the code and repo documentation"
+
+Current rule: company single sign-on is Microsoft 365. Do not build on, turn on
+or recommend Authentik for any company system without a new ruling from Albert.
+Mothballed means kept but off: existing Authentik code is not deleted. Other
+kinds of sign-in, such as Google or email and password, are not affected.
+PopDAM's details are in `u2giants/popdam3` `docs/AUTHENTICATION.md`.
+
+Microsoft 365 is the company single sign-on; Authentik is mothballed until Albert rules otherwise.
+
+Evidence: docs/owner-rulings.md
+
 ## 2026-12-24 — Asking employees questions needs no permission
 
 Verbatim (Albert Hazan, 2026-12-24, about 4:46 PM EST, in the Claude chat "dflow
@@ -888,7 +925,8 @@ ask"
 
 Current rule: an AI asks an employee a question without first asking Albert, and
 does not put "may I ask X?" on his questions page. Everything else stays: only
-in a shared `<Name>+Claude+Albert` group chat, only for that person's own
+in a shared `<Name>+Claude+Albert` group chat (Oracle may also ask one to one),
+only for that person's own
 judgment or decision, after checking records and live systems first. A
 merchandise-group or ColdLion code request, or a file staff will act on, still
 needs the `ai-kb delivery` check. This covers questions to POP employees; it
