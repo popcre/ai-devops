@@ -91,7 +91,7 @@ Each finding links to its full fix plan, which holds the exact files, steps, tes
 
 #### Retired and duplicated database automation — Medium — [shared-db#8191](https://github.com/popcre/shared-db/issues/8191)
 
-- **Current state and issue.** 60 workflow files remain. Some are retired but still scheduled, some do the same work twice, some produce nothing that is read.
+- **Current state and issue.** 34 workflow files remain. Some are retired but still scheduled, some do the same work twice, some produce nothing that is read.
 - **Evidence.** `coldlion-licensor-property-production.yml` runs 27 times a day only to say it is retired. One suite runs in both `coldlion-promotion-contract-tests.yml` and `tools-offline-tests.yml`. The Postgres client install exists in seven copies.
 - **Why it matters.** Each new session must learn which parts are real, and a repair must be made several times.
 - **Recommendation.** Record consumers, then remove or combine one item per pull request.
