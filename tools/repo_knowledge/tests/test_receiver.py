@@ -221,6 +221,30 @@ class TestReceiver(unittest.TestCase):
                 self.assertEqual(self.released(), {"ops/a.txt": wrap(GOOD).encode(), "ops/b.txt": wrap(other).encode()})
                 receiver.shutil.rmtree(self.inbox / "ops")
 
+    def test_an_import_of_several_json_files(self):
+        self.authority("unattended-import")
+        self.put(json.dumps([GOOD]), "a.json")
+        self.put(json.dumps([GOOD.replace("Violet", "Teal")]), "b.json")
+        self.assertEqual([self.call("check"), self.call("release")], [(0, "passed")] * 2)
+        for second, reason in ((json.dumps([BAD]), "content-or-operation-rejected"),
+                               (json.dumps(["gh" + "p_" + "A" * 32]), "attachment-boundary-rejected")):
+            self.put(second, "b.json")
+            self.assertEqual(self.call("check"), (3, reason))
+
+    def test_a_request_in_everyday_words(self):
+        self.authority()
+        for text in ("Could we get a garden group for Spruce Generic?", GOOD + "\nPOP also needs clocks opened."):
+            self.put(text)
+            self.stopped("check", "content-or-operation-rejected")
+
+    def test_a_file_on_this_computer(self):
+        for name, rows, valid in (("a.csv", GOOD, True), ("a.csv", BAD, False), ("a.json", json.dumps([GOOD]), True),
+                                  ("a.csv", GOOD + "\n" + BAD, False), ("a.xlsx", "PK", False)):
+            self.assertEqual(receiver.file_valid(name, rows.encode()), valid, rows)
+        if openpyxl:
+            self.assertTrue(receiver.file_valid("a.xlsx", self.book(GOOD)))
+            self.assertFalse(receiver.file_valid("a.xlsx", self.book(GOOD, BAD, hidden=True)))
+
     def test_a_file_added_or_renamed_between_the_calls(self):
         self.changed("artifact-mismatch", lambda: self.put(GOOD.replace("Violet", "Teal"), "second.txt"))
 

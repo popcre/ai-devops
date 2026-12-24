@@ -42,7 +42,7 @@ def main():
         from tools.repo_knowledge import turn_files
         sys.exit(turn_files.main(sys.argv[2], sys.argv[3]))
     if sys.argv[1:] == ["verify-stop"]:
-        from tools.repo_knowledge import delivery, receiver, stop
+        from tools.repo_knowledge import delivery, receiver, stop, turn_files
         session, message = os.getenv("AI_KB_SESSION", ""), sys.stdin.buffer.read(delivery.MAX_BYTES + 1)
         guard = delivery.load_local_guard()
         try:
@@ -50,9 +50,14 @@ def main():
                 return
         except (ValueError, OSError, subprocess.SubprocessError):
             pass  # Outside a known repository there is no receipt to find.
-        # A reply that points at a file, or follows a withheld one, needs a receipt.
-        needs_receipt = "1" in (os.getenv("AI_KB_REQUIRE_FILE"), os.getenv("AI_KB_REQUIRE_RECEIPT"))
-        sys.exit(0 if not needs_receipt and receiver.shown_rows_pass(message.decode()) else 1)
+        # A reply that follows a withheld one needs a receipt. One that points at a
+        # file needs that, or files that Item Master's checker accepts.
+        if os.getenv("AI_KB_REQUIRE_RECEIPT") == "1":
+            sys.exit(1)
+        text = message.decode()
+        if os.getenv("AI_KB_REQUIRE_FILE") != "1" and receiver.shown_rows_pass(text):
+            return
+        sys.exit(0 if turn_files.turn_passes(text) else 1)
     if sys.argv[1:2] == ["delivery"]:
         from tools.repo_knowledge import delivery
         sys.exit(delivery.main(sys.argv[2:], guard=delivery.load_local_guard()))

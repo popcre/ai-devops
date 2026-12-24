@@ -40,6 +40,12 @@ def explicit(*args, payload=None, cwd=None, env=None):
 
 
 class TestBoundary(unittest.TestCase):
+    def test_json_is_read_as_written_and_as_meant(self):
+        hidden = "".join(f"\\u{ord(char):04x}" for char in secret())
+        self.assertTrue(scan_payload(b'[{"division": "SP001"}, ["Teal", 2, null]]', "rows.json"))
+        for text in ('{"note": "%s"}' % secret(), '{"%s": 1}' % hidden, '[["%s"]]' % hidden, "{broken", '["\x01"]'):
+            self.assertFalse(scan_payload(text.encode(), "rows.json"), text)
+
     def test_windows_git_bash_discovery_uses_only_git_installation(self):
         cases = (
             (Path("Git/cmd/git.exe"), Path("Git/bin/bash.exe")),

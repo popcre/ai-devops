@@ -230,6 +230,14 @@ class TestDelivery(unittest.TestCase):
             raise RuntimeError("unavailable diagnostic contains private input")
 
         payload = delivery.Payload("|".join(VALID).encode())
+        # answers: what each scan says. A failed scan is asked again, and a finding stays one.
+        for answers, reason in (([False, True, True], "passed"), ([False, True, False], "message-boundary-rejected"),
+                                ([False, False], "boundary-unavailable")):
+            asked = iter(answers)
+            guard = delivery.DeliveryGuard({BINDING.checker_id: self.checker}, self.authorize, b"A" * 32,
+                                           scanner=lambda *a: next(asked), clock=lambda: self.now)
+            self.assertEqual(guard.preflight(payload, DIRECT, BINDING).reason, reason)
+            self.assertEqual(list(asked), [])
         guard = delivery.DeliveryGuard({BINDING.checker_id: self.checker}, self.authorize, b"A" * 32,
                                        scanner=unavailable, clock=lambda: self.now)
         self.assertEqual(guard.preflight(payload, DIRECT, BINDING).reason, "boundary-unavailable")

@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import binascii
 import codecs
+import csv
 import html
 import io
 import json
@@ -27,6 +28,7 @@ import zipfile
 
 from tools.repo_knowledge import delivery
 from tools.repo_knowledge.boundary import Uninspectable
+from tools.repo_knowledge.worded_request import names_both, row_asks, worded_request
 
 
 MAX_EVENT = 32 * 1024 * 1024
@@ -75,6 +77,8 @@ class Unreadable(ValueError):
 
 
 def plain(text: str) -> str:
+    if text.isascii() and "<" not in text and "&" not in text:
+        return text
     text = re.sub(r"(?i)</t[dh]\s*>", "|", text)
     text = re.sub(r"(?i)<br\s*/?>|</(?:p|tr|li|div|h[1-6])\s*>", "\n", text)
     text = html.unescape(re.sub(r"<[A-Za-z/!][^<>]*>", "", text))
@@ -104,7 +108,8 @@ def asks(view: str) -> bool:
     return False
 
 
-def actionable(text: str) -> bool:
+def acts(text: str) -> bool:
+    """Import rows, and orders that name codes."""
     for view in (str, plain):
         # A task list may say "Create | logo". Only merchandise group work is judged.
         subject = action = False
@@ -114,6 +119,14 @@ def actionable(text: str) -> bool:
             if subject and action:
                 return True
     return False
+
+
+def worded(text: str) -> bool:
+    return any(worded_request(plain(part)) for part in pieces(text))
+
+
+def actionable(text: str) -> bool:
+    return acts(text) or worded(text)
 
 
 def tag(element) -> str:
@@ -176,6 +189,27 @@ def readable(data: bytes) -> bool:
     return b"\0" not in data[:4096] or codec == "utf-16"
 
 
+def named_values(value):
+    """The cells of each record. Prose is left out: it says nothing about the operation beside it."""
+    if isinstance(value, dict):
+        yield [str(item) for key, item in value.items() if key not in PROSE_KEYS and isinstance(item, (str, int))]
+    for item in value.values() if isinstance(value, dict) else value if isinstance(value, list) else ():
+        yield from named_values(item)
+
+
+def data_asks(text: str, suffix: str) -> bool:
+    """A data file is read cell by cell, so that a value is never taken for part of a sentence."""
+    try:
+        if suffix == ".json":
+            value = json.loads(text)
+            rows = [*([leaf] for leaf in leaves(value)), *named_values(value)]
+        else:
+            rows = csv.reader(io.StringIO(text), delimiter="\t" if suffix == ".tsv" else ",")
+        return any(names_both(plain(" | ".join(row))) and row_asks([plain(cell) for cell in row]) for row in rows)
+    except (ValueError, csv.Error, RecursionError):
+        return worded(text)
+
+
 def holds_action(data: bytes, name: str = "") -> bool:
     suffix = Path(name.replace("\\", "/")).suffix.lower()
     if len(data) > delivery.MAX_BYTES:
@@ -193,10 +227,11 @@ def holds_action(data: bytes, name: str = "") -> bool:
                 raise
             return False
     try:
-        return actionable(data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig",
-                                      "replace" if suffix in IMPORT_FILES else "strict"))
+        text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig",
+                           "replace" if suffix in IMPORT_FILES else "strict")
     except UnicodeDecodeError:
         return False
+    return acts(text) or (data_asks(text, suffix) if suffix in IMPORT_FILES else worded(text))
 
 
 def records(value):
@@ -209,17 +244,18 @@ def records(value):
         yield from records(item)
 
 
-def leaves(value):
+def leaves(value, keys=None):
+    """Every text in a value, or only what stands under the named keys."""
     if isinstance(value, dict):
-        for item in value.values():
-            yield from leaves(item)
+        for key, item in value.items():
+            yield from leaves(item, None if keys and key in keys else keys)
     elif isinstance(value, list):
         # Sheet connectors pass rows as lists of cells.
-        if value and all(isinstance(item, (str, int, float, bool, type(None))) for item in value):
+        if value and not keys and all(isinstance(item, (str, int, float, bool, type(None))) for item in value):
             yield "|".join("" if item is None else str(item) for item in value)
         for item in value:
-            yield from leaves(item)
-    elif isinstance(value, str):
+            yield from leaves(item, keys)
+    elif isinstance(value, str) and not keys:
         yield value
 
 
@@ -458,7 +494,9 @@ def check(event: dict, guard: delivery.DeliveryGuard | None) -> delivery.Decisio
         texts = list(leaves(given))
         encoded = [inner for text in texts if len(text) >= 24 and (inner := file_bytes(text)) and not inner[1]]
         if (not acting and not any(holds_action(*inner) for inner in encoded)
-                and not any(map(actionable, [*texts, "\n".join(texts), *records(given)]))):
+                and not any(map(actionable, texts)) and not any(map(acts, ["\n".join(texts), *records(given)]))
+                # One request can be split over a subject, a body and named values.
+                and not worded("\n".join(leaves(given, PROSE_KEYS))) and not any(map(row_asks, named_values(given)))):
             return allowed
         route, identifier, payload = connector_payload(given, cwd)
         # An approval must cover the acting bytes, not only the name of the file.

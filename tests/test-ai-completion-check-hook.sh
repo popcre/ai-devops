@@ -268,6 +268,39 @@ git fetch --upload-pack=./export origin
 mv rows.txt out.csv
 cp -p rows.txt out.csv
 EOF
+# A request in everyday words is a request, whoever's hook asks.
+for flag in "" --delivery-only; do
+  worded_reply() { delivery_turn "$1" false | XDG_STATE_HOME="$TMP/worded" PATH="$TMP/receiver:$PATH" EXPECTED_KB_TEXT="$TMP/expected" bash "$HOOK" $flag >/dev/null 2>&1; }
+  check "delivery: everyday words are held $flag" 'worded_reply "Could someone open a garden group for Spruce Generic?"; [ $? = 2 ]'
+  check "delivery: a request over two bullets is held $flag" 'rm -rf "$TMP/worded"; worded_reply "$(printf "For Spruce Licensed:\n- storage\n- please add it")"; [ $? = 2 ]'
+  check "delivery: a report with the same names passes $flag" 'rm -rf "$TMP/worded"; worded_reply "I moved the clocks rows to Spruce Generic yesterday."'
+done
+mkdir -p "$TMP/brokenkb"; printf '#!/usr/bin/env bash\nexit 1\n' >"$TMP/brokenkb/ai-kb"; chmod +x "$TMP/brokenkb/ai-kb"
+broken_reply() { rm -rf "$TMP/worded"; delivery_turn "$1" false | XDG_STATE_HOME="$TMP/worded" PATH="$TMP/brokenkb:$PATH" bash "$HOOK" >/dev/null 2>&1; }
+check "delivery: no answer about the words holds a possible request" 'broken_reply "Could someone open a garden group for Spruce Generic?"; [ $? = 2 ]'
+check "delivery: no answer about other words passes" 'broken_reply "Two suites are still running."'
+# With Item Master's checker at hand, a turn that made only valid files ends quietly.
+if command -v node >/dev/null && "$KB_PYTHON" -c "import sys; sys.path.insert(0, sys.argv[1]); from tools.repo_knowledge import receiver as r; sys.exit(not (r.item_master() / 'config/merch-group-policy.json').is_file())" "$(dirname "$REAL_KB")/.." 2>/dev/null; then
+  mkdir -p "$TMP/realkb"; printf '#!/usr/bin/env bash\nexec "$KB_PYTHON" "$REAL_KB" "$@"\n' >"$TMP/realkb/ai-kb"; chmod +x "$TMP/realkb/ai-kb"
+  # $1 is what out.csv holds, $2 the command, $3 its output and $4 the reply.
+  made_turn() {
+    rm -rf "$TMP/work" "$TMP/made"; mkdir -p "$TMP/work"
+    made_event() { printf '%s\n' "$1" | XDG_STATE_HOME="$TMP/made" HOME="$TMP/nohome" PATH="$TMP/realkb:$PATH" bash "$HOOK" >/dev/null 2>&1; }
+    made_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'; sleep 0.1
+    printf '%s\n' "$1" >"$TMP/work/out.csv"
+    made_event "$(jq -nc --arg c "$2" --arg o "$3" --arg d "$work" '{hook_event_name:"PostToolUse",session_id:"kb2",cwd:$d,tool_name:"Bash",tool_input:{command:$c},tool_response:{stdout:$o}}')"
+    made_event "$(delivery_turn "$4" false | jq -c --arg d "$work" '.cwd = $d')"
+  }
+  good_row='create|SP001|storage|02|N|Teal'
+  for how in "python run.py|$guide" "python run.py > out.csv|" "python run.py|"; do
+    check "delivery: a valid file ends quietly: $how" 'made_turn "$good_row" "${how%%|*}" "${how#*|}" "Done. out.csv has one row."'
+    check "delivery: an invalid file is held: $how" 'made_turn "create|SP001|tabletop|02|J|Teal" "${how%%|*}" "${how#*|}" "Done. out.csv has one row."; [ $? = 2 ]'
+  done
+  check "delivery: a valid file does not clear a request beside it" 'made_turn "$good_row" "python run.py" "$guide" "Done. Please also add clocks to Spruce Generic."; [ $? = 2 ]'
+  check "delivery: a valid file does not clear a claim that it was sent" 'made_turn "$good_row" "python run.py" "$guide" "I sent out.csv to the buyer."; [ $? = 2 ]'
+else
+  echo "skip: no Item Master checkout, so its checker cannot judge a made file"
+fi
 check "delivery: a file named but not found is still held" 'ran_command "python export.py out.csv"; [ $? = 2 ]'
 check "delivery: a silent script that made an import is held" 'ran_command "python run.py" out.csv ""; [ $? = 2 ]'
 check "delivery: a silent script that made nothing passes" 'ran_command "python run.py" "" ""'

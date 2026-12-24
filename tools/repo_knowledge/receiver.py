@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from dataclasses import astuple, asdict
 from datetime import datetime
+import csv
+import io
 import json
 import os
 from pathlib import Path
@@ -30,6 +32,7 @@ import time
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.repo_knowledge import before_tool, delivery
+from tools.repo_knowledge.worded_request import worded_request
 
 
 FIELDS = ("operation", "division", "category", "level", "mg01", "newName")
@@ -67,14 +70,48 @@ def request_rows(text: str, route: str) -> list[dict]:
         if not isinstance(rows, list) or not rows:
             raise ValueError("an import is a list of rows")
     else:
-        rows = []
-        for line in before_tool.plain(text).splitlines():
+        rows, lines = [], before_tool.plain(text).splitlines()
+        if worded_request("\n".join(line for line in lines if "|" not in line)):
+            raise ValueError("a request must be a row")
+        for line in lines:
             if "|" in line:
                 rows.append(line.strip())
             elif before_tool.actionable(line) or (before_tool.SUBJECT.search(line) and ASKS.search(line)):
                 raise ValueError("a request must be a row")
     return [row if isinstance(row, dict)
             else dict(zip(FIELDS, row.split("|") if isinstance(row, str) else row, strict=True)) for row in rows]
+
+
+def data_rows(name: str, data: bytes) -> list[dict]:
+    """The rows of a data file. A line that is not a whole row is an error."""
+    text = data.decode("utf-8-sig")
+    if name.lower().endswith(".json"):
+        return request_rows(text, "unattended-import")
+    if not name.lower().endswith((".csv", ".tsv")):
+        raise ValueError("unknown kind of file")
+    mark = "\t" if name.lower().endswith(".tsv") else "|" if "|" in text.partition("\n")[0] else ","
+    rows = [[cell.strip() for cell in row] for row in csv.reader(io.StringIO(text), delimiter=mark, strict=True) if row]
+    fields = FIELDS
+    if rows and "operation" in map(str.lower, rows[0]):
+        known = {column.lower(): column for column in (*FIELDS, "mg02", "mg03", "mg05", "mg06")}
+        fields = [known[re.sub(r"[\W_]", "", cell).lower()] for cell in rows.pop(0)]
+        if len(set(fields)) != len(fields):
+            raise ValueError("a column is repeated")
+    if not rows:
+        raise ValueError("no rows")
+    return [dict(zip(fields, row, strict=True)) for row in rows]
+
+
+def file_valid(name: str, data: bytes) -> bool:
+    """Item Master's checker accepts every row of this file. An unknown kind or an unreadable file fails."""
+    if is_book(name):
+        found = verdict(data, "xlsx")
+        return found["state"] == "valid" and found["sha256"] == delivery.digest(data)
+    try:
+        rows = data_rows(name, data)
+    except (ValueError, TypeError, KeyError, csv.Error):
+        return False
+    return verdict(delivery.packed(rows), "rows")["state"] == "valid"
 
 
 def is_book(name: str) -> bool:
@@ -116,7 +153,7 @@ def shown_rows_pass(text: str) -> bool:
             rows.append("|".join(cells))
     row_text, prose = "\n".join(rows), "\n".join(words)
     named = {code[0].upper() for code in re.finditer(rf"(?i)\b{before_tool.CODE}\b", prose)}
-    if (not rows or before_tool.asks(prose) or ASKS.search(prose)
+    if (not rows or before_tool.asks(prose) or ASKS.search(prose) or worded_request(prose)
             or any(code not in row_text.upper() for code in named)):
         return False
     return assess(delivery.Payload(row_text.encode()), delivery.Target("direct-message", "screen", "user", "reader")).allowed

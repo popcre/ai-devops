@@ -150,6 +150,69 @@ class TurnFiles(unittest.TestCase):
             event = {"tool_name": "Write", "cwd": str(self.cwd), "tool_input": {"file_path": name, "content": content}}
             self.assertEqual(turn_files.judge(event, self.start, worded), expected, name)
 
+    def passes(self, message="Done. The file has one row.", seen=(), **given):
+        given = {"acts": False, "hint": False, **given}
+        with patch.object(turn_files.receiver, "verdict", lambda data, mode: {
+                "state": "invalid" if b"tabletop" in data else "valid"}):
+            return turn_files.all_valid(message, str(self.cwd), self.start, list(seen), **given)
+
+    def test_only_valid_files_pass(self):
+        good, bad = ROW.replace("tabletop", "storage"), ROW
+        old = self.cwd / "old.csv"
+        old.write_text(good)
+        self.begin()
+        self.assertFalse(self.passes())  # Nothing was made.
+        self.assertFalse(self.passes("The rows are in old.csv."))
+        made = self.cwd / "out.csv"
+        made.write_text(good)
+        own = [turn_files.mark(str(made))]
+        for reply in ("Done. The file has one row.", "I wrote `out.csv`. Nothing was sent.", f"See {made.as_posix()}.",
+                      "I created [out.csv](out.csv) with one storage row for SP001."):
+            self.assertTrue(self.passes(reply, own), reply)
+            self.assertTrue(self.passes(reply, own, hint=True) or "](" in reply, reply)
+        for reply in ("I wrote out.csv and sent it to Carlos.", "See missing.csv.", "Please add clocks to Spruce Generic.",
+                      ROW, "See //server/share/out.csv.", "See $HOME/out.csv."):
+            self.assertFalse(self.passes(reply, own), reply)
+        self.assertFalse(self.passes("See the outbox folder.", own, hint=True))
+        self.assertFalse(self.passes(seen=[*own, "unknown"]))
+        self.assertFalse(self.passes(seen=[*own, turn_files.mark(str(self.away / "gone.csv"))]))
+        self.assertFalse(self.passes("Done.", own, acts=True))
+        with patch.object(turn_files.before_tool, "shared_location", return_value=True):
+            self.assertFalse(self.passes(seen=own))
+        for name, text in (("second.csv", bad), ("buyer-import.xls", good), ("buyer-import.csv", "\0"),
+                           ("buyer-import.xlsx", "PK"), ("rows.csv", good + "Please add another.\n")):
+            other = self.cwd / name
+            other.write_text(text)
+            self.assertFalse(self.passes(seen=own), name)
+            other.unlink()
+        self.assertTrue(self.passes(seen=own))
+        made.write_text(bad)
+        self.assertFalse(self.passes(seen=own))
+
+    def test_a_file_changed_while_it_is_judged(self):
+        self.begin()
+        made = self.cwd / "out.csv"
+        made.write_text(ROW)
+
+        def swap(name, data):
+            made.write_text(ROW + ROW)
+            return True
+
+        with patch.object(turn_files.receiver, "file_valid", swap):
+            self.assertFalse(turn_files.all_valid("Done.", str(self.cwd), self.start, [], acts=False, hint=False))
+
+    def test_every_file_is_noted_without_its_path(self):
+        self.begin()
+        (self.cwd / "out.csv").write_text(ROW)
+        (self.away / "two.csv").write_text(ROW)
+        record = self.top / "seen"
+        with patch.dict(os.environ, {"AI_KB_TURN_RECORD": str(record)}):
+            self.assertEqual(self.judge("./run", GUIDE + f"wrote {(self.away / 'two.csv').as_posix()}"), FOUND)
+            self.assertEqual(self.judge("./run", GUIDE + "wrote gone.csv"), UNKNOWN)
+        lines = record.read_text().split()
+        self.assertEqual(set(lines), {"unknown", *(turn_files.mark(str(path)) for path in
+                                                   (self.cwd / "out.csv", self.away / "two.csv"))})
+
     def test_no_start_is_unknown(self):
         program = Path(turn_files.__file__).resolve().parents[2] / "bin/ai-kb"
         done = subprocess.run([sys.executable, str(program), "turn-files", str(self.top / "none"), "worded"],
