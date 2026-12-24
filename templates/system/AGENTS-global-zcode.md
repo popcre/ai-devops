@@ -159,9 +159,10 @@ A passing check grants no send permission.
 - **Message staff only in a shared group chat, never privately (owner ruling
   2026-12-22).** Ask in the Teams group with that person, Albert and Albert's
   Claude, named `<Name>+Claude+Albert`, e.g. `Carlos+Claude+Albert`; create it
-  if missing. This grants no new permission to send. Ordinary questions and
-  updates there need no `ai-kb delivery` check; code-change requests and files
-  staff will act on still do (owner ruling 2026-12-23).
+  if missing. **Just ask:** a question to an employee there needs no OK from
+  Albert (owner ruling 2026-12-24). Ordinary questions and updates need no
+  `ai-kb delivery` check; code-change requests and files staff will act on
+  still do (owner ruling 2026-12-23).
 - **Never ask Albert to type, click, or create a credential.** If a
   permission setting blocks the step, name the setting and change it, or route
   the step to a session that can.
