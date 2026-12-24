@@ -191,9 +191,29 @@ class TestReceiver(unittest.TestCase):
         self.authority()
         self.stage.mkdir()
         self.stopped("check", "input-unavailable")
-        self.put(GOOD)
-        self.put(GOOD, "second.txt")
-        self.stopped("check", "input-unavailable")
+
+    def test_every_file_in_a_delivery_is_judged(self):
+        other = GOOD.replace("Violet", "Teal")
+        for route, wrap in (("direct-message", str), ("unattended-import", lambda row: json.dumps([row]))):
+            with self.subTest(route=route):
+                self.authority(route)
+                self.put(wrap(GOOD), "a.txt")
+                for second in (wrap(BAD), "Please create the SP001 tabletop child."):
+                    self.put(second, "b.txt")
+                    self.stopped("check", "content-or-operation-rejected")
+                self.put(b"%PDF-1.7 \xff\xfe", "b.txt")
+                self.stopped("check", "attachment-boundary-rejected")
+                self.put(wrap(other), "b.txt")
+                self.assertEqual(self.call("check"), (0, "passed"))
+                self.put(wrap(GOOD), "b.txt")
+                self.stopped("release", "artifact-mismatch")
+                self.put(wrap(other), "b.txt")
+                self.assertEqual([self.call("check"), self.call("release")], [(0, "passed")] * 2)
+                self.assertEqual(self.released(), {"ops/a.txt": wrap(GOOD).encode(), "ops/b.txt": wrap(other).encode()})
+                receiver.shutil.rmtree(self.inbox / "ops")
+
+    def test_a_file_added_or_renamed_between_the_calls(self):
+        self.changed("artifact-mismatch", lambda: self.put(GOOD.replace("Violet", "Teal"), "second.txt"))
 
 
 if __name__ == "__main__":

@@ -77,20 +77,24 @@ def request_rows(text: str, route: str) -> list[dict]:
             else dict(zip(FIELDS, row.split("|") if isinstance(row, str) else row, strict=True)) for row in rows]
 
 
+def is_book(name: str) -> bool:
+    return name.lower().endswith(".xlsx")
+
+
 def assess(payload: delivery.Payload, target: delivery.Target) -> delivery.Assessment:
     refused = delivery.Assessment(False)
-    if target.route == "workbook" and not payload.attachments:
+    books = [item for item in payload.attachments if is_book(item.filename)]
+    if (target.route == "workbook" and not books) or (target.route == "unattended-import" and books):
         return refused
-    if target.route == "unattended-import" and payload.attachments:
-        return refused
+    texts = [payload.message, *(item.data for item in payload.attachments if item not in books)]
     try:
-        rows = request_rows(payload.message.decode("utf-8-sig"), target.route) if payload.message else []
+        rows = [row for text in texts if text for row in request_rows(text.decode("utf-8-sig"), target.route)]
     except (ValueError, TypeError):
         return refused
     operations = {row.get("operation") for row in rows}
     if rows and verdict(delivery.packed(rows), "rows")["state"] != "valid":
         return refused
-    for item in payload.attachments:
+    for item in books:
         found = verdict(item.data, "xlsx")
         if found["state"] != "valid" or found["sha256"] != delivery.digest(item.data):
             return refused
@@ -119,13 +123,13 @@ def shown_rows_pass(text: str) -> bool:
 
 
 def staged(folder: Path) -> tuple[delivery.Payload, dict[str, bytes]]:
-    """One text or import file at most, and any number of workbooks."""
+    """Every file. The first text or import file is the message, and the rest are attachments."""
     files = {path.name: delivery.read_file(path)[0] for path in sorted(folder.iterdir())}
-    texts = [name for name in files if not name.lower().endswith(".xlsx")]
-    if not files or len(texts) > 1:
-        raise ValueError("unexpected files")
-    books = tuple(delivery.Attachment(name, data) for name, data in files.items() if name not in texts)
-    return delivery.Payload(files[texts[0]] if texts else b"", books, label=texts[0] if texts else ""), files
+    if not files:
+        raise ValueError("no files")
+    first = next((name for name in files if not is_book(name)), "")
+    rest = tuple(delivery.Attachment(name, data) for name, data in files.items() if name != first)
+    return delivery.Payload(files.get(first, b""), rest, label=first), files
 
 
 def moment(value) -> int:
