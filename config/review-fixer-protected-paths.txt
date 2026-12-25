@@ -33,7 +33,8 @@ config/task-gates.schema.json
 # Secret and privacy boundary
 bin/ai-public-boundary-check
 bin/ai-public-boundary-check.cmd
-config/credential-patterns.txt
+config/credential-patterns.tsv
+tools/credential-patterns.awk
 tools/public-boundary-path-allowlist.txt
 tools/public-boundary-allowlist.txt
 tools/public-boundary-version-spans.py
@@ -57,6 +58,8 @@ tests/test-ai-task-gates-linux-install.sh
 tests/test-task-gates-phase5-acceptance.sh
 tests/test-public-boundary.sh
 tests/test-public-boundary-versions.py
+tests/credential-samples.tsv
+tests/credential_samples.awk
 tests/fixtures/public-boundary-versions/
 tools/repo_knowledge/tests/test_boundary.py
 tests/test-ai-review-simple.sh

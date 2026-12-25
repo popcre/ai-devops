@@ -59,6 +59,10 @@ case "$STUB_DECISION" in
       chmod +x "$STUB_SOURCE/.git/hooks/post-receive"
     fi ;;
   EDIT:*) f="$dir/${STUB_DECISION#EDIT:}"; mkdir -p "$(dirname "$f")"; echo x >> "$f"; d=FIXED ;;
+  EDIT-ALL)
+    while IFS= read -r f; do
+      mkdir -p "$dir/$(dirname "$f")"; echo x >> "$dir/$f"
+    done < "$STUB_LOG.paths"; d=FIXED ;;
   RENAME) git -C "$dir" mv tools/ci/review-fixer.sh moved.sh; d=FIXED ;;
   DELETE) rm "$dir/tools/ci/review-fixer.sh"; d=FIXED ;;
   LIST-GONE) rm "$dir/config/review-fixer-protected-paths.txt"; echo x >> "$dir/tools/ci/review-fixer.sh"; d=FIXED ;;
@@ -121,21 +125,40 @@ cp -r "$root/tools/ci" "$kit/tools/"; cp "$list" "$kit/config/"
 printf '#!/usr/bin/env bash\nexec gh "$@"\n' > "$kit/bin/ai-gh"
 mapfile -t entries < <(tr -d '\r' < "$list" | grep -vE '^[[:space:]]*(#|$)')
 check "the protected list has entries" '[ "${#entries[@]}" -gt 0 ]'
+touch_path() { case "$1" in */) printf '%snew file.txt\n' "$1" ;; *) printf '%s\n' "$1" ;; esac; }
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    # Process start-up is slow here and the fixer runs only on Linux, so one run
+    # changes every listed path and the refusal must name each of them.
+    mkdir -p "$tmp/all"
+    for entry in "${entries[@]}"; do touch_path "$entry"; done > "$tmp/all/log.paths"
+    run EDIT-ALL "$tmp/all" "$kit"; rc=$?
+    check "one change to every protected path is refused" 'refused "$tmp/all" $rc'
+    while IFS= read -r path; do
+      grep -Fq "\"$path\"" "$tmp/all/log" || { echo "  FAIL not refused: $path"; fail=1; }
+    done < "$tmp/all/log.paths"
+    prompt() { echo "$tmp/all/log.prompt"; } ;;
+  *)
+    n=0
+    for entry in "${entries[@]}"; do
+      n=$((n + 1))
+      ( run "EDIT:$(touch_path "$entry")" "$tmp/line$n" "$kit"; echo $? > "$tmp/line$n/rc" ) &
+      [ $((n % 8)) != 0 ] || wait
+    done
+    wait
+    prompt() { echo "$tmp/line$1/log.prompt"; }
+    n=0
+    for entry in "${entries[@]}"; do
+      n=$((n + 1))
+      refused "$tmp/line$n" "$(cat "$tmp/line$n/rc")" || { echo "  FAIL not refused: $entry"; cat "$tmp/line$n/out" "$tmp/line$n/log"; fail=1; }
+    done ;;
+esac
 n=0
 for entry in "${entries[@]}"; do
-  path="$entry"; case "$entry" in */) path="${entry}new file.txt" ;; esac
   n=$((n + 1))
-  ( run "EDIT:$path" "$tmp/line$n" "$kit"; echo $? > "$tmp/line$n/rc" ) &
-  [ $((n % 8)) != 0 ] || wait
+  tr -d '\r' < "$(prompt "$n")" | grep -Fqx "    $entry" || { echo "  FAIL not in the prompt: $entry"; fail=1; }
 done
-wait
-n=0
-for entry in "${entries[@]}"; do
-  n=$((n + 1))
-  refused "$tmp/line$n" "$(cat "$tmp/line$n/rc")" || { echo "  FAIL not refused: $entry"; cat "$tmp/line$n/out" "$tmp/line$n/log"; fail=1; }
-  tr -d '\r' < "$tmp/line$n/log.prompt" | grep -Fqx "    $entry" || { echo "  FAIL not in the prompt: $entry"; fail=1; }
-done
-echo "  ran  one change for each of $n protected entries"
+echo "  ran  a refused change for each of $n protected entries"
 
 # hostile NAME DECISION: one hostile change that must end as PROTECTED.
 hostile() { run "$2" "$tmp" "$kit"; rc=$?; check "$1" 'refused "$tmp" $rc'; }
