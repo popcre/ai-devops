@@ -411,7 +411,7 @@ else:
         self.assertIn(json.dumps(proof), receipts[0]["reason"])
 
         for label, mode, args, message in (
-            ("generic", "stable", ["deploy"], b"requires explicit"),
+            ("generic", "stable", ["deploy"], b"forbidden for the protected class"),
             ("database", "stable", ["database"], b"forbidden for the protected class"),
             ("wrong-action", "stable", ["database", *exact], b"requires only the exact"),
             ("proof-refused", "refuse", ["deploy", *exact], b"HTS column proof refused"),
@@ -890,7 +890,7 @@ application_release_contributor_gates
         self.assertEqual(result, ["required\tcode", "required\tui-live-workflow",
                                   "required\treviewer-safety"])
 
-    def test_real_native_future_release_requires_exact_lane_before_approval(self):
+    def test_real_native_future_release_uses_ordinary_route(self):
         toolkit = Path(__file__).resolve().parents[1]
         declaration = self.root / ".ai-devops"
         declaration.mkdir()
@@ -916,10 +916,11 @@ application_release_contributor_gates
         declared = subprocess.run(command + ["start", "--class", "deployment", "--base", upstream],
                                   cwd=self.root, env=env, capture_output=True)
         self.assertEqual(declared.returncode, 0, declared.stderr.decode())
-        refused = subprocess.run(command + ["check", "--before", "deploy"], cwd=self.root,
-                                 env=env, capture_output=True)
-        self.assertEqual(refused.returncode, 3)
-        self.assertIn(b"requires explicit --application-release-target", refused.stderr)
+        # Owner ruling 2026-11-03: these apps deploy like designflow-backend.
+        allowed = subprocess.run(command + ["check", "--before", "deploy",
+                                            "--technical-only", "Test ordinary release routing"],
+                                 cwd=self.root, env=env, capture_output=True)
+        self.assertEqual(allowed.returncode, 0, allowed.stderr.decode())
         review = subprocess.run(command + ["check", "--before", "review"], cwd=self.root,
                                 env=env, capture_output=True)
         self.assertEqual(review.returncode, 0, review.stderr.decode())
