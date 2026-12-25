@@ -153,8 +153,23 @@ Add-Note 'installed' $installed
 Add-Note 'receipt' $receipt
 
 $bash = Get-GitBash
+$unhealthy = 'Git Bash not found'
 if ($bash) {
     $posix = '/' + $RepoPath.Substring(0, 1).ToLowerInvariant() + ($RepoPath.Substring(2) -replace '\\', '/')
+    # Same check as health() in linux-host.sh.
+    $health = @'
+PATH="$(cygpath -u "$USERPROFILE")/.local/bin:$PATH"
+root="$(timeout 60 ai-devops root)" && [ "$root" -ef "$1" ] || { echo "unhealthy=ai-devops root"; exit 1; }
+state="$(mktemp -d)" || { echo "unhealthy=temporary folder"; exit 1; }
+AI_GH_STATE_DIR="$state" AI_GH_QUOTA_PROBE_SECONDS=off timeout 60 ai-gh --version; rc=$?
+rm -rf -- "$state"
+[ "$rc" = 0 ] || { echo "unhealthy=ai-gh"; exit 1; }
+timeout 60 ai-codex --help || { echo "unhealthy=ai-codex --help"; exit 1; }
+echo "unhealthy=none"
+'@ -replace "`r", ''
+    $healthOut = & $bash -lc $health fleet-sync $posix 2>&1 | Out-String
+    Write-Log $healthOut.TrimEnd()
+    $unhealthy = if ($healthOut -match '(?m)^unhealthy=(.+?)\r?$') { $Matches[1] } else { 'no answer' }
     & $bash -lc 'cd "$1" && bin/ai-second-opinion deepseek doctor --route deepseek-openrouter --live' fleet-sync $posix *>> $log
     Add-Note 'doctor' $(if ($LASTEXITCODE -eq 0) { 'ok' } else { 'fail' })
     & $bash -lc 'cd "$1" && bin/ai-memory-sync sync-if-stale' fleet-sync $posix *>> $log
@@ -165,10 +180,13 @@ if ($bash) {
     Write-Log 'Git Bash not found: cannot run the DeepSeek doctor or memory sync.'
 }
 
+Add-Note 'health' $(if ($unhealthy -eq 'none') { 'ok' } else { 'fail' })
+
 if ($rc -ne 0) {
     $last = Select-String -LiteralPath $log -Pattern 'STOP|FAIL|Exception|error' | Select-Object -Last 1
     Complete-Run 'fail' ("installer exited $rc" + $(if ($last) { ': ' + $last.Line.Trim().Substring(0, [Math]::Min(200, $last.Line.Trim().Length)) } else { '' }))
 }
 if ($installed -ne $Target) { Complete-Run 'fail' "installed checkout is at $($installed.Substring(0, [Math]::Min(8, $installed.Length))), not $t8" }
 if ($receipt -ne $Target) { Complete-Run 'fail' "launcher receipt names $receipt, not $t8" }
+if ($unhealthy -ne 'none') { Complete-Run 'fail' "health check failed: $unhealthy" }
 Complete-Run 'ok'

@@ -24,7 +24,7 @@ has() { printf '%s' "$1" | grep -Eq -- "$2"; }
   launcher_repo 'echo nothing' >/dev/null && { echo "garbage accepted"; exit 1; }
   [ "$(win_path /D/repos/ai-devops)" = 'D:\repos\ai-devops' ] || { echo win_path; exit 1; }
   [ "$(win_path /c/x)" = 'C:\x' ] || { echo win_path2; exit 1; }
-  [ "$(select_hosts '' | cut -f1 | paste -sd, -)" = edge-dev,edge-dev4,hetz,4837,916,t16 ] || { echo default-hosts; exit 1; }
+  [ "$(select_hosts '' | cut -f1 | paste -sd, -)" = t16,916,4837,edge-dev4,edge-dev,hetz ] || { echo default-hosts; exit 1; }
   [ "$(select_hosts hetz | cut -f3,4)" = $'ai@hetz\t~/.ssh/916-alien' ] || { echo hetz-route; exit 1; }
   ( select_hosts edge-alien ) 2>/dev/null && { echo "edge-alien accepted"; exit 1; }
   ( select_hosts nosuch ) 2>/dev/null && { echo "unknown accepted"; exit 1; }
@@ -119,23 +119,72 @@ printf '# source-sha=%s\nexec "%s/bin/ai-task-gates" "$@"\n' "$A" "$R" > "$home/
 # Fake ssh/scp: run the remote command here, with the fake home.
 cat > "$work/fake-ssh" <<EOF
 #!/usr/bin/env bash
-cmd="\${@: -1}"
+cmd="\${@: -1}" host="\${@: -2:1}"
+home="$home"
+if [ -d "$work/fleet/\$host" ]; then home="$work/fleet/\$host"; export AI_FLEET_MANIFEST="\$home/manifest"; fi
+[ "\$host" != offline ] || exit 255
+[[ "\$cmd" != *nohup* ]] || echo "\$host" >> "$work/started"
 if [[ -n "\${STALL_PID:-}" && "\$cmd" == *SIZE=* ]]; then
   # Windows spawns slowly: hold the poll until the stalled doctor is running.
   for _ in \$(seq 60); do [ -s "\$STALL_PID" ] && break; sleep 0.5; done
 fi
-cd "$home" && HOME="$home" exec bash -c "\$cmd"
+cd "\$home" && HOME="\$home" exec bash -c "\$cmd"
 EOF
 cat > "$work/fake-scp" <<EOF
 #!/usr/bin/env bash
-src="\${@: -2:1}"; dst="\${@: -1}"; dst="\${dst#*:}"
-mkdir -p "\$(dirname "$home/\$dst")" && cp "\$src" "$home/\$dst"
+src="\${@: -2:1}"; dst="\${@: -1}"; host="\${dst%%:*}"; dst="\${dst#*:}"
+home="$home"; [ ! -d "$work/fleet/\$host" ] || home="$work/fleet/\$host"
+mkdir -p "\$(dirname "\$home/\$dst")" && cp "\$src" "\$home/\$dst"
 EOF
 chmod +x "$work/fake-ssh" "$work/fake-scp"
+
+# Commands the post-install health check runs, from the host's own PATH.
+host_tools() {  # $1 = bin folder, $2 = installed checkout
+  printf '#!/usr/bin/env bash\necho "%s"\n' "$2" > "$1/ai-devops"
+  printf '#!/usr/bin/env bash\n[ ! -e "%s/broken" ] || exit 1\necho gh\n' "$1" > "$1/ai-gh"
+  printf '#!/usr/bin/env bash\necho usage\n' > "$1/ai-codex"
+  chmod +x "$1/ai-devops" "$1/ai-gh" "$1/ai-codex"
+}
+host_tools "$home/.local/bin" "$R"
+
+# Fake GitHub: answers the test-results query. $work/results holds "oid kind"
+# lines; an unlisted commit has a passing full run. $work/gh-mode breaks it.
+: > "$work/results"; : > "$work/gh-mode"
+cat > "$work/fake-gh" <<EOF
+#!/usr/bin/env bash
+case "\$(cat "$work/gh-mode")" in
+  down) echo 'HTTP 503' >&2; exit 1 ;;
+  empty) echo '{}'; exit 0 ;;
+  errors) echo '{"data":{"repository":{"c0":null}},"errors":[{"type":"RATE_LIMITED"}]}'; exit 0 ;;
+esac
+printf '%s\n' "\$@" | grep -oE 'c[0-9]+:object\(oid:"[0-9a-f]{40}"' | grep -oE '[0-9a-f]{40}' | jq -R -n --rawfile kinds "$work/results" '
+  def jobs(\$names; \$c): [\$names[] | {name: ., conclusion: \$c}];
+  def run(\$event; \$status; \$jobs): {status: \$status, workflowRun: {event: \$event, workflow: {name: "verify"}}, checkRuns: {nodes: \$jobs}};
+  def linux(\$c): jobs(["linux-offline-shard (1)", "linux-offline"]; \$c);
+  def full(\$c): jobs(["windows-offline-complete (1)", "windows-offline"]; \$c);
+  def section(\$c): jobs(["windows-offline-section (1, github-hosted)", "windows-offline"]; \$c);
+  def pr(\$tree; \$runs): {nodes: [{commits: {nodes: [{commit: {tree: {oid: \$tree}, checkSuites: {nodes: \$runs}}}]}}]};
+  (\$kinds | split("\n") | map(split(" ") | select(length == 2) | {(.[0]): .[1]}) | add // {}) as \$k
+  | [inputs] | to_entries | map(.value as \$oid | (\$k[\$oid] // "full") as \$kind
+    | {key: "c\(.key)", value: ({oid: \$oid, tree: {oid: "same"}, checkSuites: {nodes: []}, associatedPullRequests: {nodes: []}} +
+      if \$kind == "full" then {checkSuites: {nodes: [run("workflow_dispatch"; "COMPLETED"; linux("SUCCESS") + full("SUCCESS"))]}}
+      elif \$kind == "full-failed" then {checkSuites: {nodes: [run("merge_group"; "COMPLETED"; linux("SUCCESS")), run("schedule"; "COMPLETED"; linux("SUCCESS") + full("FAILURE"))]}, associatedPullRequests: pr("same"; [run("pull_request"; "COMPLETED"; section("SUCCESS"))])}
+      elif \$kind == "declined" then {checkSuites: {nodes: [run("workflow_dispatch"; "COMPLETED"; linux("SKIPPED") + jobs(["windows-offline-complete"]; "SKIPPED") + jobs(["windows-offline"]; "SUCCESS"))]}}
+      elif \$kind == "queue" then {checkSuites: {nodes: [run("merge_group"; "COMPLETED"; linux("SUCCESS"))]}, associatedPullRequests: pr("same"; [run("pull_request"; "COMPLETED"; section("SUCCESS"))])}
+      elif \$kind == "queue-failed" then {checkSuites: {nodes: [run("merge_group"; "COMPLETED"; linux("FAILURE"))]}, associatedPullRequests: pr("same"; [run("pull_request"; "COMPLETED"; section("SUCCESS"))])}
+      elif \$kind == "running" then {checkSuites: {nodes: [run("merge_group"; "IN_PROGRESS"; linux(null))]}, associatedPullRequests: pr("same"; [run("pull_request"; "COMPLETED"; section("SUCCESS"))])}
+      elif \$kind == "linux-only" then {checkSuites: {nodes: [run("merge_group"; "COMPLETED"; linux("SUCCESS"))]}}
+      elif \$kind == "other-content" then {checkSuites: {nodes: [run("merge_group"; "COMPLETED"; linux("SUCCESS"))]}, associatedPullRequests: pr("other"; [run("pull_request"; "COMPLETED"; section("SUCCESS"))])}
+      elif \$kind == "skipped-windows" then {checkSuites: {nodes: [run("merge_group"; "COMPLETED"; linux("SUCCESS"))]}, associatedPullRequests: pr("same"; [run("pull_request"; "COMPLETED"; jobs(["windows-offline-section"]; "SKIPPED") + jobs(["windows-offline"]; "SUCCESS"))])}
+      else {} end)})
+  | {data: {repository: from_entries}}'
+EOF
+chmod +x "$work/fake-gh"
 printf 'testlinux\tlinux\tfakehost\t-\tnot-this-machine\n' > "$work/hosts.tsv"
 
 run_fleet() {
-  AI_FLEET_SSH="$work/fake-ssh" AI_FLEET_SCP="$work/fake-scp" AI_FLEET_HOSTS_FILE="$work/hosts.tsv" \
+  AI_FLEET_GH="$work/fake-gh" HOME="$work/operator" \
+  AI_FLEET_SSH="$work/fake-ssh" AI_FLEET_SCP="$work/fake-scp" AI_FLEET_HOSTS_FILE="${FLEET_HOSTS:-$work/hosts.tsv}" \
   AI_FLEET_REPO="$orch" AI_FLEET_LOCAL_HOSTNAME=elsewhere AI_FLEET_POLL_SECONDS=1 \
   AI_FLEET_LINUX_LAUNCHER=/nonexistent/ai-task-gates AI_FLEET_MANIFEST="$work/manifest" \
   "$fleet" "$@" 2>&1
@@ -200,6 +249,104 @@ expect "failed update exits 1" [ "$rc" = 1 ]
 expect "failed update reported with the refusal" has "$out" "testlinux +FAIL +${B:0:8} .*update.sh exited 3: STOP: fake refusal"
 expect "failed update leaves no candidate" [ -z "$(ls -d "$repos"/ai-devops-fleet-* 2>/dev/null)" ]
 
+# ---------- #3983: only a tested commit is installed ----------
+kinds() { printf '%s\n' "$@" > "$work/results"; }   # "oid kind" lines
+kinds "$C queue"
+out="$(run_fleet --dry-run)"
+expect "newest commit chosen when queue and pull request prove it" has "$out" "target $C, merged .* ago, 0 newer"
+kinds "$C queue-failed"
+out="$(run_fleet --dry-run)"
+expect "newest failed: older tested commit chosen" has "$out" "target $B, merged .* ago, 1 newer on main"
+expect "newest failed: skip reason printed" has "$out" "skipped newer ${C:0:8}: Linux tests failed"
+# Every kind of result, judged in one read: "kind|verdict|reason".
+cases='full|pass|full Linux and Windows run passed
+queue|pass|Linux passed in the merge queue, Windows passed on the same content in its pull request
+queue-failed|skip|Linux tests failed
+full-failed|skip|full test run failed
+running|skip|Linux tests still running
+linux-only|skip|Linux passed; Windows tests on this content not found
+none|skip|Linux tests not found
+other-content|skip|Linux passed; Windows tests on this content not found
+skipped-windows|skip|Linux passed; Windows tests on this content skipped
+declined|skip|Linux tests not found'
+: > "$work/results"; oids='' want='' n=0
+while IFS='|' read -r kind verdict why; do
+  n=$((n + 1)); oid="$(printf '%040x' "$n")"
+  echo "$oid $kind" >> "$work/results"; oids+="$oid"$'\n'; want+="$oid"$'\t'"$verdict"$'\t'"$why"$'\n'
+done <<< "$cases"
+got="$( export AI_FLEET_SOURCE_ONLY=1 AI_FLEET_GH="$work/fake-gh"; . "$fleet"; printf '%s' "$oids" | test_verdicts )"$'\n'
+while IFS='|' read -r kind _; do
+  oid="$(grep " $kind\$" "$work/results" | cut -d' ' -f1)"
+  case "$kind" in other-content) name=ignores_other_commit_result ;; skipped-windows) name=ignores_partial_result ;; *) name="result kind $kind" ;; esac
+  expect "$name" [ "$(grep "^$oid" <<< "$got")" = "$(grep "^$oid" <<< "$want")" ]
+done <<< "$cases"
+: > "$work/started"
+for mode in down empty errors; do
+  echo "$mode" > "$work/gh-mode"
+  out="$(run_fleet)"; rc=$?
+  expect "refuses_when_results_unreadable ($mode)" [ "$rc" = 2 ]
+  expect "unreadable results are named ($mode)" has "$out" 'could not read test results'
+done
+out="$(run_fleet --target "$B")"; expect "explicit target refused when results are unreadable" [ $? = 2 ]
+: > "$work/gh-mode"
+kinds "$A none" "$B none" "$C none"
+out="$(run_fleet)"; expect "no tested commit at all exits 2" [ $? = 2 ]
+expect "no tested commit is named" has "$out" 'no tested commit'
+kinds "$C queue-failed"
+out="$(run_fleet --target "$C")"; rc=$?
+expect "untested explicit target refused with exit 2" [ "$rc" = 2 ]
+expect "untested refusal gives the reason" has "$out" "${C:0:8} is not tested: Linux tests failed"
+out="$(run_fleet --target "$A")"; rc=$?
+expect "target older than the installed commit refused" [ "$rc" = 1 ]
+expect "older target is reported" has "$out" "testlinux +BLOCK +${B:0:8} already newer than target ${A:0:8}"
+out="$(run_fleet --allow-untested urgent)"; expect "--allow-untested needs --target" [ $? = 2 ]
+out="$(run_fleet --target "$C" --allow-untested ' ')"; expect "--allow-untested needs a reason" [ $? = 2 ]
+expect "no refusal started an install" [ ! -s "$work/started" ]
+echo down > "$work/gh-mode"   # an urgent install must not need GitHub's results
+out="$(run_fleet --target "$C" --allow-untested $'urgent\nfix')"
+expect "allowed untested install starts" grep -q fakehost "$work/started"
+expect "allowed untested install says so" has "$out" 'proof: UNTESTED, allowed: urgent fix'
+expect "untested reason recorded" grep -q "$C	all	urgent fix$" "$work/operator/.ai-devops-fleet-sync/untested-installs.log"
+: > "$work/gh-mode"
+
+# ---------- #3983: first machine, then the rest ----------
+git -C "$src" rm -q -f .fail-update; git -C "$src" commit -q -m D && git -C "$src" push -q origin main 2>/dev/null
+D="$(git -C "$src" rev-parse HEAD)"
+kinds
+for h in one two three; do
+  f="$work/fleet/$h"; mkdir -p "$f/.local/bin" "$f/repos"
+  git clone -q "$up" "$f/repos/ai-devops" 2>/dev/null; git -C "$f/repos/ai-devops" reset -q --hard "$A"
+  printf 'exec "%s/bin/ai-task-gates" "$@"\n' "$f/repos/ai-devops" > "$f/.local/bin/ai-task-gates"
+  host_tools "$f/.local/bin" "$f/repos/ai-devops"
+done
+at() { git -C "$work/fleet/$1/repos/ai-devops" rev-parse HEAD; }
+printf '%s\tlinux\t%s\t-\tnot-this-machine\n' gone offline one one two two three three > "$work/fleet.tsv"
+export FLEET_HOSTS="$work/fleet.tsv"
+out="$(run_fleet --dry-run)"
+expect "dry run names the first machine" has "$out" "^one +PLAN .*; first linux machine"
+expect "dry run names the later machines" has "$out" "^two +PLAN .*; after the first linux machine"
+
+: > "$work/started"; touch "$work/fleet/one/.local/bin/broken"
+out="$(run_fleet --target "$B")"; rc=$?
+expect "stops_and_reports: exits 1" [ "$rc" = 1 ]
+expect "stops_and_reports: names machine, commit and check" has "$out" "^one +FAIL +${B:0:8} .*health check failed: ai-gh"
+expect "stops_and_reports: says how to repair" has "$out" 'first machine one did not pass; .*merge a revert'
+expect "stops_and_reports: the rest are listed as unchanged" has "$out" "^three +STOP +${A:0:8} not changed"
+expect "stops_and_reports: no other install started" [ "$(cat "$work/started")" = one ]
+expect "stops_and_reports: other machines unchanged" [ "$(at two)$(at three)" = "$A$A" ]
+
+: > "$work/started"; rm "$work/fleet/one/.local/bin/broken"
+out="$(run_fleet)"; rc=$?
+expect "a later commit repairs the failed machine" [ "$(at one)" = "$D" ]
+expect "offline_first_host_uses_next_same_platform" has "$out" 'linux: first machine one passed; 2 more to install'
+expect "first machine starts before the rest" [ "$(head -n1 "$work/started")" = one ]
+expect "the rest follow" [ "$(at two)$(at three)" = "$D$D" ]
+expect "offline machine still reported" has "$out" '^gone +BLOCK '
+expect "offline machine makes the run fail" [ "$rc" = 1 ]
+printf 'gone\tlinux\toffline\t-\tnot-this-machine\n' > "$work/fleet.tsv"
+out="$(run_fleet)"; expect "only machine of a platform offline: stopped and reported" [ $? = 1 ]
+unset FLEET_HOSTS
+
 git -C "$src" checkout -q -b side; echo s > "$src/s"; git -C "$src" add s; git -C "$src" commit -q -m side
 git -C "$src" push -q origin side 2>/dev/null; git -C "$orch" fetch -q origin side 2>/dev/null
 out="$(run_fleet --target "$(git -C "$src" rev-parse HEAD)")"; rc=$?
@@ -229,7 +376,7 @@ EOF
     "$R" "$B" "$work/deny-state" 2>"$work/deny-list.log"
   expect "windows listing failed" [ -f "$work/deny-state/list-denied" ]
   expect "windows kept linked history after listing failure" git -C "$work/linked-wt" cat-file -e HEAD
-  expect "windows continued after listing failure" grep -q '^status=ok' "$work/deny-state/${B:0:8}.result"
+  expect "windows continued after listing failure" grep -q '^installed=' "$work/deny-state/${B:0:8}.result"
 fi
 
 # ---------- Windows host script (Windows + pwsh only) ----------
@@ -243,6 +390,7 @@ if [ "$win" = 1 ] && command -v pwsh >/dev/null 2>&1; then
   touch -d '10 days ago' "$wrepos/ai-devops-rcand-wt"
   wprof="$work/wprofile"; mkdir -p "$wprof/.local/bin"
   printf '# source-sha=%s\nexec "/x/bin/ai-task-gates" "$@"\n' "$A" > "$wprof/.local/bin/ai-task-gates"
+  host_tools "$wprof/.local/bin" "$WR"
   cat > "$work/fake-installer.ps1" <<'EOF'
 param([string]$RepoPath, [string]$ExpectedHead)
 git -C $RepoPath fetch -q origin
@@ -256,6 +404,11 @@ EOF
     -Target "$B" -RepoPath "$(cygpath -w "$WR")" -StateDir "$(cygpath -w "$state")" \
     -InstallerOverride "$(cygpath -w "$work/fake-installer.ps1")" >/dev/null 2>&1
   res="$(tr -d '\r' < "$state/${B:0:8}.result" 2>/dev/null)"
+  touch "$wprof/.local/bin/broken"
+  USERPROFILE="$(cygpath -w "$wprof")" pwsh -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$root/tools/fleet-sync/windows-host.ps1")" \
+    -Target "$B" -RepoPath "$(cygpath -w "$WR")" -StateDir "$(cygpath -w "$state-broken")" >/dev/null 2>&1
+  expect "windows host reports a failed health check" grep -q '^reason=health check failed: ai-gh' "$state-broken/${B:0:8}.result"
+  expect "windows host health ok" has "$res" '^health=ok$'
   expect "windows host result ok" has "$res" '^status=ok$'
   expect "windows host installed target" has "$res" "^installed=$B$"
   expect "windows host receipt matches" has "$res" "^receipt=$B$"
