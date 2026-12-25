@@ -63,6 +63,12 @@ Evidence: tools/repo_knowledge/context.py
 
 <!-- kb-decision {"id":"ai-devops.ai-kb-hybrid-default-rollback-ai-kb-hybrid-default-with-direct-rollback","kind":"incident","scope":"ai-kb-hybrid-default-rollback","authority":"application","date":"2026-12-19","status":"settled","source":"docs/design-decisions.md#config-lives-in-etc-not-in-the-repo","terms":["ai-kb brief","hybrid default","direct rollback"],"bindings":["tools/repo_knowledge/context.py"],"includes":["ai-kb brief defaults to local hybrid search with --engine direct rollback and keeps --reviewer strictly on direct lookup."],"excludes":["Do not bypass fail-closed checks or compare Windows paths as raw strings."],"exception_to":[],"supersedes":[]} -->
 
+A native Windows process that starts Git Bash must double-quote arguments holding brackets, braces, wildcards, tildes or quotes, because Git Bash expands unquoted ones itself and can crash with exit 139. A Git Bash child killed by a signal exits with a multiple of 256, which the calling shell reads as success. The process supervisor handles both.
+
+Evidence: bin/ai-process-supervisor
+
+<!-- kb-decision {"id":"ai-devops.windows-git-bash-arguments-starting-git-bash-from-a-native-windows-process","kind":"incident","scope":"windows-git-bash-arguments","authority":"application","date":"2026-12-24","status":"settled","source":"docs/design-decisions.md#config-lives-in-etc-not-in-the-repo","terms":["ai-gh timed call crash","Segmentation fault","exit 139","AI_GH_DEADLINE_SECONDS"],"bindings":[],"includes":["A native Windows process that starts Git Bash must double-quote arguments holding brackets, braces, wildcards, tildes or quotes, because Git Bash expands unquoted ones itself and can crash with exit 139. A Git Bash child killed by a signal exits with a multiple of 256, which the calling shell reads as success. The process supervisor handles both."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Model CLI flags are configurable, not hard-coded
 
 Looks like:

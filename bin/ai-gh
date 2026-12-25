@@ -55,6 +55,7 @@
 #   75  GitHub refused with a rate limit (back-off recorded), or back-off active with AI_GH_NO_WAIT=1
 #       or AI_GH_DEADLINE_SECONDS
 #   124 AI_GH_DEADLINE_SECONDS passed before GitHub answered (deferred; no answer either way)
+#   >124 the timed call itself crashed; the message says so and its output is not an answer
 set -uo pipefail
 
 # One machine-wide state directory. Deliberately NOT split per account: an
@@ -894,6 +895,11 @@ exec 4>&-
 isnum "${rc:-}" || rc=1
 if [ "$rc" -eq 124 ] && [ "$CALL_DEADLINED" = 1 ]; then
   say "GitHub did not answer within ${AI_GH_DEADLINE_SECONDS}s; deferred with no answer either way (AI_GH_DEADLINE_SECONDS)."
+fi
+# gh itself only exits 0, 1, 2, 4 or 8. Anything above the timeout code means the
+# timed call died, so its output (often empty) is not GitHub's answer (#3988).
+if [ -n "$CALL_LIMIT" ] && [ "$rc" -gt 124 ]; then
+  say "the timed call crashed (exit $rc): gh $(safe_args "$@"). Its output is NOT an answer from GitHub; empty does not mean nothing was found."
 fi
 if [ -n "$GRAPH_PID" ]; then
   wait "$GRAPH_PID" 2>/dev/null; classifier_rc=$?
