@@ -15,7 +15,7 @@ This skill looks and answers. It changes nothing:
 - Do not write or edit any file, handoff, plan, issue or PR; commit, push or merge.
 - Do not start, stop, message, archive, detach or rename any session or subagent.
   Asking a child how full it is also counts: it adds a turn. Measure it instead.
-- Do not load `wrap-up`, `close-nested` or `handoff-writer`. Name the one to run.
+- Do not load `wrap-up`, `close-nested`, `nested-checkup` or `handoff-writer`. Name the one to run.
 
 Give the opinion and stop. The advice is carried out only when Albert says so
 afterwards, or when another standing instruction already requires it.
@@ -138,5 +138,7 @@ session", and do not give token counts unless he asks.
 
 - `wrap-up`: closes one session and writes its handoff.
 - `close-nested`: closes a coordinator and every subsession.
+- `nested-checkup`: acts on the subsessions (close, answer or replace each)
+  while the coordinator keeps working.
 - `handoff-writer`: writes or audits the handoff document.
 - `close-old-session`: the backward-looking counterpart, for resuming a stale session.
