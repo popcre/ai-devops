@@ -375,7 +375,7 @@ computer during qualification.
 
 ### Lighter-jobs bar: the sections scope
 
-The complete matrix takes hours on older hardware
+The complete matrix (sixteen sections, one after another) takes hours on older hardware
 (EDGE-ALIEN #1312, edge-runn-xps #1353). A qualified host only ever receives
 pull-request sections from `verify.yml`, so the owner's lighter-jobs decision
 (2026-10-06) judges it on exactly that work. Give the candidate a custom label
@@ -414,8 +414,8 @@ EDGE-ALIEN (i7-6700, 4 cores) is the first section-only host: the complete
 matrix did not finish in 150 minutes (run 37487753427). Sections-scope runs
 37628253929 (2026-10-07) and 37725520505 (2026-10-08, after python3, Windows
 long paths and the GLM symlink-privilege test fix #1492) give its
-`section_lane_order`: sections 3, 4, 9 and 10, each finished in 24 minutes or
-less (at least 6 minutes under the 30-minute limit). Sections 11, 6 and 1 took
+`section_lane_order`: sections 4, 9 and 10, each finished in 24 minutes or
+less (at least 6 minutes under the 30-minute limit). Section 3 now takes 27 minutes there, sections 11, 6 and 1 took
 26-28 minutes and sections 2, 5, 7, 8 and 12 took 33-39; all stay on
 GitHub-hosted. A section
 joins the order only after a measured pass with that headroom; evidence is

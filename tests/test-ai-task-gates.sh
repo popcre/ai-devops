@@ -10,6 +10,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GATES="$ROOT/bin/ai-task-gates"
 CLASSIFY="$ROOT/tools/ci/classify-changes.sh"
 PASS=0; FAIL=0
+# 48 minutes on hosted Windows in one piece (run 50831043263), so it runs as four
+# parts of about 15 minutes or less: this file and test-ai-task-gates-partN.sh.
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib-test-part.sh"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib-test-harness.sh"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib-reviewer-approval.sh"
 LIB_REVIEWER_APPROVAL_BIN="$ROOT/bin"
@@ -119,10 +122,23 @@ refresh_report_lifecycle_hash(){
   done < <(find "$AI_REVIEW_LIFECYCLE_DIR/runs" -type f -name '*.json' 2>/dev/null)
 }
 
-printf 'classification\n'
-
+# Fixtures more than one part uses.
 newrepo "$TMP/class"
 class_of(){ ( cd "$TMP/class" && printf '%s\n' "$1" | "$GATES" explain --json --paths-from - ) | jq -r .observed_class; }
+APP_REAL_MV="$(command -v mv)"
+mkdir "$TMP/app-mv-fail"
+cat > "$TMP/app-mv-fail/mv" <<'EOF'
+#!/usr/bin/env bash
+destination=""
+for argument in "$@"; do destination="$argument"; done
+[ "$destination" != "$AI_TEST_ATOMIC_TARGET" ] || exit 1
+exec "$AI_TEST_REAL_MV" "$@"
+EOF
+chmod +x "$TMP/app-mv-fail/mv"
+
+ai_test_part 1; if ai_test_part_active; then
+printf 'classification\n'
+
 while IFS='|' read -r path want; do
   [ -n "$path" ] || continue
   got="$(class_of "$path")"
@@ -932,6 +948,9 @@ check 'the refusal names the declaration file'   "( cd '$TMP/class' && \"$GATES\
 check 'a corrupt consumer declaration also fails closed before an action'   "rc 4 '$TMP/class' check --before ship"
 rm -rf "$TMP/class/.ai-devops"
 
+fi
+
+ai_test_part 2; if ai_test_part_active; then
 printf 'the complete change set\n'
 newrepo "$TMP/set"
 ( cd "$TMP/set" && "$GATES" start --class prose --reason 'docs only' ) >/dev/null
@@ -1591,6 +1610,16 @@ check 'an unknown action is a usage error, not a silent allow' "rc 1 '$TMP/gate'
 check 'an unknown class is a usage error' "rc 1 '$TMP/gate' start --class imaginary"
 check 'version prints' "out '$TMP/gate' version | grep -q '^ai-task-gates '"
 
+check 'scoped skill gate refuses missing plan and approval' \
+  "rc 3 '$TMP/rs' check --before scoped-skills-install"
+check 'scoped skill gate cannot bypass universal raw archive refusal' \
+  "out '$TMP/rawarchive' check --before scoped-skills-install | grep -q 'transcripts/session.jsonl'"
+check 'scoped skill plan cannot be supplied to a different action' \
+  "rc 1 '$TMP/rs' check --before ship --scoped-skills-plan '$TMP/not-a-plan'"
+
+fi
+
+ai_test_part 3; if ai_test_part_active; then
 printf 'installed on PATH through a symlink\n'
 # install.sh symlinks every bin/* into /usr/local/bin, and bash reports the
 # symlink path in BASH_SOURCE. A gate that resolved its library and policy from
@@ -1843,16 +1872,6 @@ APP_APPROVAL="$(appr "$APP" deploy "$APP_HEAD")"
 APP_STATE="$(state_file_for "$APP")"
 APP_STATE_BEFORE="$TMP/app-state-before-publication-failure.json"
 cp "$APP_STATE" "$APP_STATE_BEFORE"
-APP_REAL_MV="$(command -v mv)"
-mkdir "$TMP/app-mv-fail"
-cat > "$TMP/app-mv-fail/mv" <<'EOF'
-#!/usr/bin/env bash
-destination=""
-for argument in "$@"; do destination="$argument"; done
-[ "$destination" != "$AI_TEST_ATOMIC_TARGET" ] || exit 1
-exec "$AI_TEST_REAL_MV" "$@"
-EOF
-chmod +x "$TMP/app-mv-fail/mv"
 APP_WRITE_OUT="$(cd "$APP" && PATH="$TMP/app-mv-fail:$PATH" AI_TEST_ATOMIC_TARGET="$APP_STATE" AI_TEST_REAL_MV="$APP_REAL_MV" "$GATES" check --before deploy --technical-only "Test atomic release recording" --application-release-target .ai-devops/application-release-target.json --reviewer-approval "$APP_APPROVAL" 2>&1)"; APP_WRITE_RC=$?
 check 'application source route fails closed when exact override state cannot be recorded' \
   "[ '$APP_WRITE_RC' -eq 3 ] && printf '%s' \"\$APP_WRITE_OUT\" | grep -q 'exact application source-release proof could not be recorded' && cmp -s '$APP_STATE' '$APP_STATE_BEFORE' && ! jq -e --arg h '$APP_HEAD' '.overrides | any(.kind==\"application-source-release\" and (.reason|contains(\"head=\"+\$h)))' '$APP_STATE' >/dev/null"
@@ -2024,6 +2043,9 @@ for args in 'check --small-owner-entry' 'check --row-count' 'check --owner-quote
     "out=\$(timeout 10 bash '$GATES' $args 2>&1); rc=\$?; [ \$rc -eq 1 ] && printf '%s' \"\$out\" | grep -q 'requires a value'"
 done
 
+fi
+
+ai_test_part 4; if ai_test_part_active; then
 # #1355: `explain --paths-from FILE` reuses an earlier answer only while every
 # input is byte-identical; any change to them is a fresh classification.
 newrepo "$TMP/xcache" popcre/ai-devops
@@ -2603,12 +2625,6 @@ jq '.native_profile_release.database["reviewer-safety"]="generic-database"' "$RO
 check 'central generated release refuses a broadened reviewer-safety gate name' \
   "AI_TASK_GATES_FILE='$TMP/bad-generated-policy.json' rc 4 '$GEN' check --before database"
 
-check 'scoped skill gate refuses missing plan and approval' \
-  "rc 3 '$TMP/rs' check --before scoped-skills-install"
-check 'scoped skill gate cannot bypass universal raw archive refusal' \
-  "out '$TMP/rawarchive' check --before scoped-skills-install | grep -q 'transcripts/session.jsonl'"
-check 'scoped skill plan cannot be supplied to a different action' \
-  "rc 1 '$TMP/rs' check --before ship --scoped-skills-plan '$TMP/not-a-plan'"
 
 printf 'observation week window retired (#2073): a leftover window file changes nothing\n'
 OWT="$TMP/ow"; mkdir -p "$OWT/detached"
@@ -2656,5 +2672,7 @@ check 'an uncreatable state folder is an error, never "recorded"' \
 got="$(start_without_write refused-bin code)"; start_rc=$?
 check 'an earlier record of another class stops a start that cannot replace it' \
   '[ "$start_rc" -eq 3 ] && grep -q "earlier \"prose\" record" <<<"$got"'
+
+fi
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]

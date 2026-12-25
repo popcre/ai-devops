@@ -3,7 +3,8 @@ param(
   [switch]$ExcludeReviewerSafety,
   # Ordinary pull-request Windows verification is divided into declared,
   # balanced sections that run on independent hosted machines (issue #210).
-  # Without WindowsPullRequest, sections partition the complete Bash inventory.
+  # Without WindowsPullRequest, sections partition the complete Bash inventory
+  # by measured Windows seconds, so each fits the 30-minute limit.
   # No-argument runs remain the complete serial backstop.
   [string]$Shard = '',
   # Issue #805: narrow this run to suites the change can break. Empty keeps
@@ -86,6 +87,7 @@ if ($ExcludeReviewerSafety) {
 }
 if ($ChangedSince) { $bashArgs += @('--changed-since', $ChangedSince) }
 if ($Shard) { $bashArgs += @('--shard', $Shard) }
+if ($Shard -and -not $WindowsPullRequest) { $bashArgs += '--windows-balanced' }
 if ($Shard) {
   # Validate the complete selection before either language executes a suite.
   # The existing selector owns both dynamic inventory and declared PR coverage.

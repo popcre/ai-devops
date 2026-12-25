@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: complete = full matrix in one job (150 min); sections = the 12 pull-request sections, each held to the 40-minute section ceiling
+        description: complete = every suite in 16 sections, one after another; sections = the 12 pull-request sections. Each section has 30 minutes
         type: choice
         options: [complete, sections]
         default: complete
       runner_label:
-        description: sections only - a custom label carried by exactly the candidate host, so every section lands on it
+        description: a custom label carried by exactly the candidate host, so every section lands on it
         type: string
         default: ''
   pull_request:
@@ -23,17 +23,36 @@ permissions:
 
 jobs:
   qualify:
+    needs: host-pin
+    # A pull request changes this workflow, it does not admit a host, so its
+    # sections may land on any candidate. A manual run is pinned to one host.
     if: >-
+      !cancelled() &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
-      (github.event_name != 'workflow_dispatch' || inputs.scope != 'sections')
-    runs-on: [self-hosted, Windows, X64, ai-devops-windows]
-    # The complete matrix takes 60-75 minutes on the fastest qualified host.
-    # EDGE-ALIEN was still passing tests at 90 minutes on 2026-09-02 (run
-    # 33639477174) and was killed by the ceiling, not by a defect. A slower
-    # candidate must be allowed to finish and be judged on its result; the
-    # ceiling is here to bound a hang, not to rank hardware.
-    timeout-minutes: 150
+      (github.event_name != 'workflow_dispatch' ||
+       (needs.host-pin.result == 'success' && inputs.scope != 'sections'))
+    # The complete matrix takes 60-75 minutes on the fastest qualified host and
+    # over 90 on a slower one (run 33639477174), so it runs as sections of at
+    # most 30 minutes, one at a time: a host has a single runner.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        section: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    name: qualify complete section ${{ matrix.section }} of 16
+    runs-on: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["self-hosted","Windows","X64","ai-devops-windows","{0}"]', inputs.runner_label) || '["self-hosted","Windows","X64","ai-devops-windows"]') }}
+    timeout-minutes: 30
     steps:
+      - name: Bind this complete section to the pinned runner name
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          PINNED_RUNNER_NAME: ${{ needs.host-pin.outputs.pinned_runner_name }}
+        run: |
+          if (-not $env:PINNED_RUNNER_NAME -or $env:RUNNER_NAME -ne $env:PINNED_RUNNER_NAME) {
+            throw "This job is on runner '$env:RUNNER_NAME' but the pinned host is '$env:PINNED_RUNNER_NAME'. Refusing a cross-host qualification."
+          }
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
@@ -43,9 +62,9 @@ jobs:
         shell: pwsh
         run: .\tools\ci\assert-windows-runner-host.ps1
 
-      - name: Complete offline Windows and Bash suites
+      - name: Complete offline Windows and Bash suites, section ${{ matrix.section }} of 16
         shell: pwsh
-        run: .\tests\test-all.ps1
+        run: .\tests\test-all.ps1 -Shard '${{ matrix.section }}/16'
 
       - name: Prove clean reusable workspace
         if: always()
@@ -61,14 +80,15 @@ jobs:
   # the shorter test"). A qualified host only ever receives pull-request
   # sections from verify.yml, so it is judged on exactly that work: each of the
   # 12 sections, run as verify.yml runs it, must pass within the same 30-minute
-  # section ceiling. The complete job above stays available for a host that
+  # section ceiling. The complete scope above stays available for a host that
   # can carry the whole matrix.
   # Fail closed on a hosted runner before any self-hosted job is queued: an
   # empty, malformed or shared label would otherwise queue forever or land on
   # a pool host. The label must be carried by exactly one registered runner,
-  # and that runner must not already be in the qualified pool.
-  sections-host-pin:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.scope == 'sections' }}
+  # and for the sections scope that runner must not already be in the qualified
+  # pool; the complete scope may re-prove a qualified host.
+  host-pin:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     outputs:
@@ -80,6 +100,7 @@ jobs:
           RUNNER_LABEL: ${{ inputs.runner_label }}
           GH_TOKEN: ${{ secrets.RUNNER_POOL_READ_TOKEN }}
           REPO: ${{ github.repository }}
+          SCOPE: ${{ inputs.scope }}
         run: |
           set -euo pipefail
           case "$(printf '%s' "$RUNNER_LABEL" | tr '[:upper:]' '[:lower:]')" in
@@ -94,7 +115,7 @@ jobs:
             --jq ".runners[] | select(any(.labels[]; (.name | ascii_downcase) == (\"$RUNNER_LABEL\" | ascii_downcase))) | {name, status, qualified: any(.labels[]; .name == \"ai-devops-windows-qualified\"), candidate: ([.labels[].name] as \$l | all(\"self-hosted\", \"Windows\", \"X64\", \"ai-devops-windows\"; . as \$w | \$l | index(\$w)))} | @json")"
           count="$(printf '%s' "$hosts" | grep -c . || true)"
           [ "$count" -eq 1 ] || { echo "::error::runner_label must be carried by exactly one runner; found $count."; exit 1; }
-          if printf '%s' "$hosts" | grep -q '"qualified":true'; then
+          if [ "$SCOPE" = sections ] && printf '%s' "$hosts" | grep -q '"qualified":true'; then
             echo "::error::the pinned runner is already in the qualified pool."; exit 1
           fi
           printf '%s' "$hosts" | grep -q '"candidate":true' || { echo "::error::the pinned runner is not a Windows X64 ai-devops-windows candidate."; exit 1; }
@@ -105,8 +126,8 @@ jobs:
           echo "pinned_runner_name=$pinned_name" >> "$GITHUB_OUTPUT"
 
   qualify-sections:
-    needs: sections-host-pin
-    if: ${{ needs.sections-host-pin.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.scope == 'sections' }}
+    needs: host-pin
+    if: ${{ needs.host-pin.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.scope == 'sections' }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -129,10 +150,10 @@ jobs:
       - name: Bind this section to the pinned runner name
         shell: pwsh
         env:
-          PINNED_RUNNER_NAME: ${{ needs.sections-host-pin.outputs.pinned_runner_name }}
+          PINNED_RUNNER_NAME: ${{ needs.host-pin.outputs.pinned_runner_name }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:PINNED_RUNNER_NAME)) {
-            throw 'sections-host-pin did not publish a pinned runner name.'
+            throw 'host-pin did not publish a pinned runner name.'
           }
           if ($env:RUNNER_NAME -ne $env:PINNED_RUNNER_NAME) {
             throw "This job is on runner '$env:RUNNER_NAME' but the pinned host is '$env:PINNED_RUNNER_NAME'. The mutable label moved; refusing a cross-host qualification."

@@ -359,15 +359,19 @@ check 'complete Windows matrix declares every section exactly once' \
   '[ "$complete_count" -ge 2 ] && [ "$powershell_owner" -ge 1 ] && [ "$powershell_owner" -le "$complete_count" ]'
 check 'complete sections retain every test and report failures independently' \
   'printf "%s" "$complete_block" | grep -qF "fail-fast: false" && printf "%s" "$complete_block" | grep -qF "test-all.ps1 -Shard" && printf "%s" "$complete_block" | grep -qF "matrix.section }}/$complete_count" && ! printf "%s" "$complete_block" | grep -Eq -- "-WindowsPullRequest|-ExcludeReviewerSafety"'
-complete_union=''; complete_selection_ok=true
+complete_union=''; complete_selection_ok=true; complete_longest=0
 for ((section=1; section<=complete_count; section++)); do
-  if selected="$(bash "$ROOT/tests/test-all.sh" --shard "$section/$complete_count" --list 2>/dev/null)"; then
+  if selected="$(bash "$ROOT/tests/test-all.sh" --windows-balanced --shard "$section/$complete_count" --list 2>/dev/null)"; then
+    planned="$(printf '%s\n' "$selected" | sed -n 's/^BASH SELECTION .*(~\([0-9]*\)s measured).*/\1/p')"
+    [ "${planned:-9999}" -le "$complete_longest" ] || complete_longest="${planned:-9999}"
     complete_union+=$'\n'"$(printf '%s\n' "$selected" | grep '^test-')"
   else
     complete_selection_ok=false
   fi
 done
 complete_union="$(printf '%s\n' "$complete_union" | sed '/^$/d' | LC_ALL=C sort)"
+check 'every complete Windows section is planned well inside its 30-minute limit' \
+  '[ "$complete_longest" -gt 0 ] && [ "$complete_longest" -le 1380 ]'
 check 'complete workflow sections cover runnable Bash discovery exactly, with no omissions or duplicates' \
   '[ "$complete_selection_ok" = true ] && [ "$complete_union" = "$expected_bash" ] && [ "$(printf "%s\n" "$complete_union" | LC_ALL=C sort -u)" = "$complete_union" ]'
 check 'ordinary hosted and self-hosted assignments are disjoint and complete' \

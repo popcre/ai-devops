@@ -1,6 +1,26 @@
 {
   "schema_version": 3,
   "windows_offline_powershell_shard": 3,
+  "_comment_windows_complete_suite_seconds": "Hosted Windows seconds of the suites over a minute (weekly verify run 50831043263), used by tests/test-all.sh --windows-balanced to pack the complete sections. Unlisted suites count as 30 seconds. test-ai-task-gates parts are its 2872 seconds split at the part boundaries.",
+  "windows_complete_suite_seconds": {
+    "powershell": 600,
+    "test-ai-blocker-watch.sh": 499,
+    "test-ai-completion-check-hook.sh": 191,
+    "test-ai-gh.sh": 676,
+    "test-ai-preflight-pinbump.sh": 216,
+    "test-ai-review-packet.sh": 531,
+    "test-ai-review-preflight.sh": 467,
+    "test-ai-review-simple.sh": 159,
+    "test-ai-task-gates-part2.sh": 900,
+    "test-ai-task-gates-part3.sh": 560,
+    "test-ai-task-gates-part4.sh": 800,
+    "test-ai-task-gates.sh": 780,
+    "test-ai-test-local.sh": 88,
+    "test-review-fixer.sh": 420,
+    "test-reviewer-routes.sh": 172,
+    "test-windows-bash-selection.sh": 122,
+    "test-workflow-policy.sh": 1154
+  },
   "suspended_bash": [
     "test-ai-gemini-usage.sh"
   ],
@@ -37,6 +57,13 @@
       "tools/ci-suites/*"
     ],
     "companion_suites": {
+      "tests/test-ai-task-gates*": [
+        "test-ai-task-gates.sh",
+        "test-ai-task-gates-part2.sh",
+        "test-ai-task-gates-part3.sh",
+        "test-ai-task-gates-part4.sh",
+        "test-ai-task-gates-linux-install.sh"
+      ],
       "bin/ai-jev-*": [
         "test-ai-jev-scripts.sh"
       ],
