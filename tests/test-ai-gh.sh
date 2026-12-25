@@ -134,9 +134,10 @@ AI_GH_MIN_SPACING_SECONDS=6 "$GH" api first >/dev/null 2>&1
 AI_GH_MIN_SPACING_SECONDS=6 AI_GH_DEADLINE_SECONDS=3 "$GH" api second > "$TMP/dl-out" 2>/dev/null; rc=$?
 check 'request spacing does not count against the deadline' "[ $rc -eq 0 ] && grep -q 'out:api second' '$TMP/dl-out'"
 # A timed call that dies is named as a crash with its own non-zero code (#3988).
-FAKE_MODE=segv AI_GH_CALL_TIMEOUT_SECONDS=60 "$GH" api dies --jq SECRETFILTER > "$TMP/dl-out" 2> "$TMP/dl-err"; rc=$?
+FAKE_MODE=segv AI_GH_CALL_TIMEOUT_SECONDS=60 "$GH" api 'https://user:SECRETURL@example.invalid/dies' \
+  --jq SECRETFILTER --jq=SECRETINLINE -q SECRETSHORT > "$TMP/dl-out" 2> "$TMP/dl-err"; rc=$?
 check 'timed_call_crash_is_reported: a dead timed call exits non-zero and says its output is no answer' \
-  "[ $rc -gt 124 ] && [ ! -s '$TMP/dl-out' ] && grep -q 'timed call crashed (exit $rc): gh api dies' '$TMP/dl-err' && ! grep '^ai-gh:' '$TMP/dl-err' | grep -q SECRETFILTER"
+  "[ $rc -gt 124 ] && [ ! -s '$TMP/dl-out' ] && grep -Fq 'timed call crashed (exit $rc). Its output is NOT an answer' '$TMP/dl-err' && ! grep -q SECRET '$TMP/dl-err'"
 # Git Bash rewrote or crashed on unquoted arguments from the supervisor (#3988).
 for arg in '.[]|[.id,.name]|@tsv' '.[]|([.labels[].name]|join(","))' '{a,b}' '~' "it's" '[x]\'; do
   AI_GH_CALL_TIMEOUT_SECONDS=60 "$GH" api args "$arg" > "$TMP/dl-out" 2>/dev/null; rc=$?
