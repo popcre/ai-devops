@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-report-ci-red.sh — per-test reporter mode (step 1.4).
+# test-report-ci-red.sh — per-test reporter mode (step 1.4, #3383).
 # One ci-red issue per failing test, capacity excluded, auto-close after 3 greens.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -137,95 +137,110 @@ GH_FIXTURE_JOB="$job" GH_FIXTURE_ISSUE=42 GH_FIXTURE_JOBS="$job=failure" \
   bash "$CMD" --run-url example/11 --repo o/r --per-test --pr-number 7 --head-sha "$HEAD_SHA" >"$TMP/api"
 check "API job names survive spaces, quotes, backslashes and equals signs" "grep -q 'updated issue #42' '$TMP/api'"
 
-: > "$LOG"
-GH_FIXTURE_ISSUE=42 bash "$CMD" --run-url example/12 --repo o/r --per-test \
-  --results 'linux-offline=failure' --pr-number 8 --head-sha "$HEAD_SHA" >"$TMP/other"
-check "a new fixer source supersedes the old issue without changing its receipt" \
-  "grep -q 'issue create.*--label ci-red' <(tr '\n' ' ' < '$LOG') &&
-   grep -q 'issue close 42.*continues at #99' '$LOG' && ! grep -q 'issue edit 42' '$LOG'"
-
-# Shared issue keeps the fixer contract: one PR line (the latest failing PR),
-# one full Head SHA, and every PR that hit the failure listed (#2400, #3415).
+# One open issue per test, whichever run hits it (#3383). The body holds the
+# automatic fixer's source, so nothing after creation may change it.
 SHA_B='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
 : > "$LOG"
-GH_FIXTURE_ISSUE=42 GH_BODY_FILE="$TMP/edited" \
-  GH_FIXTURE_BODY=$'PR: https://github.com/o/r/pull/8\r\nHead SHA: `'"$HEAD_SHA"$'`\r\nSeen on: https://github.com/o/r/pull/7\r\nSeen on: https://github.com/o/r/pull/8' \
-  bash "$CMD" --run-url example/12b --repo o/r --per-test \
-  --results 'linux-offline=failure' --pr-number 9 --head-sha "$SHA_B" >"$TMP/third"
-check "shared issue body points the fixer at the latest failing PR" \
-  "python3 - '$TMP/edited' <<'PY'
-import re, sys
-body = open(sys.argv[1]).read()
-prs = re.findall(r'^PR:\\s*https://github\\.com/o/r/pull/(\\d+)\\s*$', body, re.M)
-heads = re.findall(r'^Head SHA:\\s*\\x60?([0-9a-f]{40})\\x60?\\s*$', body, re.M)
-assert prs == ['9'] and heads == ['$SHA_B'], (prs, heads)
-PY"
-check "shared issue body lists every PR that hit the failure" \
-  "test \"\$(grep -c '^Seen on: https://github.com/o/r/pull/[789]\$' '$TMP/edited')\" = 3"
-
-# PR 7 and PR 8 already had separate trackers. An exact source match wins
-# even when GitHub lists PR 8's issue first, and greens reach all matches.
-legacy_issues="$(jq -n --arg sha "$HEAD_SHA" '[
-  {number: 43, title: "ci-red: linux-offline",
-   body: ("PR: https://github.com/o/r/pull/8\nHead SHA: `" + $sha + "`")},
-  {number: 42, title: "ci-red: linux-offline",
-   body: ("PR: https://github.com/o/r/pull/7\nHead SHA: `" + $sha + "`")}
-]')"
-: > "$LOG"
-GH_FIXTURE_ISSUES="$legacy_issues" bash "$CMD" --run-url example/legacy-red --repo o/r --per-test \
-  --results 'linux-offline=failure' --pr-number 7 --head-sha "$HEAD_SHA" >"$TMP/legacy-red"
-check "a recurrence updates its legacy source issue without touching the other" \
-  "grep -q 'issue edit 42' '$LOG' && ! grep -Eq 'issue (edit|comment) 43|issue create' '$LOG'"
-
-: > "$LOG"
-GH_FIXTURE_ISSUES="$(jq '.[0].body += "\nSeen on: https://github.com/o/r/pull/7"' <<< "$legacy_issues")" \
-  GH_FIXTURE_GREEN_COUNT=3 bash "$CMD" --run-url example/legacy-green --repo o/r --per-test \
-  --results 'linux-offline=success' --pr-number 7 --head-sha "$HEAD_SHA" >"$TMP/legacy-green"
-check "a green drains both legacy issues when both already list its PR" \
-  "grep -q 'issue close 42' '$LOG' && grep -q 'issue close 43' '$LOG'"
-
-: > "$LOG"
-rc=0
-GH_FIXTURE_ISSUES="$(jq '.[1:] | .[0].labels = [{name: "ci-red"}, {name: "fixer-done"}]' <<< "$legacy_issues")" \
-  GH_FAIL_CLOSE=42 GH_BODY_FILE="$TMP/successor" \
-  bash "$CMD" --run-url example/supersede --repo o/r --per-test \
-  --results 'linux-offline=failure' --pr-number 8 --head-sha "$SHA_B" >"$TMP/supersede" 2>&1 || rc=$?
-check "a failure on B creates a clean successor for A's handled issue" \
-  "test '$rc' = 1 && grep -q '^PR: .*pull/8$' '$TMP/successor' &&
-   grep -q '^Head SHA: .*$SHA_B' '$TMP/successor' &&
-   grep -q '^Seen on: .*pull/7$' '$TMP/successor' &&
-   grep -q 'issue create.*--label ci-red' <(tr '\n' ' ' < '$LOG') &&
-   ! grep -Eq 'issue edit 42|--label fixer-done' '$LOG'"
-
-: > "$LOG"
-GH_FIXTURE_ISSUES="$(jq --rawfile body "$TMP/successor" '.[1:] +
-  [{number: 99, title: "ci-red: linux-offline", body: $body}]' <<< "$legacy_issues")" \
-  bash "$CMD" --run-url example/supersede-retry --repo o/r --per-test \
-  --results 'linux-offline=failure' --pr-number 8 --head-sha "$SHA_B" >"$TMP/supersede-retry"
-check "a recurrence retries closing the predecessor without creating another successor" \
-  "grep -q 'issue edit 99' '$LOG' && grep -q 'issue close 42' '$LOG' && ! grep -q 'issue create' '$LOG'"
-
-: > "$LOG"
-GH_FIXTURE_ISSUE=42 GH_FIXTURE_GREEN_COUNT=3 \
-  GH_FIXTURE_BODY=$'PR: https://github.com/o/r/pull/7\nSeen on: https://github.com/o/r/pull/8' \
-  bash "$CMD" --run-url example/12c --repo o/r --per-test \
-  --results 'linux-offline=success' --pr-number 10 --head-sha "$HEAD_SHA" >"$TMP/unrelated"
-check "a green on an unrelated PR neither counts nor closes" \
-  "! grep -q 'issue comment 42' '$LOG' && ! grep -q 'issue close' '$LOG'"
-
-: > "$LOG"
-GH_FIXTURE_ISSUE=42 \
-  GH_FIXTURE_BODY=$'PR: https://github.com/o/r/pull/7\nSeen on: https://github.com/o/r/pull/8' \
-  bash "$CMD" --run-url example/12d --repo o/r --per-test \
-  --results 'linux-offline=success' --pr-number 8 --head-sha "$HEAD_SHA" >"$TMP/listed"
-check "a green on any listed PR counts" "grep -q 'issue comment 42' '$LOG'"
+GH_FIXTURE_ISSUE=42 bash "$CMD" --run-url example/12 --repo o/r --per-test \
+  --results 'linux-offline=failure' --pr-number 8 --head-sha "$SHA_B" >"$TMP/other"
+check "another change's failure joins the open issue and names itself" \
+  "grep -q 'issue comment 42' '$LOG' && grep -q '^Seen on: .*pull/8$' '$LOG' && ! grep -q 'issue create' '$LOG'"
+check "joining never changes the fixer source or closes the issue" \
+  "! grep -Eq 'issue (edit|close)' '$LOG'"
 
 : > "$LOG"
 GH_FIXTURE_ISSUE=42 GH_FIXTURE_BODY='Source: scheduled run (no pull request)' \
   bash "$CMD" --run-url example/12e --repo o/r --per-test \
   --results 'linux-offline=failure' --pr-number 8 --head-sha "$HEAD_SHA" >"$TMP/sched"
-check "a PR failure never joins a scheduled-source issue" \
-  "grep -q 'issue create' '$LOG' && ! grep -q 'issue edit 42' '$LOG'"
+check "a queue failure joins an issue a scheduled run opened" \
+  "grep -q 'issue comment 42' '$LOG' && ! grep -q 'issue create' '$LOG'"
+
+# Two trackers for one test, left from the old per-PR matching.
+twins="$(jq -n '[43, 42 | {number: ., title: "ci-red: linux-offline", body: ""}]')"
+: > "$LOG"
+GH_FIXTURE_ISSUES="$twins" bash "$CMD" --run-url example/twin-red --repo o/r --per-test \
+  --results 'linux-offline=failure' --pr-number 7 --head-sha "$HEAD_SHA" >"$TMP/twin"
+check "a failure resets every open issue of the test" \
+  "grep -q 'issue comment 42' '$LOG' && grep -q 'issue comment 43' '$LOG' && ! grep -q 'issue create' '$LOG'"
+: > "$LOG"
+GH_FIXTURE_ISSUES="$twins" GH_FIXTURE_GREEN_COUNT=3 bash "$CMD" --run-url example/twin-green --repo o/r \
+  --per-test --results 'linux-offline=success' --pr-number 9 --head-sha "$HEAD_SHA" >"$TMP/twin"
+check "three passes close every open issue of the test without touching its source" \
+  "grep -q 'issue close 42' '$LOG' && grep -q 'issue close 43' '$LOG' && ! grep -q 'issue edit' '$LOG'"
+
+# Per-suite results.
+SUITES="$TMP/suites"
+suites() { # suites <line>... : one result file, tab separated
+  rm -rf "$SUITES"; mkdir -p "$SUITES/suite-results-linux-1"
+  printf '%s\n' "$@" | tr '|' '\t' > "$SUITES/suite-results-linux-1/suite-results.tsv"
+}
+report() { # report <group results> [extra arguments...]
+  local results="$1"; shift
+  : > "$LOG"
+  bash "$CMD" --run-url example/s --repo o/r --per-test --results "$results" \
+    --suite-results "$SUITES" "${@:---no-pr}" >"$TMP/suite-out" 2>&1
+}
+created() { grep -c 'issue create' "$LOG"; }
+
+suites 'test-a.sh|linux|failure' 'test-b.sh|linux|failure' 'test-c.sh|linux|success'
+report 'linux-offline=failure doc-safety=success' --pr-number 7 --head-sha "$HEAD_SHA"
+check "one call with two failing tests opens two named issues and no lane issue" \
+  "test \"\$(created)\" = 2 && grep -q 'title ci-red: test-a.sh (linux) ' '$LOG' && grep -q 'title ci-red: test-b.sh (linux) ' '$LOG'"
+check "a named issue carries the fixer source" "grep -q '^PR: .*pull/7$' '$LOG' && grep -q '^Head SHA: .$HEAD_SHA.$' '$LOG'"
+check "the open issues are read once per run" "test \"\$(grep -c 'labels=ci-red' '$LOG')\" = 1"
+
+suites 'test-a.sh|linux|failure' 'test-a.sh|windows|failure'
+report 'linux-offline=failure windows-offline=failure'
+check "the same test on two platforms gets two issues" \
+  "test \"\$(created)\" = 2 && grep -q 'test-a.sh (linux)' '$LOG' && grep -q 'test-a.sh (windows)' '$LOG'"
+
+export GH_FIXTURE_ISSUE=42 GH_FIXTURE_JOB='test-a.sh (linux)' GH_FIXTURE_GREEN_COUNT=3
+suites 'test-a.sh|linux|success' 'test-b.sh|linux|failure'
+report 'linux-offline=failure'
+check "scheduled_pass_counts: a test's own pass closes its issue while another test fails" \
+  "grep -q 'issue close 42' '$LOG' && test \"\$(created)\" = 1"
+suites 'test-b.sh|linux|success'
+report 'linux-offline=success'
+check "a pass of a different test neither counts nor closes" "! grep -Eq 'issue (comment|close)' '$LOG'"
+suites 'test-b.sh|linux|failure' 'test-c.sh|linux|success'
+report 'linux-offline=failure'
+check "absent_suite_is_not_a_pass" "! grep -Eq 'issue (comment|close) 42' '$LOG'"
+suites 'test-a.sh|windows|success'
+report 'linux-offline=success windows-offline=success'
+check "a pass on the other platform does not count" "! grep -Eq 'issue (comment|close)' '$LOG'"
+suites 'test-a.sh|linux|cancelled'
+report 'linux-offline=cancelled'
+check "a cut-off test is neither a failure nor a pass" "! grep -Eq 'issue (create|comment|close)' '$LOG'"
+suites 'test-a.sh|linux|success' 'test-a.sh|linux|failure'
+report 'linux-offline=failure'
+check "a test that both passed and failed in one run counts as failed" \
+  "grep -q 'CI red: .test-a.sh' '$LOG' && ! grep -q 'issue close' '$LOG'"
+export GH_FIXTURE_JOB=linux-offline
+report 'linux-offline=failure'
+check "an open lane issue is told the lane has not recovered" "grep -q 'issue comment 42.*CI red: .linux-offline. failed again' '$LOG'"
+unset GH_FIXTURE_ISSUE GH_FIXTURE_JOB GH_FIXTURE_GREEN_COUNT
+
+rm -rf "$SUITES"
+report 'linux-offline=failure'
+check "falls_back_to_group: missing file" "test \"\$(created)\" = 1 && grep -q 'title ci-red: linux-offline ' '$LOG'"
+suites 'test-c.sh|linux|success' 'half a line' 'test-d.sh|linux|exploded'
+report 'linux-offline=failure'
+check "falls_back_to_group: no test named as failed" "test \"\$(created)\" = 1 && grep -q 'title ci-red: linux-offline ' '$LOG'"
+
+suites 'test-$(id)`x`@owner <b>=1.sh|linux|failure'
+report 'linux-offline=failure'
+check "sanitizes_suite_name" "test \"\$(created)\" = 1 && grep -qF 'title ci-red: test-__id__x__owner__b__1.sh (linux) ' '$LOG'"
+
+many=(); for i in $(seq 1 30); do many+=("test-m$i.sh|linux|failure"); done
+suites "${many[@]}" 'test-w.sh|windows|failure'
+report 'linux-offline=timed_out windows-offline=failure'
+check "caps_issue_count: over ten new failures share one issue that lists them" \
+  "test \"\$(created)\" = 2 && grep -q 'title ci-red: linux-offline ' '$LOG' && test \"\$(grep -c '^- .test-m' '$LOG')\" = 30"
+check "the cap on one platform leaves the other's test named" "grep -q 'title ci-red: test-w.sh (windows) ' '$LOG'"
+suites "${many[@]:0:11}"
+GH_FIXTURE_ISSUE=42 GH_FIXTURE_JOB='test-m1.sh (linux)' report 'linux-offline=failure'
+check "tests that already have an issue do not count toward the cap" \
+  "grep -q 'issue comment 42' '$LOG' && test \"\$(created)\" = 10 && ! grep -q 'title ci-red: linux-offline ' '$LOG'"
 
 : > "$LOG"
 GH_FIXTURE_ISSUE=42 CI_RED_CAP=1 bash "$CMD" --run-url example/13 --repo o/r --per-test \
@@ -263,52 +278,6 @@ GH_FIXTURE_JOB='ghost-run-sweep' GH_FIXTURE_ISSUE=42 \
   bash "$CMD" --run-url example/17 --repo o/r \
   --per-test --no-pr --results 'ghost-run-sweep=success' >"$TMP/nopr-green" 2>&1 || rc=$?
 check "--no-pr clean sweep records a green run on the existing scheduled issue" \
-  "test '$rc' = 0 && grep -q 'issue comment 42' '$LOG'"
-
-: > "$LOG"
-rc=0
-GH_FIXTURE_JOB='ghost-run-sweep' GH_FIXTURE_ISSUE=42 GH_FIXTURE_GREEN_COUNT=3 \
-  bash "$CMD" --run-url example/17b --repo o/r \
-  --per-test --no-pr --results 'ghost-run-sweep=success' >"$TMP/nopr-pr-safe" 2>&1 || rc=$?
-check "--no-pr green run ignores a same-title PR-sourced issue" \
-  "test '$rc' = 0 && ! grep -q 'issue comment 42' '$LOG' && ! grep -q 'issue close 42' '$LOG'"
-
-: > "$LOG"
-rc=0
-GH_FIXTURE_JOB='ghost-run-sweep' GH_FIXTURE_ISSUE=42 \
-  bash "$CMD" --run-url example/17c --repo o/r \
-  --per-test --no-pr --results 'ghost-run-sweep=failure' >"$TMP/nopr-pr-new" 2>&1 || rc=$?
-check "--no-pr failure opens a new issue instead of updating a same-title PR issue" \
-  "test '$rc' = 0 && grep -q 'issue create' '$LOG' && ! grep -q 'issue comment 42' '$LOG'"
-
-: > "$LOG"
-rc=0
-mixed_issues="$(jq -n '[
-  {number: 42, title: "ci-red: ghost-run-sweep", body: "PR: https://github.com/o/r/pull/7"},
-  {number: 43, title: "ci-red: ghost-run-sweep", body: "Source: scheduled run (no pull request)"}
-]')"
-GH_FIXTURE_ISSUES="$mixed_issues" GH_FIXTURE_GREEN_COUNT=3 \
-  bash "$CMD" --run-url example/17d --repo o/r \
-  --per-test --no-pr --results 'ghost-run-sweep=success' >"$TMP/nopr-mixed-issues" 2>&1 || rc=$?
-check "--no-pr closes only the scheduled issue when a same-title PR issue exists" \
-  "test '$rc' = 0 && grep -q 'issue comment 43' '$LOG' && grep -q 'issue close 43' '$LOG' && ! grep -q 'issue comment 42' '$LOG' && ! grep -q 'issue close 42' '$LOG'"
-
-: > "$LOG"
-rc=0
-GH_FIXTURE_JOB='ghost-run-sweep' GH_FIXTURE_ISSUE=43 \
-  GH_FIXTURE_BODY=$'Source: scheduled run (no pull request)\r\nDetails' \
-  bash "$CMD" --run-url example/17e --repo o/r \
-  --per-test --no-pr --results 'ghost-run-sweep=success' >"$TMP/nopr-crlf" 2>&1 || rc=$?
-check "--no-pr matches scheduled-source line with CRLF line endings" \
-  "test '$rc' = 0 && grep -q 'issue comment 43' '$LOG'"
-
-: > "$LOG"
-rc=0
-GH_FIXTURE_ISSUE=42 \
-  GH_FIXTURE_BODY=$'PR: https://github.com/o/r/pull/7\r\nDetails' \
-  bash "$CMD" --run-url example/17f --repo o/r \
-  --per-test --results 'linux-offline=success' --pr-number 7 --head-sha "$HEAD_SHA" >"$TMP/pr-crlf" 2>&1 || rc=$?
-check "PR mode matches PR line with CRLF line endings" \
   "test '$rc' = 0 && grep -q 'issue comment 42' '$LOG'"
 
 : > "$LOG"

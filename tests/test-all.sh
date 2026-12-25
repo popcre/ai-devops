@@ -337,6 +337,21 @@ else
   fi
 fi
 
+# AI_SUITE_RESULTS_FILE (#3383): one line per suite, written as it ends, passes
+# included: name<TAB>platform<TAB>success|failure|cancelled. CI uploads it so a
+# failure is reported by test name. Taken out of the environment first: suites
+# that run this runner themselves must not add their fixtures to it.
+results_file="${AI_SUITE_RESULTS_FILE:-}"
+unset AI_SUITE_RESULTS_FILE
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) platform=windows ;; *) platform=linux ;; esac
+record_result() { # record_result <suite> <exit code>; a killed suite did not fail
+  local result=failure
+  [ -n "$results_file" ] || return 0
+  case "$2" in 0) result=success ;; 130|137|143) result=cancelled ;; esac
+  printf '%s\t%s\t%s\n' "$1" "$platform" "$result" >> "$results_file" ||
+    printf 'test-all.sh: could not record the result of %s\n' "$1" >&2
+}
+
 printf 'BASH SELECTION %s selected=%s of %s\n' "$reason" "${#tests[@]}" "${#all_tests[@]}"
 if [ "$list_only" = true ]; then
   printf '%s\n' "${tests[@]}"
@@ -362,7 +377,10 @@ for name in "${tests[@]}"; do
   # the CI progress reader immediately.
   printf '===== BASH %s%s (%s of %s) =====\n' "$section_tag" "$name" "$count" "${#tests[@]}" >&2
   started=$(date +%s)
-  bash "$SUITE_DIR/$name" || failures=$((failures + 1))
+  suite_rc=0
+  bash "$SUITE_DIR/$name" || suite_rc=$?
+  [ "$suite_rc" -eq 0 ] || failures=$((failures + 1))
+  record_result "$name" "$suite_rc"
   elapsed=$(( $(date +%s) - started ))
   timings+=("$(printf '%6d %s' "$elapsed" "$name")")
   printf -- '----- BASH %s took %ss -----\n' "$name" "$elapsed"

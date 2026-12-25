@@ -174,11 +174,19 @@ if ($runPowerShell) {
     }
   }
 }
+# Per-suite results (#3383), same file and format as tests/test-all.sh. Hidden
+# from the suites so a nested runner cannot add its fixtures.
+$resultsFile = $env:AI_SUITE_RESULTS_FILE
+Remove-Item Env:AI_SUITE_RESULTS_FILE -ErrorAction SilentlyContinue
+$platform = if ($IsWindows) { 'windows' } else { 'linux' }
 foreach ($test in $tests) {
   Write-Host "`n===== POWERSHELL $($test.Name) ====="
   $started = Get-Date
-  try { & $pwsh -NoProfile -File $test.FullName; if ($LASTEXITCODE -ne 0) { $failures++ } }
-  catch { Write-Error $_; $failures++ }
+  $result = 'success'
+  try { & $pwsh -NoProfile -File $test.FullName; if ($LASTEXITCODE -ne 0) { $result = 'failure' } }
+  catch { Write-Error $_; $result = 'failure' }
+  if ($result -ne 'success') { $failures++ }
+  if ($resultsFile) { Add-Content -LiteralPath $resultsFile -Value "$($test.Name)`t$platform`t$result" }
   $elapsed = [int]((Get-Date) - $started).TotalSeconds
   $timings.Add([pscustomobject]@{ Seconds = $elapsed; Suite = $test.Name })
   Write-Host "----- POWERSHELL $($test.Name) took ${elapsed}s -----"

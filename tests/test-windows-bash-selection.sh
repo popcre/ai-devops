@@ -215,6 +215,20 @@ check 'complete sectioning accepts an affected-suite filter' \
 check 'an unlisted suite joins the Windows sections instead of skipping them' \
   '[ "$(for section in 1 2; do run --windows-offline --exclude-reviewer-safety --shard "$section/2" --list; done | grep -Fxc test-000-future.sh)" = 1 ]'
 
+# Every suite's result is written by name as it ends (#3383).
+RESULT_SUITES="$TMP/result-suites"; mkdir -p "$RESULT_SUITES"
+printf 'exit 0\n' > "$RESULT_SUITES/test-passes.sh"
+printf 'exit 1\n' > "$RESULT_SUITES/test-breaks.sh"
+printf 'exit 143\n' > "$RESULT_SUITES/test-killed.sh"
+# A suite that runs a runner of its own would otherwise add its fixtures.
+printf '[ -z "${AI_SUITE_RESULTS_FILE:-}" ]\n' > "$RESULT_SUITES/test-nested.sh"
+AI_SUITE_RESULTS_FILE="$TMP/results.tsv" AI_TEST_SUITE_DIR="$RESULT_SUITES" AI_CI_SUITE_MANIFEST="$TMP/none.json" \
+  bash "$ROOT/tests/test-all.sh" > "$TMP/results.log" 2>&1; results_rc=$?
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) here=windows ;; *) here=linux ;; esac
+printf '%s\t'"$here"'\t%s\n' test-breaks.sh failure test-killed.sh cancelled test-nested.sh success test-passes.sh success > "$TMP/results.expected"
+check 'a run with one failure records every suite, its platform and its result' \
+  '[ "$results_rc" -ne 0 ] && cmp "$TMP/results.expected" "$TMP/results.tsv"' "$TMP/results.log"
+
 if command -v pwsh >/dev/null 2>&1; then
   # Copy only the existing entry points into an isolated miniature repository.
   # Its PowerShell discovery must never invoke this repository's real suites.
@@ -260,7 +274,11 @@ BASH
   printf '\nexit 9\n' >> "$ps_fixture/test-beta.ps1"
   # Replace the fixture's terminal status; the original earlier exit must not hide it.
   sed -i '/^exit 0$/d' "$ps_fixture/test-beta.ps1"
-  ps_run -Shard 1/3 > "$TMP/ps-complete-failed.log" 2>&1; ps_failure_rc=$?
+  ps_results="$TMP/ps-results.tsv"
+  if command -v cygpath >/dev/null 2>&1; then ps_results="$(cygpath -w "$ps_results")"; fi
+  AI_SUITE_RESULTS_FILE="$ps_results" ps_run -Shard 1/3 > "$TMP/ps-complete-failed.log" 2>&1; ps_failure_rc=$?
+  check 'the Windows runner records both languages in one result file' \
+    'tr -d "\r" < "$TMP/ps-results.tsv" > "$TMP/ps-results.txt" && grep -qx "test-alpha.ps1	$here	success" "$TMP/ps-results.txt" && grep -qx "test-beta.ps1	$here	failure" "$TMP/ps-results.txt" && grep -q "^test-.*\.sh	$here	" "$TMP/ps-results.txt"' "$TMP/ps-complete-failed.log"
   check 'complete PowerShell owner propagates an injected PowerShell failure' \
     '[ "$ps_failure_rc" -ne 0 ] && grep -q "powershell=2 failures=1" "$TMP/ps-complete-failed.log"'
   for owner in null 0 4 1.5 '"bad"'; do

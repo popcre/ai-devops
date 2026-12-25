@@ -168,12 +168,25 @@ jobs:
             bash -n "$file"
           done
       - name: Offline Bash suite section ${{ matrix.shard }} of 4
+        env:
+          AI_SUITE_RESULTS_FILE: ${{ runner.temp }}/suite-results.tsv
         run: |
+          rm -f "$AI_SUITE_RESULTS_FILE"
           if [ -n "${SELECTION_BASE:-}" ]; then
             bash tests/test-all.sh --changed-since "$SELECTION_BASE" --balanced --shard '${{ matrix.shard }}/4'
           else
             bash tests/test-all.sh --balanced --shard '${{ matrix.shard }}/4'
           fi
+      - name: Keep each suite's result
+        # Failed and timed-out sections too: the reporter names tests from it.
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: suite-results-linux-${{ matrix.shard }}
+          path: ${{ runner.temp }}/suite-results.tsv
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   # The required check keeps its name. It passes only when every section passed
   # and the four sections reconstitute the whole suite exactly once; a failed,
@@ -462,8 +475,20 @@ jobs:
           }
       - name: Complete offline Windows and Bash suites
         shell: pwsh
+        env:
+          AI_SUITE_RESULTS_FILE: ${{ runner.temp }}/suite-results.tsv
         run: |
           .\tests\test-all.ps1 -Shard '${{ matrix.section }}/16'
+      - name: Keep each suite's result
+        # Failed and timed-out sections too: the reporter names tests from it.
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: suite-results-windows-${{ matrix.section }}
+          path: ${{ runner.temp }}/suite-results.tsv
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 7
 
   # One stable aggregate result for the whole Windows offline lane, whatever
   # shape that lane took for this event. The name is deliberately unchanged so
@@ -477,8 +502,6 @@ jobs:
       !cancelled() && github.event_name != 'merge_group'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    outputs:
-      section_result: ${{ needs.windows-offline-section.result }}
     steps:
       - name: Aggregate the Windows offline lane
         env:
@@ -595,20 +618,18 @@ jobs:
             --results "$needs_summary" \
             --tracker 988
 
-  # One ci-red issue per failing test on merge-group and PR runs (step 1.4).
-  # Advisory: blocks nothing. Capacity failures produce none. Auto-closes
-  # after three later green runs of the same test. Fork PRs still show the
-  # advisory check results without starting a write job.
+  # One ci-red issue per failing test (step 1.4, #3383), from merge-queue, main
+  # and scheduled runs only. A failure on an open pull request stays on that
+  # pull request. Advisory: blocks nothing. Capacity failures produce none.
+  # Three later passes in a row of the same test close its issue.
   report-ci-red:
-    needs: [fast-classifier, doc-safety, linux-offline, windows-offline, merge-group-evidence]
+    needs: [fast-classifier, doc-safety, linux-offline, windows-offline-complete, merge-group-evidence]
     if: >-
       always() && !cancelled() &&
-      (github.event_name == 'merge_group' ||
-       (github.event_name == 'pull_request' &&
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        github.actor != 'dependabot[bot]'))
+      (github.event_name == 'merge_group' || github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 5
     # Issue lookup and creation must serialize across PRs and merge groups.
     concurrency:
       group: verify-ci-red-${{ vars.LANE_EPOCH || '0' }}
@@ -637,13 +658,20 @@ jobs:
           bash tools/ci/report-scheduled-failure.sh \
             --run-url "$RUN_URL" --repo "$GITHUB_REPOSITORY" \
             --per-test --no-pr --results "$results"
+      - name: Collect every suite's result
+        # No files means the lane is reported by its own name.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: suite-results-*
+          path: ${{ runner.temp }}/suite-results
       - name: Open or close ci-red issues per failing test
         if: ${{ !cancelled() }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SUITE_RESULTS: ${{ runner.temp }}/suite-results
           MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
         run: |
           needs_summary=""
@@ -651,21 +679,23 @@ jobs:
             "fast-classifier=${{ needs.fast-classifier.result }}" \
             "doc-safety=${{ needs.doc-safety.result }}" \
             "linux-offline=${{ needs.linux-offline.outputs.outcome || needs.linux-offline.result }}" \
-            "windows-offline=${{ needs.windows-offline.outputs.section_result || needs.windows-offline.result }}"; do
+            "windows-offline=${{ needs.windows-offline-complete.result }}"; do
             needs_summary="$needs_summary$pair "
           done
+          source=(--no-pr)
           if [ "$GITHUB_EVENT_NAME" = "merge_group" ]; then
             # head_ref is gh-readonly-queue/<base>/pr-<N>-<sha>
             PR_NUMBER="$(printf '%s' "$MERGE_GROUP_REF" | sed -n 's|.*/pr-\([0-9][0-9]*\)-.*|\1|p')"
             if [ -n "$PR_NUMBER" ]; then
               HEAD_SHA="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha' 2>/dev/null || true)"
             fi
+            source=(--pr-number "$PR_NUMBER" --head-sha "${HEAD_SHA:-}")
           fi
           bash tools/ci/report-scheduled-failure.sh \
             --run-url "$RUN_URL" \
             --repo "$GITHUB_REPOSITORY" \
             --results "$needs_summary" \
             --per-test \
+            --suite-results "$SUITE_RESULTS" \
             --event "$GITHUB_EVENT_NAME" \
-            --pr-number "$PR_NUMBER" \
-            --head-sha "$HEAD_SHA"
+            "${source[@]}"
