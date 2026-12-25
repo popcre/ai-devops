@@ -224,7 +224,7 @@ def main():
         print(json.dumps(report.to_dict(summary_only=args.summary), ensure_ascii=False, indent=2))
         return
     if args.action == "record":
-        payload = json.load(sys.stdin, object_pairs_hook=catalog.unique)
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8"), object_pairs_hook=catalog.unique)
         result = recover.record(root, scope=args.scope, kind=args.kind, title=args.title,
                                 into=args.into, create_new=args.new, supersedes=args.supersedes,
                                 payload=payload, retire_old_file=args.retire_old_file,
@@ -251,7 +251,7 @@ def main():
             revision = capture.official_revision(root)
             result = capture.resume(root, args.task, args.scope, revision)
         else:
-            payload = json.load(sys.stdin, object_pairs_hook=catalog.unique)
+            payload = json.loads(sys.stdin.buffer.read().decode("utf-8"), object_pairs_hook=catalog.unique)
             closing = payload.get("disposition") in ("transferred", "withdrawn")
             if closing != (args.action == "reconcile"):
                 raise ValueError("wrong recovery action")
