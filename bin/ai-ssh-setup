@@ -7,6 +7,9 @@
 #      ssh_config) as ~/.ssh/ai-devops.conf and puts "Include ai-devops.conf"
 #      FIRST in ~/.ssh/config, keeping everything else in that file.
 #
+# In Git Bash on Windows it also makes both config files private, so Windows
+# OpenSSH accepts them, and leaves a config that differs only by CRLF alone.
+#
 # Idempotent. Secret values travel only through pipes and mode-600 files; they
 # are never printed, logged, or passed as command arguments. When op is missing
 # or cannot read the item, the key step is skipped and an existing key is left
@@ -21,7 +24,7 @@ DRY_RUN=0
 case "${1:-}" in
   --dry-run) DRY_RUN=1 ;;
   "") ;;
-  -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
   *) printf 'usage: ai-ssh-setup [--dry-run]\n' >&2; exit 2 ;;
 esac
 
@@ -33,6 +36,7 @@ PUB_REF="${AI_SSH_SETUP_PUBLIC_REF:-op://vibe_coding/916-alien SSH key/public ke
 CONF_NAME="ai-devops.conf"
 INCLUDE_LINE="Include $CONF_NAME"
 STAMP="$(date +%Y%m%d%H%M%S)"
+WINDOWS=0; command -v cygpath >/dev/null 2>&1 && WINDOWS=1
 status=0
 
 ok()   { printf '  ok %s\n' "$1"; }
@@ -151,7 +155,12 @@ install_config() {
   else
     want="$INCLUDE_LINE"
   fi
-  if [ -f "$main" ] && [ "$(cat "$main")" = "$want" ]; then
+  local have=""
+  if [ -f "$main" ]; then
+    # On Windows a CRLF file with the same lines is already correct.
+    if [ "$WINDOWS" -eq 1 ]; then have="$(tr -d '\r' <"$main")"; else have="$(cat "$main")"; fi
+  fi
+  if [ -f "$main" ] && [ "$have" = "$want" ]; then
     ok "~/.ssh/config already Includes ai-devops.conf first"
     return 0
   fi
@@ -164,6 +173,27 @@ install_config() {
   ok "Placed '$INCLUDE_LINE' first in ~/.ssh/config"
 }
 
+# Files written here inherit the .ssh folder's Windows permissions, which chmod
+# cannot change. Windows OpenSSH refuses every alias when another account has
+# access, so apply the same private ACL that the PowerShell setup route uses.
+protect_windows_config() {
+  [ "$WINDOWS" -eq 1 ] && [ "$DRY_RUN" -eq 0 ] || return 0
+  local sys32; sys32="$(cygpath -u -S)"
+  # shellcheck disable=SC2016
+  AI_SSH_ACL_HELPER="$(cygpath -w "$ROOT/bin/windows-private-file.ps1")" \
+  AI_SSH_ACL_DIR="$(cygpath -w "$SSH_DIR")" PATH="$PATH:$sys32" \
+    env -u PSModulePath "$sys32/WindowsPowerShell/v1.0/powershell.exe" \
+      -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command '
+        $ErrorActionPreference = "Stop"
+        . $env:AI_SSH_ACL_HELPER
+        foreach ($name in "config", "ai-devops.conf") {
+          $path = Join-Path $env:AI_SSH_ACL_DIR $name
+          if (Test-Path -LiteralPath $path) { Protect-AiDevOpsPrivatePath -Path $path }
+        }' </dev/null ||
+    { warn "Could not make the SSH config files private - Windows ssh.exe may refuse them."; return 1; }
+}
+
 restore_key || status=1
 install_config || status=1
+protect_windows_config || status=1
 exit "$status"
