@@ -14,6 +14,7 @@ import ctypes
 import json
 import math
 import os
+import re
 import shutil
 import signal
 import selectors
@@ -800,6 +801,35 @@ def posix_main(
                 child.wait(timeout=1)
 
 
+def windows_command_line(command: list[str]) -> str:
+    """list2cmdline, plus quotes around anything Git Bash would rewrite.
+
+    A Cygwin/MSYS program started by a native one expands its own unquoted
+    arguments: *, ?, [], {}, ~, @file and '. list2cmdline quotes only spaces and
+    tabs, so `.[].name` crashed Git Bash (exit 139) and `RE*` became file names
+    (#3988). Plain words stay unquoted because cmd.exe switches require it.
+    """
+    parts = []
+    for arg in command:
+        part = subprocess.list2cmdline([arg])
+        if not part.startswith('"') and re.search(r"[^A-Za-z0-9_./:\\=,+-]", arg):
+            trailing = len(arg) - len(arg.rstrip("\\"))
+            part = '"' + part + "\\" * trailing + '"'
+        parts.append(part)
+    return " ".join(parts)
+
+
+def windows_exit_code(code: int) -> int:
+    """Never let a dead child read as success.
+
+    A Cygwin/MSYS child killed by signal N exits with N << 8, and the calling
+    Git Bash keeps only the low byte: 0 (#3988). Report 128 + N, as POSIX does.
+    """
+    if code > 255 and code & 0xFF == 0:
+        return 128 + (code >> 8) if code >> 8 <= 64 else 1
+    return code
+
+
 def windows_main(
     command: list[str], stop_file: str | None = None, timeout_seconds: float | None = None, credit_monitor=None
 ) -> int:
@@ -858,7 +888,7 @@ def windows_main(
         die(f"SetInformationJobObject failed ({ctypes.get_last_error()})")
 
     child = subprocess.Popen(
-        command,
+        windows_command_line(command),
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | 0x00000004,  # CREATE_SUSPENDED
     )
     if not kernel32.AssignProcessToJobObject(job, wintypes.HANDLE(child._handle)):
@@ -915,7 +945,7 @@ def windows_main(
                     print("credit refusal receipt could not be preserved; owned provider tree stopped", file=sys.stderr)
                     return 1
                 return 92 if credit_monitor and credit_monitor.hit else 124
-            return 128 + stopped_by if stopped_by else direct_rc
+            return 128 + stopped_by if stopped_by else windows_exit_code(direct_rc)
         time.sleep(0.1)
 
 

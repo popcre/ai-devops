@@ -21,6 +21,7 @@ case "${FAKE_MODE:-ok}" in
   secondary) echo 'HTTP 403: You have exceeded a secondary rate limit. Please wait a few minutes before you try again.' >&2; echo 'Retry-After: 900' >&2; echo "end $(date +%s%N)" >> "$FAKE_LOG"; exit 1 ;;
   secondary-short) echo 'gh: HTTP 429: Too Many Requests (retry-after: 60)' >&2; exit 1 ;;
   secondary-mixed) echo 'HTTP 429: secondary rate limit; API rate limit exceeded for user ID 55610577; Retry-After: 60' >&2; exit 1 ;;
+  segv) kill -SEGV $$ ;;
   notfound) echo 'HTTP 404: Not Found' >&2; exit 1 ;;
   spaced-failure) if [ "$1 $2" = 'api rate_limit' ] || [ "$1 $2" = 'api --include' ]; then
     printf 'core\t4000\t5000\t%s\ngraphql\t4000\t5000\t%s\n' $(( $(date +%s) + 3000 )) $(( $(date +%s) + 3000 ));
@@ -127,11 +128,20 @@ AI_GH_DEADLINE_SECONDS=0 "$GH" api x >/dev/null 2>&1; rc=$?
 check 'a zero deadline is refused before any call' "[ $rc -eq 2 ]"
 : > "$FAKE_LOG"
 s=$SECONDS; AI_GH_DEADLINE_SECONDS=2 FAKE_SLEEP=30 "$GH" api slow-deadline > "$TMP/dl-out" 2> "$TMP/dl-err"; rc=$?; took=$(( SECONDS - s ))
-check 'a call past its deadline exits 124 quickly with a deferred message' "[ $rc -eq 124 ] && [ $took -lt 10 ] && grep -q 'deferred' '$TMP/dl-err'"
+check 'timed_call_still_times_out: a call past its deadline exits 124 quickly with a deferred message' "[ $rc -eq 124 ] && [ $took -lt 10 ] && grep -q 'deferred' '$TMP/dl-err'"
 check 'a deadlined call leaves no lock behind' "[ ! -d '$TMP/state/lock.d' ]"
 AI_GH_MIN_SPACING_SECONDS=6 "$GH" api first >/dev/null 2>&1
 AI_GH_MIN_SPACING_SECONDS=6 AI_GH_DEADLINE_SECONDS=3 "$GH" api second > "$TMP/dl-out" 2>/dev/null; rc=$?
 check 'request spacing does not count against the deadline' "[ $rc -eq 0 ] && grep -q 'out:api second' '$TMP/dl-out'"
+# A timed call that dies is named as a crash with its own non-zero code (#3988).
+FAKE_MODE=segv AI_GH_CALL_TIMEOUT_SECONDS=60 "$GH" api dies --jq SECRETFILTER > "$TMP/dl-out" 2> "$TMP/dl-err"; rc=$?
+check 'timed_call_crash_is_reported: a dead timed call exits non-zero and says its output is no answer' \
+  "[ $rc -gt 124 ] && [ ! -s '$TMP/dl-out' ] && grep -q 'timed call crashed (exit $rc): gh api dies' '$TMP/dl-err' && ! grep '^ai-gh:' '$TMP/dl-err' | grep -q SECRETFILTER"
+# Git Bash rewrote or crashed on unquoted arguments from the supervisor (#3988).
+for arg in '.[]|[.id,.name]|@tsv' '.[]|([.labels[].name]|join(","))' '{a,b}' '~' "it's" '[x]\'; do
+  AI_GH_CALL_TIMEOUT_SECONDS=60 "$GH" api args "$arg" > "$TMP/dl-out" 2>/dev/null; rc=$?
+  check "timed_call_keeps_arguments: $(printf '%q' "$arg")" "[ $rc -eq 0 ] && [ \"\$(cat '$TMP/dl-out')\" = $(printf '%q' "out:api args $arg") ]"
+done
 # Warm the identity cache and quota context in $TMP/dl-state so the caller
 # deadline measures the quota probe itself rather than cold Git Bash identity
 # setup, then clear cached quota rows so the timed call must probe rate_limit.

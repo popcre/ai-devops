@@ -114,6 +114,7 @@
         "test-ai-pr-poll-guard-hook.sh"
       ],
       "bin/ai-process-supervisor*": [
+        "test-ai-gh.sh",
         "test-reviewer-credit-stream.sh",
         "test-mcp-launch-lock.sh",
         "test-mcp-session-guard.sh",
