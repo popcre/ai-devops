@@ -563,10 +563,11 @@ class State:
         print(f"REDISPATCHED: PR #{pr['number']} -> finding #{data['issue']}")
 
     def retire_moved(self):
-        """Retire every open fix whose source changed, whatever its target and
-        even when it already waits in the merge queue. Runs inside verify.yml
-        (#3384), so it needs no workflow run of its own. It never re-dispatches
-        or queues anything: those need the per-target lock of review-fixer.yml."""
+        """Retire every fix whose still open source changed, even when the fix
+        already waits in a merge queue. Runs inside verify.yml (#3384), so it
+        needs no workflow run of its own. It never re-dispatches or queues
+        anything, and leaves merged sources alone: those need the per-target
+        lock of review-fixer.yml."""
         self.retire(None, moved_only=True)
 
     def retire(self, target, moved_only=False):
@@ -646,13 +647,12 @@ class State:
                                   f"Automatic fix retired: finding #{data['issue']} is closed. The branch is kept for recovery.")
                 print(f"RETIRED: PR #{pr['number']} (finding closed)")
                 return
+            # A merged source cannot change any more, and only its finding can be
+            # restarted: the locked sweep alone handles it (#4076).
+            if moved_only and actual.get("fix_forward") is True:
+                return
             reason = self.current(data)
             if reason:
-                # Without the lock the sweep may have retired this fix and
-                # restarted its finding meanwhile; deferring again would park it.
-                if moved_only and api(f"{self.prefix}/pulls/{pr['number']}").get("state") != "open":
-                    print(f"SKIPPED: PR #{pr['number']} was already retired")
-                    return
                 self.defer(data, reason)
                 self.close_fix_pr(pr, data["issue"],
                                   f"Stale automatic fix: {reason}. Finding https://github.com/{self.repo}/issues/{data['issue']} remains with @{data['owner']}.")

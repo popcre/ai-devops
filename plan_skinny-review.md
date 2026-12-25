@@ -68,8 +68,9 @@ the default branch.
 
 In this repository no pull request event starts the fixer (#3384). The
 `stale-fixes` job of `.github/workflows/verify.yml` checks every open fix PR on
-each pull request and merge queue run, and closes one whose source changed,
-also when it already waits in the merge queue. The two-hourly sweep is the
+each pull request and merge queue run, and closes one whose still open source
+changed, also when it already waits in a merge queue. Merged sources belong to
+the sweep. The two-hourly sweep is the
 backstop; when it retires a fix whose source has merged, it starts the
 fix-forward attempt in the same run. Other repositories keep their own triggers.
 
