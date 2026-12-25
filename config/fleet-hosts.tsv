@@ -1,13 +1,16 @@
 # Development hosts updated by bin/ai-fleet-sync (one line each, tab-separated).
-# name	os	ssh-target	ssh-key	local-hostnames	[checkout-drive]
+# name	os	ssh-target	ssh-key	local-hostnames	[checkout-drive or user@distro]
 #   ssh-target  what `ssh` connects to (an alias from the managed SSH config, or user@alias)
 #   ssh-key     "-" to use the alias's own key, or a key path passed with IdentitiesOnly
 #   local-hostnames  comma list of `hostname` values that mean "this is the machine running the sync"
 #   checkout-drive   Windows only, optional: drive letter of the installed checkout
 #                    <drive>:\repos\ai-devops (default C). edge-dev4 and 916 install on D:.
+#   user@distro      Linux only, optional: the machine is a WSL checkout inside the
+#                    Windows computer that ssh-target names
 # Order matters: on each platform the first reachable machine is installed and
 # health-checked alone, then the rest (#3983). Keep the least-used machine first
-# and the busiest last. hetz is the only Linux machine, so it is always first.
+# and the busiest last. On Linux the WSL
+# copy goes before hetz, which runs live services.
 # Networking-only hosts (edge-alien, edge-runn-envy, edge-runn-xps) never belong here;
 # bin/ai-fleet-sync refuses them even if added (AGENTS.md, Machine classes).
 # edge-dev3 was erased 2026-12-06 and replaced by edge-dev4: never add it back.
@@ -20,4 +23,5 @@ t16	windows	ahazan2@t16	-	albt16,t16	C
 4837	windows	4837	-	al8960ofc,4837
 edge-dev4	windows	edge-dev4	-	edge-dev4	D
 edge-dev	windows	edge-dev	-	edge-dev
+edge-dev4-wsl	linux	edge-dev4	-	edge-dev4	ai@Ubuntu-24.04
 hetz	linux	ai@hetz	~/.ssh/916-alien	hetz
