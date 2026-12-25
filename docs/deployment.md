@@ -887,6 +887,12 @@ edge-dev, edge-dev3, and hetz; verified, not theory):
   update under `script -qec '<run>' /dev/null` with the password line fed to
   the PTY so one tty ticket covers every later `$SUDO`.
 
+The fleet sync does not refresh the Windows canonical sync: its installed copy, launcher and scheduled task change only when setup-machine.ps1 runs on that host. Task Scheduler starts a task at below-normal priority unless -Priority is set, which made each small process 4 to 20 times slower on edge-dev, so the sync task sets -Priority 6; a one-time schtasks setup run is slowed the same way.
+
+Evidence: bin/setup-machine.ps1
+
+<!-- kb-decision {"id":"ai-devops.canonical-sync-install-canonical-sync-install-and-speed","kind":"rule","scope":"canonical-sync-install","authority":"application","date":"2026-12-25","status":"settled","source":"docs/deployment.md#update","terms":["canonical sync","setup-machine","scheduled task priority"],"bindings":[],"includes":["The fleet sync does not refresh the Windows canonical sync: its installed copy, launcher and scheduled task change only when setup-machine.ps1 runs on that host. Task Scheduler starts a task at below-normal priority unless -Priority is set, which made each small process 4 to 20 times slower on edge-dev, so the sync task sets -Priority 6; a one-time schtasks setup run is slowed the same way."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Rollback
 
 - **Whole release:** revert the bad change in a pull request, merge it, and run
