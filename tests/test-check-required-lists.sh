@@ -81,4 +81,13 @@ set -e
 [ "$CODE" -eq 1 ] || { echo "FAIL: expected drift exit 1, got $CODE" >&2; exit 1; }
 echo "$OUT" | grep -q 'ruleset "main merge queue" not found' || { echo "FAIL: missing ruleset not named: $OUT" >&2; exit 1; }
 
+echo "== the workflow reports failures and successes to the owned alarm (#3985)"
+WORKFLOW="$ROOT/.github/workflows/required-list-drift.yml"
+REPORT="$(sed -n '/^  report:/,$p' "$WORKFLOW")"
+for want in 'needs: compare' 'if: always()' 'issues: write' 'RESULT: ${{ needs.compare.result }}' \
+  'report-scheduled-failure.sh' '--per-test --no-pr --results "required-list-drift=$RESULT"'; do
+  grep -qF -- "$want" <<< "$REPORT" || { echo "FAIL: report job lacks: $want" >&2; exit 1; }
+done
+[ "$(grep -c 'issues: write' "$WORKFLOW")" -eq 1 ] || { echo "FAIL: issues: write belongs to the report job only" >&2; exit 1; }
+
 echo "PASS test-check-required-lists"

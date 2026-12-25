@@ -20,6 +20,11 @@ on:
 permissions:
   contents: read
 
+# Serialize the scheduled and dispatched runs that share one alert issue.
+concurrency:
+  group: required-list-drift-alert-${{ vars.LANE_EPOCH || '0' }}
+  cancel-in-progress: false
+
 jobs:
   compare:
     runs-on: ubuntu-24.04
@@ -32,3 +37,26 @@ jobs:
         run: |
           set -euo pipefail
           node tools/ci/check-required-lists.mjs | tee "$GITHUB_STEP_SUMMARY"
+
+  # Hears successes too: three clean runs close the issue a drift opened.
+  report:
+    needs: compare
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Open, update or close the owned drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.compare.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          bash tools/ci/report-scheduled-failure.sh \
+            --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL" \
+            --per-test --no-pr --results "required-list-drift=$RESULT"
