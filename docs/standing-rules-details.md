@@ -40,8 +40,20 @@ repository guide that owns the subject, where every session already looks.
    Fields: `number` (a number), `question`, `background`, `choices`,
    `recommendation`, `if_you_wait`, `chat` (this chat's title), `asked` (EST
    time), `status` (`open`).
-3. Write for someone who has forgotten the chat: plain words, the numbers and
-   costs that matter, no reference to "above" or "earlier". No secrets.
+3. Write for someone with ADHD who has forgotten the chat (owner ruling
+   2026-12-25): give everything Albert needs to decide and nothing he doesn't.
+   - `question`: state the exact decision explicitly in plain English, ending in
+     `?` (who acts, what changes, and where) — never a vague label.
+   - `background`: short, scannable bullets with only decision-changing facts
+     (exact items, codes, numbers, costs, deadlines, what changes vs. stays
+     untouched, and links to open). Self-contained (no "above" or "earlier"),
+     no secrets.
+   - Leave out all AI-process clutter: no dates, times, or timezones of when an
+     AI read or checked a document, database, or log; no total database sizes;
+     no log IDs; no AI reviewer notes; no internal workflow names; no unrelated
+     holds or issues; and no repetition of `choices` or `recommendation`.
+   - Keep `choices`, `recommendation`, and `if_you_wait` short and
+     non-repetitive.
 4. Albert answers in the chat, for example "Q12 yes". If the answer will still
    matter in two days (a rule, a meaning, a standing choice), first record it
    with his exact words in the guide that owns it: company rules in
