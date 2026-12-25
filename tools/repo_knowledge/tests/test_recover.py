@@ -462,6 +462,68 @@ class Recover(unittest.TestCase):
         self._git_add_docs()
         self.assertIn(anchored["id"], {row["id"] for row in catalog.load(self.root)})
 
+    def test_cli_stdin_is_utf8_under_a_legacy_code_page(self):
+        # Windows gives redirected stdin cp1252, which turns UTF-8 U+2192 / U+00E9 into mojibake.
+        # Forced here so both Windows and Ubuntu prove UTF-8 decoding and strict refusal.
+        repo_root = Path(__file__).resolve().parents[3]
+        script = repo_root / "bin" / "ai-kb"
+        phrase = "caf\u00e9 \u2192 verified"
+        with self._isolated_state("cp1252-state") as state:
+            env = {
+                **os.environ,
+                "PYTHONUTF8": "0",
+                "PYTHONIOENCODING": "cp1252",
+                "PYTHONPATH": str(repo_root) + os.pathsep + os.environ.get("PYTHONPATH", ""),
+                "HOME": str(state),
+                "LOCALAPPDATA": str(state),
+            }
+            record_cmd = [sys.executable, str(script), "record", "--repo", str(self.root),
+                          "--scope", "utf8-record", "--kind", "living", "--title", "UTF-8 record",
+                          "--into", "docs/guide.md#Knowledge"]
+            record_body = payload(subject=phrase, statement=phrase)
+            proc = subprocess.run(record_cmd, input=json.dumps(record_body, ensure_ascii=False).encode("utf-8"),
+                                  capture_output=True, cwd=self.root, env=env, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            result = json.loads(proc.stdout.decode("utf-8"))
+            self.assertTrue(result["written"])
+            guide_text = self.guide.read_text(encoding="utf-8")
+            self.assertIn(phrase, guide_text)
+            self.assertNotIn("\u00e2\u2020\u2019", guide_text)
+
+            before_guide = self.guide.read_bytes()
+            for bad_bytes in (b'{"subject":"\xff"}', b'{"subject":"caf\xe9"}'):
+                with self.subTest(cmd="record", bad_bytes=bad_bytes):
+                    bad = subprocess.run(record_cmd, input=bad_bytes, capture_output=True,
+                                         cwd=self.root, env=env, timeout=30)
+                    self.assertNotEqual(bad.returncode, 0)
+                    self.assertIn(b"utf-8", bad.stderr.lower())
+                    self.assertEqual(self.guide.read_bytes(), before_guide)
+
+            note_cmd = [sys.executable, str(script), "note", "--repo", str(self.root),
+                        "--task", "utf8-task", "--scope", "utf8-note", "--session", "utf8-session"]
+            note_body = dict(NOTE_FOR_TASK, provenance=phrase, consequence=phrase)
+            proc = subprocess.run(note_cmd, input=json.dumps(note_body, ensure_ascii=False).encode("utf-8"),
+                                  capture_output=True, cwd=self.root, env=env, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            saved = json.loads(proc.stdout.decode("utf-8"))
+            event_files = list(state.rglob(f"{saved['event']}.json"))
+            self.assertEqual(len(event_files), 1)
+            event = json.loads(event_files[0].read_text(encoding="utf-8"))["event"]
+            self.assertEqual(event["consequence"], phrase)
+            self.assertEqual(event["provenance"], phrase)
+
+            existing_events = sorted(str(p) for p in state.rglob("*.json"))
+            for action in ("note", "reconcile"):
+                cmd = [sys.executable, str(script), action, "--repo", str(self.root),
+                       "--task", "utf8-task", "--scope", "utf8-note", "--session", "utf8-session"]
+                for bad_bytes in (b'{"consequence":"\xff"}', b'{"consequence":"caf\xe9"}'):
+                    with self.subTest(cmd=action, bad_bytes=bad_bytes):
+                        bad = subprocess.run(cmd, input=bad_bytes, capture_output=True,
+                                             cwd=self.root, env=env, timeout=30)
+                        self.assertNotEqual(bad.returncode, 0)
+                        self.assertIn(b"utf-8", bad.stderr.lower())
+                        self.assertEqual(sorted(str(p) for p in state.rglob("*.json")), existing_events)
+
     def test_lifetime_never_loses_active_knowledge(self):
         temp = {"life": "temporary", "review_by": "2026-01-01",
                 "ends_with": "https://github.com/popcre/ai-devops/issues/42"}
