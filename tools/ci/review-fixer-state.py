@@ -115,10 +115,12 @@ def save_rulings(work, out):
         except subprocess.CalledProcessError as error:
             if "HTTP 404" not in (error.stderr or ""):
                 raise
-            # A dead link must not stop every other finding.
-            print(f"WARNING: {RULINGS} links to {repo} {path}, which does not exist", file=sys.stderr)
-            continue
-        Path(out, "rule-" + path.rsplit("/", 1)[1]).write_text(rule, encoding="utf-8")
+            # A dead or closed link must not stop every other finding, and the
+            # agent must know that a rule is missing.
+            print(f"WARNING: {RULINGS} links to {repo} {path}, which cannot be read", file=sys.stderr)
+            rule = ("This linked business rule could not be read. End with DECISION: RULING when a finding "
+                    "asks for something the ruling that links here may decide.")
+        Path(out, f"rule-{repo}-{path}".replace("/", "-")).write_bytes(rule.encode("utf-8"))
 
 
 def ruling_files(work, base, tree, rulings):
@@ -134,7 +136,7 @@ def ruling_files(work, base, tree, rulings):
             held[path] = "cites " + ", ".join(cited)
         elif path in text:
             held[path] = "named in " + RULINGS
-        elif RULING_WORDS.search(git_text(work, "diff", "--no-renames", "-U3", base, tree, "--", path)):
+        elif RULING_WORDS.search(git_text(work, "--literal-pathspecs", "diff", "--no-renames", "-U3", base, tree, "--", path)):
             held[path] = "an owner ruling is cited beside the changed lines"
     return held
 
