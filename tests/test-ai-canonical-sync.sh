@@ -90,9 +90,16 @@ check "time limit stops before the next checkout and says so" 'o="$(AI_CANONICAL
 # A merge past its limit is left to finish, never killed.
 g "$work/up" commit -q --allow-empty -m three; three="$(g "$work/up" rev-parse HEAD)"
 g "$work/slow/r" config --unset remote.origin.uploadpack
-printf '#!/bin/sh\nsleep 5\necho done > "%s/hook"\n' "$work" > "$work/slow/r/.git/hooks/post-merge"; chmod +x "$work/slow/r/.git/hooks/post-merge"
-o="$(AI_CANONICAL_SYNC_MERGE_SECONDS=1 bash "$sync" "$work/slow")"
-check "slow merge is reported, not killed" 'grep -q "merge still running after 1s" <<<"$o"; r1=$?; for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -f "$work/hook" ] && break; sleep 1; done; [ "$r1" = 0 ] && [ -f "$work/hook" ] && [ "$(g "$work/slow/r" rev-parse HEAD)" = "$three" ] && [ ! -e "$work/slow/r/.git/index.lock" ]'
+printf '#!/bin/sh\nsleep 7\necho done > "%s/hook"\n' "$work" > "$work/slow/r/.git/hooks/post-merge"; chmod +x "$work/slow/r/.git/hooks/post-merge"
+mkdir "$work/later"; git clone -q "$work/up" "$work/later/last"
+AI_CANONICAL_SYNC_MAX_SECONDS=3 AI_CANONICAL_SYNC_MERGE_SECONDS=3 bash "$sync" "$work/slow" "$work/later" > "$work/merge" & runner=$!
+for _ in {1..75}; do grep -q "merge still running after 3s" "$work/merge" && break; sleep 0.2; done
+o="$(bash "$sync" "$work/slow")"
+check "another start stays busy after the merge warning" 'grep -q "merge still running after 3s" "$work/merge" && grep -q "^BUSY " <<<"$o" && [ ! -f "$work/hook" ]'
+wait "$runner"; rc=$?
+check "slow merge finishes before unlock" '[ "$rc" = 1 ] && [ -f "$work/hook" ] && [ ! -e "$lk" ] && [ "$(g "$work/slow/r" rev-parse HEAD)" = "$three" ] && [ ! -e "$work/slow/r/.git/index.lock" ]'
+o="$(bash "$sync" "$work/slow" "$work/later")"
+check "next run starts at deferred root and wraps around" 'grep -q "time limit reached at last" "$work/merge" && [ "$(grep "^OK " <<<"$o" | cut -d" " -f2 | paste -sd, -)" = last,r ]'
 # Windows scheduled task (#2956): launcher must create ~/.cache before redirecting into it.
 ps="$here/../bin/setup-machine.ps1"
 check "windows launcher creates ~/.cache before the log is written" 'grep -q "mkdir -p ~/.cache && bash ~/.config/ai-devops/canonical-sync --log ~/.cache/ai-canonical-sync.log" "$ps"'

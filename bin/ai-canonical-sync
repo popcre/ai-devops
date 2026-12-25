@@ -39,7 +39,7 @@ tree() { # PID -> "pid ps-line" of it and everything under it
 mkdir -p "$(dirname "$lock")" || exit 1
 mine="$$ $(started $$) $(date +%s)"
 printf '%s\n' "$mine" > "$lock.$$" || exit 1
-trap 'rm -f "$lock.$$"; [ "$(cat "$lock" 2>/dev/null)" != "$mine" ] || rm -f "$lock"' EXIT
+trap 'wait; rm -f "$lock.$$"; [ "$(cat "$lock" 2>/dev/null)" != "$mine" ] || rm -f "$lock"' EXIT
 trap 'exit 143' TERM INT HUP
 # A hard link is created whole or not at all, on NTFS and Linux alike.
 if ! ln "$lock.$$" "$lock" 2>/dev/null; then
@@ -72,15 +72,32 @@ is_toolkit() {
 explicit=$#
 if (($#)); then roots=("$@"); elif [ -n "${AI_REPOS_ROOT:-}" ]; then roots=("$AI_REPOS_ROOT"); else roots=("$HOME/repos" /worksp /c/repos /d/repos); fi
 rc=0
+dirs=() names=()
+export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
 for root in "${roots[@]}"; do
 [ -d "$root" ] || { ((explicit)) && { echo "WARN no repos root $root"; rc=1; }; continue; }
-export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
 for d in "$root"/*/ "$root"/*/*/; do
   d="${d%/}"
   [ -L "$d" ] && continue                             # never follow a symlink out of the root
   [ -d "$d/.git" ] || continue                       # canonical only (worktrees have a .git file)
-  name="${d#"$root"/}"
-  ((SECONDS < max)) || { echo "WARN time limit reached at $name; it and the rest wait for the next run"; rc=1; break 2; }
+  dirs+=("$d")
+  names+=("${d#"$root"/}")
+done
+done
+# Resume at the first deferred checkout, wrapping once across all roots.
+count=${#dirs[@]}
+start=0
+if [ -f "$lock.next" ]; then
+  read -r start < "$lock.next"
+  [[ $start =~ ^[1-9][0-9]*$ ]] && ((start < count)) || start=0
+fi
+for ((i=0; i<count; i++)); do
+  index=$(((start + i) % count))
+  d=${dirs[index]} name=${names[index]}
+  if ((SECONDS >= max)); then
+    echo "$index" > "$lock.next"
+    echo "WARN time limit reached at $name; it and the rest wait for the next run"; rc=1; break
+  fi
   # The installed ai-devops toolkit moves only through its protected updater.
   is_toolkit "$d" && { echo "SKIP $name is the protected toolkit checkout"; continue; }
   head="$(git -C "$d" symbolic-ref -q --short HEAD 2>/dev/null)" || { echo "SKIP $name detached"; continue; }
@@ -96,7 +113,7 @@ for d in "$root"/*/ "$root"/*/*/; do
   if [ -z "$remote" ] || [ "$remote" != "$fetched" ]; then
     echo "WARN $name origin/$def did not update to the fetched head"; rc=1; continue; fi
   [ "$at" != "$remote" ] || { echo "OK $name ${at:0:8}"; continue; }
-  # Never kill a merge: past the limit, leave it to finish and move on.
+  # Continue past a slow merge, but wait for it before releasing the lock.
   git -C "$d" merge -q --ff-only --no-overwrite-ignore "refs/remotes/origin/$def" >/dev/null 2>&1 & m=$!
   until_s=$((SECONDS + merge_max))
   while kill -0 "$m" 2>/dev/null && ((SECONDS < until_s)); do sleep 0.2; done
@@ -104,6 +121,7 @@ for d in "$root"/*/ "$root"/*/*/; do
   elif wait "$m"; then echo "OK $name $(git -C "$d" rev-parse --short HEAD)"
   else echo "SKIP $name not a fast-forward"; fi
 done
-done
+((i < count)) || rm -f "$lock.next"
+wait
 echo "DONE $(now) in ${SECONDS}s, exit $rc"
 exit "$rc"
