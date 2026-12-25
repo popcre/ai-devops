@@ -5,6 +5,9 @@
 #   local-hostnames  comma list of `hostname` values that mean "this is the machine running the sync"
 #   checkout-drive   Windows only, optional: drive letter of the installed checkout
 #                    <drive>:\repos\ai-devops (default C). edge-dev4 and 916 install on D:.
+# Order matters: on each platform the first reachable machine is installed and
+# health-checked alone, then the rest (#3983). Keep the least-used machine first
+# and the busiest last. hetz is the only Linux machine, so it is always first.
 # Networking-only hosts (edge-alien, edge-runn-envy, edge-runn-xps) never belong here;
 # bin/ai-fleet-sync refuses them even if added (AGENTS.md, Machine classes).
 # edge-dev3 was erased 2026-12-06 and replaced by edge-dev4: never add it back.
@@ -12,9 +15,9 @@
 # setup or server failures there are expected and are not repaired.
 # hetz must be reached as the ai user with the 916-alien key: the plain `hetz`
 # alias logs in as the wrong user and is refused (2026-12-14).
-edge-dev	windows	edge-dev	-	edge-dev
-edge-dev4	windows	edge-dev4	-	edge-dev4	D
-hetz	linux	ai@hetz	~/.ssh/916-alien	hetz
-4837	windows	4837	-	al8960ofc,4837
-916	windows	916	-	916-alien,916	D
 t16	windows	ahazan2@t16	-	albt16,t16	C
+916	windows	916	-	916-alien,916	D
+4837	windows	4837	-	al8960ofc,4837
+edge-dev4	windows	edge-dev4	-	edge-dev4	D
+edge-dev	windows	edge-dev	-	edge-dev
+hetz	linux	ai@hetz	~/.ssh/916-alien	hetz

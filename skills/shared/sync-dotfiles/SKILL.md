@@ -140,10 +140,10 @@ skills,” run the full procedure below.
    installed checkout `/worksp/ai-devops`).
    **All hosts:** when Albert asks to update "everywhere", "all machines", or
    names more than one host, run `<repo>/bin/ai-fleet-sync` once from any
-   Windows dev machine (Git Bash). It pins one merged SHA (default
-   `origin/main`; `--target SHA` to choose), updates every development host in
-   `config/fleet-hosts.tsv` (edge-dev, edge-dev4, hetz, 4837, 916) in parallel by
-   its own OS route, and prints one line per host with the installed HEAD and
+   Windows dev machine (Git Bash). It picks the newest merged commit whose
+   tests passed (`--target SHA` to choose another tested one), updates one
+   machine per platform first, then the other hosts in `config/fleet-hosts.tsv`
+   by their own OS route, and prints one line per host with the installed HEAD and
    the live DeepSeek doctor result. Use `--dry-run` to see each host's checkout
    and HEAD first; `--hosts a,b` for a subset. Do not hand-build per-host SSH
    commands: the tool already handles the elevated-SSH junction failure (it

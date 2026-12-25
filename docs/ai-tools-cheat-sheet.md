@@ -167,12 +167,15 @@ ai-muse list | show <name> | transcript <name> | reconcile <name> | delete <name
 ## ai-fleet-sync (`bin/ai-fleet-sync`)
 
 ```text
-ai-fleet-sync [--target SHA] [--hosts a,b,...] [--dry-run] [--keep-days N] [--timeout MINUTES]
+ai-fleet-sync [--target SHA] [--allow-untested REASON] [--hosts a,b,...] [--dry-run] [--keep-days N] [--timeout MINUTES]
 ```
 
 Updates every development host in `config/fleet-hosts.tsv` to one merged SHA
-(default `origin/main`) in parallel and prints one line per host: `OK`, `WARN`
-(installed, DeepSeek doctor failed), `FAIL`, `BLOCK` (unreachable) or `PLAN`
+whose tests passed (default: the newest one on `main`; an untested `--target` is
+refused without `--allow-untested`). One machine per platform goes first and the
+rest follow only if it passes. Prints one line per host: `OK`, `WARN`
+(installed, DeepSeek doctor or memory sync failed), `FAIL`, `STOP` (unchanged,
+the first machine failed), `BLOCK` (unreachable or already newer) or `PLAN`
 (dry run). Exit 0 only when every host is `OK`. Host log:
 `~/.ai-devops-fleet-sync/<sha8>.log` on each host.
 

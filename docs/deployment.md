@@ -8,7 +8,9 @@ read-when: Installing or updating the toolkit on a machine
 # Deployment
 
 For this repo, "deployment" means **installing the toolkit onto a host** — there
-is no cloud release, container, or CI/CD. Canonical guide:
+is no cloud release or container. `bin/ai-fleet-sync` installs only a merged
+commit whose CI tests passed, one machine per platform first
+(see "Update every development host" below). Canonical guide:
 [`../AGENTS.md`](../AGENTS.md). First-time / disaster restore:
 [`restore-from-zero.md`](restore-from-zero.md).
 
@@ -262,8 +264,8 @@ cd /worksp/ai-devops
    not enforcement: anyone can bypass it the same way (for example
    `git -c core.hooksPath=<empty> pull`) or by removing the hook. The
    `hooks/post-merge` unprotected-advance recorder and the `ai-task-gates`
-   warning stay in place as the second layer. Rollback is a protected
-   install of the prior release; `uninstall.sh` removes the owned hook. The Windows installer
+   warning stay in place as the second layer. Rollback is a merged revert
+   installed as a newer commit ([Rollback](#rollback)); `uninstall.sh` removes the owned hook. The Windows installer
    runs the same script (and its own end-of-run requalify) on its real
    (non-dry-run) path.
 6. Runs the canonical `ai-install-skills` installer so client-specific and shared
@@ -763,10 +765,32 @@ Field notes from the 2026-10-06 edge-dev3 recovery (verified, not theory):
 Without that exact reviewed evidence, the updater stops before changing the
 installed checkout.
 
-**Update every development host at once.** `bin/ai-fleet-sync` (from any
-Windows dev machine, in Git Bash) runs the routes below on edge-dev, edge-dev4,
-hetz, 4837 and 916 in parallel for one pinned merged SHA and prints one line per
-host. On Windows it starts the installer as a one-time interactive scheduled
+**Update every development host.** `bin/ai-fleet-sync` (from any Windows dev
+machine, in Git Bash) runs the routes below on every machine in
+`config/fleet-hosts.tsv` for one tested, merged SHA and prints one line per host.
+
+- **Only a tested commit is installed (#3983).** Without `--target` it takes the
+  newest `main` commit whose tests passed, and prints its age, its proof and each
+  newer commit it skipped with the reason. Proof is either one scheduled or
+  manual full `verify` run that passed Linux and Windows, or a merge-queue run
+  that passed Linux plus a pull-request run of the identical file tree that
+  passed Windows. Job results decide, not a run's colour: a documentation-only
+  change skips the Windows tests, so it is not a target. A pull request runs only
+  the Windows suites its change can break; the weekly full run and the first
+  machine cover the rest. Unreadable results install nothing. Reading them can
+  take minutes, because GitHub calls on one machine share a line.
+- **An untested `--target` is refused.** In an emergency add
+  `--allow-untested "<reason>"`; the time, commit, machines and reason are
+  recorded in `~/.ai-devops-fleet-sync/untested-installs.log` on the machine that
+  ran the command.
+- **One machine per platform goes first:** the first reachable one in
+  `config/fleet-hosts.tsv` order. The others start only after it has the target
+  installed, `ai-devops root` names its checkout, `ai-gh` starts and `ai-codex`
+  prints help. If not, the others are reported `STOP` and left unchanged. Repair
+  forward as in [Rollback](#rollback).
+- A machine already newer than the target is reported `BLOCK` and left alone.
+
+On Windows it starts the installer as a one-time interactive scheduled
 task (`schtasks /IT /RL LIMITED`) in the signed-in desktop session, because an
 SSH logon runs elevated and cannot traverse a user-created junction such as
 `.codex -> D:\ai-data\codex` ("untrusted mount point", edge-dev 2026-12-14). It
@@ -853,8 +877,9 @@ edge-dev, edge-dev3, and hetz; verified, not theory):
 
 ## Rollback
 
-- **Whole release:** revert the bad change in a pull request, merge it, and install that
-  commit with `bin/ai-fleet-sync --target <sha>`. The installers only move forward, and the
+- **Whole release:** revert the bad change in a pull request, merge it, and run
+  `bin/ai-fleet-sync` once that commit's tests pass. If it cannot wait, run
+  `bin/ai-fleet-sync --target <sha> --allow-untested "<reason>"`. The installers only move forward, and the
   installed-checkout guard refuses `git checkout <previous-sha>` (seen December 23, 2026).
 - **Delivery checks only, at once:** clone the repository to a temporary folder, check out the
   previous release there, and run its `bin/ai-install-completion-check-hook --client claude`,

@@ -1,15 +1,29 @@
 #!/usr/bin/env bash
-# ai-fleet-sync — bring every development host to one pinned, merged ai-devops
-# commit in parallel and print one line per host.
+# ai-fleet-sync — bring every development host to one tested, merged ai-devops
+# commit, one machine per platform first, and print one line per host.
 #
 # usage: ai-fleet-sync [--target SHA] [--hosts a,b,...] [--dry-run]
-#                      [--keep-days N] [--timeout MINUTES]
+#                      [--allow-untested REASON] [--keep-days N] [--timeout MINUTES]
 #
-#   --target     merged commit to install (default: origin/main, resolved once)
+#   --target     merged commit to install; refused unless its tests passed
+#                (default: the newest origin/main commit whose tests passed)
+#   --allow-untested  install --target without test proof; the reason is recorded
+#                in ~/.ai-devops-fleet-sync/untested-installs.log on this machine
 #   --hosts      subset of config/fleet-hosts.tsv (default: every host listed)
 #   --dry-run    find each host's installed checkout and HEAD; change nothing
 #   --keep-days  stale candidate folders older than this are removed (default 7)
 #   --timeout    per-host limit in minutes, at most 30 (default 30)
+#
+# "Tested" (#3983) is read from the verify job results, never a run's overall
+# colour: a scheduled or manual full run that passed Linux and Windows, or a
+# merge-queue run that passed Linux plus a pull-request run of the identical
+# file tree that passed its Windows sections. The queue skips Windows, and a
+# pull request runs only the Windows suites its change can break.
+#
+# On each platform the first listed host that is reachable and not already newer
+# goes first. The rest start only after it installs and passes its health check;
+# otherwise that platform stops. Installers only move forward, so the repair is a
+# merged revert followed by a normal sync.
 #
 # Each host runs its own OS route (docs/deployment.md):
 #   Windows  candidate worktree + bin/install-ai-devops-windows.ps1 -ExpectedHead,
@@ -25,8 +39,8 @@
 # `ai-second-opinion deepseek doctor --route deepseek-openrouter` and
 # `ai-memory-sync sync-if-stale`.
 #
-# Exit: 0 every host OK; 1 any host not OK; 2 usage error.
-# Test hooks: AI_FLEET_SSH, AI_FLEET_SCP, AI_FLEET_HOSTS_FILE, AI_FLEET_REPO,
+# Exit: 0 every host OK; 1 any host not OK; 2 usage error or no tested target.
+# Test hooks: AI_FLEET_GH, AI_FLEET_SSH, AI_FLEET_SCP, AI_FLEET_HOSTS_FILE, AI_FLEET_REPO,
 # AI_FLEET_LOCAL_HOSTNAME, AI_FLEET_POLL_SECONDS, AI_FLEET_STALL_MINUTES.
 set -uo pipefail
 SELF="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf %s "${BASH_SOURCE[0]}")"   # installed launcher is a symlink (#3548)
@@ -35,6 +49,7 @@ HOSTS_FILE="${AI_FLEET_HOSTS_FILE:-$ROOT/config/fleet-hosts.tsv}"
 REPO="${AI_FLEET_REPO:-$ROOT}"
 SSH_BIN="${AI_FLEET_SSH:-ssh}"
 SCP_BIN="${AI_FLEET_SCP:-scp}"
+GH_BIN="${AI_FLEET_GH:-$ROOT/bin/ai-gh}"
 POLL="${AI_FLEET_POLL_SECONDS:-20}"
 STALL_MIN="${AI_FLEET_STALL_MINUTES:-10}"
 NETWORK_ONLY_RE='^(edge-alien|edge-runn-envy|edge-runn-xps|envy|xps|alien)$'
@@ -102,6 +117,82 @@ summary_line() {
   [ -n "$note" ] && msg+="; $note"
   [ -n "$reason" ] && msg+="; $reason"
   printf '%-10s %-5s %-8s %s\n' "$name" "$(tr '[:lower:]' '[:upper:]' <<< "${status:-fail}")" "${installed:0:8}" "$msg"
+}
+
+# jq: one "oid<TAB>pass|skip<TAB>reason" line per commit in a tested_query answer.
+# Fails on any missing or partial answer, so an unreadable result never passes.
+VERDICT_JQ='
+def runs($events): [.checkSuites.nodes[] | select(.workflowRun.workflow.name == "verify" and (.workflowRun.event | IN($events[])))];
+# One lane of one run: its aggregate job plus the jobs that did the work.
+def lane($aggregate; $work):
+  . as $run | [.checkRuns.nodes[] | {name, c: (.conclusion // "RUNNING")}] as $jobs
+  | [$jobs[] | select(.name == $aggregate) | .c] as $a
+  | [$jobs[] | select(.name | startswith($work)) | .c] as $w
+  | if any(($a + $w)[]; IN("SUCCESS", "SKIPPED", "NEUTRAL", "RUNNING") | not) then "failed"
+    elif $run.status != "COMPLETED" or any(($a + $w)[]; . == "RUNNING") then "still running"
+    elif ($a | length) > 0 and ($w | length) > 0 and all(($a + $w)[]; . == "SUCCESS") then "passed"
+    else "skipped" end;
+def linux: lane("linux-offline"; "linux-offline-shard");
+def best: if length == 0 then "not found" elif any(.[]; . == "passed") then "passed"
+  elif any(.[]; . == "failed") then "failed" elif any(.[]; . == "still running") then "still running" else "skipped" end;
+if ((.errors // []) | length) > 0 or (.data.repository | type) != "object" then error("unreadable") else . end
+| .data.repository | to_entries[] | .value
+| if . == null or .oid == null or .checkSuites == null or .associatedPullRequests == null then error("incomplete") else . end
+| . as $c
+| [runs(["schedule", "workflow_dispatch"])[] | [linux, lane("windows-offline"; "windows-offline-complete")]] as $full
+| ([runs(["merge_group"])[] | linux] | best) as $queue
+| ([.associatedPullRequests.nodes[].commits.nodes[].commit | select(.tree.oid == $c.tree.oid)
+    | runs(["pull_request"])[] | lane("windows-offline"; "windows-offline-section")] | best) as $win
+| if any($full[]; . == ["passed", "passed"]) then ["pass", "full Linux and Windows run passed"]
+  elif any($full[]; any(.[]; . == "failed")) then ["skip", "full test run failed"]
+  elif $queue == "passed" and $win == "passed" then ["pass", "Linux passed in the merge queue, Windows passed on the same content in its pull request"]
+  elif $queue != "passed" then ["skip", "Linux tests " + $queue]
+  else ["skip", "Linux passed; Windows tests on this content " + $win] end
+| [$c.oid] + . | @tsv'
+
+# GraphQL for the test results of the commits on stdin: one request, because
+# every GitHub call on this machine waits in one shared line.
+tested_query() {
+  local n=0 oid
+  printf 'query{repository(owner:"popcre",name:"ai-devops"){'
+  while IFS= read -r oid; do [ -n "$oid" ] || continue; printf 'c%d:object(oid:"%s"){...C} ' "$n" "$oid"; n=$((n + 1)); done
+  printf '%s' '}} fragment S on CheckSuiteConnection{nodes{status workflowRun{event workflow{name}} checkRuns(first:60,filterBy:{checkType:LATEST}){nodes{name conclusion}}}}'
+  printf '%s' ' fragment C on Commit{oid tree{oid} checkSuites(first:40){...S} associatedPullRequests(first:2){nodes{commits(last:1){nodes{commit{tree{oid} checkSuites(first:40){...S}}}}}}}'
+}
+
+# Verdict lines for the commits on stdin, same order; nonzero when unreadable.
+test_verdicts() {
+  local oids answer out
+  oids="$(cat)"
+  # A busy machine's shared GitHub line has taken 10 minutes (2026-12-24), so
+  # all reads of one sync share 25 minutes.
+  [ "$SECONDS" -lt 1500 ] || return 1
+  answer="$(timeout $((1500 - SECONDS)) "$GH_BIN" api graphql -f query="$(tested_query <<< "$oids")")" || return 1
+  out="$(jq -r "$VERDICT_JQ" <<< "$answer" 2>/dev/null | tr -d '\r')" || return 1
+  [ "$(cut -f1 <<< "$out")" = "$oids" ] || return 1   # exactly the commits asked about
+  printf '%s\n' "$out"
+}
+
+# Set TARGET to the newest tested origin/main commit and TARGET_WHY to its proof.
+# GitHub refuses the query for 30 commits ("Resource limits exceeded"), hence pages.
+PAGE=12 PAGES=4
+pick_tested() {
+  local page oids verdicts oid verdict why
+  for ((page = 0; page < PAGES; page++)); do
+    oids="$(git -C "$REPO" rev-list --first-parent --skip=$((page * PAGE)) -n "$PAGE" origin/main)"
+    [ -n "$oids" ] || break
+    verdicts="$(test_verdicts <<< "$oids")" || die "could not read test results from GitHub; nothing was installed"
+    while IFS=$'\t' read -r oid verdict why; do
+      if [ "$verdict" = pass ]; then TARGET="$oid"; TARGET_WHY="$why"; return 0; fi
+      echo "  skipped newer ${oid:0:8}: $why"
+    done <<< "$verdicts"
+  done
+  die "no tested commit among the newest $((PAGE * PAGES)) on origin/main; nothing was installed. A manual full run of the verify workflow on main proves the newest one"
+}
+
+age_text() {  # minutes -> "2d 3h" / "3h 5m" / "5m"
+  local m="$1"; [ "$m" -ge 0 ] || m=0
+  if [ "$m" -ge 1440 ]; then echo "$((m / 1440))d $((m % 1440 / 60))h"; elif [ "$m" -ge 60 ]; then echo "$((m / 60))h $((m % 60))m"; else echo "${m}m"; fi
 }
 
 probe_host() {  # prints the installed checkout (host-native path) and HEAD
@@ -243,76 +334,152 @@ cleanup_windows_task() {
   wps "schtasks.exe /Delete /F /TN 'ai-devops-fleet-sync-$RUN_ID' 2>&1 | Out-Null; \$s = Join-Path \$env:USERPROFILE '$STATE_NAME'; \$p = Join-Path \$env:ProgramFiles 'ai-devops-fleet-sync'; Remove-Item -LiteralPath (Join-Path \$s 'run-$T8.cmd'), (Join-Path \$s 'windows-host-$T8.ps1'), (Join-Path \$p 'run-$RUN_ID.cmd'), (Join-Path \$p 'windows-host-$RUN_ID.ps1') -ErrorAction SilentlyContinue" >/dev/null
 }
 
-sync_host() {  # $1 = host line; writes the summary line to $2
-  IFS=$'\t' read -r H_NAME H_OS H_SSH H_KEY H_HOSTNAMES H_DRIVE <<< "$1"
+load_host() {  # $1 = host number: sets the H_* fields
+  IFS=$'\t' read -r H_NAME H_OS H_SSH H_KEY H_HOSTNAMES H_DRIVE <<< "${host_lines[$1]}"
   H_LOCAL=0; is_local "$H_HOSTNAMES" && H_LOCAL=1
-  local out="$2" text
-  if ! probe_host; then
-    printf '%-10s %-5s %-8s %s\n' "$H_NAME" BLOCK "-" "$PROBE_WHY (ssh $H_SSH)" > "$out"; return
+  return 0
+}
+
+host_line() { printf '%-10s %-5s %-8s %s\n' "$H_NAME" "$1" "$2" "$3" > "$WORK/$n.line"; }
+
+# Read one host's checkout and HEAD (changes nothing). $WORK/N.probe marks a host
+# that can take the target; any other host gets its final line here.
+check_host() {
+  local n="$1"; load_host "$n"
+  if ! probe_host; then host_line BLOCK "-" "$PROBE_WHY (ssh $H_SSH)"; return; fi
+  if [ "$PROBE_HEAD" != "$TARGET" ] && git -C "$REPO" merge-base --is-ancestor "$TARGET" "$PROBE_HEAD" 2>/dev/null; then
+    host_line BLOCK "${PROBE_HEAD:0:8}" "already newer than target $T8 and left alone: installers only move forward"; return
   fi
-  if [ "$DRY_RUN" = 1 ]; then
-    local where="ssh $H_SSH"; [ "$H_LOCAL" = 1 ] && where="this machine"
-    local state="would install"; [ "$PROBE_HEAD" = "$TARGET" ] && state="already at target"
-    printf '%-10s %-5s %-8s %s\n' "$H_NAME" PLAN "${PROBE_HEAD:0:8}" "$state; checkout $PROBE_REPO ($H_OS, $where)" > "$out"; return
-  fi
-  local RUN_ID="$T8-${WORK##*/}-$i"
+  printf '%s\n%s\n' "$PROBE_REPO" "$PROBE_HEAD" > "$WORK/$n.probe"
+}
+
+sync_host() {  # $1 = number of a host that passed check_host
+  local n="$1" text; load_host "$n"
+  { IFS= read -r PROBE_REPO; IFS= read -r PROBE_HEAD; } < "$WORK/$n.probe"
+  local RUN_ID="$T8-${WORK##*/}-$n"
   local STATE_NAME="$STATE_NAME/$RUN_ID"
   if [ "$H_OS" = windows ]; then start_windows; else start_linux; fi || {
-    printf '%-10s %-5s %-8s %s\n' "$H_NAME" FAIL "${PROBE_HEAD:0:8}" "could not start the host run" > "$out"; return; }
+    host_line FAIL "${PROBE_HEAD:0:8}" "could not start the host run"; return; }
   if ! text="$(poll_result)"; then
     if [ "$H_OS" = windows ]; then
       wps "New-Item -ItemType File -Path (Join-Path \$env:USERPROFILE '$STATE_NAME/cancel') -Force | Out-Null"
     else
       lx "touch ~/$STATE_NAME/cancel; p=\$(cat ~/$STATE_NAME/timeout.pid) && grep -Fxzq '$STATE_NAME/linux-host-$T8.sh' /proc/\$p/cmdline && kill -TERM \"\$p\""
     fi
+    probe_host && text+=$'\n'"installed=$PROBE_HEAD"
   fi
   [ "$H_OS" = windows ] && cleanup_windows_task
   [ "${START_MODE:-}" = wmi ] && text+=$'\n'"note=no desktop session, ran via WMI"
-  summary_line "$H_NAME" "$text" > "$out"
+  summary_line "$H_NAME" "$text" > "$WORK/$n.line"
+}
+
+# Install on one platform: the first able host alone, then the rest together.
+sync_platform() {
+  local os="$1" n m first="" first_name rest=()
+  for ((m = 1; m <= count; m++)); do
+    load_host "$m"
+    [ "$H_OS" = "$os" ] && [ -f "$WORK/$m.probe" ] || continue
+    if [ -z "$first" ]; then first="$m" first_name="$H_NAME"; else rest+=("$m"); fi
+  done
+  [ -n "$first" ] || return 0   # every host here already has its BLOCK line
+  ( sync_host "$first" )
+  # WARN means installed and healthy with DeepSeek or memory sync unavailable.
+  if ! grep -Eq '^[^ ]+ +(OK|WARN) ' "$WORK/$first.line" 2>/dev/null; then
+    echo "$os: first machine $first_name did not pass; no other $os machine was changed. Repair: merge a revert, then run ai-fleet-sync again (installers refuse an older commit)."
+    for n in ${rest[@]+"${rest[@]}"}; do
+      load_host "$n"
+      host_line STOP "$(sed -n 2p "$WORK/$n.probe" | cut -c1-8)" "not changed: first $os machine $first_name did not pass"
+    done
+    return 0
+  fi
+  echo "$os: first machine $first_name passed; ${#rest[@]} more to install"
+  for n in ${rest[@]+"${rest[@]}"}; do sync_host "$n" & done
+  wait
 }
 
 # ---------- main ----------
 
-TARGET="" WANT="" DRY_RUN=0 KEEP_DAYS=7 TIMEOUT_MIN=30
+TARGET="" WANT="" UNTESTED="" DRY_RUN=0 KEEP_DAYS=7 TIMEOUT_MIN=30
 while [ $# -gt 0 ]; do
   case "$1" in
-    --target|--hosts|--keep-days|--timeout) [ -n "${2:-}" ] || die "$1 requires a value" ;;
+    --target|--hosts|--allow-untested|--keep-days|--timeout) [ -n "${2:-}" ] || die "$1 requires a value" ;;
   esac
   case "$1" in
     --target) TARGET="${2:-}"; shift 2 ;;
     --hosts) WANT="${2:-}"; shift 2 ;;
+    --allow-untested) UNTESTED="$(tr -s '[:cntrl:][:space:]' ' ' <<< "$2")"; UNTESTED="${UNTESTED% }"; shift 2
+      [ -n "$UNTESTED" ] || die "--allow-untested needs a reason" ;;
     --dry-run) DRY_RUN=1; shift ;;
     --keep-days) KEEP_DAYS="${2:-}"; shift 2 ;;
     --timeout) TIMEOUT_MIN="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,15p' "$SELF" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument $1" ;;
   esac
 done
 [[ "$KEEP_DAYS" =~ ^[0-9]+$ ]] && [ "$KEEP_DAYS" -ge 1 ] || die "--keep-days must be a positive number"
 [[ "$TIMEOUT_MIN" =~ ^[0-9]+$ ]] && [ "$TIMEOUT_MIN" -ge 1 ] && [ "$TIMEOUT_MIN" -le 30 ] || die "--timeout must be 1-30 minutes"
 
+[ -z "$UNTESTED" ] || [ -n "$TARGET" ] || die "--allow-untested needs --target"
+
 HOSTS="$(select_hosts "$WANT")" || exit 2
 git -C "$REPO" fetch -q origin main 2>/dev/null || die "could not fetch origin main in $REPO"
-TARGET="$(git -C "$REPO" rev-parse --verify -q "${TARGET:-origin/main}^{commit}")" || die "unknown target commit"
-git -C "$REPO" merge-base --is-ancestor "$TARGET" origin/main || die "target ${TARGET:0:8} is not merged into origin/main"
+if [ -n "$TARGET" ]; then
+  TARGET="$(git -C "$REPO" rev-parse --verify -q "$TARGET^{commit}")" || die "unknown target commit"
+  git -C "$REPO" merge-base --is-ancestor "$TARGET" origin/main || die "target ${TARGET:0:8} is not merged into origin/main"
+fi
+if [ -n "$UNTESTED" ]; then
+  TARGET_WHY="UNTESTED, allowed: $UNTESTED"
+else
+  command -v jq >/dev/null 2>&1 || die "jq is needed to read test results"
+  echo "ai-fleet-sync: reading test results (GitHub calls share one line and may wait some minutes)"
+  if [ -n "$TARGET" ]; then
+    verdict="$(test_verdicts <<< "$TARGET")" || die "could not read test results from GitHub; nothing was installed"
+    IFS=$'\t' read -r _ pass TARGET_WHY <<< "$verdict"
+    [ "$pass" = pass ] || die "target ${TARGET:0:8} is not tested: $TARGET_WHY. Leave out --target to use the newest tested commit, or add --allow-untested REASON"
+  else
+    pick_tested
+  fi
+fi
 T8="${TARGET:0:8}"
+AGE="$(age_text $(( ($(date +%s) - $(git -C "$REPO" show -s --format=%ct "$TARGET")) / 60 )))"
+BEHIND="$(git -C "$REPO" rev-list --first-parent --count "$TARGET..origin/main")"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/fleet.XXXXXXXXXXXX")" || die "cannot create working directory"
 trap 'rm -rf "$WORK"' EXIT
-echo "ai-fleet-sync: target $TARGET$([ "$DRY_RUN" = 1 ] && echo ' (dry run)')"
-i=0
+echo "ai-fleet-sync: target $TARGET, merged $AGE ago, $BEHIND newer on main$([ "$DRY_RUN" = 1 ] && echo ' (dry run)')"
+echo "  proof: $TARGET_WHY"
+if [ -n "$UNTESTED" ] && [ "$DRY_RUN" = 0 ]; then
+  mkdir -p "$HOME/$STATE_NAME" && printf '%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$TARGET" "${WANT:-all}" "$UNTESTED" >> "$HOME/$STATE_NAME/untested-installs.log" ||
+    die "could not record the untested install; nothing was installed"
+fi
+
+host_lines=("") count=0
 while IFS= read -r line; do
   [ -n "$line" ] || continue
-  i=$((i + 1))
-  sync_host "$line" "$WORK/$i.line" &
-  workers[i]=$!
+  count=$((count + 1)); host_lines[count]="$line"
 done <<< "$HOSTS"
+for ((n = 1; n <= count; n++)); do check_host "$n" & done
+wait
+if [ "$DRY_RUN" = 1 ]; then
+  seen=" "
+  for ((n = 1; n <= count; n++)); do
+    [ -f "$WORK/$n.probe" ] || continue
+    load_host "$n"; { IFS= read -r repo; IFS= read -r head; } < "$WORK/$n.probe"
+    where="ssh $H_SSH"; [ "$H_LOCAL" = 1 ] && where="this machine"
+    state="would install"; [ "$head" = "$TARGET" ] && state="already at target"
+    order="after the first $H_OS machine"; [[ "$seen" == *" $H_OS "* ]] || { order="first $H_OS machine"; seen+="$H_OS "; }
+    host_line PLAN "${head:0:8}" "$state; checkout $repo ($H_OS, $where); $order"
+  done
+else
+  sync_platform windows &
+  sync_platform linux &
+  wait
+fi
 rc=0
-for ((n=1; n<=i; n++)); do
-  wait "${workers[n]}" || rc=1
+for ((n = 1; n <= count; n++)); do
   f="$WORK/$n.line"
   if [ ! -s "$f" ]; then
-    echo "$(sed -n "${n}p" <<< "$HOSTS" | cut -f1) FAIL missing host report"
+    load_host "$n"; echo "$H_NAME FAIL missing host report"
     rc=1; continue
   fi
   cat "$f"
