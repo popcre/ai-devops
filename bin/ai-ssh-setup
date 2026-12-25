@@ -7,8 +7,8 @@
 #      ssh_config) as ~/.ssh/ai-devops.conf and puts "Include ai-devops.conf"
 #      FIRST in ~/.ssh/config, keeping everything else in that file.
 #
-# In Git Bash on Windows it also makes both config files private, so Windows
-# OpenSSH accepts them, and leaves a config that differs only by CRLF alone.
+# In Git Bash on Windows it makes the config files and LAN probes private
+# and leaves a config that differs only by CRLF alone.
 #
 # Idempotent. Secret values travel only through pipes and mode-600 files; they
 # are never printed, logged, or passed as command arguments. When op is missing
@@ -186,11 +186,12 @@ protect_windows_config() {
       -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command '
         $ErrorActionPreference = "Stop"
         . $env:AI_SSH_ACL_HELPER
-        foreach ($name in "config", "ai-devops.conf") {
+        # Secure the scripts before the config that executes them.
+        foreach ($name in "ai-lan-probe", "ai-lan-probe.cmd", "ai-devops.conf", "config") {
           $path = Join-Path $env:AI_SSH_ACL_DIR $name
           if (Test-Path -LiteralPath $path) { Protect-AiDevOpsPrivatePath -Path $path }
         }' </dev/null ||
-    { warn "Could not make the SSH config files private - Windows ssh.exe may refuse them."; return 1; }
+    { warn "Could not make the SSH config files and LAN probes private."; return 1; }
 }
 
 restore_key || status=1
