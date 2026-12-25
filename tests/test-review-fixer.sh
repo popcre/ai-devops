@@ -230,5 +230,25 @@ STUB_MERGED=1 STUB_NO_AUTOMERGE=1 run FIXED; rc=$?
 check "a refused queue request leaves the fix PR open for the next sweep" '[ $rc = 0 ] && grep -q "pr create" "$tmp/log" && grep -q "not queued to merge yet" "$tmp/out" && grep -q "add-label fixer-done" "$tmp/log"'
 STUB_MERGED=1 REVIEW_FIXER_TIMEOUT_MINUTES=999 run PROTECTED; rc=$?
 check "an out-of-range agent time limit falls back to the 25-minute maximum" '[ $rc = 0 ] && grep -q "refused by design" "$tmp/log" && grep -qx "timeout 25m" "$tmp/log" && ! grep -q "timeout 999m" "$tmp/log"'
+# The prepare job's start condition, read from the workflow and evaluated for one
+# event (#3384). GitHub compares a missing field as an empty string.
+starts() {
+  python3 - "$root/.github/workflows/review-fixer.yml" "$@" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+block = re.search(r"^  prepare:\n.*?^    if: >-\n(.*?)^    runs-on:", text, re.M | re.S)[1]
+fields = dict(arg.split("=", 1) for arg in sys.argv[2:])
+fields["github.repository"] = "o/r"
+rule = re.sub(r"github(?:\.\w+)+", lambda name: repr(fields.get(name[0], "")), " ".join(block.split()))
+result = eval(rule.replace("&&", " and ").replace("||", " or "))
+print("starts" if result else "nothing")
+PY
+}
+head_repo=github.event.pull_request.head.repo.full_name
+event() { local want="$1"; shift; [ "$(starts "$@" | tr -d '\r')" = "$want" ]; }
+check fork_event_starts_nothing 'event nothing github.event_name=pull_request_target $head_repo=outside/r && event nothing github.event_name=pull_request $head_repo=outside/r && event nothing github.event_name=pull_request_target'
+check "a caller's own pull request still starts" 'event starts github.event_name=pull_request_target $head_repo=o/r && event starts github.event_name=pull_request $head_repo=o/r'
+check other_events_still_start 'event starts github.event_name=schedule && event starts github.event_name=workflow_dispatch && event starts github.event_name=issues github.event.action=closed && event starts github.event_name=issues github.event.action=labeled github.event.label.name=review-finding && event starts github.event_name=issues github.event.action=labeled github.event.label.name=ci-red'
+check "an unrelated label still starts nothing" 'event nothing github.event_name=issues github.event.action=labeled github.event.label.name=bug'
 PYTHONDONTWRITEBYTECODE=1 python3 "$root/tests/test_review_fixer_state.py" || fail=1
 [ "$fail" = 0 ] && echo "PASS: review-fixer decisions" || exit 1

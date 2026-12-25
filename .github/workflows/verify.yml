@@ -565,6 +565,36 @@ jobs:
       - name: Reject secrets in the exact candidate
         run: bash bin/ai-public-boundary-check .
 
+  # Retire automatic fix PRs whose source changed after the fix was written,
+  # before or after they entered the merge queue (#3384). Every pull request and
+  # queue run checks every open fix, so review-fixer needs no run of its own per
+  # update; its two-hourly sweep stays the backstop. Advisory: blocks nothing.
+  stale-fixes:
+    if: >-
+      github.event_name == 'merge_group' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Check out the fixer (trusted main, never the PR head)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: popcre/ai-devops
+          ref: main
+          persist-credentials: false
+      - name: Retire fixes whose source changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AI_GH_SIGNATURE: Posted by verify workflow run ${{ github.run_id }}
+        run: python3 tools/ci/review-fixer-state.py retire-moved
+
   report-scheduled-failure:
     needs: [fast-classifier, linux-offline, windows-offline-complete]
     # Successes too: a complete clean run closes the incident it opened.
