@@ -317,6 +317,47 @@ bash "$CMD" --run-url example/18 --repo o/r --per-test --no-pr --pr-number 7 --h
   --results 'ghost-run-sweep=failure' >"$TMP/nopr-mixed" 2>&1 || rc=$?
 check "--no-pr refuses a PR source" "test '$rc' = 1 && ! grep -q 'issue create' '$LOG'"
 
+# Merge evidence (#3985): pending opens nothing; missing and failed each open
+# their own issue; a verified group is a green run for both.
+evidence() { # evidence <job result> <state> : reports it as verify.yml does
+  : > "$LOG"
+  results="$(bash "$ROOT/tools/ci/merge-evidence-results.sh" "$1" "$2")"
+  [ -z "$results" ] || GH_FIXTURE_ISSUE='' bash "$CMD" --run-url example/19 --repo o/r \
+    --per-test --no-pr --results "$results" >/dev/null 2>&1
+}
+evidence success pending
+check "pending merge evidence opens no issue" "! grep -q 'issue create' '$LOG'"
+evidence failure superseded
+check "a rebuilt merge group opens no issue" "! grep -q 'issue create' '$LOG'"
+evidence failure missing
+check "missing merge evidence opens its own issue with the run link" \
+  "grep -q 'issue create.*ci-red: merge-evidence-missing' '$LOG' && grep -q 'example/19' '$LOG' && ! grep -q 'merge-evidence-failed' '$LOG'"
+evidence failure failed
+check "failed merge evidence opens its own issue" \
+  "grep -q 'issue create.*ci-red: merge-evidence-failed' '$LOG' && ! grep -q 'merge-evidence-missing' '$LOG'"
+evidence failure ''
+check "an evidence job that stopped without a state is missing evidence" "grep -q 'ci-red: merge-evidence-missing' '$LOG'"
+check "verified merge evidence is a green run for both" \
+  "test \"\$(bash '$ROOT/tools/ci/merge-evidence-results.sh' success verified)\" = 'merge-evidence-missing=success merge-evidence-failed=success'"
+
+# The weekly incident closes itself after a complete clean run, and only then.
+: > "$LOG"
+GH_FIXTURE_TRACKER_STATE=OPEN bash "$CMD" --run-url example/20 --repo o/r --tracker 988 \
+  --results 'linux-offline=success windows-offline-complete=success' >"$TMP/clean" 2>&1
+check "a complete clean scheduled run closes the open incident" "grep -q 'issue close 988' '$LOG' && ! grep -q 'issue comment' '$LOG'"
+: > "$LOG"
+GH_FIXTURE_TRACKER_STATE=CLOSED bash "$CMD" --run-url example/21 --repo o/r --tracker 988 \
+  --results 'linux-offline=success windows-offline-complete=success' >"$TMP/clean" 2>&1
+check "a clean run leaves a closed incident alone" "! grep -Eq 'issue (close|reopen|comment|create)' '$LOG'"
+: > "$LOG"
+GH_FIXTURE_TRACKER_STATE=OPEN bash "$CMD" --run-url example/22 --repo o/r --tracker 988 \
+  --results 'linux-offline=success windows-offline-complete=skipped' >"$TMP/partial" 2>&1
+check "an incomplete run neither closes nor reopens the incident" "! grep -Eq 'issue (close|reopen|comment|create)' '$LOG'"
+: > "$LOG"
+bash "$CMD" --run-url example/23 --repo o/r --tracker 988 --results 'linux-offline=timed_out' >"$TMP/slow" 2>&1
+check "a timed-out scheduled run is reported as capacity, not a broken test" \
+  "grep -q 'timeout-capacity' '$LOG' && ! grep -q 'Action label: .result' '$LOG'"
+
 for wf in "$ROOT/.github/workflows/ghost-run-sweep.yml" "$ROOT/.github/workflows/runner-label-scan.yml"; do
   check "scheduled workflow $(basename "$wf") passes --per-test --no-pr" \
     "grep -Fq 'report-scheduled-failure.sh' '$wf' && grep -Fq -- '--per-test' '$wf' && grep -Fq -- '--no-pr' '$wf'"

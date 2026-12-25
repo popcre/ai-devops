@@ -83,7 +83,7 @@ if [ -n "$SHARED_RUNTIME_LOCK" ]; then
 fi
 
 only=''; changed_since=''; list_only=false; windows_offline=false; exclude_reviewer_safety=false
-shard=''; shard_requested=false; balanced=false
+shard=''; shard_requested=false; balanced=false; seconds_key=linux_offline_suite_seconds
 while [ $# -gt 0 ]; do
   case "$1" in
     --only)
@@ -100,6 +100,7 @@ while [ $# -gt 0 ]; do
       shard_requested=true
       shard="$2"; shift 2 ;;
     --balanced) balanced=true; shift ;;
+    --windows-balanced) balanced=true; seconds_key=windows_complete_suite_seconds; shift ;;
     --list) list_only=true; shift ;;
     -h|--help) sed -n '2,22p' "$ROOT/tests/test-all.sh"; exit 0 ;;
     *) printf 'test-all.sh: unknown argument %s\n' "$1" >&2; exit 2 ;;
@@ -282,13 +283,15 @@ else
       # no measurement is still placed, at a default weight, so a new suite
       # can never fall out of the lane.
       [ -f "$MANIFEST" ] || { printf 'test-all.sh: suite manifest is missing: %s\n' "$MANIFEST" >&2; exit 2; }
-      manifest_json | jq -e '.linux_offline_suite_seconds | type == "object" and length > 0 and all(.[]; type == "number" and . >= 0 and floor == .)' >/dev/null 2>&1 || {
-        printf 'test-all.sh: suite manifest has no valid linux_offline_suite_seconds map\n' >&2; exit 2; }
+      # The Windows map is a global key, so the loader does not carry it.
+      seconds_json(){ if [ "$seconds_key" = linux_offline_suite_seconds ]; then manifest_json | jq ".$seconds_key"; else jq ".$seconds_key // {\"powershell\": 0}" "$MANIFEST"; fi; }
+      seconds_json | jq -e 'type == "object" and length > 0 and all(.[]; type == "number" and . >= 0 and floor == .)' >/dev/null 2>&1 || {
+        printf 'test-all.sh: suite manifest has no valid %s map\n' "$seconds_key" >&2; exit 2; }
       default_seconds=30
       declare -A suite_seconds=()
       while read -r w name; do
         [ -n "$name" ] && suite_seconds["$name"]="$w"
-      done < <(manifest_json | jq -r '.linux_offline_suite_seconds | to_entries[] | "\(.value) \(.key)"' | tr -d '\r')
+      done < <(seconds_json | jq -r 'to_entries[] | "\(.value) \(.key)"' | tr -d '\r')
       mapfile -t weighted < <(
         for name in "${all_tests[@]}"; do
           printf '%s %s\n' "${suite_seconds[$name]:-$default_seconds}" "$name"
@@ -296,6 +299,11 @@ else
       )
       loads=()
       for ((b=0; b<shard_total; b++)); do loads[b]=0; done
+      if [ "$seconds_key" = windows_complete_suite_seconds ]; then
+        # One section also runs the PowerShell suites; leave room for them.
+        ps_owner="$(jq -r '.windows_offline_powershell_shard' "$MANIFEST" | tr -d '\r')"
+        [ "$ps_owner" -gt "$shard_total" ] || loads[ps_owner-1]="${suite_seconds[powershell]:-0}"
+      fi
       for entry in "${weighted[@]}"; do
         w="${entry%% *}"; name="${entry#* }"; best=0
         for ((b=1; b<shard_total; b++)); do

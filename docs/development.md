@@ -388,10 +388,10 @@ It extends the existing change classifier; do not create per-repository copies.
 
 ### Running the suites concurrently on one machine
 
-`tests/test-all.sh` and `tests/test-all.ps1` run one suite at a time. The complete
-Windows run reached its 105-minute bound in run `34856869730` before finishing
-the Bash set. Complete-mode `-Shard <i>/<n>` partitions every discovered Bash
-suite across independent hosts while retaining PowerShell's single declared
+`tests/test-all.sh` and `tests/test-all.ps1` run one suite at a time. On Windows,
+complete-mode `-Shard <i>/<n>` packs every discovered Bash suite by the seconds
+in `windows_complete_suite_seconds` (`config/ci-suite-manifest.json`), so each
+section fits the 30-minute limit, while retaining PowerShell's single declared
 owner; without `-Shard`, the complete entry point is unchanged. For a local pre-check, run
 the same suites, unchanged, across worker slots on this machine:
 
@@ -480,6 +480,25 @@ lines; rerun only those with `bash tests/run-parallel.sh --rerun-failed`. This i
 a local pre-check, not a replacement for CI: GitHub remains the authority on
 whether a branch is green, and the reviewer suites in particular must be proven
 on the Windows runner.
+
+### Alarms and time limits
+
+Quiet must mean healthy (#3985). These rules are enforced, not advice:
+
+- **Scheduled workflows.** Every workflow with `schedule:` passes each result,
+  good or bad, to `tools/ci/report-scheduled-failure.sh`. A failure opens one
+  issue with the run link and clean runs close it. `merge-queue-drift.yml` and
+  `doc-health.yml` keep their own alarm. `tests/test-scheduled-alarms.sh` fails
+  when a new scheduled workflow has none.
+- **Time limits.** No wait, hold or timeout may pass 30 minutes. The
+  `Hold limits` check fails on one. `config/hold-limits-exceptions.json` is only
+  for lines that are no limit at all (a lookback, a cache age, a retention
+  period); the check refuses an entry for a real limit. Split a job that needs
+  longer.
+- **Timeouts are not failures.** When a Linux section is cut off,
+  `linux-offline` says so and names the last suite started. No test failed.
+- **Merge-queue evidence.** A Windows proof still running is `pending` and
+  stays quiet. One that is missing or failed opens an issue with the run link.
 
 ### Windows CI platform differences
 

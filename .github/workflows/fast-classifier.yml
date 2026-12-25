@@ -69,7 +69,7 @@ jobs:
   # Fast validation, isolated from selection so that a known syntax or policy
   # failure can be reported as such and stop the expensive suites. These checks
   # run in seconds and are the whole fast-fail path: when they fail the change
-  # is already known bad and a 45-105 minute suite can only re-report it.
+  # is already known bad and the long suites can only re-report it.
   validate:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -250,6 +250,31 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("timeout", res["error"])
         self.assertEqual(calls, 1)
 
+    def test_plan_reviewers_share_one_time_budget(self):
+        # The job ends inside 30 minutes, so a slow first reviewer leaves the
+        # next one the rest of the budget, and none starts with too little (#3985).
+        self.assertLess(ars.PLAN_MINUTES, 30)
+        clock = [1000.0]
+        left = []
+
+        def slow(one):
+            left.append(one.deadline - clock[0])
+            clock[0] += (ars.PLAN_MINUTES - ars.MIN_REVIEW_MINUTES + 1) * 60
+            with open(one.out, "w", encoding="utf-8") as fh:
+                json.dump({"provider": one.provider, "verdict": None, "error": "timeout"}, fh)
+            return 3
+
+        results = os.path.join(self.tmp.name, "plan-results")
+        args = ars.argparse.Namespace(run_plan="codex glm", results_dir=results, repo=self.repo,
+                                      base=self.base, head=self.head, timeout=None,
+                                      prior_findings=None)
+        with mock.patch.object(ars, "review", slow), \
+                mock.patch.object(ars.time, "monotonic", lambda: clock[0]):
+            ars.run_plan(args)
+        self.assertEqual(left, [ars.PLAN_MINUTES * 60])
+        with open(os.path.join(results, "glm.json"), encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["error"], "skipped: no review time left")
+
     def test_retry_happens_once(self):
         rc, res, calls = self.run_review("flaky")
         self.assertEqual((rc, res["verdict"], calls), (0, "REJECT", 2))

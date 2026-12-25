@@ -53,7 +53,9 @@ Head SHA: \`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\`}"
     fi
     ;;
   "issue view")
-    if [[ "$*" == *"--json state"* ]]; then
+    if [[ "$*" == *"--json state,number"* ]]; then
+      if [ "${GH_FIXTURE_TRACKER_STATE:-OPEN}" = OPEN ]; then echo "$3"; fi
+    elif [[ "$*" == *"--json state"* ]]; then
       echo "${GH_FIXTURE_TRACKER_STATE:-OPEN}"
     fi
     ;;

@@ -229,6 +229,6 @@ check "an earlier branch tip is kept before the branch is reused" '[ $rc = 0 ] &
 STUB_MERGED=1 STUB_NO_AUTOMERGE=1 run FIXED; rc=$?
 check "a refused queue request leaves the fix PR open for the next sweep" '[ $rc = 0 ] && grep -q "pr create" "$tmp/log" && grep -q "not queued to merge yet" "$tmp/out" && grep -q "add-label fixer-done" "$tmp/log"'
 STUB_MERGED=1 REVIEW_FIXER_TIMEOUT_MINUTES=999 run PROTECTED; rc=$?
-check "an out-of-range agent time limit falls back to the 40-minute maximum" '[ $rc = 0 ] && grep -q "refused by design" "$tmp/log" && grep -qx "timeout 40m" "$tmp/log" && ! grep -q "timeout 999m" "$tmp/log"'
+check "an out-of-range agent time limit falls back to the 25-minute maximum" '[ $rc = 0 ] && grep -q "refused by design" "$tmp/log" && grep -qx "timeout 25m" "$tmp/log" && ! grep -q "timeout 999m" "$tmp/log"'
 PYTHONDONTWRITEBYTECODE=1 python3 "$root/tests/test_review_fixer_state.py" || fail=1
 [ "$fail" = 0 ] && echo "PASS: review-fixer decisions" || exit 1

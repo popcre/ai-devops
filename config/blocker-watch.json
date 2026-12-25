@@ -24,7 +24,7 @@
   "propagate_on_host": "edge-dev",
   "first_scan_lookback_minutes": 60,
   "max_wake_attempts": 3,
-  "wake_timeout_minutes": 45,
+  "wake_timeout_minutes": 30,
   "orphan_ttl_hours": 24,
   "reap_max_per_run": 64,
   "schedule_every_minutes": 10,
@@ -138,7 +138,7 @@
   "fixer_max_concurrent": 1,
   "fixer_harness": "codex",
   "fixer_cwd": "/worksp/ai-devops",
-  "fixer_timeout_minutes": 60,
+  "fixer_timeout_minutes": 30,
   "fixer_trusted_author": "pop-ai-watchers[bot]",
   "stuck_watchdog_enabled": true,
   "stuck_watchdog_interval_minutes": 15

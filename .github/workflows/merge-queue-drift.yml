@@ -91,8 +91,7 @@ jobs:
   alert:
     needs: [drift, live-ruleset]
     if: >-
-      always() && !cancelled() && github.event_name != 'pull_request' &&
-      (needs.drift.result != 'success' || needs.live-ruleset.result == 'failure' || needs.live-ruleset.outputs.outcome == 'refused')
+      always() && !cancelled() && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -104,11 +103,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         continue-on-error: true
-      - name: Open or update the merge-queue drift standing issue
+      - name: Open, update or close the merge-queue drift standing issue
         shell: bash
         run: |
           if [ -x bin/ai-gh ]; then GHX=bin/ai-gh; else GHX=gh; fi
           outcome="${{ needs.live-ruleset.outputs.outcome }}"
+          if [ "${{ needs.drift.result }}" = success ] && [ "${{ needs.live-ruleset.result }}" != failure ] && [ "$outcome" != refused ]; then
+            # Only a real live comparison proves the settings match again.
+            [ "$outcome" = ok ] || { echo "live comparison did not run; nothing to close"; exit 0; }
+            "$GHX" issue list --repo "$GITHUB_REPOSITORY" --state open --search 'in:title Merge-queue drift' --json number,title \
+              --jq '.[] | select(.title == "Merge-queue drift check failed" or (.title | startswith("Merge-queue drift lane degraded"))) | .number' |
+              while read -r number; do
+                "$GHX" issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "Closed automatically: the live settings match the snapshot again. Run: $RUN_URL"
+              done
+            exit 0
+          fi
           if [ "$outcome" = refused ] && [ "${{ needs.drift.result }}" = success ]; then
             title='Merge-queue drift lane degraded - live ruleset read refused'
             body="The live ruleset comparison could not read repos/$GITHUB_REPOSITORY at $RUN_URL (token refused the ruleset read). The offline checks stay in force. Check that the RUNNER_POOL_READ_TOKEN secret still carries Administration: Read-only (the same permission runner-pool-watchdog.yml depends on); until then scheduled runs are degraded, and this message will not repeat while it is the latest comment."

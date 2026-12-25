@@ -145,11 +145,19 @@ set_world "$GOOD_HEAD" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "$(printf '9001\
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops)"; RC=$?
 check "evidence from a superseded merge-group workflow is rejected as stale" \
   "test '$RC' -eq 1 && printf '%s' \"\$OUT\" | grep -q 'not workflow commit'"
+check "a rebuilt merge group is recorded as superseded" "tail -1 '$GITHUB_OUTPUT' | grep -qx 'state=superseded'"
+
+# After the merge the queue entry is gone: nothing left to read, not a failure (#3985).
+set_world "$GOOD_HEAD" '' "$(printf '9001\tcompleted\tsuccess\n')" ''
+OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --accept-pending)"; RC=$?
+check "a queue entry already gone is recorded as missing evidence" \
+  "test '$RC' -eq 1 && printf '%s' \"\$OUT\" | grep -q 'no readable live merge-queue entry' && tail -1 '$GITHUB_OUTPUT' | grep -qx 'state=missing'"
 
 set_world "$GOOD_HEAD" deadbeef '' ''
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops)"; RC=$?
 check "silence is not evidence: no run at all is rejected" \
   "test '$RC' -eq 1 && printf '%s' \"\$OUT\" | grep -q 'no verify.yml run exists'"
+check "no run at all is recorded as missing evidence" "tail -1 '$GITHUB_OUTPUT' | grep -qx 'state=missing'"
 
 set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tin_progress\t\n')" ''
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops)"; RC=$?
@@ -180,6 +188,7 @@ set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tcompleted\tfailure\n')" ''
 OUT="$(RUN --ref "$REF" --merge-group-sha deadbeef --repo popcre/ai-devops --accept-pending)"; RC=$?
 check "a finished run that failed stays red even with --accept-pending" \
   "test '$RC' -eq 1 && printf '%s' \"\$OUT\" | grep -q 'concluded failure'"
+check "a run that failed is recorded as failed evidence" "tail -1 '$GITHUB_OUTPUT' | grep -qx 'state=failed'"
 
 set_world "$GOOD_HEAD" deadbeef "$(printf '9001\tin_progress\t\n')" ''
 OUT="$(RUN --ref "$REF" --merge-group-sha aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --repo popcre/ai-devops --accept-pending)"; RC=$?

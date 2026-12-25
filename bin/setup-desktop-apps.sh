@@ -108,18 +108,19 @@ claude_desktop_step() {
     if [ "$WAIT" -eq 0 ]; then
       mkdir -p "$(dirname "$WAIT_LOG")"
       # 9>&-: never hand the installer's checkout lock (fd 9, taken by
-      # update.sh/install.sh) to this hours-long waiter, or every later
+      # update.sh/install.sh) to this waiter, or every later
       # update fails with "another installation is active".
       nohup "$0" --claude-only --wait-for-desktop-exit >"$WAIT_LOG" 2>&1 9>&- &
       warn "Claude Desktop is open, so its MCP list was NOT changed yet."
-      warn "  Fully quit it (tray icon > Quit); the change applies then."
+      warn "  Fully quit it (tray icon > Quit) within 30 minutes and the change applies then;"
+      warn "  otherwise the next install or update applies it."
       warn "  Result: $WAIT_LOG"
       return 0
     fi
     echo "Waiting for Claude Desktop to quit ..."
-    deadline=$(( $(date +%s) + 3 * 24 * 3600 ))
+    deadline=$(( $(date +%s) + 30 * 60 ))
     while claude_desktop_running; do
-      [ "$(date +%s)" -lt "$deadline" ] || { warn "still running after 3 days; nothing written."; return 1; }
+      [ "$(date +%s)" -lt "$deadline" ] || { warn "still running after 30 minutes; nothing written. The next install or update tries again."; return 1; }
       sleep 15
     done
   fi

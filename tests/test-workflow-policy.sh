@@ -89,7 +89,7 @@ check 'classifier consumers drain trailing writes and preserve producer failure'
 
 windows_timeout="$(sed -n '/^  windows-offline-complete:/,/^  windows-offline:/p' "$workflow" | sed -n 's/^[[:space:]]*timeout-minutes:[[:space:]]*//p' | tr -d '\r' | head -1)"
 section_timeout="$(sed -n '/^  windows-offline-section:/,/^  windows-offline-complete:/p' "$workflow" | sed -n 's/^[[:space:]]*timeout-minutes:[[:space:]]*//p' | tr -d '\r' | head -1)"
-check 'complete Windows sections retain the existing timeout bound' '[ "$windows_timeout" = 105 ]'
+check 'complete Windows sections keep the 30-minute bound' '[ "$windows_timeout" = 30 ]'
 check 'fast classifier is a separate reusable hosted-Ubuntu workflow' "grep -q 'uses: ./.github/workflows/fast-classifier.yml' '$workflow' && grep -q '^  workflow_call:' '$fast_workflow' && grep -q 'runs-on: ubuntu-24.04' '$fast_workflow' && ! grep -qi 'blacksmith' '$fast_workflow'"
 check 'Linux dependency refresh ignores unrelated runner feeds' "grep -q 'Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources' '$workflow' && grep -q 'Dir::Etc::sourceparts=-' '$workflow'"
 # P3 splits selection from fast validation. The assertions below check each
@@ -170,12 +170,14 @@ check 'managed bin commands use the shared GitHub admission path' \
 check 'no verify job targets the qualified self-hosted pool directly' "[ \"\$(grep -cF 'runs-on: [self-hosted, Windows, X64, ai-devops-windows-qualified]' '$workflow')\" -eq 0 ]"
 check 'every fixed non-preferred Windows job runs on GitHub-hosted; routed sections fall back to it' "[ \"\$(grep -cE '^[[:space:]]*runs-on:[[:space:]]*windows-2025[[:space:]]*\$' '$workflow')\" -eq 1 ] && grep -qF 'needs.runner-router.outputs.windows_matrix ||' '$workflow'"
 check 'no job routes to the daily-use desktop or an unqualified host' "! grep -E '^[[:space:]]*runs-on:' '$workflow' | grep -Eq 'ai-devops-windows\]|edge-dev\]'"
-check 'scheduled cancellation is actionable' "sed -n '/^  report-scheduled-failure:/,\$p' '$workflow' | grep -q \"contains(needs.\\*.result, 'cancelled')\""
+check 'every scheduled result reaches the reporter, cancellations and successes included' "sed -n '/^  report-scheduled-failure:/,/^  report-ci-red:/p' '$workflow' | grep -Eq \"^    if: always\(\) && github.event_name == 'schedule'\$\""
 
 ci_red_wiring_ok() {
   local reporter
   reporter="$(sed -n '/^  report-ci-red:/,$p' "$workflow")"
-  printf '%s\n' "$reporter" | grep -qF 'needs: [fast-classifier, doc-safety, linux-offline, windows-offline]' &&
+  printf '%s\n' "$reporter" | grep -qF 'needs: [fast-classifier, doc-safety, linux-offline, windows-offline, merge-group-evidence]' &&
+    printf '%s\n' "$reporter" | grep -qF 'linux-offline=${{ needs.linux-offline.outputs.outcome || needs.linux-offline.result }}' &&
+    printf '%s\n' "$reporter" | grep -qF 'tools/ci/merge-evidence-results.sh "$RESULT" "$STATE"' &&
     printf '%s\n' "$reporter" | grep -qF 'doc-safety=${{ needs.doc-safety.result }}' &&
     printf '%s\n' "$reporter" | grep -qF 'windows-offline=${{ needs.windows-offline.outputs.section_result || needs.windows-offline.result }}' &&
     printf '%s\n' "$reporter" | grep -qF 'github.event.pull_request.head.repo.full_name == github.repository' &&
@@ -300,7 +302,7 @@ shard_smallest="$(jq '[.windows_offline_shards[] | length] | min' "$manifest" | 
 powershell_owner="$(jq -r '.windows_offline_powershell_shard' "$manifest" | tr -d '\r')"
 deepseek_owner="$(jq -r 'to_entries[] | select(.value | index("test-ai-deepseek-agent.sh")) | .key + 1' < <(jq '.windows_offline_shards' "$manifest") | tr -d '\r')"
 muse_owner="$(jq -r 'to_entries[] | select(.value | index("test-ai-muse.sh")) | .key + 1' < <(jq '.windows_offline_shards' "$manifest") | tr -d '\r')"
-# The heavy suites that exceeded section 4's combined 40-minute budget on
+# The heavy suites that exceeded section 4's combined budget on
 # PR #666 must stay on separate hosts. The union check below protects every
 # suite even when future timing measurements rebalance the lighter sections.
 heavy_owners="$(jq -r '. as $manifest | ["test-ai-glm.sh","test-ai-muse-code.sh"] as $heavy | [$heavy[] | . as $suite | ($manifest.windows_offline_shards | to_entries[] | select(.value | index($suite)) | .key)] | @json' "$manifest" | tr -d '\r')"
@@ -328,8 +330,8 @@ check 'every declared section carries work' \
   '[ "$shard_count" -ge 2 ] && [ "$shard_smallest" -ge 1 ]'
 check 'the PowerShell suites are owned by exactly one existing section' \
   '[ "$powershell_owner" != null ] && [ "$powershell_owner" -ge 1 ] && [ "$powershell_owner" -le "$shard_count" ]'
-check 'sections keep the 40-minute bound' \
-  '[ "$shard_count" -ge 6 ] && [ "$section_timeout" -eq 40 ]'
+check 'sections keep the 30-minute bound' \
+  '[ "$shard_count" -ge 6 ] && [ "$section_timeout" -eq 30 ]'
 check 'the workflow runs exactly the sections the manifest declares' \
   '[ "$sections_declared" = "$sections_expected" ] && printf "%s" "$section_block" | classification_contains -F "matrix.section }}/$shard_count"'
 check 'manual GitHub-hosted lane runs the same complete section mapping' \
@@ -339,7 +341,7 @@ check 'GitHub-hosted stays manual, bounded, independently hosted and fail-closed
 # Sections run at the same time on independent hosted machines, and one failing
 # section must never hide the other sections.
 check 'sections run on independent hosted machines and all keep reporting' \
-  '[ -n "$section_timeout" ] && [ "$section_timeout" -le 40 ] && printf "%s" "$section_block" | classification_contains -F "fail-fast: false" && printf "%s" "$section_block" | classification_contains -F "runs-on: \${{ matrix.runs_on }}" && [ "$(printf "%s" "$section_block" | grep -o "\"runs_on\":\"windows-2025\"" | wc -l | tr -d " ")" = "$shard_count" ]'
+  '[ -n "$section_timeout" ] && [ "$section_timeout" -le 30 ] && printf "%s" "$section_block" | classification_contains -F "fail-fast: false" && printf "%s" "$section_block" | classification_contains -F "runs-on: \${{ matrix.runs_on }}" && [ "$(printf "%s" "$section_block" | grep -o "\"runs_on\":\"windows-2025\"" | wc -l | tr -d " ")" = "$shard_count" ]'
 # #166 restores `windows-offline` as a required context, so it must keep that
 # exact name and stay fail-closed: any lane result other than success, or a skip
 # the classifier did not justify, fails the aggregate.
@@ -357,15 +359,19 @@ check 'complete Windows matrix declares every section exactly once' \
   '[ "$complete_count" -ge 2 ] && [ "$powershell_owner" -ge 1 ] && [ "$powershell_owner" -le "$complete_count" ]'
 check 'complete sections retain every test and report failures independently' \
   'printf "%s" "$complete_block" | grep -qF "fail-fast: false" && printf "%s" "$complete_block" | grep -qF "test-all.ps1 -Shard" && printf "%s" "$complete_block" | grep -qF "matrix.section }}/$complete_count" && ! printf "%s" "$complete_block" | grep -Eq -- "-WindowsPullRequest|-ExcludeReviewerSafety"'
-complete_union=''; complete_selection_ok=true
+complete_union=''; complete_selection_ok=true; complete_longest=0
 for ((section=1; section<=complete_count; section++)); do
-  if selected="$(bash "$ROOT/tests/test-all.sh" --shard "$section/$complete_count" --list 2>/dev/null)"; then
+  if selected="$(bash "$ROOT/tests/test-all.sh" --windows-balanced --shard "$section/$complete_count" --list 2>/dev/null)"; then
+    planned="$(printf '%s\n' "$selected" | sed -n 's/^BASH SELECTION .*(~\([0-9]*\)s measured).*/\1/p')"
+    [ "${planned:-9999}" -le "$complete_longest" ] || complete_longest="${planned:-9999}"
     complete_union+=$'\n'"$(printf '%s\n' "$selected" | grep '^test-')"
   else
     complete_selection_ok=false
   fi
 done
 complete_union="$(printf '%s\n' "$complete_union" | sed '/^$/d' | LC_ALL=C sort)"
+check 'every complete Windows section is planned well inside its 30-minute limit' \
+  '[ "$complete_longest" -gt 0 ] && [ "$complete_longest" -le 1380 ]'
 check 'complete workflow sections cover runnable Bash discovery exactly, with no omissions or duplicates' \
   '[ "$complete_selection_ok" = true ] && [ "$complete_union" = "$expected_bash" ] && [ "$(printf "%s\n" "$complete_union" | LC_ALL=C sort -u)" = "$complete_union" ]'
 check 'ordinary hosted and self-hosted assignments are disjoint and complete' \

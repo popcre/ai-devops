@@ -12,7 +12,7 @@
 #
 # Env: GITHUB_REPOSITORY, GH_TOKEN (workflow token for issue edits),
 # AI_GH_SIGNATURE, REVIEW_FIXER_AGENT (default "codex"), WORK_ROOT,
-# REVIEW_FIXER_TIMEOUT_MINUTES (agent time limit, default and maximum 40).
+# REVIEW_FIXER_TIMEOUT_MINUTES (agent time limit, default and maximum 25).
 set -uo pipefail
 issue="${1:?issue number}"
 [[ "$issue" =~ ^[0-9]+$ ]] || { echo "bad issue number" >&2; exit 2; }
@@ -70,8 +70,8 @@ fi
 
 base="$(jq -r .target_branch "$receipt")"
 fix_forward="$(jq -r '.fix_forward // false' "$receipt")"
-limit="${REVIEW_FIXER_TIMEOUT_MINUTES:-40}"
-{ [[ "$limit" =~ ^[0-9]+$ ]] && [ "$limit" -ge 1 ] && [ "$limit" -le 40 ]; } || limit=40
+limit="${REVIEW_FIXER_TIMEOUT_MINUTES:-25}"
+{ [[ "$limit" =~ ^[0-9]+$ ]] && [ "$limit" -ge 1 ] && [ "$limit" -le 25 ]; } || limit=25
 body="$(gh issue view "$issue" --repo "$repo" --json body --jq .body)" || fail "could not read the issue"
 work="$root/repo"
 pgh repo clone "$repo" "$work" -- --quiet --branch "$base" || fail "could not clone $repo at $base"

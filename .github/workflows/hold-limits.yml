@@ -3,14 +3,17 @@ name: Hold limits (advisory)
 # Advisory per the lean-required-checks ruling (2026-10-30).
 on:
   pull_request:
+    paths: ['bin/**', 'tools/**', 'config/**', '.github/**', 'tests/test_check_hold_limits.py']
   push:
     branches: [main]
+    paths: ['bin/**', 'tools/**', 'config/**', '.github/**', 'tests/test_check_hold_limits.py']
 permissions:
   contents: read
 jobs:
   hold-limits:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - run: python3 tests/test_check_hold_limits.py
       - run: python3 tools/ci/check-hold-limits.py bin tools config .github
-        continue-on-error: true
