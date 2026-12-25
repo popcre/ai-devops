@@ -221,7 +221,10 @@ Claude Opus 5 debate.
 - Required correction: add an offline Windows/Linux test matrix, one local `test-all`
   entry point, and a GitHub rule that blocks force-push and branch deletion while
   retaining the chosen main-only workflow. GitHub secret scanning and push protection
-  are already enabled; do not duplicate them.
+  were recorded here as already enabled, but a live read on 2026-12-24 found both off; they
+  were turned on for `popcre/ai-devops` and `popcre/shared-db` that day (#3981). Never trust
+  this line: read the setting with
+  `bin/ai-gh api repos/popcre/ai-devops --jq .security_and_analysis`.
 
 ### 9. Shared reviewer copies can silently omit part or all of a change
 

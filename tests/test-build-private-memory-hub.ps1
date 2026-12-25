@@ -39,12 +39,41 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'ai-memory-health rejected the rebuilt hub indexes' }
     }
 
-    'ghp_abcdefghijklmnopqrstuvwxyz123456' | Set-Content (Join-Path $machineA 'C--repos-sample/leak.md')
-    $blocked = $false
-    try {
-        & $script -HubPath $hub -PublicMemoryPath $public -MachineSource "a|FlatSlugs|$machineA" 2>$null | Out-Null
-    } catch { $blocked = $true }
-    if (-not $blocked) { throw 'secret-pattern fixture did not block publication' }
+    # Every shape is assembled here so this public file holds none (#3981).
+    # The "was-" group was refused before the shared file existed and must stay
+    # refused; the rest comes from the shared samples.
+    $shapes = [ordered]@{
+        'was-onepassword' = 'ops' + '_' + 'Ab1' * 7
+        'was-github' = 'gh' + 'p_' + 'abcdefghijklmnopqrstuvwxyz123456'
+        'was-github-pat' = 'github' + '_pat_' + 'Ab1' * 7
+        'was-aws' = 'AK' + 'IA' + 'Q7' * 8
+        'was-private-key' = '-----BEGIN' + ' RSA PRIVATE KEY'
+        'was-slack' = 'xo' + 'xb-' + 'Ab1-' * 3
+        'was-ai-key' = 's' + 'k-' + 'Ab1' * 7
+        'was-any-case' = 'S' + 'K-' + 'AB1' * 7
+        'was-jwt' = 'ey' + 'J' + 'Ab1' * 7 + '.' + 'Ab1' * 7 + '.x'
+    }
+    $number = 0
+    foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'credential-samples.tsv')) {
+        if ($line -match '^\s*(#|$)') { continue }
+        $kind, $recipe = $line.Split("`t", 2)
+        # One near miss is a public JWT, which this stricter scan always refused.
+        if ($kind -eq 'near') { continue }
+        $number++
+        $shapes["$kind-$number"] = -join ($recipe.Split('+') | ForEach-Object {
+            if ($_ -match '^(.*)\*(\d+)$') { $Matches[1] * [int]$Matches[2] } else { $_ }
+        })
+    }
+    if ($number -lt 20) { throw "only $number shared samples were read" }
+    $leak = Join-Path $machineA 'C--repos-sample/leak.md'
+    foreach ($kind in $shapes.Keys) {
+        "value: $($shapes[$kind])" | Set-Content $leak
+        $blocked = $false
+        try {
+            & $script -HubPath (Join-Path $temp "hub-$kind") -PublicMemoryPath $public -MachineSource "a|FlatSlugs|$machineA" 2>$null | Out-Null
+        } catch { $blocked = $_.Exception.Message -match 'Secret-pattern scan blocked' }
+        if (-not $blocked) { throw "secret-pattern fixture did not block publication: $kind" }
+    }
     Write-Output 'PASS: private memory union preserves facts, honors tombstones, indexes all facts, and blocks secret patterns'
 } finally {
     if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
