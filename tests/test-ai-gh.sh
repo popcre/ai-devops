@@ -13,7 +13,9 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 FAKE="$TMP/fake-gh"
 cat > "$FAKE" <<'EOF'
 #!/usr/bin/env bash
-if [ "${1:-} ${2:-}" = 'auth token' ]; then printf '%s\n' "${FAKE_TOKEN:-fixture-token}"; exit 0; fi
+if [ "${1:-} ${2:-}" = 'auth token' ]; then
+  [ -z "${FAKE_TOKEN_LOCK_LOG:-}" ] || { if [ -d "$AI_GH_STATE_DIR/lock.d" ]; then echo held; else echo free; fi >> "$FAKE_TOKEN_LOCK_LOG"; }
+  printf '%s\n' "${FAKE_TOKEN:-fixture-token}"; exit 0; fi
 if [ "${1:-} ${2:-}" = 'api user' ]; then [ -z "${FAKE_IDENTITY_LOG:-}" ] || printf 'lookup\n' >> "$FAKE_IDENTITY_LOG"; printf '%s\n' "${FAKE_PRINCIPAL:-55610577}"; exit "${FAKE_IDENTITY_STATUS:-0}"; fi
 echo "start $(date +%s%N) $*" >> "$FAKE_LOG"
 case "${FAKE_MODE:-ok}" in
@@ -220,6 +222,31 @@ case "$(uname -s)" in
     ;;
   *) check 'verified quota snapshot binds to an opaque local access context' "jq -e '.access_context | strings | test(\"^v1:[0-9a-f]{64}$\")' '$TMP/state/quota-observation.json'" ;;
 esac
+# The lock is machine-wide, so a quota probe may not hold it for reporting or
+# for one rename per GitHub resource: that starved every queued caller.
+mkdir -p "$TMP/count-mv"
+cat > "$TMP/count-mv/mv" <<'EOF'
+#!/usr/bin/env bash
+echo mv >> "$MV_LOG"
+exec "$REAL_MV" "$@"
+EOF
+chmod +x "$TMP/count-mv/mv"
+FAKE_TOKEN_LOCK_LOG="$TMP/token-lock.log" MV_LOG="$TMP/mv.log" REAL_MV="$(command -v mv)" PATH="$TMP/count-mv:$PATH" \
+  AI_GH_STATE_DIR="$TMP/hold-state" FAKE_MODE=quota FAKE_REMAINING=3000 AI_GH_QUOTA_PROBE_SECONDS=300 "$GH" run list >/dev/null 2>&1; rc=$?
+check 'the quota access-context helper runs only after the lock is released' "[ $rc -eq 0 ] && [ \"\$(tr '\n' ' ' < '$TMP/token-lock.log')\" = 'held free ' ]"
+check 'a quota probe saves every resource row in one rename' "[ \$(cat '$TMP/hold-state'/quota '$TMP/hold-state'/quota.* | wc -l) -ge 4 ] && [ \$(wc -l < '$TMP/mv.log') -le 22 ] && [ -z \"\$(find '$TMP/hold-state' -name '.state-batch.*')\" ]"
+# A healthy probe under a minute old serves the next call; a lower budget, an
+# older probe or another credential still refreshes before the next call.
+reuse_probes(){ grep -c 'api rate_limit' "$TMP/reuse-log"; }
+reuse_call(){ AI_GH_STATE_DIR="$TMP/reuse-state" FAKE_LOG="$TMP/reuse-log" FAKE_MODE=quota FAKE_REMAINING="$1" FAKE_TOKEN="${2:-ghp_reuseA}" AI_GH_QUOTA_PROBE_SECONDS=300 "$GH" pr view 2 >/dev/null 2>&1; }
+reuse_call 4500; reuse_call 4500; reuse_one="$(reuse_probes)"
+check 'a healthy recent probe is reused after an unknown-cost call' "[ $reuse_one -eq 1 ] && [ \$(grep -c 'pr view 2' '$TMP/reuse-log') -ge 2 ]"
+read -r _ reuse_key < "$TMP/reuse-state/last_probe"
+echo "$(( $(date +%s) - 61 )) $reuse_key" > "$TMP/reuse-state/last_probe"
+reuse_call 2900; reuse_two="$(reuse_probes)"; reuse_call 2900; reuse_three="$(reuse_probes)"
+check 'an old probe or a budget below 60% is never reused' "[ $reuse_two -eq 2 ] && [ $reuse_three -eq 3 ]"
+reuse_call 4500; reuse_call 4500 token_other; reuse_four="$(reuse_probes)"
+check 'another credential never reuses the recent probe' "[ $reuse_four -eq 5 ]"
 # Git Bash on NTFS reports its inherited Windows ACL through synthetic modes;
 # POSIX hosts can additionally prove the file itself is mode 600.
 salt_check="[ \$(stat -c %a '$TMP/state/principal-salt') = 600 ]"
