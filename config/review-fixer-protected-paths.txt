@@ -14,6 +14,9 @@
 # This list
 config/review-fixer-protected-paths.txt
 
+# The owner's decisions
+docs/owner-rulings.md
+
 # Workflows, the scripts they run, and the fixer itself
 .github/workflows/
 tools/ci/

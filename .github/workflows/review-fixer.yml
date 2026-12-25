@@ -15,6 +15,8 @@ name: review-fixer
 # A finding whose source PR already merged is fixed forward on the default
 # branch in its own PR and queued to merge (#2367); those run in up to three
 # jobs side by side, and only the first also retires stale fix PRs.
+# A finding that an owner ruling already answers is never fixed, and a fix to
+# code that carries out a ruling waits for a session to merge it (#4052).
 
 on:
   issues:

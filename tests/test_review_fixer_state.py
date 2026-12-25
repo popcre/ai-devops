@@ -992,6 +992,16 @@ class MergedFixForward(unittest.TestCase):
         self.assertEqual(self.user_commands, [("pr", "merge", 9, "--repo", "o/r", "--auto")])
         self.assertFalse(any(c[:2] == ("pr", "close") for c in self.commands))
 
+    def test_a_fix_held_for_a_ruling_is_never_queued_or_idle(self):
+        self.fix_detail["updated_at"] = (m.now() - m.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.forward = (False, False, False)
+        # The second receipt is one GitHub retargeted after its source merged.
+        for receipt in (m.marker(self.fix_pr()["body"]), self.old_receipt()):
+            self.open_pulls = [self.fix_pr({**receipt, "ruling_hold": True})]
+            self.state.retire("main")
+        self.assertFalse(self.commands)
+        self.assertFalse(self.user_commands)
+
     def test_stale_retargeted_fix_pr_is_retired_for_one_fix_forward_attempt(self):
         self.fix_detail["mergeable"] = False
         self.open_pulls = [self.fix_pr(self.old_receipt())]
@@ -1143,6 +1153,70 @@ class GraphqlReads(unittest.TestCase):
             self.assertEqual(self.state.forward_pr_state(9), (False, True, True))
         with self.reply({"data": {"repository": None}}):
             self.assertIsNone(self.state.forward_pr_state(9))
+
+
+class OwnerRulings(unittest.TestCase):
+    """#4052: which fixes wait for a session, on a real repository."""
+    TEXT = ('Q66: "only if". Q79, Q111 and OPS-14 too. See `pkg/mail_privacy.py`.\n'
+            "[a](https://github.com/popcre/shared-db/blob/main/docs/business-rules/ops.md#ops-14) "
+            "[b](https://github.com/popcre/shared-db/blob/main/docs/business-rules/ops.md) "
+            "[c](https://github.com/someone/else/blob/main/docs/business-rules/ops.md)\n")
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup)
+        self.work, self.out = Path(folder.name, "work"), Path(folder.name, "rulings")
+        self.work.mkdir(); self.out.mkdir()
+        self.git("init", "-q", "-b", "main")
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-C", str(self.work), "-c", "user.name=t", "-c", "user.email=t@t",
+                                        "-c", "core.autocrlf=false", *args], text=True).strip()
+
+    def tree(self, files):
+        for name, text in files.items():
+            Path(self.work, name).parent.mkdir(parents=True, exist_ok=True)
+            Path(self.work, name).write_text(text, encoding="utf-8")
+        self.git("add", "-A")
+        return self.git("write-tree")
+
+    def held(self, before, after):
+        base = self.tree(before)
+        return m.ruling_files(str(self.work), base, self.tree(after), str(self.out))
+
+    def test_only_a_fix_to_code_that_carries_out_a_ruling_is_held(self):
+        (self.out / "owner-rulings.md").write_text(self.TEXT, encoding="utf-8")
+        lines = "".join(f"x{n} = {n}\n" for n in range(40))
+        held = self.held(
+            {"cited.py": '"""Ruling Q79."""\n' + lines, "dropped.py": "# Q111: read them all\n",
+             "pkg/mail_privacy.py": lines, "near.py": lines + "# Albert 2026-12-11, #1363\ny = 1\n",
+             "far.py": "# owner ruling 2026-12-11\n" + lines, "plain.py": "# see Q1, Q99 and SHA-256\n" + lines},
+            {"cited.py": '"""Ruling Q79."""\n' + lines + "y = 1\n", "dropped.py": "a = 1\n",
+             "pkg/mail_privacy.py": lines + "y = 1\n", "near.py": lines + "# Albert 2026-12-11, #1363\ny = 2\n",
+             "far.py": "# owner ruling 2026-12-11\n" + lines + "y = 1\n", "plain.py": "# see Q1, Q99 and SHA-256\n" + lines + "y = 1\n",
+             "new.py": "# OPS-14\n"})
+        self.assertEqual(sorted(held), ["cited.py", "dropped.py", "near.py", "new.py", "pkg/mail_privacy.py"])
+        self.assertEqual(held["cited.py"], "cites Q79")
+
+    def test_a_repository_without_rulings_holds_nothing(self):
+        self.assertEqual(self.held({"a.py": "# Q66\n"}, {"a.py": "# Q66\ny = 1\n"}), {})
+
+    def test_rulings_come_from_the_default_branch_with_each_linked_rule_once(self):
+        self.tree({m.RULINGS: self.TEXT, "kept.md": self.TEXT})
+        self.git("commit", "-qm", "rulings")
+        self.git("update-ref", "refs/remotes/origin/HEAD", "HEAD")
+        Path(self.work, m.RULINGS).write_text("rewritten by an agent", encoding="utf-8")
+        with patch.object(m, "gh", return_value="the rule") as gh:
+            m.save_rulings(str(self.work), str(self.out))
+        self.assertEqual([call.args[-1] for call in gh.call_args_list],
+                         ["repos/popcre/shared-db/contents/docs/business-rules/ops.md?ref=main"])
+        self.assertEqual((self.out / "owner-rulings.md").read_bytes(), Path(self.work, "kept.md").read_bytes())
+        self.assertEqual((self.out / "rule-ops.md").read_text(encoding="utf-8"), "the rule")
+        missing = subprocess.CalledProcessError(1, "gh", "", "gh: Not Found (HTTP 404)")
+        with patch.object(m, "gh", side_effect=missing):
+            m.save_rulings(str(self.work), str(self.out))  # a dead link stops nothing
+        with patch.object(m, "gh", side_effect=subprocess.CalledProcessError(1, "gh", "", "HTTP 502")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                m.save_rulings(str(self.work), str(self.out))
 
 
 if __name__ == "__main__":

@@ -3,7 +3,8 @@
 
 Commands: plan [ISSUE], prepare ISSUE FILE, check FILE [WORKTREE],
 retire TARGET_BRANCH [FREED_FILE], retire-moved, metadata FILE,
-invalid FILE REPORT, automerge PR, revive ISSUE, protected-list, protected WORKTREE BASE TREE.
+invalid FILE REPORT, automerge PR, revive ISSUE, protected-list, protected WORKTREE BASE TREE,
+rulings WORKTREE OUTDIR, hold WORKTREE BASE TREE RULINGS_DIR RECEIPT.
 Workflow jobs serialize all commands for one repository/target branch,
 except retire-moved, which verify.yml runs without the lock.
 
@@ -40,6 +41,15 @@ FORWARD_CHUNKS = 3
 # Read beside the running script (the trusted toolkit checkout), never from the
 # working copy the agent edited (#3982).
 PROTECTED_LIST = Path(__file__).resolve().parents[2] / "config/review-fixer-protected-paths.txt"
+
+
+# Owner rulings (#4052). Code cites a ruling by its question or rule number, by
+# the words "owner ruling", or by the owner's name with a date.
+RULINGS = "docs/owner-rulings.md"
+RULING_ID = re.compile(r"\b(?:Q\d{2,}|OPS-\d+)\b")
+RULING_WORDS = re.compile(r"owner ruling|\bAlbert\b.{0,12}\b20\d\d-\d\d", re.I)
+RULE_LINK = re.compile(
+    r"https://github\.com/((?:popcre|u2giants)/[\w.-]+)/blob/main/(docs/business-rules/[\w./-]+\.md)")
 
 
 class AdapterRefused(Exception):
@@ -82,6 +92,51 @@ def diff_paths(work, *commits):
     return set(filter(None, subprocess.check_output(
         ["git", "-C", work, "diff", "--no-renames", "--name-only", "-z", *commits, "--"],
         encoding="utf-8", errors="surrogateescape").split("\0")))
+
+
+def git_text(work, *args, missing_ok=False):
+    result = subprocess.run(["git", "-C", work, *args], capture_output=True)
+    if result.returncode and not missing_ok:
+        raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+    return "" if result.returncode else result.stdout.decode("utf-8", "replace")
+
+
+def save_rulings(work, out):
+    """Save the default branch's owner rulings and the business rules they link
+    to, for the agent to read. A repository without rulings saves nothing."""
+    ref = "refs/remotes/origin/HEAD"
+    if not git_text(work, "ls-tree", "--name-only", ref, "--", RULINGS):
+        return
+    text = git_text(work, "show", f"{ref}:{RULINGS}")
+    Path(out, "owner-rulings.md").write_bytes(text.encode("utf-8"))
+    for repo, path in sorted(set(RULE_LINK.findall(text))):
+        try:
+            rule = gh("api", "-H", "Accept: application/vnd.github.raw", f"repos/{repo}/contents/{path}?ref=main")
+        except subprocess.CalledProcessError as error:
+            if "HTTP 404" not in (error.stderr or ""):
+                raise
+            # A dead link must not stop every other finding.
+            print(f"WARNING: {RULINGS} links to {repo} {path}, which does not exist", file=sys.stderr)
+            continue
+        Path(out, "rule-" + path.rsplit("/", 1)[1]).write_text(rule, encoding="utf-8")
+
+
+def ruling_files(work, base, tree, rulings):
+    """The changed files that carry out a ruling: the file cites a ruling by
+    number, the rulings name its path, or the changed lines cite a ruling."""
+    saved = Path(rulings, "owner-rulings.md")
+    text = saved.read_text(encoding="utf-8") if saved.is_file() else ""
+    known, held = set(RULING_ID.findall(text)), {}
+    for path in sorted(diff_paths(work, base, tree)):
+        both = "\n".join(git_text(work, "show", f"{side}:{path}", missing_ok=True) for side in (base, tree))
+        cited = sorted(known & set(RULING_ID.findall(both)))
+        if cited:
+            held[path] = "cites " + ", ".join(cited)
+        elif path in text:
+            held[path] = "named in " + RULINGS
+        elif RULING_WORDS.search(git_text(work, "diff", "--no-renames", "-U3", base, tree, "--", path)):
+            held[path] = "an owner ruling is cited beside the changed lines"
+    return held
 
 
 def gh(*args):
@@ -482,18 +537,21 @@ class State:
                 raise AdapterRefused(lines[-1] if lines else f"adapter exit {result.returncode}")
         gh("pr", "close", pr["number"], "--repo", self.repo, "--comment", comment + f"\n\n{self.sig}")
 
-    def fix_pr_stale(self, pr, data=None):
+    def fix_pr_stale(self, pr, data=None, held=False):
         """Return why a current fix PR can no longer land, or None if it may.
 
         A conflicted PR cannot merge as-is. An idle PR has seen no activity for
         over 30 minutes. Both are retired and the finding is re-dispatched once.
         A fix-forward PR waiting in the merge queue is landing, not idle; one
-        that is neither queued nor set to merge is queued here.
+        that is neither queued nor set to merge is queued here. A fix held for
+        an owner ruling waits for a session: never queued here, never idle.
         """
         detail = api(f"{self.prefix}/pulls/{pr['number']}")
         if detail.get("mergeable") is False:
             return "fix PR conflicts with its base"
         if data and data.get("fix_forward") is True:
+            if held:
+                return None
             state = self.forward_pr_state(pr["number"])
             if state is None:
                 return None
@@ -631,6 +689,7 @@ class State:
                 merged_source_branch = (not retargeted and data.get("fix_forward") is not True
                                         and actual.get("fix_forward") is True
                                         and data.get("target_branch") == source["head"].get("ref"))
+                held = data.get("ruling_hold") is True  # kept when a retarget replaces the receipt
                 bound = ("issue", "source_pr", "reviewed_head", "owner") + (() if (retargeted or merged_source_branch) else ("target_branch",))
                 if any(data.get(key) != actual.get(key) for key in bound):
                     raise ValueError("receipt does not match the actual finding source")
@@ -660,7 +719,7 @@ class State:
                 return data["issue"] if actual.get("fix_forward") is True else None
             if moved_only:
                 return
-            stale = self.fix_pr_stale(pr, data)
+            stale = self.fix_pr_stale(pr, data, held)
             if not stale:
                 return
             if DEFERRED in labels(finding):
@@ -770,6 +829,19 @@ def main():
         blocked = protected_paths(diff_paths(work, base, tree))
         # JSON keeps names with spaces, line breaks or other alphabets on one safe line.
         print("\n".join(json.dumps(path) for path in blocked), end="")
+        return 0
+    if command == "rulings":
+        save_rulings(*args)
+        return 0
+    if command == "hold":
+        work, base, tree, rulings, receipt = args
+        held = ruling_files(work, base, tree, rulings)
+        if held:
+            # In the fix PR's receipt, so no later sweep queues it either.
+            data = json.loads(Path(receipt).read_text(encoding="utf-8"))
+            data["ruling_hold"] = True
+            Path(receipt).write_text(json.dumps(data), encoding="utf-8")
+        print("\n".join(f"- {json.dumps(path)}: {why}" for path, why in held.items()), end="")
         return 0
     state = State()
     if command == "plan":
