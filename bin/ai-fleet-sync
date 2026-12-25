@@ -275,13 +275,14 @@ put_file() {
 
 
 start_linux() {
-  local script="$STATE_NAME/linux-host-$T8.sh"
+  local script="$STATE_NAME/linux-host-$T8.sh" writer_arg=""
+  [ "$H_NAME" != edge-dev4-wsl ] || writer_arg=--transcript-writer
   lx "mkdir -p ~/$STATE_NAME" >/dev/null
   put_file "$ROOT/tools/fleet-sync/linux-host.sh" "linux-host-$T8.sh" || return 1
   # Closing a WSL connection kills a job that has not detached yet (#4048), so wait
   # until the host script reports its process.
   # setsid is absent on some shells (Git Bash on Windows); start without it there.
-  lx "cd ~ && { S=; command -v setsid >/dev/null && S=setsid; nohup \$S timeout -k 5s ${TIMEOUT_MIN}m bash $script --target $TARGET --repo '$PROBE_REPO' --state \"\$HOME/$STATE_NAME\" --keep-days $KEEP_DAYS >/dev/null 2>&1 </dev/null & for _ in {1..60}; do [ -s ~/$STATE_NAME/timeout.pid ] && { echo started; break; }; sleep 0.5; done; }" | grep -q started
+  lx "cd ~ && { S=; command -v setsid >/dev/null && S=setsid; nohup \$S timeout -k 5s ${TIMEOUT_MIN}m bash $script --target $TARGET --repo '$PROBE_REPO' --state \"\$HOME/$STATE_NAME\" --keep-days $KEEP_DAYS $writer_arg >/dev/null 2>&1 </dev/null & for _ in {1..60}; do [ -s ~/$STATE_NAME/timeout.pid ] && { echo started; break; }; sleep 0.5; done; }" | grep -q started
 }
 
 start_windows() {
