@@ -367,7 +367,10 @@ cat > "$work/wslbin/wsl" <<EOF
 #!/usr/bin/env bash
 [ "\$*" = '-d Dist-1 -u ai -- bash -s' ] || exit 9
 export HOME="$f" AI_FLEET_MANIFEST="$f/manifest"
-cd / && exec bash -s
+cd /
+# Like WSL, closing the connection kills whatever has not detached yet.
+if command -v setsid >/dev/null; then setsid -w bash -c 'bash -s; kill -KILL 0'; exit 0; fi
+exec bash -s
 EOF
 chmod +x "$work/wslbin/wsl"; cp "$work/wslbin/wsl" "$work/wslbin/wsl.exe"
 export FLEET_HOSTS="$work/fleet.tsv"
