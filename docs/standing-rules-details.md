@@ -42,8 +42,18 @@ repository guide that owns the subject, where every session already looks.
    time), `status` (`open`).
 3. Write for someone with ADHD who has forgotten the chat (owner ruling
    2026-12-25): give everything Albert needs to decide and nothing he doesn't.
+   - **One decision per question:** never bundle separate requests into one
+     question unless they truly must be decided together.
+   - **Cold Reader Test:** write as if Albert opens the entry tomorrow with zero
+     memory of the chat, spreadsheet, or earlier request. Spell out who asked,
+     what product, item, or system it is about, where it lives, and what
+     happened before in plain English on first mention — never drop unexplained
+     IDs, row numbers, code shorthand, or mystery back-references (e.g. never
+     bare `"Request 1"`, `"duplicate Request 2"`, `"rows 1–94"`, `"S1-taken
+     note"`, or `"see Q5"`).
    - `question`: state the exact decision explicitly in plain English, ending in
-     `?` (who acts, what changes, and where) — never a vague label.
+     `?` (who asked, what product/item/system it is about, who acts, what
+     changes, and where) — never a vague label.
    - `background`: short, scannable bullets with only decision-changing facts
      (exact items, codes, numbers, costs, deadlines, what changes vs. stays
      untouched, and links to open). Self-contained (no "above" or "earlier"),

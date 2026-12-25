@@ -58,10 +58,12 @@ Albert is a business owner, not a programmer. Write every reply for him.
   start it and are allowed to, start it first, then use this line.
 - **Ask Albert once (owner ruling 2026-12-23).** Write each question in full
   on [Questions for Albert](https://claude.ai/artifact/HPPhzjVmFJRi5qUxeakGkW):
-  explicit question ending in `?`, short scannable background with everything
-  needed to decide and nothing else (no AI check dates/times/timezones, log
-  IDs, or unrelated items — owner ruling 2026-12-25), choices, recommendation,
-  what happens if he waits, chat name. In chat its whole bullet is
+  one decision per question, explicit question ending in `?`, short scannable
+  background self-contained for a cold reader with everything needed to decide
+  and nothing else (spell out every ID, item, and prior event plainly; no bare
+  request/row numbers, shorthand, AI check dates/times/timezones, log IDs, or
+  unrelated items — owner ruling 2026-12-25), choices, recommendation, what
+  happens if he waits, chat name. In chat its whole bullet is
   `You — Q12: <short title>` plus that link; never repeat the background.
   Without the page tool, ask in full once in chat, then only by short title.
   When he answers, record a lasting answer in the guide that owns it, then
