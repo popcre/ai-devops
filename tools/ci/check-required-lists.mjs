@@ -140,7 +140,10 @@ export function main(argv) {
         // Only the fields the update API accepts, never the whole GET response.
         const { name, target, enforcement, bypass_actors, conditions, rules } = ruleset
         const updated = JSON.parse(JSON.stringify({ name, target, enforcement, bypass_actors, conditions, rules }))
-        for (const rule of updated.rules ?? []) {
+        if (!updated.rules?.some((rule) => rule.type === 'required_status_checks')) {
+          throw new Error('the ruleset has no required-checks rule to restore; add it back by hand')
+        }
+        for (const rule of updated.rules) {
           if (rule.type !== 'required_status_checks') continue
           rule.parameters.required_status_checks = wanted.map((context) => (
             kept.has(context) ? { context, integration_id: kept.get(context) } : { context }
