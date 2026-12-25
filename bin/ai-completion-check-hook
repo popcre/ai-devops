@@ -612,9 +612,11 @@ case "$event" in
     ' 2>/dev/null | tr -d '\r' || true)"
     [[ "$event" == PostToolUseFailure && "$signal" == worded ]] && signal=named
     case "$signal" in worded|named|plain) mkdir -p "$action_dir" && : >"$delivery_marker.ran" ;; esac
-    # Codex's sandbox binds its shell, not a connector.
-    [[ "$signal" == reads || "$(printf '%s' "$payload" | jq -r '.tool_name // empty' | tr -d '\r')" == Bash ]] ||
-      { mkdir -p "$action_dir" && : >"$delivery_marker.other"; }
+    # Codex's sandbox binds its own tools. A connector can write whatever its input is called.
+    case "$(printf '%s' "$payload" | jq -r '.tool_name // empty' 2>/dev/null | tr -d '\r')" in
+      Bash|apply_patch|update_plan|view_image) ;;
+      *) mkdir -p "$action_dir" && : >"$delivery_marker.other" ;;
+    esac
     if [[ "$signal" == worded || "$signal" == named ]]; then
       # Held until answered, so a check that is cut off still holds the turn.
       [[ "$signal" == worded ]] && : >"$delivery_marker.check.$$"

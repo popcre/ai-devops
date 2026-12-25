@@ -476,6 +476,7 @@ I emailed the buyer.
 Before lunch I emailed the buyer.
 Before lunch the rows were submitted.
 Before the new rows are submitted, I emailed the buyer.
+Before the buyer replied I submitted the rows.
 The rows were submitted.
 We have just emailed our newest buyer.
 The new codes have already been uploaded.
@@ -538,8 +539,8 @@ sealed_turn() {
     jq -nc '{type:"response_item",payload:{text:"\"turn_context\""}}'; } >"$TMP/rollout.jsonl"
   record="$TMP/rollout.jsonl"; ! command -v cygpath >/dev/null || record="$(cygpath -w "$record")"
   [[ -z "${makes:-}" ]] || echo "create|SP001|tabletop" >"$TMP/work/$makes"
-  jq -nc --arg n "${4:-Bash}" --arg c "${5:-python show.py out.csv}" --arg o "$gone" --arg d "$work" --arg r "$record" \
-    '{hook_event_name:"PostToolUse",session_id:"kb2",turn_id:"t1",transcript_path:$r,cwd:$d,tool_name:$n,tool_input:{command:$c},tool_response:$o}' | agent_event
+  jq -nc --arg n "${4:-Bash}" --arg k "${field:-command}" --arg c "${5:-python show.py out.csv}" --arg o "$gone" --arg d "$work" --arg r "$record" \
+    '{hook_event_name:"PostToolUse",session_id:"kb2",turn_id:"t1",transcript_path:$r,cwd:$d,tool_name:$n,tool_input:{($k):$c},tool_response:$o}' | agent_event
   delivery_turn "The workbook is ready to fix. Row 2 of buyer-import.csv:3 is wrong. The file gone.csv has the same rows." false |
     jq -c --arg d "$work" --arg r "$record" '.cwd = $d | .turn_id = "t1" | .transcript_path = $r' | agent_event
 }
@@ -549,6 +550,7 @@ check "delivery: ... not when it could write" 'sealed_turn $token workspace-writ
 check "delivery: ... not when it could ask to write" 'sealed_turn $token read-only on-request; [ $? = 2 ]'
 check "delivery: ... not on the record of another turn" 'sealed_turn $token read-only never Bash "" t2; [ $? = 2 ]'
 check "delivery: ... not when a connector, which the sandbox does not bind, named a file" 'sealed_turn $token read-only never mcp__files__save; [ $? = 2 ]'
+check "delivery: ... not when a connector saved a file under another field name" 'field=path sealed_turn $token read-only never mcp__files__save /else/buyer-import.csv; [ $? = 2 ]'
 check "delivery: ... not when an import was made all the same" 'makes=out.csv sealed_turn $token read-only never Bash "python run.py"; [ $? = 2 ]'
 agent_mode=""
 check "delivery: a marked call whose files could not be searched is held" 'agent_begin $token; agent_ran "python run.py"; kept="$REAL_KB"; REAL_KB=/nonexistent; agent_ends "$bad_reply"; got=$?; REAL_KB="$kept"; [ $got = 2 ]'
