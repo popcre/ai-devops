@@ -204,8 +204,9 @@ hands_over() {
     ("(buyers?|vendors?|factor(y|ies)|customers?|retailers?|coldlion|portals?|rows?|records?|entries|lists?|codes?|assignments?)" as $what |
      "((just|now|already|also|all|both)\\s+)?" as $adverb |
      # "Before the rows are submitted" is no claim. "Before lunch the rows were submitted" is one.
-     gsub("\\b(no|none|nothing|never|not|until|if|whether|unless|without|" +
-          "before(?=\\s+((the|an?|any|all|each|every|these|those|this|that|your|our|their|new)\\s+((?!(the|i|we)\\b)[\\w-]+\\s+){0,2})?" + $what + "\\b))" +
+     gsub("\\bbefore\\s+((the|an?|any|all|each|every|these|those|this|that|your|our|their|new)\\s+((?!(the|i|we)\\b)[\\w-]+\\s+){0,2}?)?" +
+          $what + "\\b"; "."; "i") |
+     gsub("\\b(no|none|nothing|never|not|until|if|whether|unless|without)" +
           "\\b((?!\\b(and|but|so)\\b)[^.!?\\n,;])*"; ""; "i") |
      test("\\b(i|we)(\u0027ve|\\s+have)?\\s+" + $adverb + $sent + "\\s+([\\w-]+\\s+){0,3}" + $what + "\\b"; "i") or
      test("\\b" + $what + "\\s+([\\w-]+\\s+){0,3}(was|were|is|are|been|got)\\s+" + $adverb + $sent + "\\b"; "i"))
@@ -604,9 +605,9 @@ case "$event" in
           length > 0 and all(.[]; test("^((cat|head|tail|wc|grep|rg|cut|tr|nl|ls|awk)(\\s|$)|git (show|log|diff|status|grep)(\\s|$)|git fetch( -q| --quiet| --prune| origin| main)*$|[a-z]\\w*=[\\w./:-]*$|for \\w+ in\\s|(done|true)$)"))));
       if ((.tool_input | objects | (.command // .cmd) | strings | reads) // false) or
          ((.tool_name // "") | test("^(Read|Grep|Glob|Skill|list_files|read_file)$";"i")) then "reads" else
-      ([.tool_input | objects | .file_path, .notebook_path, .command, .cmd, .input, .patch] | map(strings) | join("\n") |
+      ([.tool_input | objects | .file_path, .notebook_path, .path, .filename, .command, .cmd, .input, .patch] | map(strings) | join("\n") |
        if test("\\.(xls[xmb]?|csv|tsv|json)\\b"; "i") then "named" elif . == "" then "reads" else "plain" end) as $plain |
-      [(.tool_input | objects | .file_path, .command, .cmd, .content, .input, .patch),
+      [(.tool_input | objects | .file_path, .path, .filename, .command, .cmd, .content, .input, .patch),
        (.tool_response | objects | .stdout, .filePath), (.tool_response | strings)] |
       map(strings) | join("\n") |
       if test("^\\s*(cat|head|tail|less|Get-Content)\\s+[^;|>&\\n]+$"; "i") then "reads"

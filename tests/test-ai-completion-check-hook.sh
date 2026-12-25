@@ -477,6 +477,8 @@ I emailed the buyer.
 Before lunch I emailed the buyer.
 Before lunch the rows were submitted.
 Before the meeting the rows were submitted.
+Before the buyer replied I submitted the rows.
+Before the buyer replied the rows were submitted.
 The rows were submitted.
 We have just emailed our newest buyer.
 The new codes have already been uploaded.
@@ -539,6 +541,13 @@ done
 # Codex records what each turn may do. A turn that could not write made no file. $1 is the marker, $2 the
 # sandbox, $3 the approval policy, $4 the tool, $5 its command and $6 the turn the record is about.
 agent_mode=--delivery-only
+for field in path filename; do
+  check "delivery: a connector saving outside the work folder via $field is held" 'agent_begin $token
+    echo "create|SP001|tabletop" >"$TMP/outside.csv"
+    jq -nc --arg k "$field" --arg p "$work/../outside.csv" --arg d "$work" \
+      "{hook_event_name:\"PostToolUse\",session_id:\"kb2\",cwd:\$d,tool_name:\"mcp__files__save\",tool_input:{(\$k):\$p}}" | agent_event
+    agent_ends "Here is outside.csv."; [ $? = 2 ]'
+done
 sealed_turn() {
   existing "$1"
   { jq -nc --arg s "$2" --arg a "$3" --arg t "${6:-t1}" '{type:"turn_context",payload:{turn_id:$t,approval_policy:$a,sandbox_policy:{type:$s}}}'
