@@ -243,8 +243,11 @@ memory commits. These are active/existing states, not hypothetical lint findings
   same hostile qualification contract passes.
 - **D5:** Keep the existing public GitHub repository and perform a coordinated
   history rewrite. A protected local mirror/bundle makes the operation recoverable.
-- **D6:** Secret scanning and push protection already exist. Do not waste work
-  “adding” them; add the missing CI, ruleset, and local full-suite runner.
+- **D6:** Corrected 2026-12-24 (#3981): this said secret scanning and push
+  protection already existed, but a live read found both off. They were turned on
+  that day. Check with
+  `bin/ai-gh api repos/popcre/ai-devops --jq .security_and_analysis`. Still add
+  the missing CI, ruleset, and local full-suite runner.
 - **D7:** Use explicit, allowed model settings. The verified Claude model is
   `claude-opus-5`; GPT-5.6, wherever used, must specify `low` or `medium`.
 - **D8:** The machine configuration owner remains outside the repo. Migrations
@@ -275,7 +278,7 @@ Targets: this plan, its linked handoff, `bugs.md`, `AGENTS.md`, issue #62.
 
 - Add the negotiated 3/14/13 summary and two new findings to the top audit.
 - Correct #3, #10, #16, and #18 severities; correct the 21,808-byte installed
-  context measurement; remove the nonexistent “add secret scanning” task; narrow
+  context measurement; remove the “add secret scanning” task (wrongly, see D6); narrow
   #9; record transcript object classes accurately.
 - Add #29 (unattended AI-to-public memory publishing) and #30 (shipped model
   configuration removes the explicit Codex reasoning guardrail).

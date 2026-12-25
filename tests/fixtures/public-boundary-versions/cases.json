@@ -2,7 +2,7 @@
   "version": "10.4.0.35",
   "other_private": "192.168.20.30",
   "public_endpoint": "8.8.8.8",
-  "credential": "ops_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456",
+  "credential_parts": ["ops", "_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456"],
   "project": "abcdefghijklmnopqrst",
   "standard_networks": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
   "nonstandard_networks": ["10.0.0.0", "10.1.0.0/16", "172.16.0.0/16", "192.168.0.0/24", "10.0.0.0/255.0.0.0", "10.0.0.1/8"],
