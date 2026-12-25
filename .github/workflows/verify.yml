@@ -75,10 +75,10 @@ jobs:
   fast-classifier:
     uses: ./.github/workflows/fast-classifier.yml
 
-  # Abandoned-push cost control (owner 2026-10-01): rapid PR pushes already
-  # cancel the previous run, but expensive jobs may have started and burned
-  # paid minutes. A short quiet window on pull requests means intermediate
-  # pushes cost only this free job; the last push pays for the full matrix once.
+  # Abandoned-push control (owner 2026-10-01): rapid PR pushes already cancel
+  # the previous run, but its long jobs may have taken runners by then. A short
+  # quiet window on pull requests means intermediate pushes hold only this job;
+  # the last push runs the full matrix once.
   push-settle:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -117,7 +117,7 @@ jobs:
     # The explicit name keeps the check names "linux-offline-shard (N)".
     name: linux-offline-shard (${{ matrix.shard }})
     runs-on: ${{ matrix.runs_on }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       SELECTION_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
     steps:
@@ -210,19 +210,20 @@ jobs:
             bash tools/ci/linux-offline-aggregate.sh "$SHARD_RESULT" 4
           fi
 
-  # The queue gate is deliberately light: #204 took the long Windows jobs off
+  # Advisory since 2026-10-30 (#2172): only verification-closure blocks a merge.
+  # The queue run is deliberately light: #204 took the long Windows jobs off
   # merge_group because a required check that never reports on a merge group
-  # hangs every entry for the full 120-minute check_response_timeout. That trade
+  # hangs every entry for the full check_response_timeout. That trade
   # left the Windows proof resting on the pull-request run of the queued head
   # commit, with nothing checking that it existed, matched the commit, finished,
   # or passed. This job checks exactly that, in seconds, so the queue keeps its
   # measured p90 of about 12 minutes while stale, missing or mismatched evidence
-  # can no longer merge. It is fail-closed: an error exits non-zero rather than
-  # letting the change through.
+  # shows red. Missing or failed evidence also goes to report-ci-red, which opens
+  # one issue with the run link; a run still in progress is only pending.
   merge-group-evidence:
     # Runs on every event on purpose. A required check that reports on one event
     # and stays silent on the other is the #204 failure in either direction: a
-    # merge group waits out the 120-minute response timeout, or a pull request
+    # merge group waits out the whole response timeout, or a pull request
     # can never satisfy a context that never reports. Outside the queue this job
     # says so and passes in seconds, so one stable context covers both.
     runs-on: ubuntu-24.04
@@ -348,7 +349,7 @@ jobs:
 
   windows-offline-section:
     needs: [fast-classifier, manual-preflight, push-settle, runner-router]
-    # Not run on merge_group: linux-offline is the queue gate, and the Windows
+    # Not run on merge_group: only verification-closure is required there; the Windows
     # proof comes from the pull_request run on the exact head commit (#204).
     # Also skipped when the fast classifier proves the change is prose-only.
     # Fail-closed: any classifier result other than a clean prose-only verdict
@@ -377,15 +378,10 @@ jobs:
         include: ${{ fromJSON(github.event.pull_request.head.repo.full_name == github.repository && needs.runner-router.outputs.windows_matrix || '[{"section":1,"lane":"github-hosted","runs_on":"windows-2025"}, {"section":2,"lane":"github-hosted","runs_on":"windows-2025"}, {"section":3,"lane":"github-hosted","runs_on":"windows-2025"}, {"section":4,"lane":"github-hosted","runs_on":"windows-2025"}, {"section":5,"lane":"github-hosted","runs_on":"windows-2025"}, {"section":6,"lane":"github-hosted","runs_on":"windows-2025"}, {"section":7,"lane":"github-hosted","runs_on":"windows-2025"}, {"section":8,"lane":"github-hosted","runs_on":"windows-2025"}, {"section":9,"lane":"github-hosted","runs_on":"windows-2025"}, {"section":10,"lane":"github-hosted","runs_on":"windows-2025"}, {"section":11,"lane":"github-hosted","runs_on":"windows-2025"}, {"section":12,"lane":"github-hosted","runs_on":"windows-2025"}]') }}
     runs-on: ${{ matrix.runs_on }}
     # Twelve sections since 2026-10-02: the long suites run as parts
-    # (tests/lib-test-part.sh) so each section fits the 20-minute GitHub-hosted
-    # dispatch lane (windows-offline-hosted.yml).
-    # Eight sections from 2026-09-29 (#185): section 1 reached this 40-minute
-    # ceiling on EDGE-RUNN-ENVY (37-55 minutes), so test-ai-deepseek-agent.sh
-    # and test-ai-gh.sh moved to their own sections 7 and 8.
-    # Six sections after PR #666's serial long-suite section reached the
-    # 40-minute ceiling. The long suites now have distinct sections, and every
-    # runnable suite remains assigned.
-    timeout-minutes: 40
+    # (tests/lib-test-part.sh) so each section fits the owner's 30-minute limit
+    # on any automated timeout. A section that outgrows it is split, never given
+    # a longer limit.
+    timeout-minutes: 30
     env:
       SELECTION_BASE: ${{ github.event.pull_request.base.sha }}
     steps:
@@ -429,7 +425,7 @@ jobs:
   # mapping being correct.
   windows-offline-complete:
     needs: [fast-classifier, manual-preflight, push-settle]
-    # Not run on merge_group: linux-offline is the queue gate, and the Windows
+    # Not run on merge_group: only verification-closure is required there; the Windows
     # proof comes from the pull_request run on the exact head commit (#204).
     # Fail-closed: any classifier result other than a clean prose-only verdict
     # runs the complete matrix.

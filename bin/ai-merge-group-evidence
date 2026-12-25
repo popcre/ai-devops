@@ -6,7 +6,7 @@
 # WHY THIS EXISTS. Issue #204 removed the long Windows jobs from `merge_group`
 # and removed `windows-offline` from the ruleset's required contexts: a required
 # check that never reports on a merge group hangs every queue entry for the full
-# 120-minute `check_response_timeout_minutes`. The trade was deliberate and it
+# `check_response_timeout_minutes`. The trade was deliberate and it
 # works — merge-group runs since 2026-09-03 have a p90 of 12.3 minutes — but it
 # left the Windows proof resting on an *assumption*: that the pull-request run
 # on the exact queued head commit passed. Nothing checked it. A pull request

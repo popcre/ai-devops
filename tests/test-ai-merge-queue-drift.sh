@@ -53,7 +53,7 @@ cat > "$TMP/ruleset-live.json" <<'EOF'
         "max_entries_to_merge": 5,
         "min_entries_to_merge_wait_minutes": 0,
         "grouping_strategy": "ALLGREEN",
-        "check_response_timeout_minutes": 120
+        "check_response_timeout_minutes": 30
       } },
     { "type": "required_status_checks",
       "parameters": {
@@ -64,7 +64,7 @@ cat > "$TMP/ruleset-live.json" <<'EOF'
 }
 EOF
 # A drifted ruleset: one merge-queue parameter moved on GitHub without a PR.
-sed 's/"check_response_timeout_minutes": 120/"check_response_timeout_minutes": 30/' "$TMP/ruleset-live.json" > "$TMP/ruleset-drifted.json"
+sed 's/"check_response_timeout_minutes": 30/"check_response_timeout_minutes": 120/' "$TMP/ruleset-live.json" > "$TMP/ruleset-drifted.json"
 
 # make_fixture NAME -> a minimal checkout tree with the real snapshot,
 # selector, and workflow (or modified variants per case).

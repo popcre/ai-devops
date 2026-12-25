@@ -27,12 +27,9 @@
     3,
     4,
     9,
-    10,
-    11,
-    6,
-    1
+    10
   ],
-  "_section_lane_order_comment": "Only sections EDGE-ALIEN finished with at least 12 minutes of headroom under the 40-minute ceiling, fastest first (runs 37628253929 and 37725520505): 3 (15-16m), 4 (20.5-21m), 9 (22m), 10 (24m), 11 (26.5m), 6 (26-28m), 1 (28m). Excluded as too close: 2 (33-35m), 5 (36m), 7 (35-36m), 8 (39m, then timed out), 12 (36.5m). Add a section only after a measured pass with headroom. The list is shared by every section-only host: a second host may get the label only after it passes every listed section with headroom.",
+  "_section_lane_order_comment": "Only sections EDGE-ALIEN finished with at least 6 minutes of headroom under the 30-minute limit, fastest first (runs 37628253929 and 37725520505): 3 (15-16m), 4 (20.5-21m), 9 (22m), 10 (24m). Excluded as too close or over: 11 (26.5m), 6 (26-28m), 1 (28m), 2 (33-35m), 5 (36m), 7 (35-36m), 8 (39m, then timed out), 12 (36.5m). Add a section only after a measured pass with headroom. The list is shared by every section-only host: a second host may get the label only after it passes every listed section with headroom.",
   "reserve_qualified_for_reviewer_events": [
     "workflow_dispatch"
   ],

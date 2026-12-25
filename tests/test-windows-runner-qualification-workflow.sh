@@ -41,7 +41,7 @@ grep -Fq "'ai-devops-windows-qualified')) {" "$workflow" || fail 'a shared pool 
 section_cmd="test-all.ps1 -WindowsPullRequest -ExcludeReviewerSafety -Shard '\${{ matrix.section }}/12'"
 grep -Fq "$section_cmd" "$workflow" || fail 'sections must run exactly what verify.yml runs'
 grep -Fq "$section_cmd" "$ROOT/.github/workflows/verify.yml" || fail 'verify.yml section command drifted from the qualification command'
-[ "$(grep -Fc 'timeout-minutes: 40' "$workflow")" -eq 1 ] || fail 'each section must be held to the 40-minute section ceiling'
+[ "$(grep -Fc 'timeout-minutes: 30' "$workflow")" -eq 2 ] || fail 'each section must be held to the 30-minute section ceiling'
 [ "$(grep -Fc 'git status --short --untracked-files=all' "$workflow")" -eq 2 ] || fail 'every qualification job must prove reusable workspace cleanup'
 
 for wf in "$workflow" "$ROOT/.github/workflows/verify.yml"; do

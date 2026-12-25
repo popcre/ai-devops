@@ -375,7 +375,7 @@ computer during qualification.
 
 ### Lighter-jobs bar: the sections scope
 
-The complete matrix has outgrown the 150-minute ceiling on older hardware
+The complete matrix takes hours on older hardware
 (EDGE-ALIEN #1312, edge-runn-xps #1353). A qualified host only ever receives
 pull-request sections from `verify.yml`, so the owner's lighter-jobs decision
 (2026-10-06) judges it on exactly that work. Give the candidate a custom label
@@ -386,7 +386,7 @@ gh api -X POST repos/popcre/ai-devops/actions/runners/<runner-id>/labels -f "lab
 gh workflow run windows-runner-qualification.yml -R popcre/ai-devops -f scope=sections -f runner_label=qualify-<host>
 ```
 
-All 12 sections must pass, each within the same 40-minute ceiling the
+All 12 sections must pass, each within the same 30-minute limit the
 pull-request lane uses, plus the shared host gate and workspace cleanup. Remove
 the custom label afterwards. A sections pass where every section also has clear headroom under the ceiling
 admits the host through section 6 exactly as a complete pass does; a host
@@ -411,12 +411,13 @@ gh api -X POST repos/popcre/ai-devops/actions/runners/<runner-id>/labels -f "lab
 ```
 
 EDGE-ALIEN (i7-6700, 4 cores) is the first section-only host: the complete
-matrix hit the 150-minute ceiling (run 37487753427). Sections-scope runs
+matrix did not finish in 150 minutes (run 37487753427). Sections-scope runs
 37628253929 (2026-10-07) and 37725520505 (2026-10-08, after python3, Windows
 long paths and the GLM symlink-privilege test fix #1492) give its
-`section_lane_order`: sections 3, 4, 9, 10, 11, 6 and 1, each finished in 28
-minutes or less (at least 12 minutes of headroom). Sections 2, 5, 7, 8 and 12
-passed in 33-39 minutes (8 once timed out) and stay on GitHub-hosted. A section
+`section_lane_order`: sections 3, 4, 9 and 10, each finished in 24 minutes or
+less (at least 6 minutes under the 30-minute limit). Sections 11, 6 and 1 took
+26-28 minutes and sections 2, 5, 7, 8 and 12 took 33-39; all stay on
+GitHub-hosted. A section
 joins the order only after a measured pass with that headroom; evidence is
 recorded on #1312.
 

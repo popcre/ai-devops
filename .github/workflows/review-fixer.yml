@@ -88,7 +88,7 @@ jobs:
       group: review-fixer-${{ github.repository }}-${{ matrix.key }}-${{ vars.LANE_EPOCH || '0' }}
       cancel-in-progress: false
     runs-on: ${{ fromJSON(inputs.runner_labels || '["self-hosted", "ai-devops-linux"]') }}
-    timeout-minutes: 45
+    timeout-minutes: 30
     permissions:
       contents: read
       issues: write
@@ -130,11 +130,11 @@ jobs:
           todo="$(jq -r '.[]' <<< "$ISSUES")"
           status=0
           for n in $todo; do
-            # The job has 45 minutes. Give each agent run what is left and stop
+            # The job has 30 minutes. Give each agent run what is left and stop
             # starting new ones near the end; the next sweep takes the rest.
-            left=$(( 42 - SECONDS / 60 ))
+            left=$(( 27 - SECONDS / 60 ))
             if [ "$left" -lt 10 ]; then echo "#$n: left for the next sweep (job time nearly used)"; continue; fi
-            export REVIEW_FIXER_TIMEOUT_MINUTES=$(( left < 40 ? left : 40 ))
+            export REVIEW_FIXER_TIMEOUT_MINUTES=$(( left < 25 ? left : 25 ))
             # A finding parked while its source was open gets one fix-forward
             # attempt once that source has merged.
             python3 toolkit/tools/ci/review-fixer-state.py revive "$n" || true
