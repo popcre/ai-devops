@@ -385,13 +385,6 @@ class StateTests(unittest.TestCase):
         self.assertTrue(self.deferred())
         self.assertFalse(any(c[:2] == ("issue", "close") for c in self.commands))
 
-    def test_moved_check_never_parks_a_finding_the_sweep_already_restarted(self):
-        self.pulls = [self.fixer_pr()]
-        self.pr["head"]["sha"] = NEXT
-        self.fix_detail = {"state": "closed"}
-        self.state.retire_moved()
-        self.assertFalse(self.commands)
-
     def test_moved_check_leaves_idle_and_conflicting_fixes_to_the_locked_sweep(self):
         self.pulls = [self.fixer_pr()]
         self.fix_detail = {"mergeable": False, "updated_at": "2026-01-01T00:00:00Z"}
@@ -737,6 +730,7 @@ class MergedFixForward(unittest.TestCase):
         if endpoint == "repos/o/r/pulls/2": return copy.deepcopy(self.pr)
         if endpoint in ("repos/o/r/pulls/9", "repos/o/r/pulls/10"): return {"number": int(endpoint.rsplit("/", 1)[1]), **self.fix_detail}
         if endpoint == "repos/o/r": return copy.deepcopy(self.repository)
+        if endpoint == "repos/o/r/git/ref/heads/owner%2Fwork": return {"object": {"sha": HEAD}}
         if endpoint == f"repos/o/r/compare/{NEXT}...main": return copy.deepcopy(self.comparison)
         if endpoint == "repos/o/r/issues/7": return copy.deepcopy(self.issue)
         raise AssertionError(endpoint)
@@ -1042,20 +1036,24 @@ class MergedFixForward(unittest.TestCase):
     def test_stale_source_after_queue_blocks_merge(self):
         # The fix already waits in the merge queue when its source changes.
         # Closing the PR takes it out of the queue.
-        self.open_pulls, self.forward = [self.fix_pr()], (False, True, True)
+        self.pr.update(state="open", merged=False)
+        self.open_pulls = [self.fix_pr(self.old_receipt(), base="owner/work")]
+        self.forward = (False, True, True)
         with patch.object(m, "State", return_value=self.state), patch.object(m.sys, "argv", ["x", "retire-moved"]):
             m.main()
             self.assertFalse(self.commands, "a current queued fix keeps its place")
-            self.comparison["status"] = "diverged"
+            self.pr["head"]["sha"] = NEXT
             m.main()
         self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
-        self.commands, self.comparison["status"] = [], "ahead"
-        self.open_pulls = [self.fix_pr(self.old_receipt(), base="owner/work")]
-        self.pr.update(state="open", merged=False)
-        self.pr["head"]["sha"] = NEXT
-        self.state.retire_moved()
-        self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
         self.assertFalse(self.user_commands, "the check never queues anything")
+
+    def test_moved_check_leaves_merged_sources_to_the_locked_sweep(self):
+        # Only a merged source's finding can be restarted, so acting on it
+        # without the lock could park an attempt the sweep just restarted.
+        for pull in (self.fix_pr(), self.fix_pr(self.old_receipt(), base="owner/work")):
+            self.open_pulls, self.comparison["status"] = [pull], "diverged"
+            self.state.retire_moved()
+            self.assertFalse(self.commands)
 
     def test_sweep_splits_fix_forward_findings_and_only_the_first_job_retires(self):
         issues = [{**finding(n), "number": n} for n in (15, 9, 12, 7, 20)]
