@@ -1189,12 +1189,14 @@ class OwnerRulings(unittest.TestCase):
         held = self.held(
             {"cited.py": '"""Ruling Q79."""\n' + lines, "dropped.py": "# Q111: read them all\n",
              "pkg/mail_privacy.py": lines, "near.py": lines + "# Albert 2026-12-11, #1363\ny = 1\n",
+             "app/[id]/near.py": "# owner ruling 2026-12-11\ny = 1\n",
              "far.py": "# owner ruling 2026-12-11\n" + lines, "plain.py": "# see Q1, Q99 and SHA-256\n" + lines},
             {"cited.py": '"""Ruling Q79."""\n' + lines + "y = 1\n", "dropped.py": "a = 1\n",
              "pkg/mail_privacy.py": lines + "y = 1\n", "near.py": lines + "# Albert 2026-12-11, #1363\ny = 2\n",
+             "app/[id]/near.py": "# owner ruling 2026-12-11\ny = 2\n",
              "far.py": "# owner ruling 2026-12-11\n" + lines + "y = 1\n", "plain.py": "# see Q1, Q99 and SHA-256\n" + lines + "y = 1\n",
              "new.py": "# OPS-14\n"})
-        self.assertEqual(sorted(held), ["cited.py", "dropped.py", "near.py", "new.py", "pkg/mail_privacy.py"])
+        self.assertEqual(sorted(held), ["app/[id]/near.py", "cited.py", "dropped.py", "near.py", "new.py", "pkg/mail_privacy.py"])
         self.assertEqual(held["cited.py"], "cites Q79")
 
     def test_a_repository_without_rulings_holds_nothing(self):
@@ -1210,10 +1212,12 @@ class OwnerRulings(unittest.TestCase):
         self.assertEqual([call.args[-1] for call in gh.call_args_list],
                          ["repos/popcre/shared-db/contents/docs/business-rules/ops.md?ref=main"])
         self.assertEqual((self.out / "owner-rulings.md").read_bytes(), Path(self.work, "kept.md").read_bytes())
-        self.assertEqual((self.out / "rule-ops.md").read_text(encoding="utf-8"), "the rule")
+        rule = self.out / "rule-popcre-shared-db-docs-business-rules-ops.md"
+        self.assertEqual(rule.read_text(encoding="utf-8"), "the rule")
         missing = subprocess.CalledProcessError(1, "gh", "", "gh: Not Found (HTTP 404)")
         with patch.object(m, "gh", side_effect=missing):
-            m.save_rulings(str(self.work), str(self.out))  # a dead link stops nothing
+            m.save_rulings(str(self.work), str(self.out))  # stops nothing, and the agent is told
+        self.assertIn("could not be read", rule.read_text(encoding="utf-8"))
         with patch.object(m, "gh", side_effect=subprocess.CalledProcessError(1, "gh", "", "HTTP 502")):
             with self.assertRaises(subprocess.CalledProcessError):
                 m.save_rulings(str(self.work), str(self.out))
