@@ -34,7 +34,7 @@ Do not invent another name (not “runner pool”, not “failover cluster”).
 | Nickname | OS | Timer | Notes |
 |---|---|---|---|
 | `edge-dev` | Windows | Task Scheduler `\ai-devops\…` | This desktop; installer `install.ps1` |
-| `edge-dev4` | Windows (Linux duties in WSL) | systemd user timer in WSL | Former edge-dev3 hardware, reinstalled 2026-12-06 |
+| `edge-dev4` | Windows (Linux duties in WSL) | systemd user timer in WSL | Former edge-dev3 hardware, reinstalled 2026-12-06. Its duties run the WSL checkout, updated as `edge-dev4-wsl` by `bin/ai-fleet-sync` |
 | `hetz` | Ubuntu VPS | user crontab | `ssh vps2-direct`, user `ai`, checkout `/worksp/ai-devops` |
 
 Add or remove machines **only** by changing `watch_hosts` in that config (a
