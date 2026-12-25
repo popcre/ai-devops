@@ -81,6 +81,44 @@ set -e
 [ "$CODE" -eq 1 ] || { echo "FAIL: expected drift exit 1, got $CODE" >&2; exit 1; }
 echo "$OUT" | grep -q 'ruleset "main merge queue" not found' || { echo "FAIL: missing ruleset not named: $OUT" >&2; exit 1; }
 
+echo "== compare and restore against a simulated GitHub API"
+printf '%s\n' '{"schema_version":1,"repos":{"scratch/test":{"ruleset_name":"main"}}}' > "$TMP/malformed.json"
+node --input-type=module - "$TOOL" "$TMP" <<'NODE'
+import assert from 'node:assert/strict'
+import childProcess from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const dir = process.argv[3]
+process.env.TMPDIR = process.env.TEMP = process.env.TMP = dir
+const [live] = JSON.parse(readFileSync(join(dir, 'matching-ruleset.json'), 'utf8'))
+const endpoint = 'repos/scratch/test/rulesets'
+const writes = []
+childProcess.execFileSync = (command, args) => {
+  assert.equal(command, 'gh')
+  if (args[1] === endpoint) return '[{"id":1}]'
+  if (args[1] === endpoint + '/1') return JSON.stringify(live)
+  assert.deepEqual(args.slice(0, 5), ['api', '-X', 'PUT', endpoint + '/1', '--input'])
+  writes.push(JSON.parse(readFileSync(args[5], 'utf8')))
+  return '{}'
+}
+syncBuiltinESMExports()
+const { main } = await import(pathToFileURL(process.argv[2]).href)
+const args = ['--expected', join(dir, 'expected.json')]
+assert.equal(main(['--expected', join(dir, 'malformed.json')]), 2)
+assert.equal(main(args), 0)
+const checks = live.rules[1].parameters.required_status_checks
+checks.push({ context: 'extra' })
+assert.equal(main(args), 1)
+assert.equal(writes.length, 0)
+assert.equal(main([...args, '--apply']), 1)
+assert.equal(writes.length, 1)
+checks.pop()
+assert.deepEqual(writes[0].rules, live.rules)
+NODE
+
 echo "== the workflow reports failures and successes to the owned alarm (#3985)"
 WORKFLOW="$ROOT/.github/workflows/required-list-drift.yml"
 REPORT="$(sed -n '/^  report:/,$p' "$WORKFLOW")"
