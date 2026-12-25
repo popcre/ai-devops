@@ -422,7 +422,8 @@ else:
                 result, receipts = check(label, mode, args)
                 self.assertEqual(result.returncode, 3, result.stderr.decode())
                 self.assertIn(message, result.stderr)
-                self.assertEqual(receipts, [])
+                # The business-scope note precedes the refusal; no release receipt.
+                self.assertEqual([r for r in receipts if r["kind"] != "business-scope"], [])
 
         gates["gates"]["shared-db"]["forbidden_actions"].append("deploy")
         consumer.write_text(json.dumps(gates))
