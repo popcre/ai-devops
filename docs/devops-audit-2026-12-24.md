@@ -264,11 +264,13 @@ These were checked and are sound; do not rebuild them.
 
 GitHub Actions, Supabase and the present scripts are adequate. No finding needs a new platform.
 
-### 2.7 Observations not confirmed enough to plan
+### 2.7 Observations settled on 2026-12-25
 
-- The weekly document-index pull request may never receive its required check (`doc-health.yml:112-155`). Needs one observed run.
-- Tests of our own pull requests share runners with jobs that hold AI provider keys. Whether a key could be read across jobs was not tested.
-- The database baseline used by CI has no automatic refresh. How far it has moved from production was not measured.
+The first version listed three observations that were not confirmed enough to plan. A read-only follow-up confirmed all three. Each now has a plan.
+
+- **The weekly document-index pull request cannot receive its required check by itself. Confirmed — Low — [ai-devops#4071](https://github.com/popcre/ai-devops/issues/4071).** In this repository it cannot even open: GitHub Actions is not allowed to create pull requests, and none has ever existed. Where opening is allowed, the checks do not start. In `popcre/designflow-tracking`, pull request 311 opened on December 7; both runs for its last commit had zero jobs and ended only when it was merged by hand on December 22. The repair also runs only when a stale index is the sole fault, and the December 25 run listed 40.
+- **Tests of our own pull requests share runners with jobs that use AI sign-ins. Confirmed — Medium — [ai-devops#4070](https://github.com/popcre/ai-devops/issues/4070).** `ai-review.yml`, `review-fixer.yml` and the Linux sections of `verify.yml` use the same runner label, and `docs/deployment.md` (Runner sign-ins) says those runners share one account. On December 25 one runner did a review, a fixer job and a pull-request test section within two hours. Outside contributions never reach these runners. Whether a test could read a sign-in was deliberately not tested, and nothing found suggests that it has happened.
+- **Nothing refreshes the database baseline used by CI. Confirmed — Medium — [shared-db#8446](https://github.com/popcre/shared-db/issues/8446).** It was captured on August 11 and has only been edited by hand. Compared with production on December 25, 13 of its 125 tables are gone, 104 columns are missing from it and 16 of 52 functions differ. Migrations correct most of that. The harm is that the file is applied after newer migrations: following the replay order of [run 51804354908](https://github.com/popcre/shared-db/actions/runs/51804354908), two functions return to old versions and three removed tables come back. One contract test had already dropped its access-rule checks for this reason. A scheduled re-capture would break older migrations, so the plan trims the file and adds a comparison.
 
 ## 3. Prioritized roadmap
 
