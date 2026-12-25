@@ -42,6 +42,9 @@
 # still fail with the flag set. Without the flag an unfinished run is never
 # evidence, so direct callers keep the fail-closed exit codes.
 #
+# The `state` job output is verified, pending, failed, missing or superseded;
+# tools/ci/merge-evidence-results.sh turns failed and missing into owned issues.
+#
 # Exit status:
 #   0  the queued commit carries matching, complete, successful evidence
 #      (or, with --accept-pending, matching evidence is pending: state=pending)
@@ -56,8 +59,11 @@ WORKFLOW='verify.yml'
 REQUIRED_JOBS=()
 ACCEPT_PENDING=false
 
-die() { printf 'ai-merge-group-evidence: %s\n' "$1" >&2; exit 2; }
-reject() { printf 'ai-merge-group-evidence: %s\n' "$1" >&2; exit 1; }
+# `state` tells the reporter which case this was: failed (the evidence says no),
+# missing (there is nothing to read) or superseded (the queue moved on).
+record_state() { [ -z "${GITHUB_OUTPUT:-}" ] || printf 'state=%s\n' "$1" >> "$GITHUB_OUTPUT"; }
+die() { printf 'ai-merge-group-evidence: %s\n' "$1" >&2; record_state missing; exit 2; }
+reject() { printf 'ai-merge-group-evidence: %s\n' "$1" >&2; record_state "${2:-failed}"; exit 1; }
 
 emit_state() {
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
@@ -81,7 +87,7 @@ while [ $# -gt 0 ]; do
       esac
       shift 2 ;;
     --accept-pending) ACCEPT_PENDING=true; shift ;;
-    -h|--help) sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,49p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument $1" ;;
   esac
 done
@@ -133,8 +139,8 @@ EOF
 case "$HEAD_SHA" in
   ''|*[!0-9a-fA-F]*) die "could not read the head commit of pull request $PR_NUMBER" ;;
 esac
-[ -n "$QUEUED_GROUP" ] || reject "pull request $PR_NUMBER has no readable live merge-queue entry"
-[ "$QUEUED_GROUP" = "$MERGE_GROUP_SHA" ] || reject "pull request $PR_NUMBER is now queued as $QUEUED_GROUP, not workflow commit $MERGE_GROUP_SHA; its evidence would be stale"
+[ -n "$QUEUED_GROUP" ] || reject "pull request $PR_NUMBER has no readable live merge-queue entry" missing
+[ "$QUEUED_GROUP" = "$MERGE_GROUP_SHA" ] || reject "pull request $PR_NUMBER is now queued as $QUEUED_GROUP, not workflow commit $MERGE_GROUP_SHA; its evidence would be stale" superseded
 
 PROSE_ONLY=unknown
 classify_queued_change() {
@@ -157,7 +163,7 @@ classify_queued_change() {
 }
 
 RUNS="$(gh_call run list ${REPO_ARGS[@]+"${REPO_ARGS[@]}"} --workflow "$WORKFLOW" --event pull_request --commit "$HEAD_SHA" --limit 20 --json databaseId,conclusion,status --jq '.[] | [.databaseId, .status, .conclusion] | @tsv' 2>/dev/null)"
-[ -n "$RUNS" ] || reject "no $WORKFLOW run exists for head commit $HEAD_SHA of pull request $PR_NUMBER"
+[ -n "$RUNS" ] || reject "no $WORKFLOW run exists for head commit $HEAD_SHA of pull request $PR_NUMBER" missing
 
 read_jobs() {
   gh_call run view "$1" ${REPO_ARGS[@]+"${REPO_ARGS[@]}"} --json jobs --jq '.jobs[] | [.name, (if .conclusion==null or .conclusion=="" then "pending" else .conclusion end), .status] | @tsv' 2>/dev/null
@@ -271,7 +277,7 @@ while IFS="$(printf '\t')" read -r id status conclusion; do
   if [ "$status:$conclusion" != completed:success ]; then
     # A failed run or assertion is never overridden.
     if [ "$status" != completed ] || [ "$conclusion" = cancelled ]; then
-      candidate_jobs="$(read_jobs "$id")" || reject "cannot read jobs for run $id"
+      candidate_jobs="$(read_jobs "$id")" || reject "cannot read jobs for run $id" missing
       if [ "$status:$conclusion" = completed:cancelled ] && cancelled_advisory_proven "$id"; then
         CANCELLED_ADVISORY_RUNS="$CANCELLED_ADVISORY_RUNS$id "
         RUN_ID="$id"
@@ -325,12 +331,12 @@ if [ -z "$RUN_ID" ]; then
     fi
     exit 0
   fi
-  reject "no usable $WORKFLOW run for head commit $HEAD_SHA"
+  reject "no usable $WORKFLOW run for head commit $HEAD_SHA" missing
 fi
 
 if [ "${#REQUIRED_JOBS[@]}" -gt 0 ]; then
   JOBS="$(read_jobs "$RUN_ID")"
-  [ -n "$JOBS" ] || reject "run $RUN_ID reports no jobs; its coverage cannot be confirmed"
+  [ -n "$JOBS" ] || reject "run $RUN_ID reports no jobs; its coverage cannot be confirmed" missing
   if [[ "$ADVISORY_RUNS" = *" $RUN_ID "* ]]; then
     advisory_only_pending "$JOBS" || reject 'the advisory-lane exact-head job evidence changed'
   fi
@@ -339,7 +345,7 @@ if [ "${#REQUIRED_JOBS[@]}" -gt 0 ]; then
   fi
   for job in "${REQUIRED_JOBS[@]}"; do
     line="$(printf '%s\n' "$JOBS" | awk -F'\t' -v want="$job" '$1 == want { print $2; exit }')"
-    [ -n "$line" ] || reject "run $RUN_ID never ran the required job $job on head commit $HEAD_SHA"
+    [ -n "$line" ] || reject "run $RUN_ID never ran the required job $job on head commit $HEAD_SHA" missing
     if [ "$line" = skipped ]; then
       case "$job" in
         windows-offline)

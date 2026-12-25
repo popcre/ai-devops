@@ -26,7 +26,7 @@ CLEAN_BODY = "nothing secret in this body"
 
 
 def old_built(hours: int = 3) -> str:
-    """A build.py-style ``built`` stamp comfortably outside the 2 h guard."""
+    """A build.py-style ``built`` stamp comfortably outside the 30-minute guard."""
     try:
         from zoneinfo import ZoneInfo
         t = dt.datetime.now(ZoneInfo("America/New_York")) - dt.timedelta(hours=hours)
@@ -175,7 +175,7 @@ class Guards(Base):
         self.pointer(before=False)  # built now
         with self.assertRaises(SystemExit) as cm:
             self.run_tool()
-        self.assertIn("less than 2 h", str(cm.exception))
+        self.assertIn("less than 30 minutes", str(cm.exception))
 
     def test_missing_db_refused(self):
         self.src.unlink()

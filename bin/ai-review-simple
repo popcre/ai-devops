@@ -1344,6 +1344,7 @@ def review(args):
             result["error"] = "local: credential missing"
             return finish(3)
     timeout = args.timeout or spec["timeout"]
+    deadline = getattr(args, "deadline", None)
     tmp = None
     work_root = None
     try:
@@ -1382,6 +1383,12 @@ def review(args):
         receipts = None
         for _attempt in range(2):  # retry once, never on credit, timeout or refusal
             attempt_start = time.monotonic()
+            if deadline is not None:
+                timeout = min(timeout, int(deadline - attempt_start))
+                if timeout < 1:
+                    if _attempt == 0:
+                        verdict, text, error = None, "", "local: no review time left"
+                    break
             verdict, text, error, receipts = run_once(provider, prompt, work, home, tmp,
                                                       key, timeout, spec=spec,
                                                       observe=observe if attempts is not None else None)
@@ -1418,6 +1425,10 @@ def review(args):
 
 # Muse was mothballed by the 2026-12-12 owner ruling.
 ROTATION = ("codex", "glm", "antigravity", "deepseek")
+# Owner rule 2026-11-20: no automated wait over 30 minutes (#3985). The job adds
+# checkout and reporting around this.
+PLAN_MINUTES = 25
+MIN_REVIEW_MINUTES = 3
 
 
 def rotation(pr):
@@ -1431,7 +1442,10 @@ def run_plan(args):
 
     One result file per attempt plus results/order. A verdict ends the plan, a
     terminal refusal stops it, and a confirmed shared OpenRouter outage skips
-    the remaining OpenRouter routes without spending their attempts."""
+    the remaining OpenRouter routes without spending their attempts. The whole
+    plan shares PLAN_MINUTES: each reviewer gets what is left of it, and none
+    starts with under MIN_REVIEW_MINUTES, so the job ends inside 30 minutes."""
+    deadline = time.monotonic() + PLAN_MINUTES * 60
     os.makedirs(args.results_dir, exist_ok=True)
     known = RR.routes()
     openrouter_routes = {rid for rid, spec in known.items()
@@ -1445,6 +1459,12 @@ def run_plan(args):
         with open(order_path, "a", encoding="utf-8") as fh:
             fh.write(entry + "\n")
         out = os.path.join(args.results_dir, f"{entry}.json")
+        if deadline - time.monotonic() < MIN_REVIEW_MINUTES * 60:
+            with open(out, "w", encoding="utf-8") as fh:
+                json.dump({"provider": entry, "head": args.head, "verdict": None, "findings": "",
+                           "elapsed": 0, "error": "skipped: no review time left"}, fh)
+            print(f"{entry}: skipped (no review time left)")
+            continue
         if shared_outage and rid in openrouter_routes:
             with open(out, "w", encoding="utf-8") as fh:
                 json.dump({"provider": entry, "head": args.head, "verdict": None, "findings": "",
@@ -1453,7 +1473,7 @@ def run_plan(args):
             continue
         one = argparse.Namespace(provider=RR.route(rid)["reviewer"] if rid else entry,
                                  route=rid, repo=args.repo, base=args.base, head=args.head,
-                                 out=out, timeout=args.timeout,
+                                 out=out, timeout=args.timeout, deadline=deadline,
                                  prior_findings=args.prior_findings)
         try:
             code = review(one)

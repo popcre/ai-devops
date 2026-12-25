@@ -35,3 +35,27 @@ jobs:
         run: |
           set -euo pipefail
           bin/ai-windows-queue-watch scan
+
+  # Quiet must mean healthy (#3985): every scheduled result reaches the shared
+  # reporter, so a failure opens one owned issue and three clean runs close it.
+  report:
+    needs: backup-scan
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Open, update or close the owned issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.backup-scan.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          bash tools/ci/report-scheduled-failure.sh \
+            --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL" \
+            --per-test --no-pr --results "windows-queue-watchdog=$RESULT"

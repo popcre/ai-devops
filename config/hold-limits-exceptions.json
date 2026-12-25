@@ -1,0 +1,35 @@
+{
+  "_comment": "Lines tools/ci/check-hold-limits.py flags that are no wait or time limit at all. A real limit over 30 minutes is refused here: shorten it (owner rule 2026-11-20, #3985).",
+  "not_a_wait": [
+    {
+      "file": "tools/github-pilot/sample.py",
+      "line": "return start.timestamp(), (start + dt.timedelta(days=1)).timestamp()",
+      "reason": "the end of a calendar day in a report"
+    },
+    {
+      "file": "tools/glm_credit.py",
+      "line": "duration = 5 * 3600 if period == (3, 5) else 7 * 86400",
+      "reason": "the provider's own quota window, used to check a reset time"
+    },
+    {
+      "file": "tools/openrouter_provider_registry.py",
+      "line": "PRICE_SNAPSHOT_MAX_AGE = timedelta(hours=8)",
+      "reason": "how old a saved price list may be; nothing pauses on it"
+    },
+    {
+      "file": "tools/transcript_store/build.py",
+      "line": "if newer and now - min(newer) >= 24 * 3600:",
+      "reason": "how long an old copy of the store is kept before deletion"
+    },
+    {
+      "file": "tools/transcript_store/mine.py",
+      "line": "recent = [s for s in segs if s[\"ts\"] and s[\"ts\"] >= now - dt.timedelta(days=90)]",
+      "reason": "report lookback"
+    },
+    {
+      "file": "tools/transcript_store/mine.py",
+      "line": "recent = [s for s in segs if s[\"ts\"] and s[\"ts\"] >= now - dt.timedelta(days=30)]",
+      "reason": "report lookback"
+    }
+  ]
+}

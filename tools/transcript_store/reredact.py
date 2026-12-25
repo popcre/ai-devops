@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import build  # noqa: E402
 
-WRITER_QUIET_SECONDS = 2 * 3600
+WRITER_QUIET_SECONDS = 30 * 60
 
 
 def parse_built(value: str) -> float:
@@ -84,7 +84,7 @@ def run(a, temp):
     if plan["affected"]:
         built_age = time.time() - parse_built(ptr["built"])
         if built_age < WRITER_QUIET_SECONDS:
-            raise SystemExit(f"published store built less than 2 h ago ({ptr['built']}); retry after the writer-race window")
+            raise SystemExit(f"published store built less than 30 minutes ago ({ptr['built']}); retry after the writer-race window")
         with closing(sqlite3.connect(staged)) as conn:
             build.apply_plan(conn, plan)
             check = conn.execute("PRAGMA integrity_check").fetchone()[0]

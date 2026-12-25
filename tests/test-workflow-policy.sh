@@ -170,12 +170,14 @@ check 'managed bin commands use the shared GitHub admission path' \
 check 'no verify job targets the qualified self-hosted pool directly' "[ \"\$(grep -cF 'runs-on: [self-hosted, Windows, X64, ai-devops-windows-qualified]' '$workflow')\" -eq 0 ]"
 check 'every fixed non-preferred Windows job runs on GitHub-hosted; routed sections fall back to it' "[ \"\$(grep -cE '^[[:space:]]*runs-on:[[:space:]]*windows-2025[[:space:]]*\$' '$workflow')\" -eq 1 ] && grep -qF 'needs.runner-router.outputs.windows_matrix ||' '$workflow'"
 check 'no job routes to the daily-use desktop or an unqualified host' "! grep -E '^[[:space:]]*runs-on:' '$workflow' | grep -Eq 'ai-devops-windows\]|edge-dev\]'"
-check 'scheduled cancellation is actionable' "sed -n '/^  report-scheduled-failure:/,\$p' '$workflow' | grep -q \"contains(needs.\\*.result, 'cancelled')\""
+check 'every scheduled result reaches the reporter, cancellations and successes included' "sed -n '/^  report-scheduled-failure:/,/^  report-ci-red:/p' '$workflow' | grep -Eq \"^    if: always\(\) && github.event_name == 'schedule'\$\""
 
 ci_red_wiring_ok() {
   local reporter
   reporter="$(sed -n '/^  report-ci-red:/,$p' "$workflow")"
-  printf '%s\n' "$reporter" | grep -qF 'needs: [fast-classifier, doc-safety, linux-offline, windows-offline]' &&
+  printf '%s\n' "$reporter" | grep -qF 'needs: [fast-classifier, doc-safety, linux-offline, windows-offline, merge-group-evidence]' &&
+    printf '%s\n' "$reporter" | grep -qF 'linux-offline=${{ needs.linux-offline.outputs.outcome || needs.linux-offline.result }}' &&
+    printf '%s\n' "$reporter" | grep -qF 'tools/ci/merge-evidence-results.sh "$RESULT" "$STATE"' &&
     printf '%s\n' "$reporter" | grep -qF 'doc-safety=${{ needs.doc-safety.result }}' &&
     printf '%s\n' "$reporter" | grep -qF 'windows-offline=${{ needs.windows-offline.outputs.section_result || needs.windows-offline.result }}' &&
     printf '%s\n' "$reporter" | grep -qF 'github.event.pull_request.head.repo.full_name == github.repository' &&

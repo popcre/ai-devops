@@ -98,6 +98,50 @@ done
 agg success >/dev/null 2>&1; argc_rc=$?
 check 'the aggregate refuses a missing argument' '[ "$argc_rc" -eq 2 ]'
 
+# A section that ran out of time is not a failed test (#3985).
+mkdir -p "$TMP/gh-bin"
+cat >"$TMP/gh-bin/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  */jobs\?*) [ -s "$STUB/jobs.json" ] && cat "$STUB/jobs.json" ;;
+  */logs) [ -s "$STUB/log" ] && cat "$STUB/log" ;;
+  *) exit 1 ;;
+esac
+STUB
+chmod +x "$TMP/gh-bin/gh"
+job() { printf '{"id":%s,"name":"linux-offline-shard (%s)","conclusion":"%s","started_at":"2026-12-24T10:00:00Z","completed_at":"2026-12-24T10:%s:05Z"}' "$1" "$1" "$2" "$3"; }
+explain() { # explain <shard result> : prints the aggregate's report, then its outcome
+  : >"$TMP/output"
+  STUB="$TMP" PATH="$TMP/gh-bin:$PATH" GH_TOKEN=x GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=5 GITHUB_OUTPUT="$TMP/output" \
+    AI_TEST_SUITE_DIR="$SUITES" AI_CI_SUITE_MANIFEST="$MANIFEST" bash "$AGG" "$1" 4 2>&1
+  printf 'exit=%s %s\n' "$?" "$(cat "$TMP/output")"
+}
+printf '2026-12-24T10:01:00Z ===== BASH [section 2/4] test-small-a.sh (1 of 9) =====\n2026-12-24T10:09:00Z ===== BASH [section 2/4] test-heavy-a.sh (2 of 9) =====\n' >"$TMP/log"
+printf '{"jobs":[%s,%s]}\n' "$(job 1 success 05)" "$(job 2 cancelled 30)" >"$TMP/jobs.json"
+timed="$(explain cancelled)"
+check 'a timeout names its section and the last suite started, and still fails the lane' \
+  'grep -q "shard (2) timed out after 30 minutes; last suite started: test-heavy-a.sh" <<<"$timed" && grep -q "exit=1 outcome=timed_out" <<<"$timed" && ! grep -q "shard (2) failed" <<<"$timed"'
+rm -f "$TMP/log"
+unrecorded="$(explain cancelled)"
+check 'a timeout with no suite record still reads as a timeout' \
+  'grep -q "timed out after 30 minutes; last suite started: not recorded" <<<"$unrecorded" && grep -q "outcome=timed_out" <<<"$unrecorded"'
+printf '{"jobs":[%s,%s]}\n' "$(job 1 success 05)" "$(job 2 failure 12)" >"$TMP/jobs.json"
+failed="$(explain failure)"
+check 'a failed section reads as a failure, not a timeout' \
+  'grep -q "shard (2) failed (failure)" <<<"$failed" && grep -q "exit=1 outcome=failure" <<<"$failed" && ! grep -q "timed out" <<<"$failed"'
+printf '{"jobs":[%s,%s]}\n' "$(job 1 failure 05)" "$(job 2 cancelled 30)" >"$TMP/jobs.json"
+mixed="$(explain failure)"
+check 'a failure next to a timeout keeps both and stays a failure' \
+  'grep -q "shard (1) failed" <<<"$mixed" && grep -q "shard (2) timed out" <<<"$mixed" && grep -q "outcome=failure" <<<"$mixed"'
+printf '{"jobs":[%s]}\n' "$(job 2 cancelled 04)" >"$TMP/jobs.json"
+stopped="$(explain cancelled)"
+check 'a section stopped early is a cancellation, not a timeout' \
+  'grep -q "was cancelled after 4 minutes" <<<"$stopped" && grep -q "outcome=cancelled" <<<"$stopped"'
+rm -f "$TMP/jobs.json"
+unread="$(explain cancelled)"
+check 'unreadable section results still fail closed' \
+  'grep -q "could not be read" <<<"$unread" && grep -q "sections reported cancelled" <<<"$unread" && grep -q "exit=1" <<<"$unread"'
+
 # A section runner that drops or duplicates a suite must fail the aggregate.
 for defect in drop duplicate; do
   cat >"$TMP/stub-$defect.sh" <<STUB

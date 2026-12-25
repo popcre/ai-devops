@@ -184,6 +184,11 @@ jobs:
     if: ${{ !cancelled() && needs.fast-classifier.outputs.validation_result != 'failure' && (needs.fast-classifier.outputs.selection_result != 'success' || needs.fast-classifier.outputs.run_long != 'false') && (github.event_name != 'workflow_dispatch' || needs.manual-preflight.outputs.run_expensive_jobs == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      outcome: ${{ steps.aggregate.outputs.outcome }}
+    permissions:
+      actions: read
+      contents: read
     env:
       SELECTION_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
     steps:
@@ -193,7 +198,10 @@ jobs:
           # SHA, so it needs the same full history the sections already fetch.
           fetch-depth: 0
       - name: Aggregate the offline Bash sections
+        id: aggregate
         env:
+          # Reads each section's own result when one did not succeed.
+          GH_TOKEN: ${{ github.token }}
           SHARD_RESULT: ${{ needs.linux-offline-shard.result }}
         run: |
           if [ -n "${SELECTION_BASE:-}" ]; then
@@ -564,7 +572,8 @@ jobs:
 
   report-scheduled-failure:
     needs: [fast-classifier, linux-offline, windows-offline-complete]
-    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    # Successes too: a complete clean run closes the incident it opened.
+    if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -575,13 +584,13 @@ jobs:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Open or update the scheduled verification incident
+      - name: Open, update or close the scheduled verification incident
         shell: bash
         run: |
           needs_summary=""
           for pair in \
             "fast-classifier=${{ needs.fast-classifier.result }}" \
-            "linux-offline=${{ needs.linux-offline.result }}" \
+            "linux-offline=${{ needs.linux-offline.outputs.outcome || needs.linux-offline.result }}" \
             "windows-offline-complete=${{ needs.windows-offline-complete.result }}"; do
             needs_summary="$needs_summary$pair "
           done
@@ -596,7 +605,7 @@ jobs:
   # after three later green runs of the same test. Fork PRs still show the
   # advisory check results without starting a write job.
   report-ci-red:
-    needs: [fast-classifier, doc-safety, linux-offline, windows-offline]
+    needs: [fast-classifier, doc-safety, linux-offline, windows-offline, merge-group-evidence]
     if: >-
       always() && !cancelled() &&
       (github.event_name == 'merge_group' ||
@@ -619,7 +628,22 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      # Not tied to one pull request: it has usually merged by now, so its own
+      # later runs could never close the issue.
+      - name: Report missing or failed merge evidence
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.merge-group-evidence.result }}
+          STATE: ${{ needs.merge-group-evidence.outputs.state }}
+        run: |
+          results="$(bash tools/ci/merge-evidence-results.sh "$RESULT" "$STATE")"
+          [ -n "$results" ] || { echo "evidence state '$STATE': nothing to report"; exit 0; }
+          bash tools/ci/report-scheduled-failure.sh \
+            --run-url "$RUN_URL" --repo "$GITHUB_REPOSITORY" \
+            --per-test --no-pr --results "$results"
       - name: Open or close ci-red issues per failing test
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -631,7 +655,7 @@ jobs:
           for pair in \
             "fast-classifier=${{ needs.fast-classifier.result }}" \
             "doc-safety=${{ needs.doc-safety.result }}" \
-            "linux-offline=${{ needs.linux-offline.result }}" \
+            "linux-offline=${{ needs.linux-offline.outputs.outcome || needs.linux-offline.result }}" \
             "windows-offline=${{ needs.windows-offline.outputs.section_result || needs.windows-offline.result }}"; do
             needs_summary="$needs_summary$pair "
           done

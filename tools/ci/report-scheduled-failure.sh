@@ -5,6 +5,8 @@
 # Capacity (timeout, kill, rate-limit) is not broken code. A `result` label
 # means a real test outcome. Empty-verdict never lands here as `result`.
 #
+# A run in which every named job succeeded closes the open incident (#3985).
+#
 # Per-test mode (--per-test): one ci-red issue per failing test, shared by
 # every PR that hits it (#3415). When the fixer source changes, a successor
 # issue carries the "Seen on:" lines forward. Only a listed PR's
@@ -269,6 +271,32 @@ This issue is advisory: it blocks nothing."
   exit "$report_failed"
 fi
 # ── end per-test mode ─────────────────────────────────────────────────────
+
+# Prints the open incident: the fixed tracker when it is open, else a title match.
+open_incident() {
+  if [ -n "$TRACKER" ]; then
+    [[ "$TRACKER" =~ ^[1-9][0-9]*$ ]] || die 'invalid tracker number'
+    gh issue view "$TRACKER" --repo "$REPO" --json state,number --jq 'select(.state == "OPEN") | .number'
+  else
+    gh issue list --repo "$REPO" --state open --search "in:title $TITLE" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1
+  fi
+}
+
+conclusions="$(printf '%s\n' "$RESULTS" | sed -n 's/.*=//p' | LC_ALL=C sort -u)"
+if [ "$conclusions" = success ]; then
+  incident="$(open_incident)"
+  if [ -n "$incident" ]; then
+    gh issue close "$incident" --repo "$REPO" \
+      --comment "Closed automatically: the complete scheduled run passed. Run: ${RUN_URL}"
+    printf 'report-scheduled-failure: closed #%s after a clean run\n' "$incident"
+  fi
+  exit 0
+fi
+# Nothing failed but something was skipped: no incident, and no proof of health.
+if [ -n "$conclusions" ] && ! grep -Evq '^(success|skipped|neutral|null|)$' <<< "$conclusions"; then
+  printf 'report-scheduled-failure: nothing failed, but the run was not complete; no change\n'
+  exit 0
+fi
 
 action=result
 detail=test-failure

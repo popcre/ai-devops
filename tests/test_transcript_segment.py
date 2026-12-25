@@ -206,8 +206,8 @@ class Chunking(unittest.TestCase):
 
     def test_short_live_tail_held(self):
         ch = segment.make_chunks("L", [("k", turn("x" * 100, "h"))], "v1")
-        self.assertTrue(segment.hold_tail(ch, session_mtime=1000, now=1000 + 3600))
-        self.assertFalse(segment.hold_tail(ch, session_mtime=1000, now=1000 + 25 * 3600))
+        self.assertTrue(segment.hold_tail(ch, session_mtime=1000, now=1000 + 20 * 60))
+        self.assertFalse(segment.hold_tail(ch, session_mtime=1000, now=1000 + 31 * 60))
 
 
 if __name__ == "__main__":

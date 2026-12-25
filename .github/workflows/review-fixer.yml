@@ -150,3 +150,27 @@ jobs:
             echo "::endgroup::"
           done
           exit "$status"
+
+  # Quiet must mean healthy (#3985): every scheduled result reaches the shared
+  # reporter, so a failure opens one owned issue and three clean runs close it.
+  report:
+    needs: [prepare, fix]
+    if: always() && github.event_name == 'schedule' && github.repository == 'popcre/ai-devops'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Open, update or close the owned issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.prepare.result != 'success' && needs.prepare.result || needs.fix.result == 'skipped' && 'success' || needs.fix.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          bash tools/ci/report-scheduled-failure.sh \
+            --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL" \
+            --per-test --no-pr --results "review-fixer=$RESULT"
