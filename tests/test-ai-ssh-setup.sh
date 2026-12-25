@@ -147,7 +147,7 @@ else
 fi
 
 # 12. A .ssh folder that grants another account access (Windows OpenSSH then
-# refuses the config): both files must end up private, and a rerun repairs them.
+# refuses the config): a fresh install and a rerun must protect config and probes.
 if command -v cygpath >/dev/null 2>&1; then
   private(){ # file: true when only the current user and SYSTEM have access
     # shellcheck disable=SC2016
@@ -164,15 +164,16 @@ if command -v cygpath >/dev/null 2>&1; then
   check 'fixture folder passes the extra grant on' shared "$H/.ssh/config"
   run "$H" >/dev/null 2>&1; rc=$?
   check 'extra-grant run exits 0' test "$rc" -eq 0
-  check 'config is private' private "$H/.ssh/config"
-  check 'ai-devops.conf is private' private "$H/.ssh/ai-devops.conf"
-  for f in config ai-devops.conf; do
+  files=(config ai-devops.conf ai-lan-probe ai-lan-probe.cmd)
+  for f in "${files[@]}"; do
+    check "$f is private" private "$H/.ssh/$f"
     MSYS2_ARG_CONV_EXCL='*' icacls.exe "$(cygpath -w "$H/.ssh/$f")" /reset >/dev/null
+    check "$f inherits the extra grant after reset" shared "$H/.ssh/$f"
   done
-  check 'reset file has the extra grant again' shared "$H/.ssh/ai-devops.conf"
-  run "$H" >/dev/null 2>&1
-  check 'rerun repairs config' private "$H/.ssh/config"
-  check 'rerun repairs ai-devops.conf' private "$H/.ssh/ai-devops.conf"
+  check 'extra-grant rerun exits 0' run "$H"
+  for f in "${files[@]}"; do
+    check "rerun repairs $f" private "$H/.ssh/$f"
+  done
 else
   skip 'private Windows ACL (not Windows)'
 fi
