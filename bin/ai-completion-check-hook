@@ -190,7 +190,8 @@ hands_over() {
     # Who or what was sent decides: "the rows were submitted", not "the proof is posted" or "no rows were sent".
     ("(buyers?|vendors?|factor(y|ies)|customers?|retailers?|coldlion|portals?|rows?|records?|entries|lists?|codes?|assignments?)" as $what |
      "((just|now|already|also|all|both)\\s+)?" as $adverb |
-     gsub("\\b(no|none|nothing|never|not|before|until|if|unless|without)\\b((?!\\b(and|but|so)\\b)[^.!?\\n,;])*"; ""; "i") |
+     gsub("\\b(no|none|nothing|never|not|until|if|unless|without)\\b((?!\\b(and|but|so)\\b)[^.!?\\n,;])*"; ""; "i") |
+     gsub("\\bbefore\\s+((the|this|that|these|those|any|all|both|some|our|your|their|my|its|a|an|new|old|other|final|updated|remaining)\\s+){0,2}" + $what + "\\s+([\\w-]+\\s+){0,3}(was|were|is|are|been|got)\\s+" + $adverb + $sent + "\\b"; ""; "i") |
      test("\\b(i|we)(\u0027ve|\\s+have)?\\s+" + $adverb + $sent + "\\s+([\\w-]+\\s+){0,3}" + $what + "\\b"; "i") or
      test("\\b" + $what + "\\s+([\\w-]+\\s+){0,3}(was|were|is|are|been|got)\\s+" + $adverb + $sent + "\\b"; "i"))
   ' >/dev/null 2>&1
@@ -721,7 +722,7 @@ file_required=0
 if marked file ||
    printf '%s' "$payload" | jq -e '
      (.last_assistant_message // "") |
-     test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|changes?|assignments?|import|upload|export)[^\\n]{0,120}\\.(xlsx|csv|json)\\b"; "i")
+     test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|changes?|assignments?|import|upload|export)[^\\n]{0,120}\\.(xls[xmb]?|csv|tsv|json)\\b"; "i")
    ' >/dev/null 2>&1; then file_required=1; fi
 if printf '%s' "$payload" | jq -e '
      (.last_assistant_message // "") |
@@ -736,6 +737,9 @@ if answers_agent && (( searched && ! file_required )) && [[ "${AI_KB_ACTIONABLE:
 elif [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" == 1 || "$reply_acts" == 1 ]]; then
   # An actionable prompt may be answered with a generically named file.
   if printf '%s' "$message" | grep -Eiq '\.(xlsx|csv|json)\b'; then file_required=1; fi
+  agent_existing=0
+  if answers_agent && (( searched )) && [[ "${AI_KB_ACTIONABLE:-}" != 1 ]] && ! marked held &&
+     [[ ! -s "$delivery_marker.seen" ]]; then agent_existing=1; fi
   # Command substitution strips trailing newlines. Supply the JSON string
   # directly to verification, including an empty attachment-only message.
   if ! command -v ai-kb >/dev/null || ! (
@@ -744,6 +748,8 @@ elif [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required
       AI_KB_SESSION="$safe_session" AI_KB_REQUIRE_FILE="$file_required" AI_KB_REQUIRE_RECEIPT="$held" \
       AI_KB_TURN_START="$turn_start" AI_KB_TURN_RECORD="$delivery_marker.seen" AI_KB_REPLY_ACTS="$reply_acts" \
       AI_KB_TURN_HINT="$([[ -f "$delivery_marker.hint" ]] && echo 1)" \
+      AI_KB_TURN_RAN="$([[ -f "$delivery_marker.ran" ]] && echo 1)" \
+      AI_KB_AGENT_EXISTING="$agent_existing" \
       AI_KB_TURN_CWD="$(printf '%s' "$payload" | jq -r '.cwd // empty' | tr -d '\r')" $(limit 8) ai-kb verify-stop
   ) >/dev/null 2>&1; then
     if [[ "$active" == true ]]; then

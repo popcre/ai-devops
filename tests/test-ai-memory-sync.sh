@@ -676,6 +676,25 @@ for line in "${must_allow[@]}"; do
     fail "the secret gate would refuse: $line"
   fi
 done
+# The gate also refuses every format in the shared list (#3981), and still
+# refuses by its own patterns every shorter shape it refused before.
+shared_re="$(awk -f "$ROOT/tools/credential-patterns.awk" "$ROOT/config/credential-patterns.tsv")"
+[[ -n "$shared_re" ]] || fail "could not read the shared credential patterns"
+grep -Fq 'grep -Eq -e "$SECRET_RE" -e "$SHARED_RE"' "$ROOT/bin/ai-memory-sync" ||
+  fail "the secret gate does not use both pattern lists"
+while IFS=$'\t' read -r kind sample; do
+  [[ "$kind" != near ]] || continue
+  printf 'value: %s\n' "$sample" | grep -Eq -e "$secret_re" -e "$shared_re" ||
+    fail "the secret gate would let through a $kind key"
+done < <(awk -f "$ROOT/tests/credential_samples.awk" "$ROOT/tests/credential-samples.tsv")
+body=Ab1Ab1Ab1Ab1Ab1Ab1Ab
+for line in "ops""_$body" "gh""p_$body" "github""_pat_$body" "AK""IAQ7Q7Q7Q7Q7Q7Q7Q7" \
+  "-----BEGIN"" RSA PRIVATE KEY" "xo""xb-Ab1Ab1Ab1A" "s""k-$body" "ey""J$body.$body.x"; do
+  printf '%s\n' "$line" | grep -Eq "$secret_re" || fail "the secret gate dropped one of its own shapes: ${line:0:4}"
+done
+for line in "${must_allow[@]}"; do
+  if printf '%s\n' "$line" | grep -Eq -e "$shared_re"; then fail "the shared patterns would refuse: $line"; fi
+done
 # And through the real transaction: a note with a bare token never reaches the hub.
 printf -- '---\nname: leaky\ndescription: a note that must never reach the hub\n---\n\nadmin_token=0123456789abcdef0123456789abcdef0123456789abcdef\n' \
   > "$CLAUDE_A/projects/C--repos-sample/memory/leaky.md"
@@ -687,6 +706,14 @@ grep -Fq 'secret-pattern detector rejected' "$TMP/leak.out" ||
 if git -C "$HUB_A" cat-file -e origin/main:memory/sample/leaky.md 2>/dev/null; then
   fail "the note with a bare token reached the remote hub"
 fi
+# The same note holding a format that only the shared list knows.
+printf -- '---\nname: leaky\ndescription: a note that must never reach the hub\n---\n\nthe key is %s%s\n' \
+  "s""k-or-" "v1-0a9f0a9f0a9f0a9f0a9f0a9f0a9f0a9f" > "$CLAUDE_A/projects/C--repos-sample/memory/leaky.md"
+if sync_a sync > "$TMP/leak.out" 2>&1; then
+  fail "the secret gate let a key through that only the shared list knows"
+fi
+grep -Fq 'secret-pattern detector rejected' "$TMP/leak.out" ||
+  fail "the sync failed for another reason: $(tail -3 "$TMP/leak.out")"
 rm -f "$CLAUDE_A/projects/C--repos-sample/memory/leaky.md"
 
 # An index that crosses the 12KB cap only because of filler is compacted before

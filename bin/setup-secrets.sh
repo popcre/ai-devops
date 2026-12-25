@@ -463,7 +463,7 @@ _aidev_flock() {
   flock --close -w 90 "$CFG_DIR/op-refresh.lock" "\$@"
 }
 case "\$REF" in
-  op://vibe_coding/f335s4oy3m6n74jmwj74hunrtu/devops_token|op://vibe_coding/f335s4oy3m6n74jmwj74hunrtu/nas_token) ;;
+  op://vibe_coding/f335s4oy3m6n74jmwj74hunrtu/devops_token|op://vibe_coding/f335s4oy3m6n74jmwj74hunrtu/nas_token|op://vibe_coding/xjus4hqvbqrrqfrko55r5jjrla/password) ;;
   # Oracle's tracked .mcp.json keeps recall-ai (owner ruling 2026-11-03).
   "op://vibe_coding/recall-ai MCP/password") ;;
   *) echo "ai-devops: unmanaged remote MCP reference — not starting \$URL" >&2; exit 1 ;;
@@ -479,7 +479,7 @@ TOK="\$(_aidev_flock op read "\$REF")" || {
 }
 MCP_REMOTE_AUTH_HEADER="Bearer \$TOK"
 export MCP_REMOTE_AUTH_HEADER
-unset TOK DEVOPS_MCP_TOKEN NAS_MCP_TOKEN OP_SERVICE_ACCOUNT_TOKEN
+unset TOK DEVOPS_MCP_TOKEN NAS_MCP_TOKEN TEAMS_MCP_TOKEN OP_SERVICE_ACCOUNT_TOKEN
 exec "$NODE_BIN" "$GUARD_JS" npx -y mcp-remote@0.1.38 "\$URL" --header 'Authorization:\${MCP_REMOTE_AUTH_HEADER}' "\$@"
 EOF
   chmod 755 "$REMOTE_SH"

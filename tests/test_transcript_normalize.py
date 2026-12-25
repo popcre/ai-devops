@@ -38,6 +38,11 @@ POSITIVES = {
     "github": fake("gh" + "p_", 24),
     "github-pat": fake("github_" + "pat_", 24),
     "aws-key-id": fake("AK" + "IA", 16, "Q"),
+    "slack": fake("xo" + "xb-", 24),
+    "onepassword": fake("ops" + "_", 24),
+    "supabase": fake("sb" + "p_", 40, "a"),
+    "google": fake("AI" + "za", 35),
+    "tailscale": "ts" + "key-auth-" + "k" * 12 + "-" + "A" * 24,
     "aws-secret": "aws secret = " + "x" * 40,
     "dropbox": fake("sl" + ".", 110),
     "jwt": fake("ey" + "J", 24) + ".payloadpart",
@@ -54,6 +59,11 @@ NEAR_MISSES = {
     "github": "gh" + "x_" + "A" * 24,
     "github-pat": "github_" + "pat_short",
     "aws-key-id": "AK" + "IA" + "Q" * 10,
+    "slack": "xo" + "xb-short",
+    "onepassword": "ops" + "_short",
+    "supabase": "sb" + "_publishable_" + "A" * 24,
+    "google": "AI" + "za" + "short",
+    "tailscale": "ts" + "key-auth-example",
     "aws-secret": "aws secret = short",
     "dropbox": "sl" + "." + "A" * 20,
     "jwt": "ey" + "J" + "short.x",
@@ -78,6 +88,27 @@ class Redaction(unittest.TestCase):
         for kind, text in NEAR_MISSES.items():
             out, n = normalize.redact("x " + text + " y")
             self.assertEqual(n, 0, f"{kind}: {out}")
+
+    def test_every_shared_credential_format_is_redacted(self):
+        # config/credential-patterns.tsv is the shared minimum (#3981). This
+        # store is installed without it, so the two lists are held together here.
+        kinds = {line.split("\t")[0] for line in
+                 (ROOT / "config/credential-patterns.tsv").read_text(encoding="utf-8").splitlines()
+                 if line.strip() and not line.startswith("#")}
+        tested = set()
+        for line in (ROOT / "tests/credential-samples.tsv").read_text(encoding="utf-8").splitlines():
+            if not line.strip() or line.startswith("#") or line.startswith("near\t"):
+                continue
+            kind, recipe = line.split("\t")
+            parts = [part.rpartition("*") for part in recipe.split("+")]
+            sample = "".join(text * int(times) if star else times for text, star, times in parts)
+            if kind == "private-key":  # redacted as a whole block, not by its first line
+                sample += "\nabc\n" + sample.replace("BEGIN", "END")
+            out, _ = normalize.redact("x " + sample + " y")
+            self.assertNotIn(sample, out, kind)
+            self.assertIn("[REDACTED:", out, kind)
+            tested.add(kind)
+        self.assertEqual(tested, kinds)
 
     def test_anthropic_wins_over_openai(self):
         out, _ = normalize.redact(POSITIVES["anthropic"])

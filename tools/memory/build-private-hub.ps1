@@ -127,8 +127,18 @@ Get-ChildItem -LiteralPath $memoryRoot -Directory | Sort-Object Name | ForEach-O
 }
 
 $secretPattern = '(ops_[A-Za-z0-9]{20}|gh[pousr]_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]{20}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|xox[baprs]-[A-Za-z0-9-]{10}|sk-[A-Za-z0-9]{20}|eyJ[A-Za-z0-9_-]{18,}\.[A-Za-z0-9_-]{18,}\.)'
+# The formats every POP scan shares sit beside those looser lengths (#3981).
+$sharedFile = Join-Path $PSScriptRoot '../../config/credential-patterns.tsv'
+$sharedPatterns = @(Get-Content -LiteralPath $sharedFile | Where-Object { $_ -notmatch '^\s*(#|$)' } | ForEach-Object {
+    $fields = $_.Split("`t")
+    if ($fields.Count -ne 2 -or -not $fields[0] -or -not $fields[1]) { throw "Malformed credential pattern line in $sharedFile" }
+    "($($fields[1]))"
+})
+if ($sharedPatterns.Count -eq 0) { throw "No credential patterns in $sharedFile" }
+$sharedPattern = $sharedPatterns -join '|'
 $hits = @(Get-ChildItem -LiteralPath $memoryRoot -File -Recurse | Where-Object {
-    (Get-Content -LiteralPath $_.FullName -Raw) -match $secretPattern
+    $text = Get-Content -LiteralPath $_.FullName -Raw
+    $text -match $secretPattern -or $text -cmatch $sharedPattern
 })
 if ($hits.Count -gt 0) {
     Write-Error ("Secret-pattern scan blocked publication in {0} file(s): {1}" -f

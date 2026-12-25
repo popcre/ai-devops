@@ -343,6 +343,25 @@ class TurnFiles(unittest.TestCase):
                               input=json.dumps(self.event("./tool")).encode(), capture_output=True)
         self.assertEqual(done.returncode, UNKNOWN)
 
+    def test_only_existing_for_marked_agent(self):
+        existing = self.cwd / "ColdLion-import.xlsm"
+        existing.write_bytes(b"placeholder")
+        self.begin()
+        ok = lambda msg, seen=(), hint=False, ran=False: turn_files.only_existing(
+            msg, str(self.cwd), self.start, list(seen), hint=hint, ran=ran)
+        self.assertTrue(ok("Reviewed ColdLion-import.xlsm; row 2 looks fine."))
+        self.assertTrue(ok("Reviewed ColdLion-import.xlsm.", hint=True, ran=True))
+        self.assertFalse(ok("Reviewed ColdLion-import.xlsm and out.tsv."))
+        self.assertFalse(ok("Reviewed ColdLion-import.xlsm.", seen=["unknown"]))
+        self.assertFalse(ok("Reviewed ColdLion-import.xlsm.", seen=[turn_files.mark(str(existing))]))
+        self.assertFalse(ok("I saved the workbook.", hint=True))
+        self.assertFalse(ok("Reviewed ColdLion-import.xlsm and see /tmp/other.", hint=True))
+        with patch.object(turn_files, "settle", return_value=("maybe", "")):
+            self.assertTrue(ok("Reviewed ColdLion-import.xlsm.", ran=False))
+            self.assertFalse(ok("Reviewed ColdLion-import.xlsm.", ran=True))
+        existing.write_bytes(b"changed")
+        self.assertFalse(ok("Reviewed ColdLion-import.xlsm."))
+
 
 if __name__ == "__main__":
     unittest.main()

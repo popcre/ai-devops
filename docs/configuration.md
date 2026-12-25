@@ -166,6 +166,22 @@ These settings do not alter normal Claude or Codex configuration. Change the
 model or endpoint in the repo example and rerun machine setup; never hard-code
 the key.
 
+## Secret protection
+
+Two layers keep a password or key out of the public repositories (#3981):
+
+- **GitHub** refuses a push that holds a key it recognises (secret scanning and
+  push protection, on for `popcre/ai-devops` and `popcre/shared-db` since
+  2026-12-24). Do not trust this sentence; read the live setting:
+  `bin/ai-gh api repos/popcre/ai-devops --jq .security_and_analysis`.
+- **Our scan** (`bin/ai-public-boundary-check`) blocks the merge. The formats
+  live in one file, `config/credential-patterns.tsv`, also read by
+  `bin/ai-memory-sync` and `tools/memory/build-private-hub.ps1`. To add a
+  format, add its line there, a generated sample in
+  `tests/credential-samples.tsv`, and cover it in
+  `tools/transcript_store/redact_patterns.tsv`; the suites fail until all three
+  agree. A scan that could not run fails the check.
+
 ## Changing configuration
 
 1. Edit the real file directly: `sudoedit /etc/ai-devops/models.env` (or

@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASH, _ = resolve_bash()
 HELPER = ROOT / "tools/public-boundary-version-spans.py"
 DATA = json.loads((ROOT / "tests/fixtures/public-boundary-versions/cases.json").read_text())
+DATA["credential"] = "".join(DATA["credential_parts"])  # no fixture holds a whole one
 SPEC = importlib.util.spec_from_file_location("version_spans", HELPER)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
@@ -114,8 +115,9 @@ class VersionSpans(unittest.TestCase):
         (self.root / "requirements.txt").write_text(DATA["requirements"][0][1] + "\n")
         subprocess.run(["git", "-C", str(self.root), "add", "requirements.txt"], check=True)
         # The missing helper must never turn an unclassified match into PASS.
-        result = subprocess.run([BASH, str(tool), str(self.root)], capture_output=True)
+        result = subprocess.run([BASH, str(tool), str(self.root)], text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("protected private-network topology found", result.stderr)
 
     def test_direct_standard_network_calls_only(self):
         for network in DATA["standard_networks"]:
