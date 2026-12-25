@@ -4,17 +4,11 @@ status: OPEN
 owner: coordinator started from this file
 ---
 
-# HANDOFF — delivery check (#3625) closed, four small tasks left (December 24, 2026, about 6:35 PM EST, edge-dev4/claude)
+# HANDOFF — delivery check (#3625) closed, three small tasks left (December 24, 2026, about 6:35 PM EST, edge-dev4/claude)
 
 ## 0. ⚠️ BUSINESS DECISIONS ONLY THE OWNER CAN MAKE
 
-**A wrong guess is recoverable:**
-
-- **Q26: when a person and the computer label the same picture differently in PopDAM, whose label wins?**
-  Recommended: the person's label always wins, and the computer may show a suggestion that a person can accept.
-  Blocks only Task 4. It is already written in full on
-  [Questions for Albert](https://claude.ai/artifact/HPPhzjVmFJRi5qUxeakGkW). Do not ask it again in chat; only
-  Albert's own words are an answer.
+None. Q26 was answered on December 24, 2026.
 
 **Already settled, do not ask again:**
 
@@ -24,6 +18,7 @@ owner: coordinator started from this file
   check. Code-change requests and files staff act on still do.
 - December 24, 2026: the check is on for Codex in protected settings on all six computers (Q41).
 - December 24, 2026: finish #3625 with the gaps written down (Q40). See section 3.
+- December 24, 2026: a person's picture label in PopDAM always wins, and the computer may only suggest (Q26, "Q26: A").
 
 ## 1. What this application is
 
@@ -59,7 +54,7 @@ session and leaves this one file.
   protected Codex copy refreshed and its fingerprint checked on each.
 - **Accepted gaps:** Antigravity's chat is unprotected. Programs that send by themselves are not covered. 27 of 1,176
   sealed runs did not pass, so the strict every-run rule was not met.
-- **Not started:** the four tasks in section 6. No code for them is uncommitted anywhere.
+- **Not started:** the three tasks in section 6. No code for them is uncommitted anywhere.
 
 ### Tree closed
 
@@ -114,13 +109,16 @@ None depends on another. Tasks 1 and 2 change different files. No tasks were gro
 
 - **Goal:** a marked reply that names a `.tsv` or `.xlsm` import file, or says "Before lunch I emailed the buyer", is held.
 - **State:** both gaps are on `main` and installed. The second was reproduced. The first was read in the code, not run.
+- **Also part of this task:** [#4010](https://github.com/popcre/ai-devops/issues/4010). The check withheld a read-only Codex
+  review that only named an import file. Widening the file types would make that happen more often, so repair both in one
+  change. A chat's Codex review of a workbook waits for it.
 - **Issue:** [#3999](https://github.com/popcre/ai-devops/issues/3999). **Resume from:** fresh from `main`, taking
   `169d0d1b` from [`review-fix/3999`](https://github.com/popcre/ai-devops/tree/review-fix/3999).
 - **Next action:** follow section 6 of the
   [child handoff](https://github.com/popcre/ai-devops/blob/main/HANDOFF.d/2026-12-24T2310Z-edge-dev4-claude-delivery-review-3999.md).
   First check whether the automatic fixer has already merged something. The sealed run is over, so the code freeze that
   file mentions has ended.
-- **Done when:** both gaps are held; "Before the rows are submitted, the check must pass." still passes; the suites
+- **Done when:** both gaps are held; every box on #4010 is met; "Before the rows are submitted, the check must pass." still passes; the suites
   pass on Windows and Ubuntu; the pull request is merged; the release is installed and the protected Codex copy
   refreshed on all six computers; the two notes have a follow-up issue; the known-gaps paragraph in the final results
   is updated; the child handoff is deleted.
@@ -144,19 +142,13 @@ None depends on another. Tasks 1 and 2 change different files. No tasks were gro
   [`bin/setup-secrets.sh`](https://github.com/popcre/ai-devops/blob/main/bin/setup-secrets.sh#L464-L470) and add a test.
 - **Done when:** a Claude chat on hetz lists the Teams groups, or a run shows it was never refused. Send no message.
 
-### Task 4. Record whose picture label wins — waits for Albert's answer to Q26
+### Task 4. Closed: whose picture label wins
 
-- **Goal:** the rule is settled in the company guide.
-- **State:** the check of 50 pictures that Albert asked for is done: person right 31, computer 9, both acceptable 8,
-  neither 2.
-- **Issue:** [popcre/shared-db#8264](https://github.com/popcre/shared-db/issues/8264). **Resume from:** fresh from `main` of `popcre/shared-db`.
-- **Next action:** do not start a session until Q26 is answered on the page or in a chat, in Albert's own words. Then
-  record it in [the tags guide](https://github.com/popcre/shared-db/blob/main/docs/business-rules/digital-asset-classification-and-tags.md)
-  and mark Q26 answered.
-- **Done when:** the rule is Settled there with his words, date and exception. If PopDAM behaves differently, it has
-  one PopDAM issue.
+Start no session for this. Albert answered Q26, and [popcre/shared-db#8339](https://github.com/popcre/shared-db/pull/8339)
+records the rule. The screens PopDAM lacks are a separate job, [u2giants/popdam3#2327](https://github.com/u2giants/popdam3/issues/2327).
+If #8339 has not merged, return it to the merge queue.
 
-When Tasks 1 to 3 are done and Task 4 is done or lives only on its own issue, delete this file.
+When Tasks 1 to 3 are done, delete this file.
 
 ## 7. Constraints and gotchas
 
