@@ -108,8 +108,38 @@ if [ -f "$measure_helper" ]; then
 else
   say "request measurement unavailable: collector missing"
 fi
+# The quota snapshot's access-context helper takes seconds on Windows (it checks
+# file permissions through PowerShell). It is only local reporting, so it runs
+# after the machine-wide lock is released, never while other callers wait.
+QUOTA_ROWS=''; QUOTA_ROWS_PENDING=0; QUOTA_MEASURE_PID=''
+save_quota_measurement(){
+  # The local helper reuses the already verified identity cache. It reads the
+  # active token only through a pipe and makes no GitHub API request. A failed
+  # verification leaves this overview unattributed instead of guessing from a
+  # PAT-grouped quota context or a principal shared by several credentials.
+  local context_helper access_context=''
+  context_helper="$(dirname "$self")/../tools/github-requests/pr-status-context"
+  if [ "${IDENTITY_VERIFIED:-0}" = 1 ] && [ -x "$context_helper" ]; then
+    access_context="$(AI_GH_STATE_DIR="$STATE" AI_GH_REAL_GH="$REAL" GH_HOST="$API_HOST" "$context_helper" 2>/dev/null || true)"
+  fi
+  gh_measure_quota_rows "$QUOTA_ROWS" "$access_context" || say "request measurement unavailable: quota snapshot not saved"
+}
+# Hashing the principal label is reporting too, so it also waits for release.
+set_measure_principal(){
+  [ "$MEASURE_READY" = 1 ] && [ "${IDENTITY_VERIFIED:-0}" = 1 ] && [ "${GH_MEASURE_PRINCIPAL:-unknown}" = unknown ] || return 0
+  gh_measure_set_principal "${CONTEXT##* }"
+}
+start_quota_measurement(){
+  set_measure_principal
+  [ "$QUOTA_ROWS_PENDING" = 1 ] || return 0
+  QUOTA_ROWS_PENDING=0
+  [ "$MEASURE_READY" = 1 ] || return 0
+  save_quota_measurement >/dev/null </dev/null & QUOTA_MEASURE_PID=$!
+}
 measure_exit(){
   local status="$1"
+  start_quota_measurement
+  [ -z "$QUOTA_MEASURE_PID" ] || wait "$QUOTA_MEASURE_PID" 2>/dev/null
   if [ "$MEASURE_READY" = 1 ]; then
     gh_measure_finish "$status" || say "request measurement unavailable: sample not saved"
   fi
@@ -156,7 +186,9 @@ for state_file in "$STATE/quota-context" "$STATE/quota-context-key"; do
     say "invalid GitHub quota context state"; exit 3
   fi
 done
-now(){ date +%s; }
+# Builtin clock: this runs many times while the machine-wide lock is held, and
+# every child process there costs all queued callers (up to ~0.2s on Windows).
+now(){ printf '%(%s)T\n' -1; }
 now_ms(){
   local t="${EPOCHREALTIME:-}"; t="${t//[!0-9]/}"
   if [ "${#t}" -eq 16 ]; then echo $(( 10#$t / 1000 )); return; fi
@@ -187,7 +219,9 @@ probe_limit(){
   left="$(deadline_left_ms)"; [ "$left" -gt 0 ] || left=1
   if [ "$PROBE_TIMEOUT" -gt 0 ] && [ $(( PROBE_TIMEOUT * 1000 )) -le "$left" ]; then printf '%s' "$PROBE_TIMEOUT"; else fmt_ms "$left"; fi
 }
-readnum(){ local x; x="$(cat "$1" 2>/dev/null)"; isnum "$x" && echo "$x" || echo 0; }
+# read_int sets INT without a child process; readnum prints it.
+read_int(){ INT=''; { read -r INT < "$1"; } 2>/dev/null || true; isnum "$INT" || INT=0; }
+readnum(){ local INT; read_int "$1"; echo "$INT"; }
 safe_state_file(){
   local file="$1" parent="${1%/*}"
   [ ! -L "$STATE" ] && [ -d "$STATE" ] || return 1
@@ -214,6 +248,36 @@ put(){
     sleep 0.1
   done
   rm -f -- "$temp"; say "cannot save GitHub state"; exit 3
+}
+# Write many state files (path, value pairs) with one temporary directory and
+# one rename command. A quota probe records every GitHub resource while holding
+# the machine-wide lock; one put per row held it for ~20s on Windows.
+# Each file is still replaced atomically and never written through a link.
+put_all(){
+  local dir temp target attempt files=() targets=()
+  dir="$(umask 077; mktemp -d "$STATE/.state-batch.XXXXXX")" || { say "cannot create private GitHub state directory"; exit 3; }
+  while [ "$#" -ge 2 ]; do
+    target="$1"; temp="$dir/${target##*/}"
+    if [ "${target%/*}" != "$STATE" ] || ! safe_state_file "$target"; then
+      rm -rf -- "$dir"; say "invalid GitHub state file"; exit 3
+    fi
+    printf '%s\n' "$2" > "$temp" || { rm -rf -- "$dir"; say "cannot save GitHub state"; exit 3; }
+    files+=("$temp"); targets+=("$target"); shift 2
+  done
+  for attempt in 1 2 3; do
+    for target in "${targets[@]}"; do safe_state_file "$target" || break 2; done
+    if mv -f -- "${files[@]}" "$STATE/" 2>/dev/null; then rmdir "$dir" 2>/dev/null; return 0; fi
+    # Windows can refuse one rename while a reader has the file open. Retry
+    # only the rows that have not moved yet.
+    files=(); targets=()
+    for temp in "$dir"/*; do
+      [ -f "$temp" ] || continue
+      files+=("$temp"); targets+=("$STATE/${temp##*/}")
+    done
+    if [ "${#files[@]}" -eq 0 ]; then rmdir "$dir" 2>/dev/null; return 0; fi
+    sleep 0.1
+  done
+  rm -rf -- "$dir"; say "cannot save GitHub state"; exit 3
 }
 append_state(){
   local target="$1"
@@ -262,6 +326,12 @@ queue_head(){
   # Heartbeat does not use PID liveness: Windows/WSL PID namespaces differ.
   [ ! -L "$TICKET" ] && [ -f "$TICKET" ] || { say "invalid own GitHub admission ticket"; exit 3; }
   touch -- "$TICKET" || { say "cannot refresh GitHub admission ticket"; exit 3; }
+  # One stat for the whole queue: a child process per ticket made every
+  # waiter's pass slower as the queue grew, for all callers on the machine.
+  local -A stamps=()
+  while read -r stamp queued; do
+    [ -z "$queued" ] || stamps["${queued##*/}"]="$stamp"
+  done < <(stat -c '%Y %n' "$QUEUE"/* 2>/dev/null)
   for queued in "$QUEUE"/*; do
     [ -e "$queued" ] || [ -L "$queued" ] || continue
     [[ "${queued##*/}" =~ ^[0-9]{13}\.[A-Za-z0-9]{6}$ ]] &&
@@ -273,7 +343,9 @@ queue_head(){
       }
     if [ "${queued##*/}" != "$ticket_name" ]; then
       no_wait_expired "$started" && return 1
-      stamp="$(stat -c %Y "$queued" 2>/dev/null)" || continue
+      # Unknown age (created or removed since the scan): treat it as live.
+      stamp="${stamps["${queued##*/}"]:-}"
+      [ -n "$stamp" ] || stamp="$(now)"
       age=$(( $(now) - stamp ))
       if [ "$age" -gt "$STALE" ]; then
         # Expired tickets are only queue hints, never the reservation mutex.
@@ -428,7 +500,8 @@ paced_sleep_ms "$gap_ms"
 # have independent limits/resets. A CLI invocation need not cost one request/point.
 # Keep machine-wide back-off, but never infer GraphQL's reset from core headers.
 # Direct single REST requests reserve one request; variable-cost/indirect calls
-# invalidate their snapshots so the next caller refreshes rather than guessing.
+# invalidate their snapshots so the next caller refreshes rather than guessing,
+# unless a probe under a minute old still showed a clearly healthy budget.
 # Below QUOTA_PAUSE_PCT remaining, the machine pauses until the window resets;
 # below QUOTA_SLOW_PCT, calls are spaced QUOTA_SLOW_SPACING seconds apart.
 QUOTA_PROBE="${AI_GH_QUOTA_PROBE_SECONDS:-300}"
@@ -536,7 +609,8 @@ if [ "${1:-}" = api ] && [ "$endpoint" = graphql ]; then
   command -v jq >/dev/null 2>&1 || { say "jq is required to classify GraphQL responses"; exit 3; }
   if [ "${parse_ok:-0}" = 1 ] && [[ "$GH_MEASURE_OPERATION" != bw.* ]]; then GH_MEASURE_OPERATION=api.graphql; fi
 fi
-quota_path(){ if [ "$1" = core ]; then printf '%s/quota' "$STATE"; else printf '%s/quota.%s' "$STATE" "$1"; fi; }
+# Sets QPATH without a child process.
+set_quota_path(){ if [ "$1" = core ]; then QPATH="$STATE/quota"; else QPATH="$STATE/quota.$1"; fi; }
 bucket_pause_path(){ printf '%s/quota-pause.%s' "$STATE" "$1"; }
 # Versioned context binds reusable quota rows to the actual credential and API
 # host. A credential hash is local, never logged, and is not a substitute for
@@ -576,13 +650,17 @@ CONTEXT='unknown'
 IDENTITY_VERIFIED=0
 IDENTITY_REQUESTED=0
 if [ "$QUOTA_ACTIVE" != off ] && [[ "$API_HOST" =~ ^[a-z0-9][a-z0-9.-]*$ ]] && command -v sha256sum >/dev/null 2>&1; then
-  credential_hash="$(timeout "$(probe_limit)" "$REAL" auth token --hostname "$API_HOST" 2>/dev/null | sha256sum | awk '{print $1}')"
+  # One credential read, classified and hashed inside the pipe: the token never
+  # enters a variable of this shell, and the lock is not held for a second read.
+  credential_row="$(timeout "$(probe_limit)" "$REAL" auth token --hostname "$API_HOST" 2>/dev/null | (
+    set +x; IFS= read -r token || [ -n "$token" ] || exit 0
+    case "$token" in ghp_*|github_pat_*) class=pat ;; *) class=other ;; esac
+    printf '%s %s' "$class" "$(printf '%s\n' "$token" | sha256sum)"
+  ))"
+  read -r credential_class credential_hash _ <<< "$credential_row"
   deadline_passed && deferred
   # An empty/error token is not an identity. Do not print the token or digest.
-  if [ "$credential_hash" != "$(printf '' | sha256sum | awk '{print $1}')" ]; then
-    credential_class=other
-    if timeout "$(probe_limit)" "$REAL" auth token --hostname "$API_HOST" 2>/dev/null | grep -E '^(ghp_|github_pat_)' >/dev/null; then credential_class=pat; fi
-    deadline_passed && deferred
+  if [[ "$credential_hash" =~ ^[0-9a-f]{64}$ ]]; then
     context_hint="$QUOTA_SCHEMA $API_HOST $credential_hash"
     CONTEXT="$context_hint unknown"
     identity_key="$(printf '%s' "$context_hint" | sha256sum | awk '{print $1}')"
@@ -618,7 +696,6 @@ if [ "$QUOTA_ACTIVE" != off ] && [[ "$API_HOST" =~ ^[a-z0-9][a-z0-9.-]*$ ]] && c
     fi
   fi
 fi
-[ "$MEASURE_READY" != 1 ] || { [ "$IDENTITY_VERIFIED" != 1 ] || gh_measure_set_principal "${CONTEXT##* }"; }
 # Store quota rows for each context separately. A switch restores its old rows
 # but marks them stale: another credential may have consumed the same budget.
 # P6 owns cross-host/account demand coordination; this cache is local only.
@@ -674,28 +751,20 @@ failure_quota_snapshot(){
 }
 read_quota(){
   qts=0; qrem=unknown; qlim=unknown; qreset=0
-  local path; path="$(quota_path "$1")"
-  [ ! -f "$path" ] || read -r qts qrem qlim qreset < "$path"
+  set_quota_path "$1"
+  [ ! -f "$QPATH" ] || read -r qts qrem qlim qreset < "$QPATH"
 }
 if [ "$IDENTITY_REQUESTED" = 1 ] && [ "$IDENTITY_VERIFIED" = 1 ] && [ "$credential_class" = pat ]; then
   read_quota core
   if isnum "$qts" && [ "$qts" -gt 0 ] && isnum "$qrem" && isnum "$qlim" && isnum "$qreset"; then
-    put "$(quota_path core)" "$qts $(( qrem > 0 ? qrem - 1 : 0 )) $qlim $qreset"
+    put "$QPATH" "$qts $(( qrem > 0 ? qrem - 1 : 0 )) $qlim $qreset"
   fi
 fi
 probe_quota(){
-  local q bucket remaining limit reset stamp keys context_helper access_context='' probe_seconds probe_status
+  local q bucket remaining limit reset stamp probe_seconds probe_status
+  local -A rows=()
+  local writes=()
   stamp="$(now)"
-  # The local helper reuses the already verified identity cache. It reads the
-  # active token only through a pipe and makes no GitHub API request. A failed
-  # verification leaves this overview unattributed instead of guessing from a
-  # PAT-grouped quota context or a principal shared by several credentials.
-  if [ "$MEASURE_READY" = 1 ] && [ "$IDENTITY_VERIFIED" = 1 ]; then
-    context_helper="$(dirname "$self")/../tools/github-requests/pr-status-context"
-    if [ -x "$context_helper" ]; then
-      access_context="$(AI_GH_STATE_DIR="$STATE" AI_GH_REAL_GH="$REAL" GH_HOST="$API_HOST" "$context_helper" 2>/dev/null || true)"
-    fi
-  fi
   paced_sleep_ms "$(( $(readnum "$STATE/last_call_ms") + SPACING * 1000 + JITTER_MS - $(now_ms) ))"
   reserve_start probe
   probe_seconds="$(probe_limit)"
@@ -705,25 +774,23 @@ probe_quota(){
   # Trust timeout even if the wall clock moved backwards during the probe.
   if [[ "$probe_status" == 124 && "$probe_seconds" != "$PROBE_TIMEOUT" ]]; then deferred; fi
   deadline_passed && deferred
-  if [ "$MEASURE_READY" = 1 ]; then
-    gh_measure_quota_rows "$q" "$access_context" || say "request measurement unavailable: quota snapshot not saved"
-  fi
+  # Reported once the lock is released (start_quota_measurement).
+  QUOTA_ROWS="$q"; QUOTA_ROWS_PENDING=1
   # Missing/malformed resources are explicitly unknown, not healthy or zero.
-  keys="$(resource_keys)"
-  while read -r bucket; do put "$(quota_path "$bucket")" "$stamp unknown unknown 0"; done <<< "$keys"
+  while read -r bucket; do rows["$bucket"]="$stamp unknown unknown 0"; done < <(resource_keys)
   while read -r bucket remaining limit reset; do
     resource_key "$bucket" || continue
-    keys="$keys"$'\n'"$bucket"
-    put "$(quota_path "$bucket")" "$stamp unknown unknown 0"
+    rows["$bucket"]="$stamp unknown unknown 0"
     isnum "${remaining:-}" && isnum "${limit:-}" && isnum "${reset:-}" && [ "$limit" -gt 0 ] && [ "$remaining" -le "$limit" ] || continue
-    put "$(quota_path "$bucket")" "$stamp $remaining $limit $reset"
+    rows["$bucket"]="$stamp $remaining $limit $reset"
   done <<< "$q"
-  put "$STATE/quota-resources" "$(printf '%s\n' "$keys" | LC_ALL=C sort -u)"
+  for bucket in "${!rows[@]}"; do set_quota_path "$bucket"; writes+=("$QPATH" "${rows[$bucket]}"); done
+  put_all "${writes[@]}" "$STATE/last_probe" "$stamp $CURRENT_CONTEXT_KEY" "$STATE/quota-resources" "$(printf '%s\n' "${!rows[@]}" | LC_ALL=C sort -u)"
 }
 if [ "$QUOTA_ACTIVE" != off ]; then
   for bucket in "${BUCKETS[@]}"; do
-    until_ts="$(readnum "$(bucket_pause_path "$bucket")")"
-    if [ "$(now)" -lt "$until_ts" ]; then
+    read_int "$STATE/quota-pause.$bucket"
+    if [ "$INT" -gt 0 ] && [ "$(now)" -lt "$INT" ]; then
       say "GitHub $bucket budget paused until its own reset; not calling GitHub."
       exit 75
     fi
@@ -732,9 +799,22 @@ if [ "$QUOTA_ACTIVE" != off ]; then
   [ "$CONTEXT" != unknown ] || refresh=1
   quota_age="$QUOTA_PROBE"
   if [ "$IDENTITY_VERIFIED" != 1 ] && [ "$quota_age" -gt 60 ]; then quota_age=60; fi
+  checked="$(now)"
+  # A call of unknown cost marks its snapshot stale (time 0). Probing again
+  # before every later call doubled the lock hold for the whole machine, so a
+  # probe of this same context may still serve for up to a minute while at
+  # least QUOTA_REUSE_PCT remained. That is far from the slow and pause limits:
+  # 2,688 probes through 2026-12-24 never fell faster than 4% per minute.
+  QUOTA_REUSE_SECONDS=60; QUOTA_REUSE_PCT=60
+  [ "$quota_age" -ge "$QUOTA_REUSE_SECONDS" ] || QUOTA_REUSE_SECONDS="$quota_age"
+  probed_at=''; probed_key=''
+  { read -r probed_at probed_key < "$STATE/last_probe"; } 2>/dev/null || true
+  if ! isnum "$probed_at" || [ -z "$probed_key" ] || [ "$probed_key" != "$CURRENT_CONTEXT_KEY" ] || [ "$probed_at" -gt "$checked" ]; then probed_at=0; fi
   for bucket in "${BUCKETS[@]}"; do
     read_quota "$bucket"
-    if ! isnum "${qts:-}" || ! isnum "${qreset:-}" || [ $(( $(now) - qts )) -ge "$quota_age" ] || { [ "$qreset" -gt 0 ] && [ "$qreset" -le "$(now)" ]; }; then refresh=1; fi
+    if [ "$qts" = 0 ] && [ $(( checked - probed_at )) -lt "$QUOTA_REUSE_SECONDS" ] &&
+      isnum "$qrem" && isnum "$qlim" && [ "$qlim" -gt 0 ] && [ $(( qrem * 100 / qlim )) -ge "$QUOTA_REUSE_PCT" ]; then qts="$probed_at"; fi
+    if ! isnum "${qts:-}" || ! isnum "${qreset:-}" || [ $(( checked - qts )) -ge "$quota_age" ] || { [ "$qreset" -gt 0 ] && [ "$qreset" -le "$checked" ]; }; then refresh=1; fi
   done
   if [ "$refresh" = 1 ]; then
     probe_quota
@@ -742,6 +822,7 @@ if [ "$QUOTA_ACTIVE" != off ]; then
     # The probe is a request too: keep normal spacing before the real call.
     [ "$SPACING" -gt 0 ] && paced_sleep_ms "$(( SPACING * 1000 ))"
   fi
+  quota_writes=()
   for bucket in "${BUCKETS[@]}"; do
     read_quota "$bucket"
     if isnum "${qrem:-}" && isnum "${qlim:-}" && [ "${qlim:-0}" -gt 0 ]; then
@@ -760,20 +841,23 @@ if [ "$QUOTA_ACTIVE" != off ]; then
       [ "$gap" -gt 0 ] && paced_sleep_ms "$(( gap * 1000 ))"
     fi
     if [ "$COST" = unknown ]; then
-      put "$(quota_path "$bucket")" "0 $qrem $qlim $qreset"
+      quota_writes+=("$QPATH" "0 $qrem $qlim $qreset")
     else
-      put "$(quota_path "$bucket")" "$qts $(( qrem > COST ? qrem - COST : 0 )) $qlim $qreset"
+      quota_writes+=("$QPATH" "$qts $(( qrem > COST ? qrem - COST : 0 )) $qlim $qreset")
     fi
     else
       say "GitHub $bucket quota unknown; retaining spacing and refusal back-off (no healthy-budget claim)."
     fi
   done
+  [ "${#quota_writes[@]}" -eq 0 ] || put_all "${quota_writes[@]}"
   # No credential means no reusable observation, even on success. Unknown
   # principals with a stable credential have only a short, local snapshot.
   if [ "$CONTEXT" = unknown ]; then
+    quota_writes=()
     while read -r bucket; do
-      read_quota "$bucket"; put "$(quota_path "$bucket")" "0 $qrem $qlim $qreset"
+      read_quota "$bucket"; quota_writes+=("$QPATH" "0 $qrem $qlim $qreset")
     done < <(resource_keys)
+    put_all "${quota_writes[@]}"
   fi
 fi
 
@@ -800,6 +884,7 @@ reserve_start call
 # long clone or a hung request must never hold every other session hostage, and
 # a supervisor hard-kill during the call can no longer leave the lock behind.
 release
+start_quota_measurement
 ERRFILE="$err"; GRAPH_DIR=''; GRAPH_FIFO=''; GRAPH_META=''; GRAPH_PID=''
 cleanup_call(){ local status=$?; release; [ -z "$GRAPH_PID" ] || kill "$GRAPH_PID" 2>/dev/null; rm -f "$ERRFILE"; [ -z "$GRAPH_FIFO" ] || rm -f "$GRAPH_FIFO"; [ -z "$GRAPH_META" ] || rm -f "$GRAPH_META"; [ -z "$GRAPH_DIR" ] || rmdir "$GRAPH_DIR" 2>/dev/null; measure_exit "$status"; }
 trap cleanup_call EXIT
