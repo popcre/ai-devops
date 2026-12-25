@@ -136,12 +136,25 @@ for_agent="${AI_DEVOPS_ANSWER_FOR_AGENT:-}"
 for_agent_file="$state_dir/for-agent/$for_agent"
 answers_agent() { [[ -n "$for_agent" && "$(cat "$for_agent_file" 2>/dev/null)" == "$safe_session" ]]; }
 turn_log="$state_dir/turns/$safe_session"
+# Codex records the rights of every turn. One that could write nowhere and could not ask to made no
+# file, whatever its commands and their output mention. Only the client's own record counts.
+could_not_write() {
+  local record turn
+  record="$(printf '%s' "$payload" | jq -r '.transcript_path // empty' 2>/dev/null | tr -d '\r')"
+  turn="$(printf '%s' "$payload" | jq -r '.turn_id // empty' 2>/dev/null | tr -d '\r')"
+  [[ -n "$turn" && -f "$record" ]] || return 1
+  grep -F '"turn_context"' "$record" 2>/dev/null | jq -se --arg turn "$turn" '
+    [.[] | select(.type == "turn_context" and .payload.turn_id == $turn) | .payload] |
+    length > 0 and all(.[]; .approval_policy == "never" and .sandbox_policy.type == "read-only")
+  ' >/dev/null 2>&1
+}
 
 # The client drops an answer after 15 seconds, so no check may take that long.
 limit() { [[ ! -x /usr/bin/timeout ]] || printf '/usr/bin/timeout %s' "$1"; }
 
 # 0: nothing changed. 3: an import or workbook file did. 4: the files are unknown.
-# 5: the reply itself is a merchandise request in everyday words. 6 or 124: a mention that
+# In "answer" and "answer-read" mode 0 means that every file the reply names was there before the
+# turn and is unchanged. 5: the reply itself is a merchandise request in everyday words. 6 or 124: a mention that
 # could not be settled, or no time left. Anything else: no answer at all, not even about the reply.
 turn_files() {
   command -v ai-kb >/dev/null || return 1
@@ -190,7 +203,10 @@ hands_over() {
     # Who or what was sent decides: "the rows were submitted", not "the proof is posted" or "no rows were sent".
     ("(buyers?|vendors?|factor(y|ies)|customers?|retailers?|coldlion|portals?|rows?|records?|entries|lists?|codes?|assignments?)" as $what |
      "((just|now|already|also|all|both)\\s+)?" as $adverb |
-     gsub("\\b(no|none|nothing|never|not|before|until|if|unless|without)\\b((?!\\b(and|but|so)\\b)[^.!?\\n,;])*"; ""; "i") |
+     # "Before the rows are submitted" is no claim. "Before lunch the rows were submitted" is one.
+     gsub("\\b(no|none|nothing|never|not|until|if|whether|unless|without|" +
+          "before(?=\\s+((the|an?|any|all|each|every|these|those|this|that|your|our|their|new)\\s+((?!(the|i|we)\\b)[\\w-]+\\s+){0,2})?" + $what + "\\b))" +
+          "\\b((?!\\b(and|but|so)\\b)[^.!?\\n,;])*"; ""; "i") |
      test("\\b(i|we)(\u0027ve|\\s+have)?\\s+" + $adverb + $sent + "\\s+([\\w-]+\\s+){0,3}" + $what + "\\b"; "i") or
      test("\\b" + $what + "\\s+([\\w-]+\\s+){0,3}(was|were|is|are|been|got)\\s+" + $adverb + $sent + "\\b"; "i"))
   ' >/dev/null 2>&1
@@ -599,6 +615,9 @@ case "$event" in
     ' 2>/dev/null | tr -d '\r' || true)"
     [[ "$event" == PostToolUseFailure && "$signal" == worded ]] && signal=named
     case "$signal" in worded|named|plain) mkdir -p "$action_dir" && : >"$delivery_marker.ran" ;; esac
+    # Codex's sandbox binds its shell, not a connector.
+    [[ "$signal" == reads || "$(printf '%s' "$payload" | jq -r '.tool_name // empty' | tr -d '\r')" == Bash ]] ||
+      { mkdir -p "$action_dir" && : >"$delivery_marker.other"; }
     if [[ "$signal" == worded || "$signal" == named ]]; then
       # Held until answered, so a check that is cut off still holds the turn.
       [[ "$signal" == worded ]] && : >"$delivery_marker.check.$$"
@@ -694,7 +713,14 @@ if [[ "$message" == "$hold" ]] &&
   unhold
   exit 0
 fi
-reply_acts=0; searched=1
+reply_acts=0; searched=1; sealed=0
+if answers_agent && ! marked held && [[ ! -f "$delivery_marker.other" ]] &&
+   ! grep -Eq '^[0-9a-f]{64}' "$delivery_marker.seen" 2>/dev/null && could_not_write; then
+  # What stayed unknown was only mentioned. A file that was found, or is found below, still counts.
+  sealed=1
+  ! marked file || rm -f "$delivery_marker"
+  rm -f "$delivery_marker".check.* "$delivery_marker".{hint,doubt,seen}
+fi
 if compgen -G "$delivery_marker.check.*" >/dev/null; then
   mark_file
   printf 'unknown\n' >>"$delivery_marker.seen"
@@ -718,11 +744,20 @@ fi
 # different reply can never quietly replace the withdrawn one.
 held=0; marked held && held=1
 file_required=0
-if marked file ||
-   printf '%s' "$payload" | jq -e '
+if marked file; then
+  file_required=1
+elif printf '%s' "$payload" | jq -e '
      (.last_assistant_message // "") |
-     test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|changes?|assignments?|import|upload|export)[^\\n]{0,120}\\.(xlsx|csv|json)\\b"; "i")
-   ' >/dev/null 2>&1; then file_required=1; fi
+     test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|changes?|assignments?|import|upload|export)[^\\n]{0,120}\\.(xls[xmb]?|csv|tsv|json)\\b"; "i")
+   ' >/dev/null 2>&1; then
+  file_required=1
+  if answers_agent; then
+    # On Windows a file that was only opened cannot be told from one copied over it, so a file
+    # that may have changed is settled only when nothing but readers ran.
+    mode=answer-read; [[ -f "$delivery_marker.ran" ]] && mode=answer
+    if (( sealed )) || turn_files 2 "$mode"; then file_required=0; fi
+  fi
+fi
 if printf '%s' "$payload" | jq -e '
      (.last_assistant_message // "") |
      (test("(^|[|\\s:;\"\u0027`(\\[{])(create|assign|delete|update|insert|remove)\\s*\\|"; "i") or
@@ -735,7 +770,7 @@ if answers_agent && (( searched && ! file_required )) && [[ "${AI_KB_ACTIONABLE:
   :  # The agent that asked gets the answer. No file, and no failed search for one, is excused.
 elif [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required" == 1 || "$reply_acts" == 1 ]]; then
   # An actionable prompt may be answered with a generically named file.
-  if printf '%s' "$message" | grep -Eiq '\.(xlsx|csv|json)\b'; then file_required=1; fi
+  if printf '%s' "$message" | grep -Eiq '\.(xls[xmb]?|csv|tsv|json)\b'; then file_required=1; fi
   # Command substitution strips trailing newlines. Supply the JSON string
   # directly to verification, including an empty attachment-only message.
   if ! command -v ai-kb >/dev/null || ! (

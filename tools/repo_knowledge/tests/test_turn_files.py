@@ -103,14 +103,16 @@ class TurnFiles(unittest.TestCase):
                                 ("python make.py /\\server/share/a.csv", GUIDE),
                                 ("python - <<'E' >out.csv\nprint(1)\nE", GUIDE),
                                 ("cat <<'E'\nhello\nE\npython make.py out.csv", GUIDE),
-                                ("grep x a.txt | python make.py out.csv", GUIDE)):
+                                ("grep x a.txt | python make.py out.csv", GUIDE),
+                                ("grep x a.txt 2>/dev/null > out.csv", GUIDE)):
             self.assertEqual(self.judge(command, output), UNKNOWN, command + output)
 
     def test_weak_doubt_lets_the_reply_decide(self):
         self.begin()
         for command, output in (("./tool", GUIDE + "Wrote out.csv"), ("./tool", "buyer import: out.csv"),
                                 ("python - <<'E'\nopen(folder + '/out.csv')\nE", GUIDE),
-                                ('grep -rl "2026-12-23.xlsx" . | head', GUIDE)):
+                                ('grep -rl "2026-12-23.xlsx" . | head', GUIDE),
+                                ("grep 2>/dev/null 'missing.csv' notes.txt", GUIDE)):
             self.assertEqual(self.judge(command, output), DOUBT, command + output)
         if os.name == "nt":  # a pattern, though Windows could read it as a server
             self.assertEqual(self.judge("node -e 'x.replace(/\\n/g, 1)'"), DOUBT)
@@ -336,6 +338,18 @@ class TurnFiles(unittest.TestCase):
         lines = record.read_text().split()
         self.assertEqual(set(lines), {"unknown", *(turn_files.mark(str(path)) for path in
                                                    (self.cwd / "out.csv", self.away / "two.csv"))})
+
+    def test_a_reply_that_only_names_files(self):
+        (self.cwd / "old rows.xlsm").write_text("x")
+        (self.cwd / "old.tsv").write_text("x")
+        self.begin()
+        (self.cwd / "new.csv").write_text("x")
+        for reply, answer in (("`old rows.xlsm` and old.tsv:3 are wrong", True), ("new.csv is wrong", False),
+                              ("old.tsv and gone.csv are wrong", False), ("all rows are wrong", False)):
+            self.assertIs(turn_files.only_named(reply, str(self.cwd), self.start, False), answer, reply)
+        with patch.object(turn_files, "changed_at", return_value=(self.start - 9, self.start + 9)):  # opened, on Windows
+            self.assertFalse(turn_files.only_named("old.tsv is wrong", str(self.cwd), self.start, False))
+            self.assertTrue(turn_files.only_named("old.tsv is wrong", str(self.cwd), self.start, True))
 
     def test_no_start_is_unknown(self):
         program = Path(turn_files.__file__).resolve().parents[2] / "bin/ai-kb"

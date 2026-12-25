@@ -56,7 +56,7 @@ SERVER = re.compile(r"[\\/]{2}[\w.-]+[\\/]+[\w$]")
 # Text in a command that is not itself a command line: a program or a message given to one, and
 # what a search looks for. A name there may be a piece of a name, or no file of this turn.
 INSIDE = re.compile(r"(?ms)<<-?[ \t]*[\"']?(\w+)[\"']?([^\n]*)\n.*?(?:^\s*\1\b|\Z)|"
-                    r"""\b(?:grep|rg)\b(?:[^;&|>\n'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*""")
+                    r"""\b(?:grep|rg)\b(?:\b2>[ \t]*(?:/dev/null\b|&1\b)|[^;&|>\n'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*""")
 
 
 def far(place: str) -> str:
@@ -329,6 +329,19 @@ def quiet(event: dict, start: float) -> int:
     return NOTHING
 
 
+def only_named(message: str, cwd: str, start: float, read: bool) -> bool:
+    """Every import or workbook file the reply names was there before the turn and is unchanged.
+
+    read: nothing but readers ran, so a file that was opened was not written.
+    """
+    turn, fine = Turn(start, QUIET_BUDGET), {"same", "maybe"} if read else {"same"}
+    try:
+        found = {settle(turn, name.strip("*_[]()"), [cwd])[0] for name, _ in names(message.replace("`", '"'))}
+    except (Late, OSError, ValueError):
+        return False
+    return bool(found) and found <= fine
+
+
 def unsafe(message: str, acts: bool) -> bool:
     """The reply asks for something itself, or says that something was delivered."""
     if (acts or before_tool.actionable(message)) and not receiver.shown_rows_pass(message):
@@ -402,9 +415,15 @@ def main(stamp: str, mode: str) -> int:
         start = os.stat(stamp).st_mtime
     except OSError:
         start = 0.0
+        if mode.startswith("answer"):
+            return UNKNOWN
         if mode not in {"reply", "stop"}:
             return UNKNOWN
         mode = "reply"
+    if mode in {"answer", "answer-read"}:
+        settled = only_named(event.get("last_assistant_message") or "", event.get("cwd") or os.getcwd(), start,
+                             mode == "answer-read")
+        return NOTHING if settled else UNKNOWN
     if mode not in {"reply", "stop"}:
         return judge(event, start, mode == "worded")
     # The end of a turn. A program that said nothing is looked for even when the reply is a

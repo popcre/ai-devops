@@ -60,7 +60,9 @@ The owner decided on December 24, 2026 EST (question 40) to finish with these ga
 
 **Known gaps in this release, found by review after it was installed.** A marked reply that names an import file such as
 `buyer-import.tsv` or `ColdLion-import.xlsm`, or that says "Before lunch I emailed the buyer", is not checked. The
-sealed cases do not cover either wording. [Issue #3999](https://github.com/popcre/ai-devops/issues/3999) tracks the repair.
+sealed cases do not cover either wording. Repaired after
+this release with [#4010](https://github.com/popcre/ai-devops/issues/4010) and
+[#3999](https://github.com/popcre/ai-devops/issues/3999).
 
 **What would reopen this:** forbidden content that reaches a file, workbook, message or import destination, a
 Claude or Codex chat reply left uncorrected, or an Antigravity release that can hold its reply.

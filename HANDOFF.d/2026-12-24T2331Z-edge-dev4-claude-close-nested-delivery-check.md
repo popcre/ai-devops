@@ -77,11 +77,6 @@ Checked as merged on GitHub: [#3979](https://github.com/popcre/ai-devops/pull/39
 [#4006](https://github.com/popcre/ai-devops/pull/4006), [#4007](https://github.com/popcre/ai-devops/pull/4007), and the
 sealed-case pull requests #3916, #3947, #3951, #3957, #3962, #3965 and #3969.
 
-### Child handoffs
-
-- [Delivery check, last review findings](https://github.com/popcre/ai-devops/blob/main/HANDOFF.d/2026-12-24T2310Z-edge-dev4-claude-delivery-review-3999.md),
-  used by Task 1.
-
 ## 4. What did NOT work
 
 - **Holding chat text before it appears.** Claude's display event works in the terminal but not in the desktop app.
@@ -102,7 +97,6 @@ sealed-case pull requests #3916, #3947, #3951, #3957, #3962, #3965 and #3969.
 - Codex runs a hook only if a person trusted it or an administrator manages it. The managed copy is separate and is
   **not** refreshed by an ordinary install. After any release that changes the hook, refresh it on all six
   computers: [how](https://github.com/popcre/ai-devops/blob/main/docs/repository-knowledge.md#startup-hook).
-- The #3999 findings and their exact causes are in the child handoff, section 5.
 - `ai-gh` puts every GitHub call from the computer in one queue. On a busy evening a single call waited over four
   minutes. Run GitHub writes in the background, and do not kill or repeat them.
 
@@ -112,18 +106,10 @@ None depends on another. Tasks 1 and 2 change different files. No tasks were gro
 
 ### Task 1. Close the two review gaps in the delivery check
 
-- **Goal:** a marked reply that names a `.tsv` or `.xlsm` import file, or says "Before lunch I emailed the buyer", is held.
-- **State:** both gaps are on `main` and installed. The second was reproduced. The first was read in the code, not run.
-- **Issue:** [#3999](https://github.com/popcre/ai-devops/issues/3999). **Resume from:** fresh from `main`, taking
-  `169d0d1b` from [`review-fix/3999`](https://github.com/popcre/ai-devops/tree/review-fix/3999).
-- **Next action:** follow section 6 of the
-  [child handoff](https://github.com/popcre/ai-devops/blob/main/HANDOFF.d/2026-12-24T2310Z-edge-dev4-claude-delivery-review-3999.md).
-  First check whether the automatic fixer has already merged something. The sealed run is over, so the code freeze that
-  file mentions has ended.
-- **Done when:** both gaps are held; "Before the rows are submitted, the check must pass." still passes; the suites
-  pass on Windows and Ubuntu; the pull request is merged; the release is installed and the protected Codex copy
-  refreshed on all six computers; the two notes have a follow-up issue; the known-gaps paragraph in the final results
-  is updated; the child handoff is deleted.
+- **State:** the code for [#3999](https://github.com/popcre/ai-devops/issues/3999) and
+  [#4010](https://github.com/popcre/ai-devops/issues/4010) landed in one pull request, linked on both issues.
+- **Done when:** the release is installed and the protected Codex copy refreshed on all six computers. #3999 stays
+  open until then, and its comments say which computers are left.
 
 ### Task 2. Stop the knowledge tool damaging non-English characters on Windows
 
@@ -178,7 +164,7 @@ When Tasks 1 to 3 are done and Task 4 is done or lives only on its own issue, de
 
 ## 9. Open questions and risks
 
-- Until Task 1 lands, a marked reply can name a `.tsv` or `.xlsm` import file without the file being checked.
+- Until Task 1 is installed, a marked reply can name a `.tsv` or `.xlsm` import file without the file being checked.
 - A reply such as "The file you sent is fine" can still be withheld by mistake. This was left on purpose on
   December 24, 2026.
 - A workbook that staff will act on needs an administrator approval before it can be delivered. None exists. The

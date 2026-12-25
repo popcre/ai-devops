@@ -419,6 +419,23 @@ status such as "the proof is posted" or "nothing was sent". The narrow rule stop
 before and after. The nine withdrawn turns, with later file changes ignored: five held before and after.
 "I submitted it" is not covered.
 
+**Read-only second opinions, December 24, 2026 EST ([#4010](https://github.com/popcre/ai-devops/issues/4010)).**
+A Codex answer about a ColdLion workbook was withdrawn although the turn had only read. The turn was run
+again from Codex's own record. The rule about naming an import did not fire. The files were
+unsettled: on Windows, opening a file changes its last access time, which the search must read as
+"may have been copied over", and the text that was read named files that were not there. The answer spoke of a
+file, so it was held.
+
+Codex records the rights of every turn. A marked turn that ran in the read-only sandbox and could not ask for
+more made no file, so what it only mentioned no longer counts. Still held: an import that was found, a turn
+in which a connector named a file, and any turn without that record. For other clients, a marked answer may
+name import files that were there before the turn and are unchanged. On Windows, once a program has run, a file
+that was opened stays unsettled, so that answer is still held.
+
+The same change closes [#3999](https://github.com/popcre/ai-devops/issues/3999): `.tsv` and `.xls`, `.xlsm`,
+`.xlsb` count as import files in a reply, "Before lunch I emailed the buyer" is held while "Before the rows are
+submitted" passes, "whether the rows were submitted" passes, and `2>/dev/null` no longer ends a search's words.
+
 ## A question in a shared group
 
 December 24, 2026 EST, tried on `932c74e7`. A question that asked a coworker to choose A or B for
