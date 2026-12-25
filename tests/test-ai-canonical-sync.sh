@@ -7,6 +7,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sync="$here/../bin/ai-canonical-sync"; inst="$here/../bin/ai-install-canonical-sync"
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+export AI_CANONICAL_SYNC_LOCK="$work/lock"
 g() { git -C "$@"; }
 git init -q -b main "$work/up"; g "$work/up" commit -q --allow-empty -m one
 mkdir -p "$work/repos"
@@ -56,9 +57,46 @@ check "no record: popcre/ai-devops origin skipped" 'grep -q "SKIP aid is the pro
 echo "$work/gone" > "$work/tkfile"
 check "stale record: popcre/ai-devops origin still skipped" 'grep -q "SKIP aid is the protected toolkit" <<<"$(bash "$sync" "$work/repos")"'
 export AI_CANONICAL_SYNC_TOOLKIT_FILE="$work/tkfile"; printf '%s\n' "$work/repos/tk" > "$work/tkfile"
+# One run at a time (#4055).
+ticks() { local s; read -r s < "/proc/$1/stat"; set -- ${s##*) }; echo "${20}"; }
+lk="$AI_CANONICAL_SYNC_LOCK"
+check "a finished run leaves no lock" '[ -z "$(ls "$lk"* 2>/dev/null)" ]'
+sleep 120 & owner=$!
+echo "$owner $(ticks "$owner") $(date +%s)" > "$lk"; held="$(cat "$lk")"; echo running > "$work/log"
+bash "$sync" --log "$work/log" "$work/repos"; rc=$?
+check "second run exits 0, adds one line and keeps the running log" '[ "$rc" = 0 ] && [ "$(wc -l < "$work/log")" -eq 2 ] && grep -q "^running" "$work/log" && grep -q "^BUSY " "$work/log"'
+check "second run leaves the owner and its lock alone" '[ "$(cat "$lk")" = "$held" ] && kill -0 "$owner"'
+echo "$owner 1 $(date +%s)" > "$lk"
+check "reused pid does not hold the lock" 'o="$(bash "$sync" "$work/none")"; grep -q "run that is gone" <<<"$o" && kill -0 "$owner" && [ ! -e "$lk" ]'
+echo "$owner $(ticks "$owner") $(( $(date +%s) - 1900 ))" > "$lk"
+check "hung owner over 30 minutes is ended and replaced" 'o="$(bash "$sync" "$work/none")"; grep -q "ended a hung run" <<<"$o" && ! kill -0 "$owner" 2>/dev/null && [ ! -e "$lk" ]'
+check "dead owner is replaced" 'echo "$owner 5 $(date +%s)" > "$lk"; o="$(bash "$sync" "$work/none")"; grep -q "run that is gone" <<<"$o"'
+check "damaged lock is replaced" 'echo junk > "$lk"; o="$(bash "$sync" "$work/none")"; grep -q "run that is gone" <<<"$o"'
+# An overdue owner with git still at work is never touched.
+printf '#!/usr/bin/env bash\nsleep 60\n' > "$work/git"; chmod +x "$work/git"
+bash -c '"$1"; :' _ "$work/git" & owner=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do ps -ef | grep -v grep | grep -q "$work/git" && break; sleep 0.5; done
+echo "$owner $(ticks "$owner") $(( $(date +%s) - 1900 ))" > "$lk"
+check "overdue owner with git at work is left alone" 'o="$(bash "$sync" "$work/none")"; grep -q "^BUSY " <<<"$o" && kill -0 "$owner"'
+for p in $(ps -ef | awk -v r="$owner" '$3==r{print $2}') "$owner"; do kill -KILL "$p" 2>/dev/null; done; rm -f "$lk"
+# Two starts at the same moment: a slow fetch keeps the winner busy.
+mkdir -p "$work/slow"; git clone -q "$work/up" "$work/slow/r"
+printf '#!/bin/sh\nsleep 6\nexec git-upload-pack "$@"\n' > "$work/up.sh"; chmod +x "$work/up.sh"
+g "$work/slow/r" config remote.origin.uploadpack "$work/up.sh"
+bash "$sync" "$work/slow" > "$work/a" & a=$!; bash "$sync" "$work/slow" > "$work/b" & b=$!
+wait "$a"; ra=$?; wait "$b"; rb=$?
+check "two starts at once: one works, one is busy, both succeed" '[ "$ra$rb" = 00 ] && [ "$(cat "$work/a" "$work/b" | grep -c "^DONE ")" = 1 ] && [ "$(cat "$work/a" "$work/b" | grep -c "^BUSY ")" = 1 ]'
+check "time limit stops before the next checkout and says so" 'o="$(AI_CANONICAL_SYNC_MAX_SECONDS=0 bash "$sync" "$work/repos")"; [ $? = 1 ] && grep -q "^WARN time limit reached" <<<"$o" && ! grep -q "^OK " <<<"$o"'
+# A merge past its limit is left to finish, never killed.
+g "$work/up" commit -q --allow-empty -m three; three="$(g "$work/up" rev-parse HEAD)"
+g "$work/slow/r" config --unset remote.origin.uploadpack
+printf '#!/bin/sh\nsleep 5\necho done > "%s/hook"\n' "$work" > "$work/slow/r/.git/hooks/post-merge"; chmod +x "$work/slow/r/.git/hooks/post-merge"
+o="$(AI_CANONICAL_SYNC_MERGE_SECONDS=1 bash "$sync" "$work/slow")"
+check "slow merge is reported, not killed" 'grep -q "merge still running after 1s" <<<"$o"; r1=$?; for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ -f "$work/hook" ] && break; sleep 1; done; [ "$r1" = 0 ] && [ -f "$work/hook" ] && [ "$(g "$work/slow/r" rev-parse HEAD)" = "$three" ] && [ ! -e "$work/slow/r/.git/index.lock" ]'
 # Windows scheduled task (#2956): launcher must create ~/.cache before redirecting into it.
 ps="$here/../bin/setup-machine.ps1"
-check "windows launcher creates ~/.cache before the log redirect" 'grep -q "mkdir -p ~/.cache && bash ~/.config/ai-devops/canonical-sync > ~/.cache/ai-canonical-sync.log" "$ps"'
+check "windows launcher creates ~/.cache before the log is written" 'grep -q "mkdir -p ~/.cache && bash ~/.config/ai-devops/canonical-sync --log ~/.cache/ai-canonical-sync.log" "$ps"'
+check "windows launcher limit outlasts the sync's own limit" 'grep -A3 "csSettings = New" "$ps" | grep -q "ExecutionTimeLimit (New-TimeSpan -Minutes 29)"'
 check "windows setup records the toolkit checkout" 'grep -q "canonical-sync.toolkit" "$ps"'
 if [ "$(uname -s)" != Linux ]; then printf '\n%s passed, %s failed (installer checks are Linux-only)\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]; exit; fi
 check "worktree left alone" '[ "$(g "$work/repos/clean/.wt" rev-parse HEAD)" != "$new" ]'

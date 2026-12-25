@@ -32,6 +32,8 @@ Description=Fast-forward canonical repo checkouts (ai-devops)
 
 [Service]
 Type=oneshot
+# A merge the sync left to finish must not be killed when the run ends (#4055).
+KillMode=process
 ExecStart=/usr/bin/env bash "%h/.config/ai-devops/canonical-sync"
 UNIT
 cat > "$unit_dir/$u.timer" <<'UNIT'
