@@ -103,14 +103,21 @@ class TurnFiles(unittest.TestCase):
                                 ("python make.py /\\server/share/a.csv", GUIDE),
                                 ("python - <<'E' >out.csv\nprint(1)\nE", GUIDE),
                                 ("cat <<'E'\nhello\nE\npython make.py out.csv", GUIDE),
-                                ("grep x a.txt | python make.py out.csv", GUIDE)):
+                                ("grep x a.txt | python make.py out.csv", GUIDE),
+                                ("grep 2>/dev/null 'missing.csv' notes.txt > buyer-import.csv", GUIDE),
+                                ("grep 2>buyer-import.csv 'x' notes.txt", GUIDE),
+                                ("grep 2>/dev/null.csv 'x' notes.txt", GUIDE),
+                                ("grep 2>/dev/null/buyer-import.csv 'x' notes.txt", GUIDE)):
             self.assertEqual(self.judge(command, output), UNKNOWN, command + output)
 
     def test_weak_doubt_lets_the_reply_decide(self):
         self.begin()
         for command, output in (("./tool", GUIDE + "Wrote out.csv"), ("./tool", "buyer import: out.csv"),
                                 ("python - <<'E'\nopen(folder + '/out.csv')\nE", GUIDE),
-                                ('grep -rl "2026-12-23.xlsx" . | head', GUIDE)):
+                                ('grep -rl "2026-12-23.xlsx" . | head', GUIDE),
+                                ("grep 2>/dev/null 'missing.csv' notes.txt", GUIDE),
+                                ("rg 2> /dev/null 'missing.csv' notes.txt", GUIDE),
+                                ("grep 2>&1 'missing.csv' notes.txt", GUIDE)):
             self.assertEqual(self.judge(command, output), DOUBT, command + output)
         if os.name == "nt":  # a pattern, though Windows could read it as a server
             self.assertEqual(self.judge("node -e 'x.replace(/\\n/g, 1)'"), DOUBT)
@@ -216,7 +223,8 @@ class TurnFiles(unittest.TestCase):
                       "I created [out.csv](out.csv) with one storage row for SP001."):
             self.assertTrue(self.passes(reply, own), reply)
             self.assertTrue(self.passes(reply, own, hint=True) or "](" in reply, reply)
-        for reply in ("I wrote out.csv and sent it to Carlos.", "See missing.csv.", "Please add clocks to Spruce Generic.",
+        for reply in ("I wrote out.csv and sent it to Carlos.", "See missing.csv.", "See _old.csv.",
+                      "Please add clocks to Spruce Generic.",
                       ROW, "See //server/share/out.csv.", "See $HOME/out.csv."):
             self.assertFalse(self.passes(reply, own), reply)
         self.assertFalse(self.passes("See the outbox folder.", own, hint=True))
@@ -346,11 +354,21 @@ class TurnFiles(unittest.TestCase):
     def test_only_existing_for_marked_agent(self):
         existing = self.cwd / "ColdLion-import.xlsm"
         existing.write_bytes(b"placeholder")
+        buyer = self.cwd / "buyer-import.csv"
+        buyer.write_bytes(b"a,b\n1,2\n")
+        unchanged_under = self.cwd / "_old-buyer-import.csv"
+        unchanged_under.write_bytes(b"a,b\n1,2\n")
         self.begin()
+        changed_under = self.cwd / "_buyer-import.csv"
+        changed_under.write_bytes(b"a,b\n1,2\n")
         ok = lambda msg, seen=(), hint=False, ran=False: turn_files.only_existing(
             msg, str(self.cwd), self.start, list(seen), hint=hint, ran=ran)
+        self.assertTrue(turn_files.IMPORT_NAME.search("_buyer-import.csv"))
         self.assertTrue(ok("Reviewed ColdLion-import.xlsm; row 2 looks fine."))
         self.assertTrue(ok("Reviewed ColdLion-import.xlsm.", hint=True, ran=True))
+        self.assertTrue(ok("Reviewed _old-buyer-import.csv."))
+        self.assertFalse(ok("Reviewed _buyer-import.csv."))
+        self.assertFalse(ok("Reviewed _ColdLion-import.xlsm."))
         self.assertFalse(ok("Reviewed ColdLion-import.xlsm and out.tsv."))
         self.assertFalse(ok("Reviewed ColdLion-import.xlsm.", seen=["unknown"]))
         self.assertFalse(ok("Reviewed ColdLion-import.xlsm.", seen=[turn_files.mark(str(existing))]))
