@@ -2,17 +2,18 @@
 # One Ubuntu host's half of bin/ai-fleet-sync. Copied to the host and started
 # detached, so a dropped SSH connection never kills an install half-way.
 #
-# usage: linux-host.sh --target SHA --repo INSTALLED_CHECKOUT --state DIR [--keep-days N]
+# usage: linux-host.sh --target SHA --repo INSTALLED_CHECKOUT --state DIR [--keep-days N] [--transcript-writer]
 #
 # Writes DIR/<sha8>.log (everything) and, last, DIR/<sha8>.result (key=value
 # lines; status=ok|fail). The orchestrator waits for the result file.
 set -uo pipefail
-T="" R="" S="" KEEP=7
+T="" R="" S="" KEEP=7 WRITER_HOST=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --target) T="$2"; shift 2 ;;
     --repo) R="$2"; shift 2 ;;
     --state) S="$2"; shift 2 ;;
+    --transcript-writer) WRITER_HOST=1; shift ;;
     --keep-days) KEEP="$2"; shift 2 ;;
     *) echo "linux-host.sh: unknown argument $1" >&2; exit 2 ;;
   esac
@@ -118,9 +119,9 @@ health() {
 if unhealthy="$(health)"; then note health ok; else note health fail; fi
 
 # The transcript-store writer runs from its own copy of the toolkit (#4048).
-# Only the writer host has that folder; a stale copy redacts with an old list.
+# The fleet selects the single writer even when its copy needs rebuilding.
 writer=""
-if [ "$installed" = "$T" ] && [ -d "$HOME/.config/ai-devops/transcript-store" ]; then
+if [ "$installed" = "$T" ] && (( WRITER_HOST )); then
   if timeout 300 "$R/bin/ai-install-transcript-store" && timeout 60 "$R/bin/ai-install-transcript-store" --check; then writer=ok; else writer=fail; fi
   note writer "$writer"
 fi

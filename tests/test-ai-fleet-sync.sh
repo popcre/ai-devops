@@ -354,12 +354,12 @@ cat > "$src/bin/ai-install-transcript-store" <<'EOF'
 #!/usr/bin/env bash
 d="$HOME/.config/ai-devops/transcript-store"
 [ ! -e "$HOME/writer-broken" ] || { echo "ERROR writer refused"; exit 1; }
-if [ "${1:-}" = --check ]; then [ "$(cat "$d/copy")" = new ]; else echo new > "$d/copy"; fi
+if [ "${1:-}" = --check ]; then [ "$(cat "$d/copy")" = new ]; else mkdir -p "$d" && echo new > "$d/copy"; fi
 EOF
 chmod +x "$src/bin/ai-install-transcript-store"
 git -C "$src" add -A && git -C "$src" commit -q -m E && git -C "$src" push -q origin main 2>/dev/null
 E="$(git -C "$src" rev-parse HEAD)"
-f="$work/fleet/inner"; mkdir -p "$f/.local/bin" "$f/repos" "$f/.config/ai-devops/transcript-store" "$work/wslbin"
+f="$work/fleet/edge-dev4-wsl"; mkdir -p "$f/.local/bin" "$f/repos" "$work/fleet/one/.config/ai-devops/transcript-store" "$work/wslbin"
 git clone -q "$up" "$f/repos/ai-devops" 2>/dev/null; git -C "$f/repos/ai-devops" reset -q --hard "$A"
 printf 'exec "%s/bin/ai-task-gates" "$@"\n' "$f/repos/ai-devops" > "$f/.local/bin/ai-task-gates"
 host_tools "$f/.local/bin" "$f/repos/ai-devops"
@@ -374,21 +374,22 @@ exec bash -s
 EOF
 chmod +x "$work/wslbin/wsl"; cp "$work/wslbin/wsl" "$work/wslbin/wsl.exe"
 export FLEET_HOSTS="$work/fleet.tsv"
-printf 'inner\tlinux\twinhost\t-\tnot-this-machine\tai@Dist-1\none\tlinux\tone\t-\tnot-this-machine\n' > "$work/fleet.tsv"
-echo old > "$f/.config/ai-devops/transcript-store/copy"
+printf 'edge-dev4-wsl\tlinux\twinhost\t-\tnot-this-machine\tai@Dist-1\none\tlinux\tone\t-\tnot-this-machine\n' > "$work/fleet.tsv"
+echo old > "$work/fleet/one/.config/ai-devops/transcript-store/copy"
 out="$(PATH="$work/wslbin:$PATH" run_fleet)"; rc=$?
 expect "wsl: sync exits 0" [ "$rc" = 0 ]
-expect "wsl: own line at the target, writer refreshed" has "$out" "^inner +OK +${E:0:8} installed; .*; transcript writer ok"
-expect "wsl: checkout advanced" [ "$(at inner)" = "$E" ]
-expect "wsl: writer copy is new" [ "$(cat "$f/.config/ai-devops/transcript-store/copy")" = new ]
-expect "wsl: a machine without the writer says nothing about it" has "$out" "^one +OK +${E:0:8} installed; deepseek doctor ok; memory sync ok; removed [^;]*$"
+expect "wsl: own line at the target, writer refreshed" has "$out" "^edge-dev4-wsl +OK +${E:0:8} installed; .*; transcript writer ok"
+expect "wsl: checkout advanced" [ "$(at edge-dev4-wsl)" = "$E" ]
+expect "wsl: missing writer folder is rebuilt" [ "$(cat "$f/.config/ai-devops/transcript-store/copy")" = new ]
+expect "wsl: a leftover folder does not activate a second writer" has "$out" "^one +OK +${E:0:8} installed; deepseek doctor ok; memory sync ok; removed [^;]*$"
+expect "wsl: leftover copy stays untouched" [ "$(cat "$work/fleet/one/.config/ai-devops/transcript-store/copy")" = old ]
 touch "$f/writer-broken"
 out="$(PATH="$work/wslbin:$PATH" run_fleet)"
-expect "wsl: writer failure fails the machine and is named" has "$out" '^inner +FAIL .*transcript-store writer was not refreshed: ERROR writer refused'
+expect "wsl: writer failure fails the machine and is named" has "$out" '^edge-dev4-wsl +FAIL .*transcript-store writer was not refreshed: ERROR writer refused'
 rm "$f/writer-broken"
-printf 'inner\tlinux\toffline\t-\telsewhere\tai@Dist-1\n' > "$work/fleet.tsv"
+printf 'edge-dev4-wsl\tlinux\toffline\t-\telsewhere\tai@Dist-1\n' > "$work/fleet.tsv"
 out="$(PATH="$work/wslbin:$PATH" run_fleet)"
-expect "wsl: reached without ssh from its own computer" has "$out" "^inner +OK +${E:0:8} already at target"
+expect "wsl: reached without ssh from its own computer" has "$out" "^edge-dev4-wsl +OK +${E:0:8} already at target"
 unset FLEET_HOSTS
 
 git -C "$src" checkout -q -b side; echo s > "$src/s"; git -C "$src" add s; git -C "$src" commit -q -m side
