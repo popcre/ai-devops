@@ -59,7 +59,9 @@ explain_sections() {
     if [ "$conclusion" = cancelled ] && [ "$spent" -ge "${SECTION_LIMIT_MINUTES:-30}" ]; then conclusion=timed_out; fi
     case "$conclusion" in
       timed_out)
-        suite="$(gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" 2>/dev/null |
+        # Newer gh refuses a log with colour codes unless told; older gh does not know the flag.
+        suite="$({ gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs" ||
+            gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs"; } 2>/dev/null |
           sed -n 's/.*===== BASH \(\[section [^]]*\] \)\{0,1\}\(test-[^ ]*\) .*=====.*/\2/p' | tail -1)" || suite=''
         printf 'linux-offline: %s timed out after %s minutes; last suite started: %s. This is not a failed test.\n' \
           "$name" "$spent" "${suite:-not recorded}" >&2
