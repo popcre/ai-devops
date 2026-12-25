@@ -24,6 +24,7 @@ set -u
 lock="${AI_CANONICAL_SYNC_LOCK:-$HOME/.cache/ai-canonical-sync.lock}"
 max="${AI_CANONICAL_SYNC_MAX_SECONDS:-900}"          # start no checkout after this
 merge_max="${AI_CANONICAL_SYNC_MERGE_SECONDS:-300}"
+end="${AI_CANONICAL_SYNC_END_SECONDS:-1500}"        # leave a stuck merge behind after this
 log=""; [ "${1:-}" = --log ] && { log="${2:?--log needs a file}"; shift 2; }
 say() { if [ -n "$log" ]; then printf '%s\n' "$*" >> "$log"; else printf '%s\n' "$*"; fi; }
 now() { date '+%Y-%m-%d %H:%M:%S %z'; }
@@ -39,7 +40,8 @@ tree() { # PID -> "pid ps-line" of it and everything under it
 mkdir -p "$(dirname "$lock")" || exit 1
 mine="$$ $(started $$) $(date +%s)"
 printf '%s\n' "$mine" > "$lock.$$" || exit 1
-trap 'wait; rm -f "$lock.$$"; [ "$(cat "$lock" 2>/dev/null)" != "$mine" ] || rm -f "$lock"' EXIT
+settle() { while [ -n "$(jobs -pr)" ] && ((SECONDS < end)); do sleep 0.5; done; }
+trap 'settle; rm -f "$lock.$$"; [ "$(cat "$lock" 2>/dev/null)" != "$mine" ] || rm -f "$lock"' EXIT
 trap 'exit 143' TERM INT HUP
 # A hard link is created whole or not at all, on NTFS and Linux alike.
 if ! ln "$lock.$$" "$lock" 2>/dev/null; then
@@ -113,7 +115,8 @@ for ((i=0; i<count; i++)); do
   if [ -z "$remote" ] || [ "$remote" != "$fetched" ]; then
     echo "WARN $name origin/$def did not update to the fetched head"; rc=1; continue; fi
   [ "$at" != "$remote" ] || { echo "OK $name ${at:0:8}"; continue; }
-  # Continue past a slow merge, but wait for it before releasing the lock.
+  # Continue past a slow merge, but give it until $end before releasing the
+  # lock. Never kill it, and never let a stuck one hold every later run.
   git -C "$d" merge -q --ff-only --no-overwrite-ignore "refs/remotes/origin/$def" >/dev/null 2>&1 & m=$!
   until_s=$((SECONDS + merge_max))
   while kill -0 "$m" 2>/dev/null && ((SECONDS < until_s)); do sleep 0.2; done
@@ -122,6 +125,6 @@ for ((i=0; i<count; i++)); do
   else echo "SKIP $name not a fast-forward"; fi
 done
 ((i < count)) || rm -f "$lock.next"
-wait
+settle
 echo "DONE $(now) in ${SECONDS}s, exit $rc"
 exit "$rc"

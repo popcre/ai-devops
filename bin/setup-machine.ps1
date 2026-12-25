@@ -1363,8 +1363,9 @@ WScript.Quit exitCode
       -RepetitionInterval (New-TimeSpan -Minutes 10)
     # The limit ends only this launcher, never the Git Bash run under it, so it
     # must outlast the sync's own limit or IgnoreNew stops seeing the run (#4055).
+    # Priority 6 is normal; the default 7 made each process 4 to 20 times slower.
     $csSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew `
-      -ExecutionTimeLimit (New-TimeSpan -Minutes 29) -StartWhenAvailable
+      -ExecutionTimeLimit (New-TimeSpan -Minutes 29) -Priority 6 -StartWhenAvailable
     $csPrincipal = New-ScheduledTaskPrincipal -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) `
       -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName "AiDevOps-CanonicalSync" -Action $csAction -Trigger $csTrigger `
