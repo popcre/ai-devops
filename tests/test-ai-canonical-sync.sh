@@ -100,10 +100,14 @@ wait "$runner"; rc=$?
 check "slow merge finishes before unlock" '[ "$rc" = 1 ] && [ -f "$work/hook" ] && [ ! -e "$lk" ] && [ "$(g "$work/slow/r" rev-parse HEAD)" = "$three" ] && [ ! -e "$work/slow/r/.git/index.lock" ]'
 o="$(bash "$sync" "$work/slow" "$work/later")"
 check "next run starts at deferred root and wraps around" 'grep -q "time limit reached at last" "$work/merge" && [ "$(grep "^OK " <<<"$o" | cut -d" " -f2 | paste -sd, -)" = last,r ]'
+# A stuck merge must not hold the lock past the whole-run limit.
+g "$work/up" commit -q --allow-empty -m four; rm -f "$work/hook"
+o="$(AI_CANONICAL_SYNC_MERGE_SECONDS=0 AI_CANONICAL_SYNC_END_SECONDS=1 bash "$sync" "$work/slow")"
+check "stuck merge is left behind at the whole-run limit, not killed" 'grep -q "^DONE " <<<"$o" && [ ! -f "$work/hook" ] && [ ! -e "$lk" ]; r1=$?; for _ in {1..75}; do [ -f "$work/hook" ] && break; sleep 0.2; done; [ "$r1" = 0 ] && [ -f "$work/hook" ]'
 # Windows scheduled task (#2956): launcher must create ~/.cache before redirecting into it.
 ps="$here/../bin/setup-machine.ps1"
 check "windows launcher creates ~/.cache before the log is written" 'grep -q "mkdir -p ~/.cache && bash ~/.config/ai-devops/canonical-sync --log ~/.cache/ai-canonical-sync.log" "$ps"'
-check "windows launcher limit outlasts the sync's own limit" 'grep -A3 "csSettings = New" "$ps" | grep -q "ExecutionTimeLimit (New-TimeSpan -Minutes 29)"'
+check "windows launcher limit outlasts the sync's own limit" 'grep -A3 "csSettings = New" "$ps" | grep -q "ExecutionTimeLimit (New-TimeSpan -Minutes 29) -Priority 6"'
 check "windows setup records the toolkit checkout" 'grep -q "canonical-sync.toolkit" "$ps"'
 if [ "$(uname -s)" != Linux ]; then printf '\n%s passed, %s failed (installer checks are Linux-only)\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]; exit; fi
 check "worktree left alone" '[ "$(g "$work/repos/clean/.wt" rev-parse HEAD)" != "$new" ]'
