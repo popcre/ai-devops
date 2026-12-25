@@ -1707,7 +1707,8 @@ for new_repo in designflow-tracking designflow-frontend designflow-item-master; 
   # Owner ruling 2026-11-03 ("get rid of that rule"), leftover removed on
   # Albert's 2026-12-25 "yes, remove the leftover check": an application whose
   # upstream declaration lists cloud-build-release-review still deploys by the
-  # ordinary route from any machine. Real structural changes stay refused.
+  # ordinary route from any machine, exactly like designflow-backend. A structural
+  # change is not refused here; the gate names the shared-db route as unchecked.
   ANY_HOST="$TMP/$new_repo-any-host"
   newrepo "$ANY_HOST" "popcre/$new_repo"
   mkdir -p "$ANY_HOST/.ai-devops" "$ANY_HOST/supabase"
@@ -1722,8 +1723,8 @@ for new_repo in designflow-tracking designflow-frontend designflow-item-master; 
     "rc 0 '$ANY_HOST' check --before deploy --technical-only 'Release fixture tests routing only' --acknowledge 'owner authorization fixture'"
   printf '%s\n' '-- owned structural delta' > "$ANY_HOST/supabase/owned.sql"
   git -C "$ANY_HOST" add supabase && git -C "$ANY_HOST" commit -qm 'structural change'
-  check "$new_repo structural change is still refused on the ordinary route" \
-    "rc 3 '$ANY_HOST' check --before deploy --technical-only 'Release fixture tests routing only' --acknowledge 'owner authorization fixture'"
+  check "$new_repo structural change names the unchecked shared-db route" \
+    "out '$ANY_HOST' check --before deploy --technical-only 'Release fixture tests routing only' --acknowledge 'owner authorization fixture' | grep 'not checked by this tool' | grep -q 'route-to-shared-db-repository'"
   NEW_APP="$TMP/$new_repo-release"
   newrepo "$NEW_APP" "popcre/$new_repo"
   NEW_BASE="$(git -C "$NEW_APP" rev-parse HEAD)"
