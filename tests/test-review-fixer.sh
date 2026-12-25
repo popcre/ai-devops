@@ -22,7 +22,7 @@ echo "gh $*" >> "$STUB_LOG"
 case "$1 $2" in
   "api repos/o/r/issues/7")
     [ "$STUB_DECISION" != PRECHECK-ERROR ] || exit 1
-    printf '{"number":7,"state":"open","labels":[{"name":"review-finding"}],"body":"PR: https://github.com/o/r/pull/2\\nHead SHA: `%s`"}\n' "$STUB_HEAD" ;;
+    printf '{"number":7,"state":"open","labels":[{"name":"review-finding"},{"name":"%s"}],"body":"PR: https://github.com/o/r/pull/2\\nHead SHA: `%s`"}\n' "${STUB_LABEL:-other}" "$STUB_HEAD" ;;
   "api repos/o/r/pulls/2")
     sha="$STUB_HEAD"; { [ -f "$STUB_LOG.moved" ] || [ "$STUB_DECISION" = STALE ]; } && sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
     state=open; merged=false
@@ -49,6 +49,7 @@ echo "agent called" >> "$STUB_LOG"
 cat > "$STUB_LOG.prompt"
 case "$STUB_DECISION" in
   FIXED-TRAILING) echo x > "$dir/safe.py"; printf 'summary\nTESTS: bash tests/x.sh PASSED  \nDECISION: FIXED\n' > "$out"; exit 0 ;;
+  FIXED-REPORT) echo x > "$dir/safe.py"; printf '%s\nTESTS: bash tests/x.sh PASSED\nDECISION: FIXED\n' "$STUB_REPORT" > "$out"; exit 0 ;;
   FIXED-NOTESTS) echo x > "$dir/safe.py"; printf 'summary\nDECISION: FIXED\n' > "$out"; exit 0 ;;
   FIXED-WORKFLOW) mkdir -p "$dir/.github/workflows"; echo x > "$dir/.github/workflows/a.yml"; d=FIXED ;;
   FIXED|MOVED|MOVED-AFTER-PUSH)
@@ -226,6 +227,21 @@ check "the agent is told the source merged and to judge current main" 'grep -q "
 earlier="$(git -C "$tmp/source" rev-parse review-fix/7)"
 STUB_MERGED=1 run FIXED; rc=$?
 check "an earlier branch tip is kept before the branch is reused" '[ $rc = 0 ] && [ "$(git -C "$tmp/source" rev-parse "refs/heads/review-fix-retired/7-${earlier:0:12}")" = "$earlier" ] && [ "$(git -C "$tmp/source" rev-parse review-fix/7)" != "$earlier" ] && grep -q "pr create" "$tmp/log"'
+# A partly repaired finding outlives its fix PR; a fully repaired one does not
+# (#4045). merge_closes applies GitHub's closing-keyword rule to the PR text.
+merge_closes() {
+  sed -n '/^gh pr create/,/^gh issue/p' "$tmp/log" |
+    grep -qiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+([[:alnum:]_./-]*#|https?://[^[:space:]]*/issues/|GH-)7\b'
+}
+STUB_MERGED=1 run FIXED; rc=$?
+check "a fully repaired finding closes when its PR merges" '[ $rc = 0 ] && merge_closes'
+STUB_MERGED=1 STUB_REPORT=$'summary\nREMAINING: none.' run FIXED-REPORT; rc=$?
+check "an explicit nothing-remains line still closes" '[ $rc = 0 ] && merge_closes'
+STUB_MERGED=1 STUB_REPORT=$'This fixes #7 and Resolves: o/r#7, closes https://github.com/o/r/issues/7\n- **REMAINING:** guard.yml is protected' run FIXED-REPORT; rc=$?
+check "a partly repaired finding stays open when its PR merges" '[ $rc = 0 ] && grep -q "pr create" "$tmp/log" && grep -q "Refs #7" "$tmp/log" && ! merge_closes && ! grep -q "issue close" "$tmp/log"'
+check "the finding names what remains and is marked handled" 'grep -A4 "issue comment 7.*Fix PR:" "$tmp/log" | grep -q "guard.yml is protected" && grep -q "add-label fixer-done" "$tmp/log"'
+STUB_MERGED=1 STUB_LABEL=fixer-done run FIXED; rc=$?
+check "a partly repaired finding is not run again unchanged" '[ $rc = 0 ] && grep -q "finding already handled" "$tmp/out" && ! grep -Eq "agent called|pr create" "$tmp/log"'
 STUB_MERGED=1 STUB_NO_AUTOMERGE=1 run FIXED; rc=$?
 check "a refused queue request leaves the fix PR open for the next sweep" '[ $rc = 0 ] && grep -q "pr create" "$tmp/log" && grep -q "not queued to merge yet" "$tmp/out" && grep -q "add-label fixer-done" "$tmp/log"'
 STUB_MERGED=1 REVIEW_FIXER_TIMEOUT_MINUTES=999 run PROTECTED; rc=$?
