@@ -1,0 +1,4 @@
+interface:
+  display_name: "Nested Checkup"
+  short_description: "Close, unblock or replace nested subsessions"
+  default_prompt: "Use $nested-checkup to check every nested subsession yourself: close the finished ones, answer the ones that need something, replace the worn-out ones that still have work left, and leave the healthy ones alone."
