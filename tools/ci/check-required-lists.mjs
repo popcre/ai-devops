@@ -21,16 +21,15 @@
 //
 // Exit codes: 0 clean; 1 differences named; 2 the check broke.
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
-import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const EXPECTED_PATH = join(ROOT, 'config', 'required-checks-expected.json')
 
-function gh(args) {
-  return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+function gh(args, input) {
+  return execFileSync('gh', args, { encoding: 'utf8', input, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] })
 }
 
 export function loadExpected(path = EXPECTED_PATH) {
@@ -127,28 +126,32 @@ export function main(argv) {
     bad += 1
     for (const difference of report.differences) console.log(`REQUIRED-LIST-DRIFT ${report.repo}: ${difference}`)
     if (apply && !report.missing_ruleset) {
-      // Write back exactly the expected contexts. The integration_id on each
-      // existing entry is preserved where the context matches; new entries go
-      // in without one (GitHub accepts a bare context).
-      const ruleset = JSON.parse(gh(['api', `repos/${report.repo}/rulesets/${report.ruleset_id}`]))
-      const kept = new Map()
-      for (const rule of ruleset.rules ?? []) {
-        if (rule.type !== 'required_status_checks') continue
-        for (const entry of rule.parameters?.required_status_checks ?? []) kept.set(entry.context, entry.integration_id)
+      try {
+        // Write back exactly the expected contexts. The integration_id on each
+        // existing entry is preserved where the context matches; new entries go
+        // in without one (GitHub accepts a bare context).
+        const ruleset = JSON.parse(gh(['api', `repos/${report.repo}/rulesets/${report.ruleset_id}`]))
+        const kept = new Map()
+        for (const rule of ruleset.rules ?? []) {
+          if (rule.type !== 'required_status_checks') continue
+          for (const entry of rule.parameters?.required_status_checks ?? []) kept.set(entry.context, entry.integration_id)
+        }
+        const wanted = expected[report.repo].required_contexts
+        // Only the fields the update API accepts, never the whole GET response.
+        const { name, target, enforcement, bypass_actors, conditions, rules } = ruleset
+        const updated = JSON.parse(JSON.stringify({ name, target, enforcement, bypass_actors, conditions, rules }))
+        for (const rule of updated.rules ?? []) {
+          if (rule.type !== 'required_status_checks') continue
+          rule.parameters.required_status_checks = wanted.map((context) => (
+            kept.has(context) ? { context, integration_id: kept.get(context) } : { context }
+          ))
+        }
+        gh(['api', '-X', 'PUT', `repos/${report.repo}/rulesets/${report.ruleset_id}`, '--input', '-'], JSON.stringify(updated))
+        console.log(`RESTORED ${report.repo} to exactly the ruling's list (${wanted.length} checks)`)
+      } catch (error) {
+        console.error(`REFUSED: restore of ${report.repo} broke: ${String(error.message).slice(0, 200)}`)
+        return 2
       }
-      const wanted = expected[report.repo].required_contexts
-      const updated = JSON.parse(JSON.stringify(ruleset))
-      for (const rule of updated.rules ?? []) {
-        if (rule.type !== 'required_status_checks') continue
-        rule.parameters.required_status_checks = wanted.map((context) => (
-          kept.has(context) ? { context, integration_id: kept.get(context) } : { context }
-        ))
-      }
-      const temp = join(tmpdir(), `required-list-restore-${report.repo.replaceAll('/', '~')}.json`)
-      writeFileSync(temp, JSON.stringify(updated))
-      gh(['api', '-X', 'PUT', `repos/${report.repo}/rulesets/${report.ruleset_id}`, '--input', temp])
-      rmSync(temp, { force: true })
-      console.log(`RESTORED ${report.repo} to exactly the ruling's list (${wanted.length} checks)`)
     }
   }
   if (bad > 0) return 1

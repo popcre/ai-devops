@@ -96,12 +96,18 @@ process.env.TMPDIR = process.env.TEMP = process.env.TMP = dir
 const [live] = JSON.parse(readFileSync(join(dir, 'matching-ruleset.json'), 'utf8'))
 const endpoint = 'repos/scratch/test/rulesets'
 const writes = []
-childProcess.execFileSync = (command, args) => {
+let refuseWrite = false
+Object.assign(live, { target: 'branch', enforcement: 'active', bypass_actors: [], conditions: { ref_name: {} } })
+const writable = structuredClone(live)
+delete writable.id
+Object.assign(live, { node_id: 'x', created_at: 'x', updated_at: 'x', source: 'x', _links: {}, current_user_can_bypass: 'always' })
+childProcess.execFileSync = (command, args, options) => {
   assert.equal(command, 'gh')
   if (args[1] === endpoint) return '[{"id":1}]'
   if (args[1] === endpoint + '/1') return JSON.stringify(live)
-  assert.deepEqual(args.slice(0, 5), ['api', '-X', 'PUT', endpoint + '/1', '--input'])
-  writes.push(JSON.parse(readFileSync(args[5], 'utf8')))
+  assert.deepEqual(args, ['api', '-X', 'PUT', endpoint + '/1', '--input', '-'])
+  if (refuseWrite) throw new Error('HTTP 422')
+  writes.push(JSON.parse(options.input))
   return '{}'
 }
 syncBuiltinESMExports()
@@ -116,7 +122,10 @@ assert.equal(writes.length, 0)
 assert.equal(main([...args, '--apply']), 1)
 assert.equal(writes.length, 1)
 checks.pop()
-assert.deepEqual(writes[0].rules, live.rules)
+assert.deepEqual(writes[0], writable) // writable fields only (#2428)
+checks.push({ context: 'extra' })
+refuseWrite = true
+assert.equal(main([...args, '--apply']), 2) // a refused write is reported, not thrown
 NODE
 
 echo "== the workflow reports failures and successes to the owned alarm (#3985)"
@@ -127,6 +136,8 @@ for want in 'needs: compare' 'if: always()' 'issues: write' 'RESULT: ${{ needs.c
   grep -qF -- "$want" <<< "$REPORT" || { echo "FAIL: report job lacks: $want" >&2; exit 1; }
 done
 [ "$(grep -c 'issues: write' "$WORKFLOW")" -eq 1 ] || { echo "FAIL: issues: write belongs to the report job only" >&2; exit 1; }
+grep -qF 'check-required-lists.mjs 2>&1 | tee "$GITHUB_STEP_SUMMARY"' "$WORKFLOW" ||
+  { echo "FAIL: a refused read is not named in the run summary" >&2; exit 1; }
 
 echo "== secret protection: on passes; off or hidden is named (#3981)"
 secret_compare() {
