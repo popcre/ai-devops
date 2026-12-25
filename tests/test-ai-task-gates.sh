@@ -2219,6 +2219,7 @@ for QA_APP in tracking item-master; do
   git -C "$QA_DIR" commit -qm 'declare backend workflow in another application'
   check "backend workflow target is refused in $QA_APP" "rc 3 '$QA_DIR' check $WF_ARGS && out '$QA_DIR' check $WF_ARGS | grep -Fq 'manifest belongs to a different DesignFlow application'"
 done
+( cd "$TMP/class" && "$GATES" start --class installation ) >/dev/null
 check 'unrelated repository cannot use DesignFlow QA admission' "rc 3 '$TMP/class' check --before application-workflow --application-workflow-target .ai-devops/application-workflow-target.json"
 cp "$WF/.ai-devops/application-workflow-target.json" "$TMP/wf-original"
 python3 - "$ROOT" "$WF" <<'PY'

@@ -34,8 +34,10 @@ jobs:
     # The complete matrix takes 60-75 minutes on the fastest qualified host and
     # over 90 on a slower one (run 33639477174), so it runs as sections of at
     # most 30 minutes, one at a time: a host has a single runner.
+    # On a pull request the first failure stops the rest: the usual one is stale
+    # host evidence, which every section would only repeat.
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       max-parallel: 1
       matrix:
         section: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
