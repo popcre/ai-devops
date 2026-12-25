@@ -90,7 +90,7 @@ class StateTests(unittest.TestCase):
             return copy.deepcopy(self.pr)
         fix = re.fullmatch(r"repos/o/r/pulls/(\d+)", endpoint)
         if fix:
-            detail = {"number": int(fix[1]), "mergeable": True,
+            detail = {"number": int(fix[1]), "state": "open", "mergeable": True,
                       "updated_at": m.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
             detail.update(self.fix_detail)
             return detail
@@ -384,6 +384,13 @@ class StateTests(unittest.TestCase):
         self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
         self.assertTrue(self.deferred())
         self.assertFalse(any(c[:2] == ("issue", "close") for c in self.commands))
+
+    def test_moved_check_never_parks_a_finding_the_sweep_already_restarted(self):
+        self.pulls = [self.fixer_pr()]
+        self.pr["head"]["sha"] = NEXT
+        self.fix_detail = {"state": "closed"}
+        self.state.retire_moved()
+        self.assertFalse(self.commands)
 
     def test_moved_check_leaves_idle_and_conflicting_fixes_to_the_locked_sweep(self):
         self.pulls = [self.fixer_pr()]
@@ -713,7 +720,7 @@ class MergedFixForward(unittest.TestCase):
         self.repository = {"full_name": "o/r", "default_branch": "main"}
         self.issue = finding()
         self.open_pulls, self.commands, self.user_commands = [], [], []
-        self.fix_detail = {"mergeable": True, "updated_at": m.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
+        self.fix_detail = {"state": "open", "mergeable": True, "updated_at": m.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
         self.closing, self.forward = [], (False, False, False)
         self.merge_refusals = 0
         for name, effect in (("api", self.api), ("gh", self.gh), ("gh_user", self.gh_user), ("paged", self.paged)):

@@ -648,6 +648,11 @@ class State:
                 return
             reason = self.current(data)
             if reason:
+                # Without the lock the sweep may have retired this fix and
+                # restarted its finding meanwhile; deferring again would park it.
+                if moved_only and api(f"{self.prefix}/pulls/{pr['number']}").get("state") != "open":
+                    print(f"SKIPPED: PR #{pr['number']} was already retired")
+                    return
                 self.defer(data, reason)
                 self.close_fix_pr(pr, data["issue"],
                                   f"Stale automatic fix: {reason}. Finding https://github.com/{self.repo}/issues/{data['issue']} remains with @{data['owner']}.")
