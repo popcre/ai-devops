@@ -11,6 +11,9 @@ back to coordinating.
 The coordinator does not wrap up, takes no scope freeze, and writes no handoff
 now. Invoking this skill is Albert's agreement to close finished subsessions
 and replace worn-out ones as sorted in step 1, and to no other closures.
+A request naming only one action, such as "close the finished subsessions" or
+"clear the dead side chats", authorizes only that one: do it, and just report
+what the others need.
 
 ## Step 1: check and sort them yourself
 
@@ -21,7 +24,8 @@ List this session's own linked subsessions (Claude desktop:
 `mcp__ccd_session_mgmt__list_sessions` with `{"linked": true}`). Consider only
 ones this session started, directly or through a child; never the session that
 started this one, a sibling, or an unrelated chat. Skip pinned sessions and
-ones already archived.
+ones already archived. Read the tidy ledger (step 4) first: a session whose
+entry already names a replacement is never replaced again; only retry step 6.
 
 Read each one's state, recent turns, PR and issue. Judge its condition with the
 measuring method, wear signs and readings in `fresh-session` step 1. A full
@@ -118,8 +122,10 @@ report that it waits for a click. The brief contains:
 
 - the handoff URL, to be read in full first, and the remaining goal, next
   action and done-when;
-- the branch to resume from and the open PR to continue, if any, so no
-  duplicate PR is opened;
+- the pushed branch to resume from and the open PR to continue, if any. The
+  old worktree still holds that branch, so never check it out: start a new
+  local branch at `origin/<old branch>` and push with
+  `git push origin HEAD:<old branch>`, which updates the same PR;
 - any unanswered question the old session was waiting on;
 - each of the old session's own subsessions still open: message it by id, have
   it report to the new session from then on, and still check on it directly,
