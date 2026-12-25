@@ -60,7 +60,7 @@ die() { echo "ai-fleet-sync: $*" >&2; exit 2; }
 # ---------- pure helpers (tested offline) ----------
 
 # Print "name<TAB>os<TAB>ssh<TAB>key<TAB>hostnames" for each wanted host.
-# $1: comma list or empty for all. Refuses networking-only and unknown names.
+# $1: comma list or empty for all; always in file order, which decides who goes first. Refuses networking-only and unknown names.
 select_hosts() {
   local want="$1" all name
   all="$(grep -vE '^[[:space:]]*(#|$)' "$HOSTS_FILE" | tr -d '\r')" || die "no hosts in $HOSTS_FILE"
@@ -68,15 +68,14 @@ select_hosts() {
     [[ "$name" =~ $NETWORK_ONLY_RE ]] && die "$name is networking-only and must never get the toolkit ($HOSTS_FILE)"
   done <<< "$all"
   if [ -z "$want" ]; then printf '%s\n' "$all"; return 0; fi
-  local w out=""
+  local w
   IFS=',' read -r -a list <<< "$want"
   for w in "${list[@]}"; do
     [[ "$w" =~ $NETWORK_ONLY_RE ]] && die "$w is networking-only and must never get the toolkit"
     local line; line="$(awk -F'\t' -v n="$w" '$1 == n' <<< "$all")"
     [ -n "$line" ] || die "unknown host $w (known: $(cut -f1 <<< "$all" | paste -sd, -))"
-    out+="$line"$'\n'
   done
-  printf '%s' "$out"
+  awk -F'\t' -v want=",$want," 'index(want, "," $1 ",")' <<< "$all"
 }
 
 # Installed checkout from a managed ai-task-gates launcher: either its
@@ -408,7 +407,8 @@ while [ $# -gt 0 ]; do
     --target) TARGET="${2:-}"; shift 2 ;;
     --hosts) WANT="${2:-}"; shift 2 ;;
     --allow-untested) UNTESTED="$(tr -s '[:cntrl:][:space:]' ' ' <<< "$2")"; UNTESTED="${UNTESTED% }"; shift 2
-      [ -n "$UNTESTED" ] || die "--allow-untested needs a reason" ;;
+      # An option here means the reason was left out: never install on "--dry-run".
+      [ -n "$UNTESTED" ] && [[ "$UNTESTED" != -* ]] || die "--allow-untested needs a reason" ;;
     --dry-run) DRY_RUN=1; shift ;;
     --keep-days) KEEP_DAYS="${2:-}"; shift 2 ;;
     --timeout) TIMEOUT_MIN="${2:-}"; shift 2 ;;

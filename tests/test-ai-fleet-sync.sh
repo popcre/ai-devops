@@ -26,6 +26,7 @@ has() { printf '%s' "$1" | grep -Eq -- "$2"; }
   [ "$(win_path /c/x)" = 'C:\x' ] || { echo win_path2; exit 1; }
   [ "$(select_hosts '' | cut -f1 | paste -sd, -)" = t16,916,4837,edge-dev4,edge-dev,hetz ] || { echo default-hosts; exit 1; }
   [ "$(select_hosts hetz | cut -f3,4)" = $'ai@hetz\t~/.ssh/916-alien' ] || { echo hetz-route; exit 1; }
+  [ "$(select_hosts edge-dev,t16 | cut -f1 | paste -sd, -)" = t16,edge-dev ] || { echo "subset not in file order"; exit 1; }
   ( select_hosts edge-alien ) 2>/dev/null && { echo "edge-alien accepted"; exit 1; }
   ( select_hosts nosuch ) 2>/dev/null && { echo "unknown accepted"; exit 1; }
   printf 'edge-runn-envy\twindows\tenvy\t-\tenvy\n' > "$work/bad.tsv"
@@ -301,6 +302,7 @@ expect "target older than the installed commit refused" [ "$rc" = 1 ]
 expect "older target is reported" has "$out" "testlinux +BLOCK +${B:0:8} already newer than target ${A:0:8}"
 out="$(run_fleet --allow-untested urgent)"; expect "--allow-untested needs --target" [ $? = 2 ]
 out="$(run_fleet --target "$C" --allow-untested ' ')"; expect "--allow-untested needs a reason" [ $? = 2 ]
+out="$(run_fleet --target "$C" --allow-untested --dry-run)"; expect "an option is not a reason" [ $? = 2 ]
 expect "no refusal started an install" [ ! -s "$work/started" ]
 echo down > "$work/gh-mode"   # an urgent install must not need GitHub's results
 out="$(run_fleet --target "$C" --allow-untested $'urgent\nfix')"
@@ -376,7 +378,7 @@ EOF
     "$R" "$B" "$work/deny-state" 2>"$work/deny-list.log"
   expect "windows listing failed" [ -f "$work/deny-state/list-denied" ]
   expect "windows kept linked history after listing failure" git -C "$work/linked-wt" cat-file -e HEAD
-  expect "windows continued after listing failure" grep -q '^installed=' "$work/deny-state/${B:0:8}.result"
+  expect "windows continued after listing failure" grep -q "^installed=$B" "$work/deny-state/${B:0:8}.result"
 fi
 
 # ---------- Windows host script (Windows + pwsh only) ----------
