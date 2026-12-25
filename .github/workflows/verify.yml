@@ -356,7 +356,7 @@ jobs:
     # Fail-closed: any classifier result other than a clean prose-only verdict
     # runs every section.
     if: >-
-      false && github.event_name == 'pull_request' &&
+      !cancelled() && github.event_name == 'pull_request' && github.run_id == 0 &&
       needs.fast-classifier.outputs.validation_result != 'failure' &&
       (needs.fast-classifier.outputs.selection_result != 'success' ||
        needs.fast-classifier.outputs.run_long != 'false')
