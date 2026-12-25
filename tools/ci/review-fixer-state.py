@@ -3,7 +3,7 @@
 
 Commands: plan [ISSUE], prepare ISSUE FILE, check FILE [WORKTREE],
 retire TARGET_BRANCH, metadata FILE, invalid FILE REPORT, automerge PR,
-revive ISSUE.
+revive ISSUE, protected-list, protected WORKTREE BASE TREE.
 Workflow jobs serialize all commands for one repository/target branch.
 
 A finding whose source PR has merged is fixed forward (#2367): the fix is
@@ -36,6 +36,11 @@ FINDER_LABELS = frozenset({"review-finding", "ci-red"})
 FORWARD_CHUNKS = 3
 
 
+# Read beside the running script (the trusted toolkit checkout), never from the
+# working copy the agent edited (#3982).
+PROTECTED_LIST = Path(__file__).resolve().parents[2] / "config/review-fixer-protected-paths.txt"
+
+
 class AdapterRefused(Exception):
     """The caller's trusted adapter would not let one fix PR be retired."""
 
@@ -48,6 +53,34 @@ def timestamp(value):
     if not isinstance(value, str) or not value.endswith("Z"):
         raise ValueError("fix PR timestamp is invalid")
     return datetime.fromisoformat(value[:-1] + "+00:00")
+
+
+def protected_entries():
+    try:
+        lines = [line.strip() for line in PROTECTED_LIST.read_text(encoding="utf-8").splitlines()]
+    except OSError as error:
+        raise ValueError(f"the protected-path list cannot be read: {error}") from error
+    entries = [line for line in lines if line and not line.startswith("#")]
+    if not entries:
+        raise ValueError("the protected-path list is empty")
+    return entries
+
+
+def protected_paths(paths):
+    """The given paths the fixer may never change. Case is ignored because
+    Windows and macOS checkouts treat both spellings as one file."""
+    entries = [entry.casefold() for entry in protected_entries()]
+    return sorted(path for path in paths if any(
+        path.casefold().startswith(entry) if entry.endswith("/") else path.casefold() == entry
+        for entry in entries))
+
+
+def diff_paths(work, *commits):
+    # --no-renames lists a rename as a deletion plus an addition, so moving a
+    # file away counts as touching its old path. -z keeps unusual names exact.
+    return set(filter(None, subprocess.check_output(
+        ["git", "-C", work, "diff", "--no-renames", "--name-only", "-z", *commits, "--"],
+        encoding="utf-8", errors="surrogateescape").split("\0")))
 
 
 def gh(*args):
@@ -350,8 +383,7 @@ class State:
         # fix branch is ever fetched), so it stays the starting commit.
         base = (f"refs/remotes/origin/{data['target_branch']}"
                 if data.get("fix_forward") is True else data["target_head"])
-        return set(filter(None, subprocess.check_output(
-            ["git", "-C", work, "diff", "--name-only", "-z", base, "--"], text=True).split("\0")))
+        return diff_paths(work, base)
 
 
     def trusted_object_check(self, data, work, changed=None):
@@ -709,8 +741,18 @@ class State:
 
 
 def main():
-    state = State()
     command, *args = sys.argv[1:]
+    # The two list commands need no GitHub state.
+    if command == "protected-list":
+        print("\n".join(protected_entries()))
+        return 0
+    if command == "protected":
+        work, base, tree = args
+        blocked = protected_paths(diff_paths(work, base, tree))
+        # JSON keeps names with spaces, line breaks or other alphabets on one safe line.
+        print("\n".join(json.dumps(path) for path in blocked), end="")
+        return 0
+    state = State()
     if command == "plan":
         print(json.dumps(state.plan(int(args[0]) if args and args[0] else None)))
     elif command == "prepare":

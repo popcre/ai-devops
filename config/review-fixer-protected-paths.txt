@@ -1,0 +1,70 @@
+# Files the automatic review fixer may never change (popcre/ai-devops#3982).
+#
+# One path per line; "#" comments and blank lines are ignored. A line ending in
+# "/" covers everything under that folder; any other line is one exact file.
+# Matching ignores letter case. The same list applies in every repository that
+# calls the fixer.
+#
+# tools/ci/review-fixer-state.py reads this file from the toolkit checkout that
+# supplies the running fixer (trusted main), never from the copy the agent
+# edits. The fixer's prompt and tests/test-review-fixer.sh read it too, so add a
+# path here and nowhere else. A real finding on one of these files ends as
+# PROTECTED and stays open for an engineer session.
+
+# This list
+config/review-fixer-protected-paths.txt
+
+# Workflows, the scripts they run, and the fixer itself
+.github/workflows/
+tools/ci/
+
+# Installers
+install.sh
+update.sh
+bin/install-ai-devops-windows.ps1
+
+# Task gates
+bin/ai-task-gates
+bin/ai-task-gates.cmd
+tools/lib/task-gates.sh
+config/task-gates.json
+config/task-gates.schema.json
+
+# Secret and privacy boundary
+bin/ai-public-boundary-check
+bin/ai-public-boundary-check.cmd
+config/credential-patterns.txt
+tools/public-boundary-path-allowlist.txt
+tools/public-boundary-allowlist.txt
+tools/public-boundary-version-spans.py
+tools/repo_knowledge/boundary.py
+
+# Review, documentation safety and GitHub access
+bin/ai-review-simple
+bin/ai-review-simple.cmd
+bin/ai-doc-safety
+bin/ai-doc-safety.cmd
+bin/ai-gh
+bin/ai-gh.cmd
+tools/github-requests/
+
+# Tests of the files above: a weakened test hides a weakened rule
+tests/test-review-fixer.sh
+tests/test_review_fixer_state.py
+tests/test-ai-task-gates.sh
+tests/test-ai-task-gates-bulk.sh
+tests/test-ai-task-gates-linux-install.sh
+tests/test-task-gates-phase5-acceptance.sh
+tests/test-public-boundary.sh
+tests/test-public-boundary-versions.py
+tests/fixtures/public-boundary-versions/
+tools/repo_knowledge/tests/test_boundary.py
+tests/test-ai-review-simple.sh
+tests/test-ai-doc-safety.sh
+tests/test-ai-gh.sh
+tests/test-ai-gh-admission.py
+config/ci-suites/test-review-fixer.sh.json
+config/ci-suites/test-public-boundary.sh.json
+config/ci-suites/test-ai-review-simple.sh.json
+config/ci-suites/test-ai-doc-safety.sh.json
+config/ci-suites/test-ai-gh.sh.json

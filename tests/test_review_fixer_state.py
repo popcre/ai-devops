@@ -818,6 +818,20 @@ class MergedFixForward(unittest.TestCase):
             run("commit", "-qm", "fix", cwd=work)
             self.assertEqual(self.state.changed_paths(self.data, work), {"fix.py"})
 
+    def test_changed_paths_report_both_names_of_a_rename(self):
+        with tempfile.TemporaryDirectory() as work:
+            def run(*a):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *a],
+                               cwd=work, check=True, capture_output=True)
+
+            run("init", "-q")
+            Path(work, "old.py").write_text("same content\n" * 20)
+            run("add", ".")
+            run("commit", "-qm", "base")
+            run("update-ref", "refs/remotes/origin/" + self.data["target_branch"], "HEAD")
+            run("mv", "old.py", "new.py")
+            self.assertEqual(self.state.changed_paths(self.data, work), {"old.py", "new.py"})
+
     def test_trusted_adapter_collision_still_defers_a_fix_forward_change(self):
         with tempfile.TemporaryDirectory() as trusted:
             (Path(trusted) / "scripts").mkdir()
