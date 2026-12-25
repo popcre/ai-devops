@@ -490,6 +490,15 @@ Quiet must mean healthy (#3985). These rules are enforced, not advice:
   issue with the run link and clean runs close it. `merge-queue-drift.yml` and
   `doc-health.yml` keep their own alarm. `tests/test-scheduled-alarms.sh` fails
   when a new scheduled workflow has none.
+- **Failing tests.** `verify.yml` opens one `ci-red` issue per failing test and
+  platform, such as `ci-red: test-foo.sh (linux)`, from merge-queue, `main` and
+  scheduled runs only (#3383). A failure on an open pull request stays there.
+  Three passes in a row of that same test close the issue; a run without it
+  counts for nothing. The names come from `AI_SUITE_RESULTS_FILE`, which both
+  test runners fill as each suite ends. A lane such as `linux-offline` is named
+  only when no test was, or when more than ten new tests fail together; that one
+  issue lists them. Issue #988 records only whether the weekly run as a whole
+  passed.
 - **Time limits.** No wait, hold or timeout may pass 30 minutes. The
   `Hold limits` check fails on one. `config/hold-limits-exceptions.json` is only
   for lines that are no limit at all (a lookback, a cache age, a retention

@@ -173,20 +173,26 @@ check 'no job routes to the daily-use desktop or an unqualified host' "! grep -E
 check 'every scheduled result reaches the reporter, cancellations and successes included' "sed -n '/^  report-scheduled-failure:/,/^  report-ci-red:/p' '$workflow' | grep -Eq \"^    if: always\(\) && github.event_name == 'schedule'\$\""
 
 ci_red_wiring_ok() {
-  local reporter
+  local reporter lane
   reporter="$(sed -n '/^  report-ci-red:/,$p' "$workflow")"
-  printf '%s\n' "$reporter" | grep -qF 'needs: [fast-classifier, doc-safety, linux-offline, windows-offline, merge-group-evidence]' &&
+  for lane in linux windows; do
+    grep -qF "name: suite-results-$lane-" "$workflow" || return 1
+  done
+  [ "$(grep -cF 'AI_SUITE_RESULTS_FILE: ${{ runner.temp }}/suite-results.tsv' "$workflow")" -eq 2 ] &&
+    printf '%s\n' "$reporter" | grep -qF 'needs: [fast-classifier, doc-safety, linux-offline, windows-offline-complete, merge-group-evidence]' &&
     printf '%s\n' "$reporter" | grep -qF 'linux-offline=${{ needs.linux-offline.outputs.outcome || needs.linux-offline.result }}' &&
     printf '%s\n' "$reporter" | grep -qF 'tools/ci/merge-evidence-results.sh "$RESULT" "$STATE"' &&
     printf '%s\n' "$reporter" | grep -qF 'doc-safety=${{ needs.doc-safety.result }}' &&
-    printf '%s\n' "$reporter" | grep -qF 'windows-offline=${{ needs.windows-offline.outputs.section_result || needs.windows-offline.result }}' &&
-    printf '%s\n' "$reporter" | grep -qF 'github.event.pull_request.head.repo.full_name == github.repository' &&
-    printf '%s\n' "$reporter" | grep -qF "github.actor != 'dependabot[bot]'" &&
+    printf '%s\n' "$reporter" | grep -qF 'windows-offline=${{ needs.windows-offline-complete.result }}' &&
+    printf '%s\n' "$reporter" | grep -qF 'pattern: suite-results-*' &&
+    printf '%s\n' "$reporter" | grep -qF -- '--suite-results "$SUITE_RESULTS"' &&
+    printf '%s\n' "$reporter" | grep -qF "github.event_name == 'merge_group' || github.event_name == 'schedule' ||" &&
+    printf '%s\n' "$reporter" | grep -qF "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')" &&
+    ! printf '%s\n' "$reporter" | grep -qF "'pull_request'" &&
     printf '%s\n' "$reporter" | grep -qF 'group: verify-ci-red' &&
-    printf '%s\n' "$reporter" | grep -qF 'queue: max' &&
-    job_has windows-offline verification-report 'section_result: ${{ needs.windows-offline-section.result }}'
+    printf '%s\n' "$reporter" | grep -qF 'queue: max'
 }
-check 'CI reporting includes PR Windows and doc safety, excludes read-only PRs, and serializes writers' ci_red_wiring_ok
+check 'CI reporting names tests from queue, main and scheduled runs, never from a pull request, and serializes writers' ci_red_wiring_ok
 
 check 'docs are prose-only' "classify pull_request 'docs/example.md' | classification_contains '^run_long=false$'"
 check 'root plans are prose-only' "classify pull_request 'plan_example.md' | classification_contains '^run_long=false$'"

@@ -7,11 +7,15 @@
 #
 # A run in which every named job succeeded closes the open incident (#3985).
 #
-# Per-test mode (--per-test): one ci-red issue per failing test, shared by
-# every PR that hits it (#3415). When the fixer source changes, a successor
-# issue carries the "Seen on:" lines forward. Only a listed PR's
-# green run counts, any new failure resets the streak, and three greens close
-# it. Capacity failures produce none.
+# Per-test mode (--per-test): one open ci-red issue per failing test (#3383).
+# --suite-results names a folder of result files written by tests/test-all.sh
+# and tests/test-all.ps1; each failing suite then gets `ci-red: <suite>
+# (<platform>)`. A lane is reported by its own name only when no suite is named,
+# or as one issue when more than CI_RED_SUITE_LIMIT new suites fail together.
+# Every caller's failure joins the open issue; three passes in a row of that
+# same test close it, and a run without the test changes nothing. The issue
+# body, which holds the fixer's source, is never changed after it is opened.
+# Capacity failures produce none.
 # The fixer also accepts ci-red (plan_ci-process-repair.md step 1.4).
 #
 # Usage:
@@ -19,10 +23,10 @@
 #     [--results "job=result job=result ..."] [--title TEXT] [--tracker NUMBER]
 #   report-scheduled-failure.sh --run-url URL --repo OWNER/NAME \
 #     --per-test [--results "job=conclusion ..."] \
-#     [--pr-number N --head-sha SHA | --no-pr] [--event NAME]
+#     [--suite-results DIR] [--pr-number N --head-sha SHA | --no-pr] [--event NAME]
 #
-# --no-pr is for scheduled sweeps that have no pull request (e.g. ghost-run-sweep,
-# runner-label-scan): the issue is keyed on title plus the scheduled-source line.
+# --no-pr is for runs that have no pull request (e.g. ghost-run-sweep,
+# runner-label-scan, the weekly full verification).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -42,6 +46,8 @@ HEAD_SHA=""
 NO_PR=0
 EVENT_NAME="${GITHUB_EVENT_NAME:-}"
 CI_RED_CAP="${CI_RED_CAP:-20}"
+CI_RED_SUITE_LIMIT="${CI_RED_SUITE_LIMIT:-10}"
+SUITE_RESULTS=""
 GREEN_MARK='<!-- ci-red-green -->'
 
 while [ "$#" -gt 0 ]; do
@@ -55,6 +61,7 @@ while [ "$#" -gt 0 ]; do
     --pr-number) [ "$#" -ge 2 ] || die '--pr-number requires a value'; PR_NUMBER="$2"; shift 2 ;;
     --head-sha) [ "$#" -ge 2 ] || die '--head-sha requires a value'; HEAD_SHA="$2"; shift 2 ;;
     --no-pr) NO_PR=1; shift ;;
+    --suite-results) [ "$#" -ge 2 ] || die '--suite-results requires a value'; SUITE_RESULTS="$2"; shift 2 ;;
     --event) [ "$#" -ge 2 ] || die '--event requires a value'; EVENT_NAME="$2"; shift 2 ;;
     *) die "unknown option: $1" ;;
   esac
@@ -79,37 +86,27 @@ if [ "$PER_TEST" -eq 1 ]; then
   if [ "$NO_PR" -eq 1 ]; then
     [ -z "$PR_NUMBER$HEAD_SHA" ] || die '--no-pr cannot be combined with --pr-number or --head-sha'
     source_lines="Source: scheduled run (no pull request)"
-    match_line="$source_lines"
+    seen_line="$source_lines"
   else
     [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] ||
       die 'per-test reporting requires a valid PR number and full head SHA (or --no-pr)'
     pr_url="https://github.com/${REPO}/pull/${PR_NUMBER}"
-    pr_line="PR: $pr_url"
     seen_line="Seen on: $pr_url"
-    match_line="$pr_line"
-    source_lines="$pr_line
+    source_lines="PR: $pr_url
 Head SHA: \`$HEAD_SHA\`"
   fi
 
-  # $2=any: a failure joins the open issue of any PR; otherwise only an issue
-  # that lists this PR (or the scheduled source) matches.
-  find_ci_red_issues() {
-    gh api --paginate "repos/$REPO/issues?state=open&labels=ci-red&per_page=100" |
-      jq -sr --arg title "ci-red: $1" --arg match "$match_line" --arg seen "${seen_line:-}" \
-        --arg any "${2:-}" --arg prefix "PR: https://github.com/${REPO}/pull/" '
-        [.[][] | select(.pull_request == null and .title == $title) |
-          ((.body // "") | gsub("\r"; "") | split("\n")) as $lines |
-          (if $lines | index($match) then 0
-           elif $seen != "" and ($lines | index($seen)) then 1
-           elif $any == "any" and $seen != "" and ($lines | any(startswith($prefix))) then 2
-           else empty end) as $rank | {number, rank: $rank}] |
-        sort_by(.rank, -.number) | .[].number'
+  # The open issues are read once per run: a full run names hundreds of suites.
+  open_issues=""
+  load_open_issues() {
+    [ -z "$open_issues" ] || return 0
+    open_issues="$(gh api --paginate "repos/$REPO/issues?state=open&labels=ci-red&per_page=100" |
+      jq -sc '[.[][] | select(.pull_request == null) | {number, title}]')" || { open_issues=""; return 1; }
   }
-
-  # Merge the issue's PR list with this PR: every earlier source stays listed.
-  seen_lines() {
-    { printf '%s\n' "$1" | tr -d '\r' | sed -n "s#^PR: \(https://github.com/${REPO}/pull/[0-9][0-9]*\)\$#Seen on: \1#p; /^Seen on: /p"
-      printf '%s\n' "$seen_line"; } | awk 'NF && !seen[$0]++'
+  # Oldest first. Call load_open_issues before this.
+  issues_for() {
+    jq -r --arg title "ci-red: $1" \
+      '[.[] | select(.title == $title) | .number] | sort | .[]' <<< "$open_issues" | tr -d '\r'
   }
 
   green_count() {
@@ -129,6 +126,43 @@ Head SHA: \`$HEAD_SHA\`"
   label_ready=0
   opened=0
   report_failed=0
+
+  # Suite results. The files come from the tested code, so names are reduced to
+  # safe characters and anything malformed is dropped. A suite reported twice
+  # counts as failed if either line failed.
+  suites=""
+  linux_failed=""
+  windows_failed=""
+  if [ -n "$SUITE_RESULTS" ] && [ -d "$SUITE_RESULTS" ]; then
+    suites="$(find "$SUITE_RESULTS" -type f -name '*.tsv' -exec cat {} + | LC_ALL=C awk -F '\t' '
+      { sub(/\r$/, ""); name = $1; gsub(/[^A-Za-z0-9._-]/, "_", name); name = substr(name, 1, 100) }
+      NF != 3 || name == "" || $2 !~ /^(linux|windows)$/ || $3 !~ /^(success|cancelled|failure)$/ { next }
+      { key = name " (" $2 ")"; rank = $3 == "failure" ? 3 : $3 == "cancelled" ? 2 : 1
+        if (rank > best[key]) { best[key] = rank; result[key] = $3 } }
+      END { for (key in result) print key "=" result[key] }' | LC_ALL=C sort)"
+  fi
+  for lane in linux windows; do
+    failed="$(sed -n "s/^\(.* ($lane)\)=failure\$/\1/p" <<< "$suites")"
+    # No suite named: the lane keeps its own result.
+    [ -n "$failed" ] || continue
+    load_open_issues || die 'could not look up the open issues; skipping to avoid duplicates'
+    fresh=""
+    while IFS= read -r name; do
+      [ -n "$(issues_for "$name")" ] || fresh="$fresh$name"$'\n'
+    done <<< "$failed"
+    lane_result=named
+    if [ "$(grep -c . <<< "$fresh")" -gt "$CI_RED_SUITE_LIMIT" ]; then
+      # Probably one shared cause: one issue that lists them.
+      lane_result=failure
+      printf -v "${lane}_failed" '%s' "$fresh"
+      suites="$(grep -vxFf <(sed '/^$/d; s/$/=failure/' <<< "$fresh") <<< "$suites" || true)"
+    fi
+    RESULTS="$(grep -v "^${lane}-offline=" <<< "$RESULTS" || true)
+${lane}-offline=${lane_result}"
+  done
+  RESULTS="$RESULTS
+$suites"
+
   # Accept space- or newline-separated name=conclusion pairs. Split safely.
   while IFS= read -r entry; do
     case "$entry" in
@@ -142,13 +176,16 @@ Head SHA: \`$HEAD_SHA\`"
       continue
     fi
 
-    # Green tracking: a success closes ci-red issues after three greens.
+    case "$conclusion" in skipped|neutral|''|null) continue ;; esac
+    if ! load_open_issues; then
+      ci_red_failed 'could not look up the existing issue; skipping to avoid duplicates'
+      continue
+    fi
+    matching="$(issues_for "$job")"
+
+    # Green tracking: three greens in a row of this same test close its issue.
     case "$conclusion" in
       success)
-        if ! green_issues="$(find_ci_red_issues "$job" listed)"; then
-          ci_red_failed 'could not look up the existing issue'
-          continue
-        fi
         while IFS= read -r existing_green; do
           [ -n "$existing_green" ] || continue
           if ! gh issue comment "$existing_green" --repo "$REPO" \
@@ -165,9 +202,18 @@ Head SHA: \`$HEAD_SHA\`"
             fi
             printf 'report-scheduled-failure: closed #%s after %s green runs\n' "$existing_green" "$greens"
           fi
-        done <<< "$green_issues"
+        done <<< "$matching"
         continue ;;
-      skipped|neutral|''|null) continue ;;
+      named)
+        # The failing suites have their own issues. An open lane issue only
+        # needs to know that the lane has not recovered.
+        while IFS= read -r existing; do
+          [ -n "$existing" ] || continue
+          gh issue comment "$existing" --repo "$REPO" \
+            --body "CI red: \`${job}\` failed again; the failing tests have their own issues. Run: ${RUN_URL}" ||
+            ci_red_failed 'could not update the issue'
+        done <<< "$matching"
+        continue ;;
     esac
 
     job_action="$(action_taxonomy_check "$conclusion" "$job" "")"
@@ -180,93 +226,62 @@ Head SHA: \`$HEAD_SHA\`"
         continue ;;
     esac
 
-    if ! matching="$(find_ci_red_issues "$job" any)"; then
-      ci_red_failed 'could not look up the existing issue; skipping to avoid duplicates'
-      continue
-    fi
-    existing="${matching%%$'\n'*}"
-    seen_block=""
-    superseded=""
-    predecessor=""
-    if [ "$NO_PR" -eq 0 ]; then
-      old_body=""
-      if [ -n "$existing" ] &&
-         ! old_body="$(gh api "repos/$REPO/issues/$existing" --jq '.body // ""')"; then
-        ci_red_failed 'could not read the existing issue'
-        continue
-      fi
-      seen_block="
-$(seen_lines "$old_body")"
-      if [ -n "$existing" ]; then
-        # Each fixer receipt and branch belongs to its issue's original source.
-        # Keep that binding even if the fixer has yet to publish its outcome.
-        old_body="${old_body//$'\r'/}"
-        if ! grep -Fxq "$pr_line" <<< "$old_body" ||
-           ! grep -Fxq -e "Head SHA: \`$HEAD_SHA\`" -e "Head SHA: $HEAD_SHA" <<< "$old_body"; then
-          superseded="$existing"
-          existing=""
-          predecessor="$superseded"
-        else
-          predecessor="$(sed -n 's/^<!-- ci-red-supersedes: \([1-9][0-9]*\) -->$/\1/p' <<< "$old_body")"
-        fi
-      fi
-    fi
-
     title="ci-red: ${job}"
-    body="CI red: \`${job}\` failed in a ${EVENT_NAME:-CI} run.
+    named=""
+    case "$job" in
+      linux-offline) named="$linux_failed" ;;
+      windows-offline) named="$windows_failed" ;;
+    esac
+    if [ -n "$named" ]; then
+      named="
+More than ${CI_RED_SUITE_LIMIT} tests failed together, so they share this issue:
+$(sed '/^$/d; s/.*/- `&`/; 100q' <<< "$named")
+"
+    fi
+    report="CI red: \`${job}\` failed in a ${EVENT_NAME:-CI} run.
 
 Run: ${RUN_URL}
 Action label: \`result\`
 Report-only category: ${job_detail}
+${named}"
 
-${source_lines}${seen_block}
+    if [ -n "$matching" ]; then
+      while IFS= read -r existing; do
+        # A comment only: the body keeps the source each fixer receipt and
+        # branch belongs to.
+        if ! gh issue comment "$existing" --repo "$REPO" --body "$report
+$seen_line"; then
+          ci_red_failed 'could not update the issue'
+          continue
+        fi
+        printf 'report-scheduled-failure: updated issue #%s label=ci-red\n' "$existing"
+      done <<< "$matching"
+      continue
+    fi
+
+    # Cap per run: one bad commit must not flood the tracker.
+    if [ "$opened" -ge "$CI_RED_CAP" ]; then
+      printf 'report-scheduled-failure: cap %s reached; %s not reported\n' "$CI_RED_CAP" "$job"
+      continue
+    fi
+    if [ "$label_ready" -eq 0 ]; then
+      gh label create ci-red --repo "$REPO" --color D93F0B --force >/dev/null
+      label_ready=1
+    fi
+    # The workflow token cannot trigger a second workflow. The fixer picks
+    # up the labelled issue on its existing scheduled sweep.
+    if ! number="$(gh issue create --repo "$REPO" --title "$title" --body "$report
+${source_lines}
 
 Guidance: result is a real test outcome. Diagnose the failing suite.
-Every PR that hits this failure shares this issue; PR above is the latest one.
-This issue is advisory: it blocks nothing."
-    if [ -n "$predecessor" ]; then
-      body="$body
-<!-- ci-red-supersedes: $predecessor -->"
+The source above is the first run that hit this failure; later ones are comments.
+Three passes in a row of this same test close the issue.
+This issue is advisory: it blocks nothing." --label ci-red)"; then
+      ci_red_failed 'could not create the issue'
+      continue
     fi
-
-    if [ -n "$existing" ]; then
-      if { [ "$NO_PR" -eq 0 ] && ! gh issue edit "$existing" --repo "$REPO" --body "$body" >/dev/null; } ||
-         ! gh issue comment "$existing" --repo "$REPO" --body "$body"; then
-        ci_red_failed 'could not update the issue'
-        continue
-      fi
-      printf 'report-scheduled-failure: updated issue #%s label=ci-red\n' "$existing"
-      number="#$existing"
-    else
-      # Cap per run: one bad commit must not flood the tracker.
-      if [ -z "$superseded" ] && [ "$opened" -ge "$CI_RED_CAP" ]; then
-        printf 'report-scheduled-failure: cap %s reached; %s not reported\n' "$CI_RED_CAP" "$job"
-        continue
-      fi
-      if [ "$label_ready" -eq 0 ]; then
-        gh label create ci-red --repo "$REPO" --color D93F0B --force >/dev/null
-        label_ready=1
-      fi
-      # The workflow token cannot trigger a second workflow. The fixer picks
-      # up the labelled issue on its existing scheduled sweep.
-      if ! number="$(gh issue create --repo "$REPO" --title "$title" --body "$body" --label ci-red)"; then
-        ci_red_failed 'could not create the issue'
-        continue
-      fi
-      printf 'report-scheduled-failure: opened %s label=ci-red\n' "$number"
-      if [ -z "$superseded" ]; then
-        opened=$(( opened + 1 ))
-      fi
-    fi
-    # The sweep retires the old fix PR against the closed issue's intact
-    # receipt. A recurrence can retry closing the predecessor after a failure.
-    if [[ "$predecessor" =~ ^[1-9][0-9]*$ && "$predecessor" != "$existing" ]] &&
-       grep -Fxq "$predecessor" <<< "$matching"; then
-      if ! gh issue close "$predecessor" --repo "$REPO" \
-        --comment "CI red tracking continues at $number for the new fixer source."; then
-        ci_red_failed "could not close superseded issue #$predecessor"
-      fi
-    fi
+    printf 'report-scheduled-failure: opened %s label=ci-red\n' "$number"
+    opened=$(( opened + 1 ))
   done <<< "$RESULTS"
   exit "$report_failed"
 fi
