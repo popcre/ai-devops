@@ -62,6 +62,7 @@
         "test-ai-task-gates-part2.sh",
         "test-ai-task-gates-part3.sh",
         "test-ai-task-gates-part4.sh",
+        "test-ai-task-gates-bulk.sh",
         "test-ai-task-gates-linux-install.sh"
       ],
       "bin/ai-jev-*": [
