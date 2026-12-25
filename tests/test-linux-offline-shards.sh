@@ -104,7 +104,13 @@ cat >"$TMP/gh-bin/gh" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
   */jobs\?*) [ -s "$STUB/jobs.json" ] && cat "$STUB/jobs.json" ;;
-  */logs) [ -s "$STUB/log" ] && cat "$STUB/log" ;;
+  */logs)
+    # Newer gh refuses a log with colour codes unless told; older gh rejects the flag.
+    case "${GH_KIND:-new}:$*" in
+      new:*--allow-escape-sequences*) ;;
+      new:* | old:*--allow-escape-sequences*) exit 1 ;;
+    esac
+    [ -s "$STUB/log" ] && cat "$STUB/log" ;;
   *) exit 1 ;;
 esac
 STUB
@@ -121,6 +127,9 @@ printf '{"jobs":[%s,%s]}\n' "$(job 1 success 05)" "$(job 2 cancelled 30)" >"$TMP
 timed="$(explain cancelled)"
 check 'a timeout names its section and the last suite started, and still fails the lane' \
   'grep -q "shard (2) timed out after 30 minutes; last suite started: test-heavy-a.sh" <<<"$timed" && grep -q "exit=1 outcome=timed_out" <<<"$timed" && ! grep -q "shard (2) failed" <<<"$timed"'
+timed_old="$(GH_KIND=old explain cancelled)"
+check 'an older gh still names the last suite started' \
+  'grep -q "last suite started: test-heavy-a.sh" <<<"$timed_old"'
 rm -f "$TMP/log"
 unrecorded="$(explain cancelled)"
 check 'a timeout with no suite record still reads as a timeout' \
