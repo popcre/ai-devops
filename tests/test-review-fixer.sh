@@ -239,6 +239,8 @@ STUB_MERGED=1 STUB_REPORT=$'summary\nREMAINING: none.' run FIXED-REPORT; rc=$?
 check "an explicit nothing-remains line still closes" '[ $rc = 0 ] && merge_closes'
 STUB_MERGED=1 STUB_REPORT=$'This fixes #7 and Resolves: o/r#7, closes https://github.com/o/r/issues/7\n- **REMAINING:** guard.yml is protected' run FIXED-REPORT; rc=$?
 check "a partly repaired finding stays open when its PR merges" '[ $rc = 0 ] && grep -q "pr create" "$tmp/log" && grep -q "Refs #7" "$tmp/log" && ! merge_closes && ! grep -q "issue close" "$tmp/log"'
+STUB_MERGED=1 STUB_REPORT='**REMAINING**: guard.yml is protected' run FIXED-REPORT; rc=$?
+check "a bold REMAINING label counts too" '[ $rc = 0 ] && grep -q "Refs #7" "$tmp/log" && ! merge_closes'
 check "the finding names what remains and is marked handled" 'grep -A4 "issue comment 7.*Fix PR:" "$tmp/log" | grep -q "guard.yml is protected" && grep -q "add-label fixer-done" "$tmp/log"'
 STUB_MERGED=1 STUB_LABEL=fixer-done run FIXED; rc=$?
 check "a partly repaired finding is not run again unchanged" '[ $rc = 0 ] && grep -q "finding already handled" "$tmp/out" && ! grep -Eq "agent called|pr create" "$tmp/log"'

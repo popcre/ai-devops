@@ -126,6 +126,10 @@ assert.deepEqual(writes[0], writable) // writable fields only (#2428)
 checks.push({ context: 'extra' })
 refuseWrite = true
 assert.equal(main([...args, '--apply']), 2) // a refused write is reported, not thrown
+refuseWrite = false
+live.rules.pop()
+assert.equal(main([...args, '--apply']), 2) // a deleted rule is never called restored (#4066)
+assert.equal(writes.length, 1)
 NODE
 
 echo "== the workflow reports failures and successes to the owned alarm (#3985)"

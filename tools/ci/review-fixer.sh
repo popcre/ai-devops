@@ -252,8 +252,8 @@ case "$decision" in
     # without closing it, and drop any closing words the agent wrote itself.
     # fixer-done below keeps it out of later sweeps.
     link="Closes #$issue"; note=""
-    remaining="$(grep -iE '^[[:space:]>*_-]*REMAINING:' "$last" \
-      | grep -viE 'REMAINING:[[:space:]*_]*(none|nothing)[[:space:].*_]*$')"
+    remaining="$(grep -iE '^[[:space:]>*_-]*REMAINING[*_]*:' "$last" \
+      | grep -viE 'REMAINING[*_]*:[[:space:]*_]*(none|nothing)[[:space:].*_]*$')"
     if [ -n "$remaining" ]; then
       link="Refs #$issue (partly fixed; the finding stays open)"
       note="Only part of this finding is fixed. It stays open for an engineer:"$'\n\n'"$remaining"$'\n\n'
