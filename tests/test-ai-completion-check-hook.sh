@@ -476,6 +476,7 @@ I emailed the buyer.
 Before lunch I emailed the buyer.
 Before lunch the rows were submitted.
 Before the new rows are submitted, I emailed the buyer.
+Before the buyer replied I submitted the rows.
 The rows were submitted.
 We have just emailed our newest buyer.
 The new codes have already been uploaded.
@@ -531,6 +532,29 @@ for agent_mode in "" --delivery-only; do
     echo "create|SP001|tabletop" >"$TMP/work/out.csv"; agent_ran "python run.py"; agent_ends "I reviewed ColdLion-import.xlsx."; [ $? = 2 ]'
   check "delivery: a marked reply after changing an existing import is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; printf "create|SP001|tabletop\n" >"$TMP/work/ColdLion-import.xlsx"; agent_ran "python run.py" "$guide"; agent_ends "I reviewed ColdLion-import.xlsx."; [ $? = 2 ]'
 done
+# Codex records what each turn may do. A turn that could not write made no file. $1 is the marker, $2 the
+# sandbox, $3 the approval policy, $4 the tool, $5 its command and $6 the turn the record is about.
+agent_mode=--delivery-only
+sealed_turn() {
+  agent_begin "$1"; echo "a|b" >"$TMP/work/buyer-import.csv"
+  jq -nc '{hook_event_name:"UserPromptSubmit",session_id:"kb2",turn_id:"t1",prompt:"Which rows are right?"}' | agent_event; sleep 0.1
+  { jq -nc --arg s "$2" --arg a "$3" --arg t "${6:-t1}" '{type:"turn_context",payload:{turn_id:$t,approval_policy:$a,sandbox_policy:{type:$s}}}'
+    jq -nc '{type:"response_item",payload:{text:"\"turn_context\""}}'; } >"$TMP/rollout.jsonl"
+  record="$TMP/rollout.jsonl"; ! command -v cygpath >/dev/null || record="$(cygpath -w "$record")"
+  [[ -z "${makes:-}" ]] || echo "create|SP001|tabletop" >"$TMP/work/$makes"
+  jq -nc --arg n "${4:-Bash}" --arg k "${field:-command}" --arg c "${5:-python show.py out.csv}" --arg o "$gone" --arg d "$work" --arg r "$record" \
+    '{hook_event_name:"PostToolUse",session_id:"kb2",turn_id:"t1",transcript_path:$r,cwd:$d,tool_name:$n,tool_input:{($k):$c},tool_response:$o}' | agent_event
+  delivery_turn "The workbook is ready to fix. Row 2 of buyer-import.csv:3 is wrong. The file gone.csv has the same rows." false |
+    jq -c --arg d "$work" --arg r "$record" '.cwd = $d | .turn_id = "t1" | .transcript_path = $r' | agent_event
+}
+check "delivery: a marked turn that could not write reaches the agent whole" 'sealed_turn $token read-only never'
+check "delivery: ... not without the marker" 'sealed_turn "" read-only never; [ $? = 2 ]'
+check "delivery: ... not when it could write" 'sealed_turn $token workspace-write never; [ $? = 2 ]'
+check "delivery: ... not when it could ask to write" 'sealed_turn $token read-only on-request; [ $? = 2 ]'
+check "delivery: ... not on the record of another turn" 'sealed_turn $token read-only never Bash "" t2; [ $? = 2 ]'
+check "delivery: ... not when a connector, which the sandbox does not bind, named a file" 'sealed_turn $token read-only never mcp__files__save; [ $? = 2 ]'
+check "delivery: ... not when a connector saved a file under another field name" 'field=path sealed_turn $token read-only never mcp__files__save /else/buyer-import.csv; [ $? = 2 ]'
+check "delivery: ... not when an import was made all the same" 'makes=out.csv sealed_turn $token read-only never Bash "python run.py"; [ $? = 2 ]'
 agent_mode=""
 check "delivery: a marked call whose files could not be searched is held" 'agent_begin $token; agent_ran "python run.py"; kept="$REAL_KB"; REAL_KB=/nonexistent; agent_ends "$bad_reply"; got=$?; REAL_KB="$kept"; [ $got = 2 ]'
 check "delivery: the marker does not reach the check before a tool" 'jq -nc "{tool_name:\"Write\",tool_input:{file_path:\"/x/Dropbox/out.csv\",content:\"create|SP001|tabletop\"}}" | AI_DEVOPS_ANSWER_FOR_AGENT=$token PATH="$TMP/realkb2:$PATH" HOME="$TMP/nohome" bash "$HOOK" --before-tool >/dev/null 2>&1; [ $? = 2 ]'

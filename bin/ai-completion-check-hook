@@ -136,6 +136,18 @@ for_agent="${AI_DEVOPS_ANSWER_FOR_AGENT:-}"
 for_agent_file="$state_dir/for-agent/$for_agent"
 answers_agent() { [[ -n "$for_agent" && "$(cat "$for_agent_file" 2>/dev/null)" == "$safe_session" ]]; }
 turn_log="$state_dir/turns/$safe_session"
+# Codex records the rights of every turn. One that could write nowhere and could not ask to made no
+# file, whatever its commands and their output mention. Only the client's own record counts.
+could_not_write() {
+  local record turn
+  record="$(printf '%s' "$payload" | jq -r '.transcript_path // empty' 2>/dev/null | tr -d '\r')"
+  turn="$(printf '%s' "$payload" | jq -r '.turn_id // empty' 2>/dev/null | tr -d '\r')"
+  [[ -n "$turn" && -f "$record" ]] || return 1
+  grep -F '"turn_context"' "$record" 2>/dev/null | jq -se --arg turn "$turn" '
+    [.[] | select(.type == "turn_context" and .payload.turn_id == $turn) | .payload] |
+    length > 0 and all(.[]; .approval_policy == "never" and .sandbox_policy.type == "read-only")
+  ' >/dev/null 2>&1
+}
 
 # The client drops an answer after 15 seconds, so no check may take that long.
 limit() { [[ ! -x /usr/bin/timeout ]] || printf '/usr/bin/timeout %s' "$1"; }
@@ -600,6 +612,11 @@ case "$event" in
     ' 2>/dev/null | tr -d '\r' || true)"
     [[ "$event" == PostToolUseFailure && "$signal" == worded ]] && signal=named
     case "$signal" in worded|named|plain) mkdir -p "$action_dir" && : >"$delivery_marker.ran" ;; esac
+    # Codex's sandbox binds its own tools. A connector can write whatever its input is called.
+    case "$(printf '%s' "$payload" | jq -r '.tool_name // empty' 2>/dev/null | tr -d '\r')" in
+      Bash|apply_patch|update_plan|view_image) ;;
+      *) mkdir -p "$action_dir" && : >"$delivery_marker.other" ;;
+    esac
     if [[ "$signal" == worded || "$signal" == named ]]; then
       # Held until answered, so a check that is cut off still holds the turn.
       [[ "$signal" == worded ]] && : >"$delivery_marker.check.$$"
@@ -695,7 +712,14 @@ if [[ "$message" == "$hold" ]] &&
   unhold
   exit 0
 fi
-reply_acts=0; searched=1
+reply_acts=0; searched=1; sealed=0
+if answers_agent && ! marked held && [[ ! -f "$delivery_marker.other" ]] &&
+   ! grep -Eq '^[0-9a-f]{64}' "$delivery_marker.seen" 2>/dev/null && could_not_write; then
+  # What stayed unknown was only mentioned. A file that was found, or is found below, still counts.
+  sealed=1
+  ! marked file || rm -f "$delivery_marker"
+  rm -f "$delivery_marker".check.* "$delivery_marker".{hint,doubt,seen}
+fi
 if compgen -G "$delivery_marker.check.*" >/dev/null; then
   mark_file
   printf 'unknown\n' >>"$delivery_marker.seen"
@@ -724,6 +748,8 @@ if marked file ||
      (.last_assistant_message // "") |
      test("\\b(ColdLion|MG[0-9]*|buyer|unattended)[ _-]*(requests?|changes?|assignments?|import|upload|export)[^\\n]{0,120}\\.(xls[xmb]?|csv|tsv|json)\\b"; "i")
    ' >/dev/null 2>&1; then file_required=1; fi
+# After the search above, a turn that could not write is not held for a name.
+if (( sealed )) && ! marked file; then file_required=0; fi
 if printf '%s' "$payload" | jq -e '
      (.last_assistant_message // "") |
      (test("(^|[|\\s:;\"\u0027`(\\[{])(create|assign|delete|update|insert|remove)\\s*\\|"; "i") or
