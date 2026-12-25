@@ -968,3 +968,21 @@ Every Questions for Albert entry opens with an explicit question ending in '?' n
 Evidence: docs/owner-rulings.md
 
 <!-- kb-decision {"id":"ai-devops.questions-for-albert-writing-rules-questions-for-albert-everything-needed-to-decide-nothing-else","kind":"rule","scope":"questions-for-albert-writing-rules","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/owner-rulings.md#2026-12-25--questions-for-albert-everything-needed-to-decide-nothing-else","terms":["Questions for Albert","ADHD","explicit question","AI check timestamps"],"bindings":[],"includes":["Every Questions for Albert entry opens with an explicit question ending in '?' naming the exact decision, followed by short scannable bullets with everything needed to decide and nothing else — never AI check dates, times, or timezones, log IDs, total database counts, AI reviewer notes, internal workflow names, unrelated issues, or repeated fields."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+## 2026-12-25 — Questions for Albert: self-contained for a cold reader
+
+Verbatim (Albert Hazan, 2026-12-25): "this is still not good. i got: \"Will you approve Request 1 (with an S1-taken note) and reject Request 3 on DesignFlow?\" Huh? what does this mean? what is it referring to? \"Your earlier approval of duplicate Request 2\" - what's that? This is all too vague to be useful to me"
+
+Current rule: every entry on Questions for Albert must pass the Cold Reader
+Test — write as if Albert opens it tomorrow with zero memory of the chat,
+spreadsheet, or earlier request. Ask one concrete decision per question.
+Spell out who asked, what product, item, or system it is about, where it
+lives, and what happened before in plain English on first mention. Never use
+bare request numbers, row ranges, code shorthand, or mystery back-references
+without explaining plainly what they refer to and why they matter.
+
+Every Questions for Albert entry must pass the Cold Reader Test (zero assumed chat memory) with one concrete decision per question: spell out who asked, what product/item/system it is about, where it lives, and what happened before in plain English on first mention — never bare request numbers, row ranges, code shorthand, or mystery back-references.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.questions-for-albert-cold-reader-questions-for-albert-self-contained-for-a-cold-reader","kind":"rule","scope":"questions-for-albert-cold-reader","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/owner-rulings.md#2026-12-25--questions-for-albert-self-contained-for-a-cold-reader","terms":["Questions for Albert","Cold Reader Test","one decision per question","self-contained"],"bindings":[],"includes":["Every Questions for Albert entry must pass the Cold Reader Test (zero assumed chat memory) with one concrete decision per question: spell out who asked, what product/item/system it is about, where it lives, and what happened before in plain English on first mention — never bare request numbers, row ranges, code shorthand, or mystery back-references."],"excludes":[],"exception_to":[],"supersedes":[]} -->
