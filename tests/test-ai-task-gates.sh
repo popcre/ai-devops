@@ -1704,6 +1704,26 @@ else
 fi
 
 for new_repo in designflow-tracking designflow-frontend designflow-item-master; do
+  # Owner ruling 2026-11-03 ("get rid of that rule"), leftover removed on
+  # Albert's 2026-12-25 "yes, remove the leftover check": an application whose
+  # upstream declaration lists cloud-build-release-review still deploys by the
+  # ordinary route from any machine. Real structural changes stay refused.
+  ANY_HOST="$TMP/$new_repo-any-host"
+  newrepo "$ANY_HOST" "popcre/$new_repo"
+  mkdir -p "$ANY_HOST/.ai-devops" "$ANY_HOST/supabase"
+  printf '%s\n' '{"schema_version":1,"gates":{"deployment":{"required":["cloud-build-release-review"]}}}' \
+    > "$ANY_HOST/.ai-devops/task-gates.json"
+  git -C "$ANY_HOST" add .ai-devops && git -C "$ANY_HOST" commit -qm 'upstream release declaration'
+  ANY_HOST_BASE="$(git -C "$ANY_HOST" rev-parse HEAD)"
+  printf '%s\n' '// ordinary app release fixture' > "$ANY_HOST/app.js"
+  git -C "$ANY_HOST" add app.js && git -C "$ANY_HOST" commit -qm 'ordinary source release'
+  ( cd "$ANY_HOST" && "$GATES" start --class deployment --base "$ANY_HOST_BASE" >/dev/null 2>&1 )
+  check "$new_repo ordinary release deploys from any machine (owner ruling 2026-11-03)" \
+    "rc 0 '$ANY_HOST' check --before deploy --technical-only 'Release fixture tests routing only' --acknowledge 'owner authorization fixture'"
+  printf '%s\n' '-- owned structural delta' > "$ANY_HOST/supabase/owned.sql"
+  git -C "$ANY_HOST" add supabase && git -C "$ANY_HOST" commit -qm 'structural change'
+  check "$new_repo structural change is still refused on the ordinary route" \
+    "rc 3 '$ANY_HOST' check --before deploy --technical-only 'Release fixture tests routing only' --acknowledge 'owner authorization fixture'"
   NEW_APP="$TMP/$new_repo-release"
   newrepo "$NEW_APP" "popcre/$new_repo"
   NEW_BASE="$(git -C "$NEW_APP" rev-parse HEAD)"
@@ -1742,16 +1762,12 @@ for new_repo in designflow-tracking designflow-frontend designflow-item-master; 
   check "$new_repo Git directory injection is refused before discovery" \
     "(cd '$NEW_APP' && GIT_DIR='/not/a/repository' '$GATES' check --before deploy --application-release-target .ai-devops/application-release-target.json 2>&1) | grep -q 'pre-discovery confinement refused'"
   # The opt-in declaration is already upstream in this future-release case.
-  # Only ordinary app/pipeline files change, so no reviewer-safety delta can
-  # accidentally supply the generic-deploy refusal on behalf of this guard.
+  # Only ordinary app/pipeline files change.
   NEW_FUTURE_BASE="$(git -C "$NEW_APP" rev-parse HEAD)"
   printf '%s\n' '// next ordinary app release fixture' > "$NEW_APP/app.js"
   printf '%s\n' 'steps: []' > "$NEW_APP/cloudbuild.yaml"
   git -C "$NEW_APP" add app.js cloudbuild.yaml && git -C "$NEW_APP" commit -qm 'future ordinary source release'
   ( cd "$NEW_APP" && "$GATES" start --class deployment --base "$NEW_FUTURE_BASE" >/dev/null 2>&1 )
-  NEW_APPROVAL="$(appr "$NEW_APP" deploy "$(git -C "$NEW_APP" rev-parse HEAD)")"
-  check "$new_repo upstream closed-gate opt-in refuses future generic deploy even with exact approval" \
-    "rc 3 '$NEW_APP' check --before deploy --reviewer-approval '$NEW_APPROVAL' && out '$NEW_APP' check --before deploy --reviewer-approval '$NEW_APPROVAL' | grep -q 'requires explicit --application-release-target'"
   check "$new_repo closed-gate opt-in leaves review action unchanged" \
     "rc 0 '$NEW_APP' check --before review"
   # A forged backend manifest cannot switch source identity to the old route.
