@@ -110,12 +110,9 @@ note manifest "$m"
 # ai-gh gets a private state folder: the check must not wait in the shared
 # GitHub line, and a version query makes no GitHub call.
 health() {
-  local root state rc
+  local root
   root="$(timeout 60 ai-devops root)" && [ "$root" -ef "$R" ] || { echo "ai-devops root"; return 1; }
-  state="$(mktemp -d)" || { echo "temporary folder"; return 1; }
-  AI_GH_STATE_DIR="$state" AI_GH_QUOTA_PROBE_SECONDS=off timeout 60 ai-gh --version >&2; rc=$?
-  rm -rf -- "$state"
-  [ "$rc" = 0 ] || { echo "ai-gh"; return 1; }
+  AI_GH_STATE_DIR="$S/gh-check" AI_GH_QUOTA_PROBE_SECONDS=off timeout 60 ai-gh --version >&2 || { echo "ai-gh"; return 1; }
   timeout 60 ai-codex --help >&2 || { echo "ai-codex --help"; return 1; }
 }
 if unhealthy="$(health)"; then note health ok; else note health fail; fi
