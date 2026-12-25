@@ -1201,7 +1201,7 @@ class OwnerRulings(unittest.TestCase):
         self.assertEqual(self.held({"a.py": "# Q66\n"}, {"a.py": "# Q66\ny = 1\n"}), {})
 
     def test_rulings_come_from_the_default_branch_with_each_linked_rule_once(self):
-        self.tree({m.RULINGS: self.TEXT})
+        self.tree({m.RULINGS: self.TEXT, "kept.md": self.TEXT})
         self.git("commit", "-qm", "rulings")
         self.git("update-ref", "refs/remotes/origin/HEAD", "HEAD")
         Path(self.work, m.RULINGS).write_text("rewritten by an agent", encoding="utf-8")
@@ -1209,7 +1209,7 @@ class OwnerRulings(unittest.TestCase):
             m.save_rulings(str(self.work), str(self.out))
         self.assertEqual([call.args[-1] for call in gh.call_args_list],
                          ["repos/popcre/shared-db/contents/docs/business-rules/ops.md?ref=main"])
-        self.assertEqual((self.out / "owner-rulings.md").read_text(encoding="utf-8"), self.TEXT)
+        self.assertEqual((self.out / "owner-rulings.md").read_bytes(), Path(self.work, "kept.md").read_bytes())
         self.assertEqual((self.out / "rule-ops.md").read_text(encoding="utf-8"), "the rule")
         missing = subprocess.CalledProcessError(1, "gh", "", "gh: Not Found (HTTP 404)")
         with patch.object(m, "gh", side_effect=missing):

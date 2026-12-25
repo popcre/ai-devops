@@ -108,7 +108,7 @@ def save_rulings(work, out):
     if not git_text(work, "ls-tree", "--name-only", ref, "--", RULINGS):
         return
     text = git_text(work, "show", f"{ref}:{RULINGS}")
-    Path(out, "owner-rulings.md").write_text(text, encoding="utf-8")
+    Path(out, "owner-rulings.md").write_bytes(text.encode("utf-8"))
     for repo, path in sorted(set(RULE_LINK.findall(text))):
         try:
             rule = gh("api", "-H", "Accept: application/vnd.github.raw", f"repos/{repo}/contents/{path}?ref=main")
