@@ -950,3 +950,21 @@ The edge-dev4 Linux review runners may hold the existing read-only company datab
 Evidence: docs/owner-rulings.md#2026-12-25--deepseek-on-review-runners
 
 <!-- kb-decision {"id":"ai-devops.deepseek-review-runners-deepseek-on-review-runners","kind":"rule","scope":"deepseek-review-runners","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/owner-rulings.md#2026-12-25--deepseek-on-review-runners","terms":["DeepSeek runner","ai_readonly_reader","review runner database login"],"bindings":[],"includes":["The edge-dev4 Linux review runners may hold the existing read-only company database login (ai_readonly_reader), so DeepSeek can look up its cheapest provider there. Albert chose this over a new login limited to the provider list. It adds no write access and covers no other login."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+## 2026-12-25 — Questions for Albert: everything needed to decide, nothing else
+
+Verbatim (Albert Hazan, 2026-12-25): "the questions in the Questions for Albert panel are not written well. they sometimes have information in them that i don't need to make my decicions (the date, time, and timezone for when the ai agent read a document?). And it doesn't make very explicit what exactly the question is. I have ADHD: give me EVERYTHING i need and NOTHING i don't."
+
+Current rule: every entry on Questions for Albert opens with an explicit
+plain-English question ending in `?` that states the exact decision (who acts,
+what changes, where). Background uses short, scannable bullets with everything
+Albert needs to decide and nothing else — no dates, times, or timezones of when
+an AI checked a document or database, no log IDs, no total database counts, no
+AI reviewer notes, no internal workflow names, no unrelated holds/issues, and
+no repetition across fields.
+
+Every Questions for Albert entry opens with an explicit question ending in '?' naming the exact decision, followed by short scannable bullets with everything needed to decide and nothing else — never AI check dates, times, or timezones, log IDs, total database counts, AI reviewer notes, internal workflow names, unrelated issues, or repeated fields.
+
+Evidence: docs/owner-rulings.md
+
+<!-- kb-decision {"id":"ai-devops.questions-for-albert-writing-rules-questions-for-albert-everything-needed-to-decide-nothing-else","kind":"rule","scope":"questions-for-albert-writing-rules","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/owner-rulings.md#2026-12-25--questions-for-albert-everything-needed-to-decide-nothing-else","terms":["Questions for Albert","ADHD","explicit question","AI check timestamps"],"bindings":[],"includes":["Every Questions for Albert entry opens with an explicit question ending in '?' naming the exact decision, followed by short scannable bullets with everything needed to decide and nothing else — never AI check dates, times, or timezones, log IDs, total database counts, AI reviewer notes, internal workflow names, unrelated issues, or repeated fields."],"excludes":[],"exception_to":[],"supersedes":[]} -->

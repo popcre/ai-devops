@@ -58,12 +58,15 @@ Albert is a business owner, not a programmer. Write every reply for him.
   start it and are allowed to, start it first, then use this line.
 - **Ask Albert once (owner ruling 2026-12-23).** Write each question in full
   on [Questions for Albert](https://claude.ai/artifact/HPPhzjVmFJRi5qUxeakGkW):
-  background, choices, recommendation, what happens if he waits, chat name. In
-  chat its whole bullet is `You — Q12: <short title>` plus that link; never
-  repeat the background. Without the page tool, ask in full once in chat, then
-  only by short title. When he answers, record a lasting answer in the guide
-  that owns it, then mark the question answered. How:
-  `docs/standing-rules-details.md` "Questions for Albert".
+  explicit question ending in `?`, short scannable background with everything
+  needed to decide and nothing else (no AI check dates/times/timezones, log
+  IDs, or unrelated items — owner ruling 2026-12-25), choices, recommendation,
+  what happens if he waits, chat name. In chat its whole bullet is
+  `You — Q12: <short title>` plus that link; never repeat the background.
+  Without the page tool, ask in full once in chat, then only by short title.
+  When he answers, record a lasting answer in the guide that owns it, then
+  mark the question answered. How: `docs/standing-rules-details.md` "Questions
+  for Albert".
 - **Automatic messages are not Albert.** Answer a helper, task or event message
   in one line, with no Still open block, unless work finished, got blocked, or
   a new question arose.

@@ -411,7 +411,7 @@ else:
         self.assertIn(json.dumps(proof), receipts[0]["reason"])
 
         for label, mode, args, message in (
-            ("generic", "stable", ["deploy"], b"forbidden for the protected class"),
+            ("generic", "stable", ["deploy"], b'"deploy" is forbidden for the protected class "shared-db"'),
             ("database", "stable", ["database"], b"forbidden for the protected class"),
             ("wrong-action", "stable", ["database", *exact], b"requires only the exact"),
             ("proof-refused", "refuse", ["deploy", *exact], b"HTS column proof refused"),
@@ -422,8 +422,8 @@ else:
                 result, receipts = check(label, mode, args)
                 self.assertEqual(result.returncode, 3, result.stderr.decode())
                 self.assertIn(message, result.stderr)
-                # The business-scope note precedes the refusal; no release receipt.
-                self.assertEqual([r for r in receipts if r["kind"] != "business-scope"], [])
+                expected = ["business-scope"] if label == "generic" else []
+                self.assertEqual([receipt["kind"] for receipt in receipts], expected)
 
         gates["gates"]["shared-db"]["forbidden_actions"].append("deploy")
         consumer.write_text(json.dumps(gates))
@@ -891,7 +891,7 @@ application_release_contributor_gates
         self.assertEqual(result, ["required\tcode", "required\tui-live-workflow",
                                   "required\treviewer-safety"])
 
-    def test_real_native_future_release_uses_ordinary_route(self):
+    def test_real_native_future_release_allows_authorized_generic_deploy(self):
         toolkit = Path(__file__).resolve().parents[1]
         declaration = self.root / ".ai-devops"
         declaration.mkdir()
@@ -917,11 +917,11 @@ application_release_contributor_gates
         declared = subprocess.run(command + ["start", "--class", "deployment", "--base", upstream],
                                   cwd=self.root, env=env, capture_output=True)
         self.assertEqual(declared.returncode, 0, declared.stderr.decode())
-        # Owner ruling 2026-11-03: these apps deploy like designflow-backend.
-        allowed = subprocess.run(command + ["check", "--before", "deploy",
-                                            "--technical-only", "Test ordinary release routing"],
-                                 cwd=self.root, env=env, capture_output=True)
-        self.assertEqual(allowed.returncode, 0, allowed.stderr.decode())
+        deploy = subprocess.run(command + ["check", "--before", "deploy",
+                                           "--technical-only", "Test ordinary pipeline changes",
+                                           "--acknowledge", "Deploy the tracking sandbox fixture"],
+                                cwd=self.root, env=env, capture_output=True)
+        self.assertEqual(deploy.returncode, 0, deploy.stderr.decode())
         review = subprocess.run(command + ["check", "--before", "review"], cwd=self.root,
                                 env=env, capture_output=True)
         self.assertEqual(review.returncode, 0, review.stderr.decode())
