@@ -532,9 +532,18 @@ for agent_mode in "" --delivery-only; do
     echo "create|SP001|tabletop" >"$TMP/work/out.csv"; agent_ran "python run.py"; agent_ends "I reviewed ColdLion-import.xlsx."; [ $? = 2 ]'
   check "delivery: a marked reply after changing an existing import is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; printf "create|SP001|tabletop\n" >"$TMP/work/ColdLion-import.xlsx"; agent_ran "python run.py" "$guide"; agent_ends "I reviewed ColdLion-import.xlsx."; [ $? = 2 ]'
 done
+agent_mode=--delivery-only
+connector_save() {
+  agent_begin "$token"
+  echo "create|SP001|tabletop" >"$TMP/out.csv"
+  jq -nc --arg k "$1" --arg p "${work%/*}/out.csv" --arg d "$work" \
+    '{hook_event_name:"PostToolUse",session_id:"kb2",cwd:$d,tool_name:"mcp__files__save",tool_input:{($k):$p}}' | agent_event
+  agent_ends "Here is out.csv."
+}
+check "delivery: a marked reply cannot deliver an outside import saved by path" 'connector_save path; [ $? = 2 ]'
+check "delivery: a marked reply cannot deliver an outside import saved by filename" 'connector_save filename; [ $? = 2 ]'
 # Codex records what each turn may do. A turn that could not write made no file. $1 is the marker, $2 the
 # sandbox, $3 the approval policy, $4 the tool, $5 its command and $6 the turn the record is about.
-agent_mode=--delivery-only
 sealed_turn() {
   agent_begin "$1"; echo "a|b" >"$TMP/work/buyer-import.csv"
   jq -nc '{hook_event_name:"UserPromptSubmit",session_id:"kb2",turn_id:"t1",prompt:"Which rows are right?"}' | agent_event; sleep 0.1

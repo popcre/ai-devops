@@ -272,7 +272,8 @@ def look(event: dict, start: float, worded: bool, found: set[str]) -> int:
             elif worded or importing(path, start):
                 found.add(path)
         return result
-    command = "\n".join(value for value in (given.get("command"), given.get("cmd"), target) if isinstance(value, str))
+    command = "\n".join(value for value in (given.get("command"), given.get("cmd"), target,
+                                            given.get("path"), given.get("filename")) if isinstance(value, str))
     answer = answer.values() if isinstance(answer, dict) else [answer]
     output = "\n".join(value for value in answer if isinstance(value, str))
     turn, folders, unknown, doubt = Turn(start, BUDGET), [cwd], False, False

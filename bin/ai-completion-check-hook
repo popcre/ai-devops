@@ -601,9 +601,9 @@ case "$event" in
           length > 0 and all(.[]; test("^((cat|head|tail|wc|grep|rg|cut|tr|nl|ls|awk)(\\s|$)|git (show|log|diff|status|grep)(\\s|$)|git fetch( -q| --quiet| --prune| origin| main)*$|[a-z]\\w*=[\\w./:-]*$|for \\w+ in\\s|(done|true)$)"))));
       if ((.tool_input | objects | (.command // .cmd) | strings | reads) // false) or
          ((.tool_name // "") | test("^(Read|Grep|Glob|Skill|list_files|read_file)$";"i")) then "reads" else
-      ([.tool_input | objects | .file_path, .notebook_path, .command, .cmd, .input, .patch] | map(strings) | join("\n") |
+      ([.tool_input | objects | .file_path, .notebook_path, .path, .filename, .command, .cmd, .input, .patch] | map(strings) | join("\n") |
        if test("\\.(xls[xmb]?|csv|tsv|json)\\b"; "i") then "named" elif . == "" then "reads" else "plain" end) as $plain |
-      [(.tool_input | objects | .file_path, .command, .cmd, .content, .input, .patch),
+      [(.tool_input | objects | .file_path, .path, .filename, .command, .cmd, .content, .input, .patch),
        (.tool_response | objects | .stdout, .filePath), (.tool_response | strings)] |
       map(strings) | join("\n") |
       if test("^\\s*(cat|head|tail|less|Get-Content)\\s+[^;|>&\\n]+$"; "i") then "reads"
