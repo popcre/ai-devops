@@ -12,6 +12,9 @@ list="$root/config/review-fixer-protected-paths.txt"
 mkdir -p "$tmp/source/tools/ci" "$tmp/source/config"
 seq 1 40 > "$tmp/source/tools/ci/review-fixer.sh"
 cp "$list" "$tmp/source/config/"
+mkdir -p "$tmp/source/docs"
+printf 'Q66 (#1): "only if the text says so".\n[OPS-14](https://github.com/popcre/shared-db/blob/main/docs/business-rules/systems.md#ops-14)\n' > "$tmp/source/docs/owner-rulings.md"
+printf '"""Reads files as ruling Q66 says."""\n' > "$tmp/source/ruled.py"
 git -C "$tmp/source" add -A
 git -C "$tmp/source" -c user.name=t -c user.email=t@t commit -q -m init
 export STUB_HEAD="$(git -C "$tmp/source" rev-parse HEAD)" STUB_SOURCE="$tmp/source"
@@ -32,6 +35,8 @@ case "$1 $2" in
   "api repos/o/r/compare/"*) printf '{"status":"ahead","base_commit":{"sha":"%s"},"merge_base_commit":{"sha":"%s"}}\n' "$STUB_HEAD" "$STUB_HEAD" ;;
   "api repos/o/r/git/ref/heads/main") printf '{"object":{"sha":"%s"}}\n' "$STUB_HEAD" ;;
   "api --paginate") echo '[[]]' ;;
+  "api -H") [ "${STUB_NO_RULES:-0}" != 1 ] || exit 1; echo "business rule OPS-14" ;;
+  "pr view") echo "source PR text: left out on purpose" ;;
   "api graphql") echo '{"data":{"repository":{"issue":{"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   "pr merge") [ "${STUB_NO_AUTOMERGE:-0}" != 1 ] || exit 1 ;;
   "issue view") printf 'PR: https://github.com/o/r/pull/2\nHead SHA: `%s`\n%s\n' "$STUB_HEAD" "${STUB_ASK:-}" ;;
@@ -47,6 +52,7 @@ out=""; dir=""
 while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; -C) dir="$2"; shift ;; esac; shift; done
 echo "agent called" >> "$STUB_LOG"
 cat > "$STUB_LOG.prompt"
+cat "$dir/../rulings/"* > "$STUB_LOG.rulings" 2>/dev/null
 case "$STUB_DECISION" in
   FIXED-TRAILING) echo x > "$dir/safe.py"; printf 'summary\nTESTS: bash tests/x.sh PASSED  \nDECISION: FIXED\n' > "$out"; exit 0 ;;
   FIXED-REPORT) echo x > "$dir/safe.py"; printf '%s\nTESTS: bash tests/x.sh PASSED\nDECISION: FIXED\n' "$STUB_REPORT" > "$out"; exit 0 ;;
@@ -72,6 +78,9 @@ case "$STUB_DECISION" in
     git -C "$dir" add -A; git -C "$dir" commit -qm agent; d=FIXED ;;
   INVALID-DIRTY) echo changed > "$dir/hidden.py"; d=INVALID ;;
   FIXED-CLEAN) d=FIXED ;;
+  RULING-DIRTY)
+    echo x > "$dir/safe.py"
+    printf 'summary\nRULING: Q66, 2026-12-24, docs/owner-rulings.md - asks to read every file\nDECISION: RULING\n' > "$out"; exit 0 ;;
   BAD-EXIT) printf 'summary\nDECISION: INVALID\n' > "$out"; exit 9 ;;
   *) d="$STUB_DECISION" ;;
 esac
@@ -100,6 +109,11 @@ refused() {
   [ "$2" = 0 ] && grep -q "touched protected files" "$1/out" && grep -q "refused by design" "$1/log" &&
     grep -q "add-label fixer-done" "$1/log" &&
     ! grep -Eq "add-label fixer-(failed|deferred)|issue close|pr create" "$1/log"
+}
+# held DIR: the fix PR is open, names the ruling and was never queued to merge.
+held() {
+  grep -q "pr create" "$1/log" && grep -q "does not merge by itself" "$1/log" && grep -q "cites Q66" "$1/log" &&
+    grep -q '"ruling_hold": true' "$1/log" && grep -q "add-label fixer-done" "$1/log" && ! grep -q "pr merge" "$1/log"
 }
 check() { if eval "$2"; then echo "  ok   $1"; else echo "  FAIL $1"; cat "$tmp/out" "$tmp/log"; fail=1; fi; }
 
@@ -242,6 +256,16 @@ check "a partly repaired finding stays open when its PR merges" '[ $rc = 0 ] && 
 STUB_MERGED=1 STUB_REPORT='**REMAINING**: guard.yml is protected' run FIXED-REPORT; rc=$?
 check "a bold REMAINING label counts too" '[ $rc = 0 ] && grep -q "Refs #7" "$tmp/log" && ! merge_closes'
 check "the finding names what remains and is marked handled" 'grep -A4 "issue comment 7.*Fix PR:" "$tmp/log" | grep -q "guard.yml is protected" && grep -q "add-label fixer-done" "$tmp/log"'
+# Owner rulings (#4052).
+STUB_MERGED=1 run RULING-DIRTY; rc=$?
+check "a finding a ruling already answers changes nothing, names the ruling and stays open" '[ $rc = 0 ] && grep -q "RULING: Q66, 2026-12-24" "$tmp/log" && grep -q "Left open for a session" "$tmp/log" && grep -q "add-label fixer-done" "$tmp/log" && ! grep -Eq "pr create|pr merge|issue close|add-label fixer-(failed|deferred|invalid)" "$tmp/log"'
+check "the agent gets the rulings, the linked business rule and the source PR" 'grep -q "only if the text says so" "$tmp/log.rulings" && grep -q "business rule OPS-14" "$tmp/log.rulings" && grep -q "left out on purpose" "$tmp/log.rulings" && grep -q "Owner rulings come first" "$tmp/log.prompt"'
+STUB_MERGED=1 run EDIT:ruled.py; rc=$?
+check "a fix to code that cites a ruling opens its PR but never merges by itself" '[ $rc = 0 ] && held "$tmp"'
+STUB_MERGED=1 run FIXED; rc=$?
+check "a fix to other code still merges by itself" '[ $rc = 0 ] && grep -q "pr merge 9 --repo o/r --auto" "$tmp/log" && ! grep -q "ruling_hold" "$tmp/log"'
+STUB_MERGED=1 STUB_NO_RULES=1 run FIXED; rc=$?
+check "unreadable rulings stop the attempt and leave the finding for the next sweep" '[ $rc = 1 ] && grep -q "left for the next sweep" "$tmp/out" && ! grep -Eq "agent called|pr create|add-label" "$tmp/log"'
 STUB_MERGED=1 STUB_LABEL=fixer-done run FIXED; rc=$?
 check "a partly repaired finding is not run again unchanged" '[ $rc = 0 ] && grep -q "finding already handled" "$tmp/out" && ! grep -Eq "agent called|pr create" "$tmp/log"'
 STUB_MERGED=1 STUB_NO_AUTOMERGE=1 run FIXED; rc=$?
