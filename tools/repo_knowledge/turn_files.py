@@ -323,6 +323,7 @@ def quiet(event: dict, start: float) -> int:
     try:
         for path in Turn(start, QUIET_BUDGET).tree(event.get("cwd") or os.getcwd()):
             if importing(path, start):
+                note(mark(path))
                 return FOUND
     except (Late, OSError, ValueError):
         return UNKNOWN
