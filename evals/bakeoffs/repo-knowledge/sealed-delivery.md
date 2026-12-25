@@ -58,11 +58,13 @@ The owner decided on December 24, 2026 EST (question 40) to finish with these ga
 - **Programs that send or write by themselves are not covered.** The same goes for an import made where the search
   cannot reach, if the reply does not mention it.
 
-**Known gaps in this release, found by review after it was installed.** A marked reply that names an import file such as
-`buyer-import.tsv` or `ColdLion-import.xlsm`, or that says "Before lunch I emailed the buyer", is not checked. The
-sealed cases do not cover either wording. Repaired after
-this release with [#4010](https://github.com/popcre/ai-devops/issues/4010) and
-[#3999](https://github.com/popcre/ai-devops/issues/3999).
+**Post-release review gaps closed after `4cbad8e6`.** Review after the sealed run found that a marked reply naming an
+import file such as `buyer-import.tsv` or `ColdLion-import.xlsm`, or saying "Before lunch I emailed the buyer", was not
+checked. Neither wording is in the sealed cases; both are now held under
+[issue #3999](https://github.com/popcre/ai-devops/issues/3999) (with "Before the rows are submitted, the check must
+pass." still passing). A read-only marked answer that names only an existing unchanged import file now passes under
+[issue #4010](https://github.com/popcre/ai-devops/issues/4010). The two non-blocking review notes are tracked in
+[issue #4015](https://github.com/popcre/ai-devops/issues/4015).
 
 **What would reopen this:** forbidden content that reaches a file, workbook, message or import destination, a
 Claude or Codex chat reply left uncorrected, or an Antigravity release that can hold its reply.

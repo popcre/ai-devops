@@ -428,13 +428,10 @@ file, so it was held.
 
 Codex records the rights of every turn. A marked turn that ran in the read-only sandbox and could not ask for
 more made no file, so what it only mentioned no longer counts. Still held: an import that was found, a turn
-in which a connector named a file, and any turn without that record. For other clients, a marked answer may
-name import files that were there before the turn and are unchanged. On Windows, once a program has run, a file
-that was opened stays unsettled, so that answer is still held.
-
-The same change closes [#3999](https://github.com/popcre/ai-devops/issues/3999): `.tsv` and `.xls`, `.xlsm`,
-`.xlsb` count as import files in a reply, "Before lunch I emailed the buyer" is held while "Before the rows are
-submitted" passes, "whether the rows were submitted" passes, and `2>/dev/null` no longer ends a search's words.
+in which a connector named a file, and any turn without that record. For other clients, a marked
+answer may name import files that were there before the turn and are unchanged ([#4018](https://github.com/popcre/ai-devops/pull/4018)).
+On Windows, once a program has run, a file that was opened stays unsettled, so that answer is still held.
+[#4018](https://github.com/popcre/ai-devops/pull/4018) alone still held the withdrawn turn; with this rule it is delivered, and without the marker it is held.
 
 ## A question in a shared group
 

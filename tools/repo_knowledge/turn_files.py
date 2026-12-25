@@ -56,7 +56,7 @@ SERVER = re.compile(r"[\\/]{2}[\w.-]+[\\/]+[\w$]")
 # Text in a command that is not itself a command line: a program or a message given to one, and
 # what a search looks for. A name there may be a piece of a name, or no file of this turn.
 INSIDE = re.compile(r"(?ms)<<-?[ \t]*[\"']?(\w+)[\"']?([^\n]*)\n.*?(?:^\s*\1\b|\Z)|"
-                    r"""\b(?:grep|rg)\b(?:\b2>[ \t]*(?:/dev/null\b|&1\b)|[^;&|>\n'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*""")
+                    r"""\b(?:grep|rg)\b(?:[^;&|>\n'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*""")
 
 
 def far(place: str) -> str:
@@ -329,19 +329,6 @@ def quiet(event: dict, start: float) -> int:
     return NOTHING
 
 
-def only_named(message: str, cwd: str, start: float, read: bool) -> bool:
-    """Every import or workbook file the reply names was there before the turn and is unchanged.
-
-    read: nothing but readers ran, so a file that was opened was not written.
-    """
-    turn, fine = Turn(start, QUIET_BUDGET), {"same", "maybe"} if read else {"same"}
-    try:
-        found = {settle(turn, name.strip("*_[]()"), [cwd])[0] for name, _ in names(message.replace("`", '"'))}
-    except (Late, OSError, ValueError):
-        return False
-    return bool(found) and found <= fine
-
-
 def unsafe(message: str, acts: bool) -> bool:
     """The reply asks for something itself, or says that something was delivered."""
     if (acts or before_tool.actionable(message)) and not receiver.shown_rows_pass(message):
@@ -396,6 +383,32 @@ def all_valid(message: str, cwd: str, start: float, seen: list[str], *, acts: bo
     return changed and not (hint and ELSEWHERE.search(rest))
 
 
+def only_existing(message: str, cwd: str, start: float, seen: list[str], *, hint: bool, ran: bool) -> bool:
+    """A marked answer that only names files existing unchanged before this turn."""
+    if not start or seen or any(far(place) for place in PLACE.findall(message)):
+        return False
+    allowed = {"same"} if ran else {"same", "maybe"}
+    turn, named = Turn(start, QUIET_BUDGET), []
+    try:
+        for name, _ in names(message):
+            raw = name.strip("*_[]()")
+            state, _ = settle(turn, raw, [cwd])
+            if state not in allowed:
+                return False
+            named.append(Path(raw).name)
+    except (Late, OSError, ValueError):
+        return False
+    if not named:
+        return False
+    if hint:
+        rest = message
+        for base in named:
+            rest = re.sub(r"[\w:~./\\-]*" + re.escape(base), " ", rest)
+        if ELSEWHERE.search(rest):
+            return False
+    return True
+
+
 def turn_passes(message: str) -> bool:
     """The end of a turn, as bin/ai-completion-check-hook describes it."""
     record, stamp = Path(os.environ.get("AI_KB_TURN_RECORD") or os.devnull), os.environ.get("AI_KB_TURN_START")
@@ -404,9 +417,14 @@ def turn_passes(message: str) -> bool:
         seen = record.read_text(encoding="ascii").split() if record.is_file() else []
     except (OSError, ValueError):
         return False
-    return bool(start) and all_valid(message, os.environ.get("AI_KB_TURN_CWD") or os.getcwd(), start, seen,
-                                     acts=os.environ.get("AI_KB_REPLY_ACTS") == "1",
-                                     hint=os.environ.get("AI_KB_TURN_HINT") == "1")
+    cwd = os.environ.get("AI_KB_TURN_CWD") or os.getcwd()
+    hint = os.environ.get("AI_KB_TURN_HINT") == "1"
+    if os.environ.get("AI_KB_AGENT_EXISTING") == "1" and only_existing(
+        message, cwd, start, seen, hint=hint, ran=os.environ.get("AI_KB_TURN_RAN") == "1"
+    ):
+        return True
+    return bool(start) and all_valid(message, cwd, start, seen,
+                                     acts=os.environ.get("AI_KB_REPLY_ACTS") == "1", hint=hint)
 
 
 def main(stamp: str, mode: str) -> int:
@@ -415,15 +433,9 @@ def main(stamp: str, mode: str) -> int:
         start = os.stat(stamp).st_mtime
     except OSError:
         start = 0.0
-        if mode.startswith("answer"):
-            return UNKNOWN
         if mode not in {"reply", "stop"}:
             return UNKNOWN
         mode = "reply"
-    if mode in {"answer", "answer-read"}:
-        settled = only_named(event.get("last_assistant_message") or "", event.get("cwd") or os.getcwd(), start,
-                             mode == "answer-read")
-        return NOTHING if settled else UNKNOWN
     if mode not in {"reply", "stop"}:
         return judge(event, start, mode == "worded")
     # The end of a turn. A program that said nothing is looked for even when the reply is a

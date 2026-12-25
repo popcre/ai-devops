@@ -50,6 +50,18 @@ boundary_git() {
   return "$status"
 }
 failed=0
+# A stage that could not run proves nothing, so it fails the check (#3981).
+# grep exits 0 for a hit, 1 for no hit and 2 or more when it could not search;
+# "|| true" used to turn all three into "clean".
+scan_failed() {
+  echo "BOUNDARY FAIL: the $1 scan could not run, so this repository is not proven clean" >&2
+  failed=1
+}
+# Pass PIPESTATUS of "search | filter": both must be 0 or 1.
+searched() {
+  local status
+  for status in "$@"; do [ "$status" -le 1 ] || return 2; done
+}
 # Repository-declared intentional evidence publishes (see header comment).
 path_exemptions=()
 path_allowlist="$root/tools/public-boundary-path-allowlist.txt"
@@ -111,11 +123,22 @@ while IFS= read -r -d '' path; do
       echo "BOUNDARY FAIL: secret-bearing file type tracked at $path" >&2; failed=1 ;;
   esac
 done < <(boundary_git ls-files -z -- ${scope[@]+"${scope[@]}"})
+wait "$!" || scan_failed 'tracked file list'
 
-pattern='(ops_[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|xox[baprs]-[A-Za-z0-9-]{20,}|sk-[A-Za-z0-9]{24,})'
-cred_hits="$(boundary_git grep -alE "$pattern" -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-build-private-memory-hub.ps1' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' || true)"
+# The shared list of credential formats; see that file for how to add one.
+if pattern="$(awk -f "$tool_dir/../tools/credential-patterns.awk" "$tool_dir/../config/credential-patterns.tsv" 2>/dev/null)" && [ -n "$pattern" ]; then
+  cred_hits="$(boundary_git grep -alE -e "$pattern" -- ${scope[@]+"${scope[@]}"})"
+  searched "$?" || scan_failed 'credential'
+else
+  cred_hits=''
+  scan_failed 'credential pattern file'
+fi
 if [ -n "$cred_hits" ]; then
   echo 'BOUNDARY FAIL: credential-shaped tracked content found' >&2; failed=1
+  # Paths only, never the matching text.
+  if [ "${AI_PUBLIC_BOUNDARY_STRICT:-0}" != 1 ]; then
+    printf '%s\n' "$cred_hits" | sed 's/^/  /' >&2
+  fi
 fi
 
 # Private/RFC1918 and carrier-grade/Tailscale addresses identify Albert's
@@ -125,7 +148,7 @@ fi
 topology_ip_pattern='(100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3})'
 # Dependency versions and complete standard networks are not host topology.
 # Remove only proven semantic spans; all other same-line hits remain protected.
-topology_matches="$(boundary_git grep -anE "$topology_ip_pattern" -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' | grep -vE '100\.64\.0\.0/(10|255\.192\.0\.0)' || true)"
+topology_matches="$(boundary_git grep -anE "$topology_ip_pattern" -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' | grep -vE '100\.64\.0\.0/(10|255\.192\.0\.0)'; searched "${PIPESTATUS[@]}")" || scan_failed 'private network'
 if [ -n "$topology_matches" ]; then
   # Parser failure cannot discard evidence: keep the original hits unless the
   # filter completed successfully. Python is already required by doc safety.
@@ -147,7 +170,7 @@ tailnet_host_pattern='([A-Za-z0-9-]+\.){2}ts\.net'
 # The unanchored repetition backtracks quadratically on long lines (minified
 # or binary blobs ran 10+ minutes, #2324), so a fixed-string pass picks the
 # few candidate lines first and the regex only sees those.
-tailnet_host_matches="$(boundary_git grep -ah --no-line-number -F '.ts.net' -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' | grep -aE "$tailnet_host_pattern" || true)"
+tailnet_host_matches="$(boundary_git grep -ah --no-line-number -F '.ts.net' -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' | grep -aE "$tailnet_host_pattern"; searched "${PIPESTATUS[@]}")" || scan_failed 'tailnet hostname'
 if [ -n "$tailnet_host_matches" ]; then
   echo 'BOUNDARY FAIL: protected tailnet hostname found' >&2; failed=1
 fi
@@ -156,7 +179,7 @@ fi
 # assignment. Domain-based product endpoints remain allowed — only the URL
 # authority (host) counts as an endpoint, never a version number in the path.
 public_ip_context='(HostName|public IP|Tailscale IP|PROXY_URL=)[^[:space:]]*([0-9]{1,3}\.){3}[0-9]{1,3}|https?://(([0-9]{1,3}\.){3}[0-9]{1,3})([^0-9.]|$)'
-public_ip_matches="$(boundary_git grep -anE "$public_ip_context" -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' | grep -vF '127.0.0.1' || true)"
+public_ip_matches="$(boundary_git grep -anE "$public_ip_context" -- ${scope[@]+"${scope[@]}"} ':!tests/fixtures/**' ':!tests/test-public-boundary.sh' ':!tests/test-ai-doc-safety.sh' ':!tests/test-ai-pr-wait.sh' | grep -vF '127.0.0.1'; searched "${PIPESTATUS[@]}")" || scan_failed 'endpoint address'
 if [ -n "$public_ip_matches" ]; then
   echo 'BOUNDARY FAIL: protected endpoint address found' >&2; failed=1
 fi
@@ -202,7 +225,7 @@ project_matches="$(boundary_git grep -anE '(^|[^a-z])[a-z]{20}([^a-z]|$)' -- ${s
       }
     }
   }
-' || true)"
+'; status=("${PIPESTATUS[@]}"); searched "${status[0]}" && [ "${status[1]}" -eq 0 ])" || scan_failed 'project identifier'
 if [ -n "$project_matches" ]; then
   # Name the file and line. The old message named neither, which cost one
   # session twenty minutes of bisecting a documentation-only change.

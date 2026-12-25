@@ -335,10 +335,18 @@ SECRET_RE='ops_[A-Za-z0-9]{20}|gh[pousr]_[A-Za-z0-9]{20}|github_pat_[A-Za-z0-9_]
 SECRET_RE+='|(^|[^A-Za-z0-9])([Aa]dmin[_-]?[Tt]oken|[Tt][Oo][Kk][Ee][Nn]|[Ss]ecret([_ -]?[Kk]ey)?|[Pp]assword|[Pp]asswd|[Aa][Pp][Ii][_ -]?[Kk]ey|[Aa][Pp][Ii][_ -]?[Tt]oken)[[:space:]]*[:=][[:space:]]*[*`"]*[[:space:]]*[A-Za-z0-9+/=]{24,}'
 # A prefix followed by plain lower-case hex is a commit or an id; a token has capitals in it.
 SECRET_RE+='|(^|[^A-Za-z0-9])[a-z]{3,8}_[a-z0-9]*[A-Z][A-Za-z0-9]{31,}([^A-Za-z0-9]|$)'
+# The formats every POP scan shares sit beside those stricter shapes (#3981).
+SHARED_RE="$(awk -f "$TOOL_ROOT/tools/credential-patterns.awk" "$TOOL_ROOT/config/credential-patterns.tsv")" &&
+  [[ -n "$SHARED_RE" ]] || fail "the shared credential pattern file could not be read; nothing was uploaded"
 hits=()
 for relative in "${changed[@]}"; do
   [[ -n "$relative" && -f "$HUB/$relative" ]] || continue
-  grep -Eq "$SECRET_RE" "$HUB/$relative" && hits+=("$relative")
+  grep -Eq -e "$SECRET_RE" -e "$SHARED_RE" "$HUB/$relative"
+  case "$?" in
+    0) hits+=("$relative") ;;
+    1) ;;
+    *) fail "the secret scan could not read $relative; nothing was uploaded" ;;
+  esac
 done
 if ((${#hits[@]})); then
   log "BLOCKED: secret-pattern detector rejected ${#hits[@]} outgoing file(s):"

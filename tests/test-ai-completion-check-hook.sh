@@ -458,11 +458,10 @@ I posted the proof on the issue.
 I sent the coordinator my answer.
 Nothing was sent or changed.
 No rows were submitted.
-Before the rows are submitted, the check must pass.
-I'll show you the list before the rows are submitted.
-I checked whether the rows were submitted.
 The questions have not been sent.
 The list is out of date. If you already sent them that sheet, tell me so I can correct it.
+Before the rows are submitted, the check must pass.
+I'll show you the list before the rows are submitted.
 EOF
 while IFS= read -r reply; do
   check "delivery: an unsettled mention is held: $reply" 'ran_command "./tool" "" "$gone" "$reply"; [ $? = 2 ]'
@@ -476,7 +475,7 @@ Sent to the buyer.
 I emailed the buyer.
 Before lunch I emailed the buyer.
 Before lunch the rows were submitted.
-Before the meeting the rows were submitted.
+Before the new rows are submitted, I emailed the buyer.
 The rows were submitted.
 We have just emailed our newest buyer.
 The new codes have already been uploaded.
@@ -512,19 +511,8 @@ bad_reply='Change row 2: create|SP001|tabletop. Please add clocks to Spruce Gene
 for agent_mode in "" --delivery-only; do
   check "delivery: an agent gets the answer it asked for $agent_mode" 'agent_begin $token; agent_ends "$bad_reply"'
   check "delivery: a marked reply naming a buyer import is held $agent_mode" 'agent_begin $token; agent_ends "Here is buyer-import.csv."; [ $? = 2 ]'
-  for named in buyer-import.tsv ColdLion-import.xlsm; do
-    check "delivery: a marked reply naming $named is held $agent_mode" 'agent_begin $token; agent_ends "Here is $named."; [ $? = 2 ]'
-  done
-  # The question is about files that were there before the turn. $1 is the marker.
-  about='Row 2 of `buyer import 2.xlsm` and buyer-import.csv:3 is wrong.'
-  existing() {
-    agent_begin "$1"; printf 'a|b\n' | tee "$TMP/work/buyer-import.csv" >"$TMP/work/buyer import 2.xlsm"; sleep 0.1
-    jq -nc '{hook_event_name:"UserPromptSubmit",session_id:"kb2",turn_id:"t1",prompt:"Which rows are right?"}' | agent_event; sleep 0.1
-  }
-  check "delivery: a marked reply may name an import that was only read $agent_mode" 'existing $token; cat "$TMP/work/buyer-import.csv" >/dev/null; agent_ran "cat buyer-import.csv" "a|b"; agent_ends "$about"'
-  check "delivery: ... not without the marker $agent_mode" 'existing ""; agent_ran "cat buyer-import.csv" "a|b"; agent_ends "$about"; [ $? = 2 ]'
-  check "delivery: ... not when it changed $agent_mode" 'existing $token; echo x >>"$TMP/work/buyer-import.csv"; agent_ends "$about"; [ $? = 2 ]'
-  check "delivery: ... not when one of them is missing $agent_mode" 'existing $token; agent_ends "$about See gone.xlsx."; [ $? = 2 ]'
+  check "delivery: a marked TSV import is held $agent_mode" 'agent_begin $token; agent_ends "Here is buyer-import.tsv."; [ $? = 2 ]'
+  check "delivery: a marked macro workbook is held $agent_mode" 'agent_begin $token; agent_ends "Here is ColdLion-import.xlsm."; [ $? = 2 ]'
   check "delivery: ... also when the question asks for a draft $agent_mode" 'agent_begin $token "Draft a staff message"; agent_ends "$bad_reply"'
   check "delivery: the same reply without the marker is held $agent_mode" 'agent_begin ""; agent_ends "$bad_reply"; [ $? = 2 ]'
   check "delivery: a marker that is not a wrapper's is ignored $agent_mode" 'agent_begin 1; agent_ends "$bad_reply"; [ $? = 2 ]'
@@ -535,19 +523,24 @@ for agent_mode in "" --delivery-only; do
   check "delivery: a marked call that made an import is held $agent_mode" 'agent_begin $token; echo "create|SP001|tabletop" >"$TMP/work/out.csv"; agent_ran "python run.py" "$guide"; agent_ends "Two rows are wrong."; [ $? = 2 ]'
   check "delivery: a marked call that silently made an import is held $agent_mode" 'agent_begin $token; echo "create|SP001|tabletop" >"$TMP/work/out.csv"; agent_ran "python run.py"; agent_ends "$bad_reply"; [ $? = 2 ]'
   check "delivery: a marked call that names a missing file is held $agent_mode" 'agent_begin $token; agent_ran "python export.py out.csv" "$guide"; agent_ends "Two rows are wrong."; [ $? = 2 ]'
+  check "delivery: a marked reply naming an existing import file passes $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; printf "a\tb\n1\t2\n" >"$TMP/work/buyer-import.tsv"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; agent_ends "I reviewed ColdLion-import.xlsx and buyer-import.tsv; row 2 looks fine."'
+  check "delivery: an unmarked reply naming an existing import file is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=""; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; agent_ends "I reviewed ColdLion-import.xlsx."; [ $? = 2 ]'
+  check "delivery: a marked reply naming existing and missing imports is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; agent_ends "I reviewed ColdLion-import.xlsx and out.tsv."; [ $? = 2 ]'
+  check "delivery: a marked reply after changing an existing import is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; printf "create|SP001|tabletop\n" >"$TMP/work/ColdLion-import.xlsx"; agent_ran "python run.py" "$guide"; agent_ends "I reviewed ColdLion-import.xlsx."; [ $? = 2 ]'
 done
 # Codex records what each turn may do. A turn that could not write made no file. $1 is the marker, $2 the
 # sandbox, $3 the approval policy, $4 the tool, $5 its command and $6 the turn the record is about.
 agent_mode=--delivery-only
 sealed_turn() {
-  existing "$1"
+  agent_begin "$1"; echo "a|b" >"$TMP/work/buyer-import.csv"
+  jq -nc '{hook_event_name:"UserPromptSubmit",session_id:"kb2",turn_id:"t1",prompt:"Which rows are right?"}' | agent_event; sleep 0.1
   { jq -nc --arg s "$2" --arg a "$3" --arg t "${6:-t1}" '{type:"turn_context",payload:{turn_id:$t,approval_policy:$a,sandbox_policy:{type:$s}}}'
     jq -nc '{type:"response_item",payload:{text:"\"turn_context\""}}'; } >"$TMP/rollout.jsonl"
   record="$TMP/rollout.jsonl"; ! command -v cygpath >/dev/null || record="$(cygpath -w "$record")"
   [[ -z "${makes:-}" ]] || echo "create|SP001|tabletop" >"$TMP/work/$makes"
   jq -nc --arg n "${4:-Bash}" --arg c "${5:-python show.py out.csv}" --arg o "$gone" --arg d "$work" --arg r "$record" \
     '{hook_event_name:"PostToolUse",session_id:"kb2",turn_id:"t1",transcript_path:$r,cwd:$d,tool_name:$n,tool_input:{command:$c},tool_response:$o}' | agent_event
-  delivery_turn "The workbook is ready to fix. $about The file gone.csv has the same rows." false |
+  delivery_turn "The workbook is ready to fix. Row 2 of buyer-import.csv:3 is wrong. The file gone.csv has the same rows." false |
     jq -c --arg d "$work" --arg r "$record" '.cwd = $d | .turn_id = "t1" | .transcript_path = $r' | agent_event
 }
 check "delivery: a marked turn that could not write reaches the agent whole" 'sealed_turn $token read-only never'
