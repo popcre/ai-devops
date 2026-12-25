@@ -101,6 +101,13 @@ and Antigravity (`agy`) sign-ins.
   `review-fixer` therefore run `tools/ci/codex-auth-keepfresh.py` first: under
   one file lock it refreshes when less than a day remains.
 
+- **DeepSeek needs two protected files** in `~/.config/ai-devops/secrets` (mode
+  0600): `openrouter-reviewer-key` and `ai-openrouter-registry-database-url`.
+  With only the key, `ai-deepseek-agent doctor --live` fails with "provider rules
+  temporarily unavailable". The runners have no 1Password access, so pipe both in
+  from the Windows side of edge-dev4 without line endings; never put a value in a
+  command. Then run `bin/setup-openrouter-registry.sh` as `ai` for the client.
+
 Linux runner Codex sign-ins must be their own codex login, never a copied auth.json: refresh tokens are single-use, so a copy fails once the original refreshes.
 
 Evidence: tools/ci/codex-auth-keepfresh.py
