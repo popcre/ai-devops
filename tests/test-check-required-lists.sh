@@ -90,4 +90,54 @@ for want in 'needs: compare' 'if: always()' 'issues: write' 'RESULT: ${{ needs.c
 done
 [ "$(grep -c 'issues: write' "$WORKFLOW")" -eq 1 ] || { echo "FAIL: issues: write belongs to the report job only" >&2; exit 1; }
 
+echo "== secret protection: on passes; off or hidden is named (#3981)"
+secret_compare() {
+  node --input-type=module - "$TOOL" "$1" <<'NODE'
+import { pathToFileURL } from 'node:url'
+const { compareSecretProtection } = await import(pathToFileURL(process.argv[2]).href)
+const report = compareSecretProtection('scratch/test', JSON.parse(process.argv[3]))
+console.log(report.differences.join('\n') || 'clean')
+process.exitCode = report.differences.length ? 1 : 0
+NODE
+}
+expect_secret() { # exit, output, repository body
+  local code=0 out
+  out="$(secret_compare "$3")" || code=$?
+  { [ "$code" -eq "$1" ] && [ "$out" = "$2" ]; } ||
+    { echo "FAIL: expected exit $1 '$2', got $code '$out'" >&2; exit 1; }
+}
+expect_secret 0 clean '{"security_and_analysis":{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}}'
+expect_secret 1 'secret_scanning is disabled' '{"security_and_analysis":{"secret_scanning":{"status":"disabled"},"secret_scanning_push_protection":{"status":"enabled"}}}'
+expect_secret 1 'secret_scanning_push_protection is disabled' '{"security_and_analysis":{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"disabled"}}}'
+expect_secret 1 $'secret_scanning is not visible to this login\nsecret_scanning_push_protection is not visible to this login' '{"name":"test"}'
+
+echo "== the duty-pool tick reports the verdict it got"
+WATCH="$ROOT/bin/ai-secret-protection-watch"
+printf '#!/usr/bin/env bash\nexit "${CLAIM_RC:-0}"\n' > "$TMP/claim"
+printf '#!/usr/bin/env bash\necho x >> "$CHECK_LOG"\nexit "$CHECK_RC"\n' > "$TMP/check"
+printf 'printf "%%s\\n" "$*" >> "$REPORT_LOG"\nexit "${REPORT_RC:-0}"\n' > "$TMP/report"
+chmod +x "$TMP/claim" "$TMP/check"
+export AI_LOCAL_WATCH_BIN="$TMP/claim" AI_SECRET_WATCH_NODE="$TMP/check" AI_SECRET_WATCH_REPORT="$TMP/report"
+export CHECK_LOG="$TMP/check.log" REPORT_LOG="$TMP/report.log"
+expect_tick() { # claim exit, check exit, report exit, wanted exit, wanted result or none, wanted checks
+  local code=0
+  : > "$CHECK_LOG"; : > "$REPORT_LOG"
+  CLAIM_RC="$1" CHECK_RC="$2" REPORT_RC="$3" bash "$WATCH" tick >/dev/null 2>&1 || code=$?
+  [ "$code" -eq "$4" ] || { echo "FAIL: tick exit $code, expected $4" >&2; exit 1; }
+  if [ "$5" = none ]; then
+    [ ! -s "$REPORT_LOG" ] || { echo "FAIL: tick reported without the claim" >&2; exit 1; }
+  else
+    grep -qF -- "--per-test --no-pr --results secret-protection-setting=$5" "$REPORT_LOG" ||
+      { echo "FAIL: tick reported '$(cat "$REPORT_LOG")', expected $5" >&2; exit 1; }
+  fi
+  [ "$(wc -l < "$CHECK_LOG")" -eq "$6" ] || { echo "FAIL: expected $6 checks" >&2; exit 1; }
+}
+expect_tick 0 0 0 0 success 1
+expect_tick 0 1 0 1 failure 1
+expect_tick 0 2 0 2 failure 3
+expect_tick 0 0 1 2 success 1
+expect_tick 3 1 0 3 none 0
+jq -e '.tools["secret-protection-watch"] | .command == "ai-secret-protection-watch" and .tick_minutes <= 1440' \
+  "$ROOT/config/local-watch.json" >/dev/null || { echo "FAIL: the duty pool does not run the watch" >&2; exit 1; }
+
 echo "PASS test-check-required-lists"

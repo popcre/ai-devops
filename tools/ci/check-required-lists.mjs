@@ -14,6 +14,11 @@
 // watchdog duty pool holding an administration token; the workflow itself
 // runs compare-only (its token cannot write rulesets).
 //
+// SECRET PROTECTION: `--secret-protection` instead compares GitHub's secret
+// scanning and push protection settings on the same repositories (#3981).
+// Only an administrator's login can read them, so bin/ai-secret-protection-watch
+// runs this from the watchdog duty pool, not the workflow.
+//
 // Exit codes: 0 clean; 1 differences named; 2 the check broke.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, rmSync } from 'node:fs'
@@ -61,6 +66,32 @@ function liveRulesets(repo) {
   return listed.map((row) => JSON.parse(gh(['api', `repos/${repo}/rulesets/${row.id}`])))
 }
 
+// `repository` is the body of GET /repos/{repo}. GitHub leaves
+// security_and_analysis out when the login may not see it, so a missing field
+// is a finding, never a pass.
+export function compareSecretProtection(repo, repository) {
+  const settings = {}
+  const differences = []
+  for (const name of ['secret_scanning', 'secret_scanning_push_protection']) {
+    settings[name] = repository?.security_and_analysis?.[name]?.status ?? 'not visible to this login'
+    if (settings[name] !== 'enabled') differences.push(`${name} is ${settings[name]}`)
+  }
+  return { repo, settings, differences }
+}
+
+function checkSecretProtection(repos) {
+  let bad = 0
+  for (const repo of repos) {
+    const report = compareSecretProtection(repo, JSON.parse(gh(['api', `repos/${repo}`])))
+    for (const [name, status] of Object.entries(report.settings)) console.log(`${repo}: ${name} ${status}`)
+    for (const difference of report.differences) console.log(`SECRET-PROTECTION-OFF ${repo}: ${difference}`)
+    if (report.differences.length > 0) bad += 1
+  }
+  if (bad > 0) return 1
+  console.log('secret protection is on')
+  return 0
+}
+
 export function main(argv) {
   let expected
   try {
@@ -68,6 +99,14 @@ export function main(argv) {
   } catch (error) {
     console.error(`REFUSED: ${error.message}`)
     return 2
+  }
+  if (argv.includes('--secret-protection')) {
+    try {
+      return checkSecretProtection(Object.keys(expected))
+    } catch (error) {
+      console.error(`REFUSED: secret protection read broke: ${String(error.message).slice(0, 200)}`)
+      return 2
+    }
   }
   const apply = argv.includes('--apply')
   const reports = []

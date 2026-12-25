@@ -33,6 +33,7 @@ config/task-gates.schema.json
 # Secret and privacy boundary
 bin/ai-public-boundary-check
 bin/ai-public-boundary-check.cmd
+bin/ai-secret-protection-watch
 config/credential-patterns.tsv
 tools/credential-patterns.awk
 tools/public-boundary-path-allowlist.txt
