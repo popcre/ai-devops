@@ -132,5 +132,50 @@ env HOME="$H" PATH="$TMP/bin:$PATH" FAKE_OP_LOG="$TMP/op.log" FAKE_OP_PRIV="$TMP
   FAKE_OP_PUB="$TMP/fixture.pub" AI_SSH_SETUP_TEMPLATE="$TMP/template" "$TOOL" --dry-run >/dev/null 2>&1
 check 'dry run writes nothing' test ! -e "$H/.ssh/916-alien" -a ! -e "$H/.ssh/config"
 
+# 11. A CRLF config that is otherwise correct: untouched on Windows, still
+# normalised to LF elsewhere.
+H="$TMP/h6"; mkdir -p "$H/.ssh"
+printf 'Include ai-devops.conf\r\n\r\nHost mine\r\n    User me\r\n' > "$H/.ssh/config"
+cp "$H/.ssh/config" "$TMP/crlf-config"
+run "$H" >/dev/null 2>&1; rc=$?
+check 'CRLF config run exits 0' test "$rc" -eq 0
+if command -v cygpath >/dev/null 2>&1; then
+  check 'CRLF config left untouched' cmp -s "$TMP/crlf-config" "$H/.ssh/config"
+  check 'CRLF config makes no backup' bash -c '! ls "$1"/.ssh/config.bak.* >/dev/null 2>&1' _ "$H"
+else
+  check 'CRLF config normalised to LF' bash -c 'cmp -s <(tr -d "\r" <"$1") "$2"' _ "$TMP/crlf-config" "$H/.ssh/config"
+fi
+
+# 12. A .ssh folder that grants another account access (Windows OpenSSH then
+# refuses the config): both files must end up private, and a rerun repairs them.
+if command -v cygpath >/dev/null 2>&1; then
+  private(){ # file: true when only the current user and SYSTEM have access
+    # shellcheck disable=SC2016
+    ACL_HELPER="$(cygpath -w "$ROOT/bin/windows-private-file.ps1")" ACL_FILE="$(cygpath -w "$1")" \
+      env -u PSModulePath powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \
+      '$ErrorActionPreference = "Stop"; . $env:ACL_HELPER; Assert-AiDevOpsPrivateAcl -Path $env:ACL_FILE' </dev/null
+  }
+  shared(){ private "$1" 2>&1 | grep -q 'S-1-5-32-546'; }
+  H="$TMP/h7"; mkdir -p "$H/.ssh"
+  # S-1-5-32-546 is the built-in Guests group.
+  MSYS2_ARG_CONV_EXCL='*' icacls.exe "$(cygpath -w "$H/.ssh")" /inheritance:r \
+    /grant "$(whoami):(OI)(CI)(F)" '*S-1-5-32-546:(OI)(CI)(M)' >/dev/null
+  printf 'Host mine\n    User me\n' > "$H/.ssh/config"
+  check 'fixture folder passes the extra grant on' shared "$H/.ssh/config"
+  run "$H" >/dev/null 2>&1; rc=$?
+  check 'extra-grant run exits 0' test "$rc" -eq 0
+  check 'config is private' private "$H/.ssh/config"
+  check 'ai-devops.conf is private' private "$H/.ssh/ai-devops.conf"
+  for f in config ai-devops.conf; do
+    MSYS2_ARG_CONV_EXCL='*' icacls.exe "$(cygpath -w "$H/.ssh/$f")" /reset >/dev/null
+  done
+  check 'reset file has the extra grant again' shared "$H/.ssh/ai-devops.conf"
+  run "$H" >/dev/null 2>&1
+  check 'rerun repairs config' private "$H/.ssh/config"
+  check 'rerun repairs ai-devops.conf' private "$H/.ssh/ai-devops.conf"
+else
+  skip 'private Windows ACL (not Windows)'
+fi
+
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

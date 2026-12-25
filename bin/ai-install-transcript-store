@@ -109,8 +109,10 @@ if ! mv "$inst_dir/repo-snapshot.new" "$inst_dir/repo-snapshot"; then
 fi
 rm -rf "$inst_dir/repo-snapshot.old"
 
-cp "$repo_root/bin/ai-transcript-store-run" "$inst_dir/ai-transcript-store-run" || exit 1
-chmod +x "$inst_dir/ai-transcript-store-run"
+# Replace, never overwrite: a daily run can be reading this script for hours.
+cp "$repo_root/bin/ai-transcript-store-run" "$inst_dir/ai-transcript-store-run.new" &&
+  chmod +x "$inst_dir/ai-transcript-store-run.new" &&
+  mv -f "$inst_dir/ai-transcript-store-run.new" "$inst_dir/ai-transcript-store-run" || exit 1
 echo "OK writer copied to $inst_dir"
 
 if (( key )) && ! { [ -s "$key_store" ] && [ "$(stat -c %a "$key_store")" = 600 ]; }; then

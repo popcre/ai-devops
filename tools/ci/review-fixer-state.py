@@ -2,9 +2,10 @@
 """Cheap GitHub lifecycle checks for review-fixer; never invokes a model.
 
 Commands: plan [ISSUE], prepare ISSUE FILE, check FILE [WORKTREE],
-retire TARGET_BRANCH, metadata FILE, invalid FILE REPORT, automerge PR,
-revive ISSUE, protected-list, protected WORKTREE BASE TREE.
-Workflow jobs serialize all commands for one repository/target branch.
+retire TARGET_BRANCH [FREED_FILE], retire-moved, metadata FILE,
+invalid FILE REPORT, automerge PR, revive ISSUE, protected-list, protected WORKTREE BASE TREE.
+Workflow jobs serialize all commands for one repository/target branch,
+except retire-moved, which verify.yml runs without the lock.
 
 A finding whose source PR has merged is fixed forward (#2367): the fix is
 made on the default branch, opened as its own PR and queued to merge. A
@@ -561,21 +562,33 @@ class State:
                           f"Finding https://github.com/{self.repo}/issues/{data['issue']} is re-dispatched.")
         print(f"REDISPATCHED: PR #{pr['number']} -> finding #{data['issue']}")
 
-    def retire(self, target):
+    def retire_moved(self):
+        """Retire every fix whose still open source changed, even when the fix
+        already waits in a merge queue. Runs inside verify.yml (#3384), so it
+        needs no workflow run of its own. It never re-dispatches or queues
+        anything, and leaves merged sources alone: those need the per-target
+        lock of review-fixer.yml."""
+        self.retire(None, moved_only=True)
+
+    def retire(self, target, moved_only=False):
+        """Returns the findings freed for a fix-forward attempt."""
         # One fix PR that cannot be retired (for example, the caller's claim
         # check refuses it) must not stop the sweep: before #2367 that left
         # every pending finding in the job untouched.
-        stuck = []
+        stuck, freed = [], []
         for pr in self.pulls(base=target):
             try:
-                self.retire_one(pr, target)
+                number = self.retire_one(pr, pr["base"]["ref"] if target is None else target, moved_only)
+                if number:
+                    freed.append(number)
             except AdapterRefused as error:
                 print(f"WARNING: fix PR #{pr['number']} could not be retired: {error}", file=sys.stderr)
                 stuck.append(pr["number"])
         if stuck:
             print("NOT RETIRED: " + ", ".join(f"#{n}" for n in stuck))
+        return freed
 
-    def retire_one(self, pr, target):
+    def retire_one(self, pr, target, moved_only=False):
         if True:
             if pr["base"]["ref"] != target or not pr["head"]["ref"].startswith("review-fix/"):
                 return
@@ -634,12 +647,18 @@ class State:
                                   f"Automatic fix retired: finding #{data['issue']} is closed. The branch is kept for recovery.")
                 print(f"RETIRED: PR #{pr['number']} (finding closed)")
                 return
+            # A merged source cannot change any more, and only its finding can be
+            # restarted: the locked sweep alone handles it (#4076).
+            if moved_only and actual.get("fix_forward") is True:
+                return
             reason = self.current(data)
             if reason:
                 self.defer(data, reason)
                 self.close_fix_pr(pr, data["issue"],
                                   f"Stale automatic fix: {reason}. Finding https://github.com/{self.repo}/issues/{data['issue']} remains with @{data['owner']}.")
                 print(f"RETIRED: PR #{pr['number']}")
+                return data["issue"] if actual.get("fix_forward") is True else None
+            if moved_only:
                 return
             stale = self.fix_pr_stale(pr, data)
             if not stale:
@@ -769,7 +788,11 @@ def main():
     elif command == "defer":
         state.defer(json.loads(Path(args[0]).read_text()), args[1])
     elif command == "retire":
-        state.retire(args[0])
+        freed = state.retire(args[0])
+        if len(args) > 1:
+            Path(args[1]).write_text("".join(f"{n}\n" for n in freed), encoding="utf-8")
+    elif command == "retire-moved":
+        state.retire_moved()
     elif command == "revive":
         state.revive(int(args[0]))
     elif command == "automerge":

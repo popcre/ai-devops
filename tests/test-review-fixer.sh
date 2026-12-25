@@ -22,7 +22,7 @@ echo "gh $*" >> "$STUB_LOG"
 case "$1 $2" in
   "api repos/o/r/issues/7")
     [ "$STUB_DECISION" != PRECHECK-ERROR ] || exit 1
-    printf '{"number":7,"state":"open","labels":[{"name":"review-finding"}],"body":"PR: https://github.com/o/r/pull/2\\nHead SHA: `%s`"}\n' "$STUB_HEAD" ;;
+    printf '{"number":7,"state":"open","labels":[{"name":"review-finding"},{"name":"%s"}],"body":"PR: https://github.com/o/r/pull/2\\nHead SHA: `%s`"}\n' "${STUB_LABEL:-other}" "$STUB_HEAD" ;;
   "api repos/o/r/pulls/2")
     sha="$STUB_HEAD"; { [ -f "$STUB_LOG.moved" ] || [ "$STUB_DECISION" = STALE ]; } && sha=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
     state=open; merged=false
@@ -49,6 +49,7 @@ echo "agent called" >> "$STUB_LOG"
 cat > "$STUB_LOG.prompt"
 case "$STUB_DECISION" in
   FIXED-TRAILING) echo x > "$dir/safe.py"; printf 'summary\nTESTS: bash tests/x.sh PASSED  \nDECISION: FIXED\n' > "$out"; exit 0 ;;
+  FIXED-REPORT) echo x > "$dir/safe.py"; printf '%s\nTESTS: bash tests/x.sh PASSED\nDECISION: FIXED\n' "$STUB_REPORT" > "$out"; exit 0 ;;
   FIXED-NOTESTS) echo x > "$dir/safe.py"; printf 'summary\nDECISION: FIXED\n' > "$out"; exit 0 ;;
   FIXED-WORKFLOW) mkdir -p "$dir/.github/workflows"; echo x > "$dir/.github/workflows/a.yml"; d=FIXED ;;
   FIXED|MOVED|MOVED-AFTER-PUSH)
@@ -226,9 +227,46 @@ check "the agent is told the source merged and to judge current main" 'grep -q "
 earlier="$(git -C "$tmp/source" rev-parse review-fix/7)"
 STUB_MERGED=1 run FIXED; rc=$?
 check "an earlier branch tip is kept before the branch is reused" '[ $rc = 0 ] && [ "$(git -C "$tmp/source" rev-parse "refs/heads/review-fix-retired/7-${earlier:0:12}")" = "$earlier" ] && [ "$(git -C "$tmp/source" rev-parse review-fix/7)" != "$earlier" ] && grep -q "pr create" "$tmp/log"'
+# A partly repaired finding outlives its fix PR; a fully repaired one does not
+# (#4045). merge_closes applies GitHub's closing-keyword rule to the PR text.
+merge_closes() {
+  sed -n '/^gh pr create/,/^gh issue/p' "$tmp/log" |
+    grep -qiE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+([[:alnum:]_./-]*#|https?://[^[:space:]]*/issues/|GH-)7\b'
+}
+STUB_MERGED=1 run FIXED; rc=$?
+check "a fully repaired finding closes when its PR merges" '[ $rc = 0 ] && merge_closes'
+STUB_MERGED=1 STUB_REPORT=$'summary\nREMAINING: none.' run FIXED-REPORT; rc=$?
+check "an explicit nothing-remains line still closes" '[ $rc = 0 ] && merge_closes'
+STUB_MERGED=1 STUB_REPORT=$'This fixes #7 and Resolves: o/r#7, closes https://github.com/o/r/issues/7\n- **REMAINING:** guard.yml is protected' run FIXED-REPORT; rc=$?
+check "a partly repaired finding stays open when its PR merges" '[ $rc = 0 ] && grep -q "pr create" "$tmp/log" && grep -q "Refs #7" "$tmp/log" && ! merge_closes && ! grep -q "issue close" "$tmp/log"'
+STUB_MERGED=1 STUB_REPORT='**REMAINING**: guard.yml is protected' run FIXED-REPORT; rc=$?
+check "a bold REMAINING label counts too" '[ $rc = 0 ] && grep -q "Refs #7" "$tmp/log" && ! merge_closes'
+check "the finding names what remains and is marked handled" 'grep -A4 "issue comment 7.*Fix PR:" "$tmp/log" | grep -q "guard.yml is protected" && grep -q "add-label fixer-done" "$tmp/log"'
+STUB_MERGED=1 STUB_LABEL=fixer-done run FIXED; rc=$?
+check "a partly repaired finding is not run again unchanged" '[ $rc = 0 ] && grep -q "finding already handled" "$tmp/out" && ! grep -Eq "agent called|pr create" "$tmp/log"'
 STUB_MERGED=1 STUB_NO_AUTOMERGE=1 run FIXED; rc=$?
 check "a refused queue request leaves the fix PR open for the next sweep" '[ $rc = 0 ] && grep -q "pr create" "$tmp/log" && grep -q "not queued to merge yet" "$tmp/out" && grep -q "add-label fixer-done" "$tmp/log"'
 STUB_MERGED=1 REVIEW_FIXER_TIMEOUT_MINUTES=999 run PROTECTED; rc=$?
 check "an out-of-range agent time limit falls back to the 25-minute maximum" '[ $rc = 0 ] && grep -q "refused by design" "$tmp/log" && grep -qx "timeout 25m" "$tmp/log" && ! grep -q "timeout 999m" "$tmp/log"'
+# The prepare job's start condition, read from the workflow and evaluated for one
+# event (#3384). GitHub compares a missing field as an empty string.
+starts() {
+  python3 - "$root/.github/workflows/review-fixer.yml" "$@" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+block = re.search(r"^  prepare:\n.*?^    if: >-\n(.*?)^    runs-on:", text, re.M | re.S)[1]
+fields = dict(arg.split("=", 1) for arg in sys.argv[2:])
+fields["github.repository"] = "o/r"
+rule = re.sub(r"github(?:\.\w+)+", lambda name: repr(fields.get(name[0], "")), " ".join(block.split()))
+result = eval(rule.replace("&&", " and ").replace("||", " or "))
+print("starts" if result else "nothing")
+PY
+}
+head_repo=github.event.pull_request.head.repo.full_name
+event() { local want="$1"; shift; [ "$(starts "$@" | tr -d '\r')" = "$want" ]; }
+check fork_event_starts_nothing 'event nothing github.event_name=pull_request_target $head_repo=outside/r && event nothing github.event_name=pull_request $head_repo=outside/r && event nothing github.event_name=pull_request_target'
+check "a caller's own pull request still starts" 'event starts github.event_name=pull_request_target $head_repo=o/r && event starts github.event_name=pull_request $head_repo=o/r'
+check other_events_still_start 'event starts github.event_name=schedule && event starts github.event_name=workflow_dispatch && event starts github.event_name=issues github.event.action=closed && event starts github.event_name=issues github.event.action=labeled github.event.label.name=review-finding && event starts github.event_name=issues github.event.action=labeled github.event.label.name=ci-red'
+check "an unrelated label still starts nothing" 'event nothing github.event_name=issues github.event.action=labeled github.event.label.name=bug'
 PYTHONDONTWRITEBYTECODE=1 python3 "$root/tests/test_review_fixer_state.py" || fail=1
 [ "$fail" = 0 ] && echo "PASS: review-fixer decisions" || exit 1

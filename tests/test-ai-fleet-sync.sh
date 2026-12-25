@@ -24,8 +24,9 @@ has() { printf '%s' "$1" | grep -Eq -- "$2"; }
   launcher_repo 'echo nothing' >/dev/null && { echo "garbage accepted"; exit 1; }
   [ "$(win_path /D/repos/ai-devops)" = 'D:\repos\ai-devops' ] || { echo win_path; exit 1; }
   [ "$(win_path /c/x)" = 'C:\x' ] || { echo win_path2; exit 1; }
-  [ "$(select_hosts '' | cut -f1 | paste -sd, -)" = t16,916,4837,edge-dev4,edge-dev,hetz ] || { echo default-hosts; exit 1; }
+  [ "$(select_hosts '' | cut -f1 | paste -sd, -)" = t16,916,4837,edge-dev4,edge-dev,edge-dev4-wsl,hetz ] || { echo default-hosts; exit 1; }
   [ "$(select_hosts hetz | cut -f3,4)" = $'ai@hetz\t~/.ssh/916-alien' ] || { echo hetz-route; exit 1; }
+  [ "$(select_hosts edge-dev4-wsl | cut -f2,3,6)" = $'linux\tedge-dev4\tai@Ubuntu-24.04' ] || { echo wsl-route; exit 1; }
   [ "$(select_hosts edge-dev,t16 | cut -f1 | paste -sd, -)" = t16,edge-dev ] || { echo "subset not in file order"; exit 1; }
   ( select_hosts edge-alien ) 2>/dev/null && { echo "edge-alien accepted"; exit 1; }
   ( select_hosts nosuch ) 2>/dev/null && { echo "unknown accepted"; exit 1; }
@@ -347,6 +348,47 @@ expect "offline machine still reported" has "$out" '^gone +BLOCK '
 expect "offline machine makes the run fail" [ "$rc" = 1 ]
 printf 'gone\tlinux\toffline\t-\tnot-this-machine\n' > "$work/fleet.tsv"
 out="$(run_fleet)"; expect "only machine of a platform offline: stopped and reported" [ $? = 1 ]
+
+# ---------- #4048: a WSL checkout is a Linux machine of its own ----------
+cat > "$src/bin/ai-install-transcript-store" <<'EOF'
+#!/usr/bin/env bash
+d="$HOME/.config/ai-devops/transcript-store"
+[ ! -e "$HOME/writer-broken" ] || { echo "ERROR writer refused"; exit 1; }
+if [ "${1:-}" = --check ]; then [ "$(cat "$d/copy")" = new ]; else echo new > "$d/copy"; fi
+EOF
+chmod +x "$src/bin/ai-install-transcript-store"
+git -C "$src" add -A && git -C "$src" commit -q -m E && git -C "$src" push -q origin main 2>/dev/null
+E="$(git -C "$src" rev-parse HEAD)"
+f="$work/fleet/inner"; mkdir -p "$f/.local/bin" "$f/repos" "$f/.config/ai-devops/transcript-store" "$work/wslbin"
+git clone -q "$up" "$f/repos/ai-devops" 2>/dev/null; git -C "$f/repos/ai-devops" reset -q --hard "$A"
+printf 'exec "%s/bin/ai-task-gates" "$@"\n' "$f/repos/ai-devops" > "$f/.local/bin/ai-task-gates"
+host_tools "$f/.local/bin" "$f/repos/ai-devops"
+cat > "$work/wslbin/wsl" <<EOF
+#!/usr/bin/env bash
+[ "\$*" = '-d Dist-1 -u ai -- bash -s' ] || exit 9
+export HOME="$f" AI_FLEET_MANIFEST="$f/manifest"
+cd /
+# Like WSL, closing the connection kills whatever has not detached yet.
+if command -v setsid >/dev/null; then setsid -w bash -c 'bash -s; kill -KILL 0'; exit 0; fi
+exec bash -s
+EOF
+chmod +x "$work/wslbin/wsl"; cp "$work/wslbin/wsl" "$work/wslbin/wsl.exe"
+export FLEET_HOSTS="$work/fleet.tsv"
+printf 'inner\tlinux\twinhost\t-\tnot-this-machine\tai@Dist-1\none\tlinux\tone\t-\tnot-this-machine\n' > "$work/fleet.tsv"
+echo old > "$f/.config/ai-devops/transcript-store/copy"
+out="$(PATH="$work/wslbin:$PATH" run_fleet)"; rc=$?
+expect "wsl: sync exits 0" [ "$rc" = 0 ]
+expect "wsl: own line at the target, writer refreshed" has "$out" "^inner +OK +${E:0:8} installed; .*; transcript writer ok"
+expect "wsl: checkout advanced" [ "$(at inner)" = "$E" ]
+expect "wsl: writer copy is new" [ "$(cat "$f/.config/ai-devops/transcript-store/copy")" = new ]
+expect "wsl: a machine without the writer says nothing about it" has "$out" "^one +OK +${E:0:8} installed; deepseek doctor ok; memory sync ok; removed [^;]*$"
+touch "$f/writer-broken"
+out="$(PATH="$work/wslbin:$PATH" run_fleet)"
+expect "wsl: writer failure fails the machine and is named" has "$out" '^inner +FAIL .*transcript-store writer was not refreshed: ERROR writer refused'
+rm "$f/writer-broken"
+printf 'inner\tlinux\toffline\t-\telsewhere\tai@Dist-1\n' > "$work/fleet.tsv"
+out="$(PATH="$work/wslbin:$PATH" run_fleet)"
+expect "wsl: reached without ssh from its own computer" has "$out" "^inner +OK +${E:0:8} already at target"
 unset FLEET_HOSTS
 
 git -C "$src" checkout -q -b side; echo s > "$src/s"; git -C "$src" add s; git -C "$src" commit -q -m side

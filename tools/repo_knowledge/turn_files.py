@@ -40,7 +40,7 @@ NAMED = re.compile(rf"""(?i)"([^"\n<>|]*?\w{EXTENSION})"|'([^'\n<>|]*?\w{EXTENSI
                    rf"""|([^\s"'<>|;&()\[\],=`]*\w{EXTENSION})""")
 PLACE = re.compile(r"""(?:(?<=[\s"'=(])|^)((?:[A-Za-z]:[\\/]|~?/|\\\\)[^\s"'<>|;&()`]*)""", re.M)
 WORD = re.compile(r"""[^\s"'<>|;&()`]+""")
-IMPORT_NAME = re.compile(r"(?i)\b(?:ColdLion|MG\d*|buyer|unattended)[ _-]*"
+IMPORT_NAME = re.compile(r"(?i)(?<![A-Za-z0-9])(?:ColdLion|MG\d*|buyer|unattended)[ _-]*"
                          r"(?:requests?|assignments?|changes?|imports?|uploads?|exports?)")
 # Beside a file name, these say that a file was made.
 MADE = re.compile(IMPORT_NAME.pattern[4:] + r"|\b(?:wrote|writ\w+|sav\w+|creat\w+|export\w*|generat\w+|output)\b", re.I)
@@ -56,7 +56,7 @@ SERVER = re.compile(r"[\\/]{2}[\w.-]+[\\/]+[\w$]")
 # Text in a command that is not itself a command line: a program or a message given to one, and
 # what a search looks for. A name there may be a piece of a name, or no file of this turn.
 INSIDE = re.compile(r"(?ms)<<-?[ \t]*[\"']?(\w+)[\"']?([^\n]*)\n.*?(?:^\s*\1\b|\Z)|"
-                    r"""\b(?:grep|rg)\b(?:[^;&|>\n'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*""")
+                    r"""\b(?:grep|rg)\b(?:(?<![^\s])[12]?>>?[ \t]*(?:/dev/null|&[12])(?=$|[\s;&|)])|[^;&|>\n'"\\]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*""")
 
 
 def far(place: str) -> str:
@@ -348,10 +348,11 @@ def all_valid(message: str, cwd: str, start: float, seen: list[str], *, acts: bo
     try:
         folders = [(cwd, True)] + [(str(Path.home() / name), True) for name in ("Desktop", "Documents", "Downloads")]
         for name, _ in names(message):
-            state, path = settle(turn, name.strip("*_[]()"), [cwd])
+            raw = name.strip("*[]()")
+            state, path = settle(turn, raw, [cwd])
             if state in {"maybe", "missing", "unclear", "server"}:
                 return False
-            path = path or str(before_tool.native(os.path.expandvars(name.strip("*_[]()")), cwd))
+            path = path or str(before_tool.native(os.path.expandvars(raw), cwd))
             folders.append((str(Path(path).parent), False))
             if state == "changed" or importing(path, 0):
                 files[mark(path)] = path
@@ -392,7 +393,7 @@ def only_existing(message: str, cwd: str, start: float, seen: list[str], *, hint
     turn, named = Turn(start, QUIET_BUDGET), []
     try:
         for name, _ in names(message):
-            raw = name.strip("*_[]()")
+            raw = name.strip("*[]()")
             state, _ = settle(turn, raw, [cwd])
             if state not in allowed:
                 return False

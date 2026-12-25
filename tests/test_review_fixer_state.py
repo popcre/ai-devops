@@ -90,7 +90,7 @@ class StateTests(unittest.TestCase):
             return copy.deepcopy(self.pr)
         fix = re.fullmatch(r"repos/o/r/pulls/(\d+)", endpoint)
         if fix:
-            detail = {"number": int(fix[1]), "mergeable": True,
+            detail = {"number": int(fix[1]), "state": "open", "mergeable": True,
                       "updated_at": m.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
             detail.update(self.fix_detail)
             return detail
@@ -374,6 +374,23 @@ class StateTests(unittest.TestCase):
         self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
         self.assertFalse(any(c[:2] == ("issue", "close") for c in self.commands))
 
+    def test_stale_source_blocks_merge(self):
+        # #3384: found by any pull request's verify run, with no fixer run.
+        self.pulls = [self.fixer_pr()]
+        self.state.retire_moved()
+        self.assertFalse(self.commands, "a fix whose source did not change is left alone")
+        self.pr["head"]["sha"] = NEXT
+        self.state.retire_moved()
+        self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
+        self.assertTrue(self.deferred())
+        self.assertFalse(any(c[:2] == ("issue", "close") for c in self.commands))
+
+    def test_moved_check_leaves_idle_and_conflicting_fixes_to_the_locked_sweep(self):
+        self.pulls = [self.fixer_pr()]
+        self.fix_detail = {"mergeable": False, "updated_at": "2026-01-01T00:00:00Z"}
+        self.state.retire_moved()
+        self.assertFalse(self.commands)
+
     def redispatched(self):
         return any("--add-label" in c and "fixer-redispatched" in c for c in self.commands)
 
@@ -644,13 +661,24 @@ class StateTests(unittest.TestCase):
         self.assertIn("group: review-fixer-${{ github.repository }}-${{ matrix.key }}", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
         self.assertIn("python3 toolkit/tools/ci/review-fixer-state.py retire", workflow)
-        self.assertIn("pull_request_target:", workflow)
         self.assertIn("caller-trusted", workflow)
 
     def test_push_and_delete_triggers_are_removed(self):
         workflow = (ROOT / ".github/workflows/review-fixer.yml").read_text()
         self.assertNotIn("\n  push:", workflow)
         self.assertNotIn("\n  delete:", workflow)
+
+    def test_pull_requests_start_no_fixer_run_and_verify_checks_moved_sources(self):
+        workflow = (ROOT / ".github/workflows/review-fixer.yml").read_text(encoding="utf-8")
+        triggers = workflow.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertNotRegex(triggers, r"(?m)^  pull_request")
+        verify = (ROOT / ".github/workflows/verify.yml").read_text(encoding="utf-8")
+        job = re.search(r"^  stale-fixes:\n(.*?)(?=^  [a-z][a-z-]*:|\Z)", verify, re.M | re.S)[1]
+        for text in ("github.event_name == 'merge_group'", "github.event_name == 'pull_request'",
+                     "github.event.pull_request.head.repo.full_name == github.repository",
+                     "ref: main", "continue-on-error: true", "review-fixer-state.py retire-moved"):
+            self.assertIn(text, job)
+        self.assertNotIn("stale-fixes", verify.replace("  stale-fixes:\n", "", 1), "no other job waits for it")
 
     def test_finding_closed_events_fire(self):
         workflow = (ROOT / ".github/workflows/review-fixer.yml").read_text()
@@ -685,7 +713,7 @@ class MergedFixForward(unittest.TestCase):
         self.repository = {"full_name": "o/r", "default_branch": "main"}
         self.issue = finding()
         self.open_pulls, self.commands, self.user_commands = [], [], []
-        self.fix_detail = {"mergeable": True, "updated_at": m.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
+        self.fix_detail = {"state": "open", "mergeable": True, "updated_at": m.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
         self.closing, self.forward = [], (False, False, False)
         self.merge_refusals = 0
         for name, effect in (("api", self.api), ("gh", self.gh), ("gh_user", self.gh_user), ("paged", self.paged)):
@@ -702,6 +730,7 @@ class MergedFixForward(unittest.TestCase):
         if endpoint == "repos/o/r/pulls/2": return copy.deepcopy(self.pr)
         if endpoint in ("repos/o/r/pulls/9", "repos/o/r/pulls/10"): return {"number": int(endpoint.rsplit("/", 1)[1]), **self.fix_detail}
         if endpoint == "repos/o/r": return copy.deepcopy(self.repository)
+        if endpoint == "repos/o/r/git/ref/heads/owner%2Fwork": return {"object": {"sha": HEAD}}
         if endpoint == f"repos/o/r/compare/{NEXT}...main": return copy.deepcopy(self.comparison)
         if endpoint == "repos/o/r/issues/7": return copy.deepcopy(self.issue)
         raise AssertionError(endpoint)
@@ -994,6 +1023,38 @@ class MergedFixForward(unittest.TestCase):
         self.assertEqual(self.state.plan()["include"][0]["issues"], [7])
         self.assertTrue(self.state.revive(7))
 
+    def test_retired_fix_of_a_merged_source_is_freed_for_the_same_run(self):
+        self.open_pulls = [self.fix_pr(self.old_receipt(), base="owner/work")]
+        with tempfile.TemporaryDirectory() as tmp:
+            freed = Path(tmp, "freed.txt")
+            with patch.object(m.sys, "argv", ["x", "retire", "owner/work", str(freed)]):
+                self.assertEqual(m.main(), 0)
+            self.assertEqual(freed.read_text(), "7\n")
+        self.pr.update(state="closed", merged=False)
+        self.assertEqual(self.state.retire("owner/work"), [], "a source closed without merging frees nothing")
+
+    def test_stale_source_after_queue_blocks_merge(self):
+        # The fix already waits in the merge queue when its source changes.
+        # Closing the PR takes it out of the queue.
+        self.pr.update(state="open", merged=False)
+        self.open_pulls = [self.fix_pr(self.old_receipt(), base="owner/work")]
+        self.forward = (False, True, True)
+        with patch.object(m, "State", return_value=self.state), patch.object(m.sys, "argv", ["x", "retire-moved"]):
+            m.main()
+            self.assertFalse(self.commands, "a current queued fix keeps its place")
+            self.pr["head"]["sha"] = NEXT
+            m.main()
+        self.assertTrue(any(c[:3] == ("pr", "close", 9) for c in self.commands))
+        self.assertFalse(self.user_commands, "the check never queues anything")
+
+    def test_moved_check_leaves_merged_sources_to_the_locked_sweep(self):
+        # Only a merged source's finding can be restarted, so acting on it
+        # without the lock could park an attempt the sweep just restarted.
+        for pull in (self.fix_pr(), self.fix_pr(self.old_receipt(), base="owner/work")):
+            self.open_pulls, self.comparison["status"] = [pull], "diverged"
+            self.state.retire_moved()
+            self.assertFalse(self.commands)
+
     def test_sweep_splits_fix_forward_findings_and_only_the_first_job_retires(self):
         issues = [{**finding(n), "number": n} for n in (15, 9, 12, 7, 20)]
         with patch.object(m, "paged", side_effect=lambda e: [] if "/pulls?" in e or "ci-red" in e else copy.deepcopy(issues)):
@@ -1043,6 +1104,8 @@ class MergedFixForward(unittest.TestCase):
         self.assertIn("RETIRE: ${{ matrix.retire }}", workflow)
         self.assertIn('if [ "$RETIRE" != false ]; then', workflow)
         self.assertIn("REVIEW_FIXER_TIMEOUT_MINUTES", workflow)
+        self.assertIn('retire "$TARGET" "$freed"', workflow)
+        self.assertRegex(workflow, r"pull_request\|pull_request_target\) ;;\s+\*\) todo=")
         self.assertLess(workflow.index("review-fixer-state.py revive"), workflow.index("issue view \"$n\""))
 
 

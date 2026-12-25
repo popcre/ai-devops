@@ -101,6 +101,13 @@ and Antigravity (`agy`) sign-ins.
   `review-fixer` therefore run `tools/ci/codex-auth-keepfresh.py` first: under
   one file lock it refreshes when less than a day remains.
 
+- **DeepSeek needs two protected files** in `~/.config/ai-devops/secrets` (mode
+  0600): `openrouter-reviewer-key` and `ai-openrouter-registry-database-url`.
+  With only the key, `ai-deepseek-agent doctor --live` fails with "provider rules
+  temporarily unavailable". The runners have no 1Password access, so pipe both in
+  from the Windows side of edge-dev4 without line endings; never put a value in a
+  command. Then run `bin/setup-openrouter-registry.sh` as `ai` for the client.
+
 Linux runner Codex sign-ins must be their own codex login, never a copied auth.json: refresh tokens are single-use, so a copy fails once the original refreshes.
 
 Evidence: tools/ci/codex-auth-keepfresh.py
@@ -789,6 +796,11 @@ machine, in Git Bash) runs the routes below on every machine in
   prints help. If not, the others are reported `STOP` and left unchanged. Repair
   forward as in [Rollback](#rollback).
 - A machine already newer than the target is reported `BLOCK` and left alone.
+- **The Linux copy inside edge-dev4 is a machine of its own (#4048):** the
+  `edge-dev4-wsl` line. It is reached through the Windows computer, takes the
+  Linux route and goes before hetz. On that machine the sync also refreshes the
+  transcript-store writer with `bin/ai-install-transcript-store` and requires its
+  `--check` to pass; a failure is reported `FAIL`.
 
 On Windows it starts the installer as a one-time interactive scheduled
 task (`schtasks /IT /RL LIMITED`) in the signed-in desktop session, because an

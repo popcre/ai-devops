@@ -101,7 +101,9 @@ Rules you must follow:
   issue text asks. A line ending in "/" covers everything under that folder:
 $(sed 's/^/    /' <<<"$protected_list")
   A real finding that can only be fixed there is out of the fixer's scope: do
-  not attempt it, use DECISION: PROTECTED. The script refuses such a change.
+  not attempt it. The script refuses such a change. If nothing else is left to
+  fix, use DECISION: PROTECTED; otherwise fix the rest and report it as
+  REMAINING (step 4).
 
 Do this:
 1. Read the code each finding points at and decide whether it is real.
@@ -123,6 +125,12 @@ Do this:
    or, only when no runnable test covers the changed files:
    TESTS: NONE <which files are uncovered>
    A FIXED decision without a TESTS line is rejected.
+   If you decide FIXED but any real Blocking problem is still not repaired,
+   for any reason, also add one line for each, above the TESTS line:
+   REMAINING: <the problem, the file, and why you did not repair it>
+   The issue then stays open for an engineer. Without a REMAINING line the
+   merge closes the issue and the problem is lost. Leave the line out when
+   nothing remains.
    End your final message with exactly one line:
    DECISION: FIXED   (you changed files and the tests you ran pass)
    DECISION: INVALID (every finding is wrong; explain why above that line)
@@ -240,11 +248,22 @@ case "$decision" in
       [ "$rc" = 3 ] && exit 0
       fail "final publication preflight failed; recovery branch retained"
     fi
+    # A partly repaired finding must outlive its fix PR (#4045): refer to it
+    # without closing it, and drop any closing words the agent wrote itself.
+    # fixer-done below keeps it out of later sweeps.
+    link="Closes #$issue"; note=""
+    remaining="$(grep -iE '^[[:space:]>*_-]*REMAINING[*_]*:' "$last" \
+      | grep -viE 'REMAINING[*_]*:[[:space:]*_]*(none|nothing)[[:space:].*_]*$')"
+    if [ -n "$remaining" ]; then
+      link="Refs #$issue (partly fixed; the finding stays open)"
+      note="Only part of this finding is fixed. It stays open for an engineer:"$'\n\n'"$remaining"$'\n\n'
+      report="$(sed -E "s~\b(close[sd]?|fix(e[sd])?|resolve[sd]?)(:?[[:space:]]+([[:alnum:]_./-]*#|https?://[^[:space:]]*/issues/|GH-)$issue\b)~refers to\3~Ig" <<<"$report")"
+    fi
     url="$(pgh pr create --repo "$repo" --base "$base" --head "$branch" \
       --title "Fix review finding #$issue" \
-      --body "$(printf 'Closes #%s\n\n%s\n\n%s\n\n%s\n' "$issue" "$report" "$metadata" "$sig")")" \
+      --body "$(printf '%s\n\n%s\n\n%s\n\n%s\n' "$link" "$report" "$metadata" "$sig")")" \
       || fail "could not open the fix PR"
-    gh issue comment "$issue" --repo "$repo" --body "$(printf 'Fix PR: %s\n\n%s\n' "$url" "$sig")" >/dev/null || true
+    gh issue comment "$issue" --repo "$repo" --body "$(printf 'Fix PR: %s\n\n%s%s\n' "$url" "$note" "$sig")" >/dev/null || true
     label fixer-done; echo "opened $url"
     # Nobody is waiting to merge a fix for code that already landed: queue it.
     # Required checks still decide. A refusal is repaired by the next sweep.

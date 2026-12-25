@@ -5,7 +5,9 @@
 # a stale copy. Safe by construction: skips worktrees, dirty trees, checkouts
 # not on the upstream default branch, and anything that is not a fast-forward.
 #
-# usage: ai-canonical-sync [REPOS_ROOT ...]
+# usage: ai-canonical-sync [--log FILE] [REPOS_ROOT ...]
+#   --log FILE: write the run to FILE, replacing the previous run's text only
+#   once this run owns the lock.
 #   default: $AI_REPOS_ROOT, else every existing one of ~/repos, /worksp (hetz),
 #   C:\repos and D:\repos (Windows, via Git Bash).
 # The installed ai-devops toolkit checkout is never merged into (AGENTS.md: it
@@ -13,38 +15,113 @@
 # path in $AI_CANONICAL_SYNC_TOOLKIT_FILE (default
 # ~/.config/ai-devops/canonical-sync.toolkit); with no usable record, any checkout
 # whose origin is popcre/ai-devops is treated as the toolkit.
+#
+# One run at a time (#4055): a second start prints one BUSY line and exits 0.
+# The lock names its owner by pid and start time, so a crash, reboot or reused
+# pid never blocks the next run. A run ends itself well inside 30 minutes; an
+# owner older than that with no git at work is hung, and is ended and replaced.
 set -u
+lock="${AI_CANONICAL_SYNC_LOCK:-$HOME/.cache/ai-canonical-sync.lock}"
+max="${AI_CANONICAL_SYNC_MAX_SECONDS:-900}"          # start no checkout after this
+merge_max="${AI_CANONICAL_SYNC_MERGE_SECONDS:-300}"
+log=""; [ "${1:-}" = --log ] && { log="${2:?--log needs a file}"; shift 2; }
+say() { if [ -n "$log" ]; then printf '%s\n' "$*" >> "$log"; else printf '%s\n' "$*"; fi; }
+now() { date '+%Y-%m-%d %H:%M:%S %z'; }
+started() { # PID -> its start time in clock ticks; fails when it is not running
+  local st; { read -r st < "/proc/$1/stat"; } 2>/dev/null || return 1
+  # shellcheck disable=SC2086 # split the fields after the "(name)"
+  set -- ${st##*) }; [ "$1" != Z ] && printf '%s' "${20}"
+}
+tree() { # PID -> "pid ps-line" of it and everything under it
+  ps -ef | awk -v root="$1" 'NR>1 { up[$2]=$3; line[$2]=$0 }
+    END { for (p in up) { q=p; for (i=0; i<50 && q!=root && (q in up); i++) q=up[q]; if (q==root) print p, line[p] } }'
+}
+mkdir -p "$(dirname "$lock")" || exit 1
+mine="$$ $(started $$) $(date +%s)"
+printf '%s\n' "$mine" > "$lock.$$" || exit 1
+trap 'wait; rm -f "$lock.$$"; [ "$(cat "$lock" 2>/dev/null)" != "$mine" ] || rm -f "$lock"' EXIT
+trap 'exit 143' TERM INT HUP
+# A hard link is created whole or not at all, on NTFS and Linux alike.
+if ! ln "$lock.$$" "$lock" 2>/dev/null; then
+  held="$(cat "$lock" 2>/dev/null)"; read -r pid ticks since <<<"$held"
+  case "${pid:-x}${ticks:-x}${since:-x}" in *[!0-9]*) pid=0 ticks=0 since=0 ;; esac
+  if [ "$pid" != 0 ] && [ "$(started "$pid")" = "$ticks" ]; then
+    procs="$(tree "$pid")"
+    if [ $(( $(date +%s) - since )) -lt 1800 ] || grep -Eq '[ /\\](git|timeout)(\.exe)?( |$)' <<<"$procs"; then
+      say "BUSY $(now) another run (pid $pid) is still working; nothing to do"; exit 0; fi
+    note="ended a hung run (pid $pid, no git at work)"
+    # shellcheck disable=SC2046 # one word per pid
+    kill -KILL $(awk '{print $1}' <<<"$procs") 2>/dev/null
+  else note="replaced the lock of a run that is gone (pid $pid)"; fi
+  # Move aside, then check: if someone else already replaced it, give it back.
+  mv -f "$lock" "$lock.$$.old" 2>/dev/null
+  if [ -e "$lock.$$.old" ] && [ "$(cat "$lock.$$.old")" != "$held" ]; then ln "$lock.$$.old" "$lock" 2>/dev/null; fi
+  rm -f "$lock.$$.old"
+  ln "$lock.$$" "$lock" 2>/dev/null || {
+    [ -e "$lock" ] && { say "BUSY $(now) another run took over first; nothing to do"; exit 0; }
+    say "ERROR $(now) cannot create the lock $lock"; exit 1; }
+fi
+[ -z "$log" ] || { : > "$log"; exec >> "$log" 2>&1; }
+echo "START $(now) pid $$"; [ -z "${note:-}" ] || echo "NOTE $note"
 tk_file="${AI_CANONICAL_SYNC_TOOLKIT_FILE:-$HOME/.config/ai-devops/canonical-sync.toolkit}"
 tk_path=""; [ -s "$tk_file" ] && tk_path="$(cd "$(head -n1 "$tk_file" | tr -d '\r')" 2>/dev/null && pwd -P)"
 is_toolkit() {
-  if [ -n "$tk_path" ]; then [ "$(cd "$1" && pwd -P)" = "$tk_path" ]; return; fi
+  if [ -n "$tk_path" ]; then [ "$1" -ef "$tk_path" ]; return; fi
   git -C "$1" remote get-url origin 2>/dev/null | grep -Eiq '[/:]popcre/ai-devops(\.git)?/?$'
 }
 explicit=$#
 if (($#)); then roots=("$@"); elif [ -n "${AI_REPOS_ROOT:-}" ]; then roots=("$AI_REPOS_ROOT"); else roots=("$HOME/repos" /worksp /c/repos /d/repos); fi
 rc=0
+dirs=() names=()
+export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
 for root in "${roots[@]}"; do
 [ -d "$root" ] || { ((explicit)) && { echo "WARN no repos root $root"; rc=1; }; continue; }
-export GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
 for d in "$root"/*/ "$root"/*/*/; do
   d="${d%/}"
   [ -L "$d" ] && continue                             # never follow a symlink out of the root
   [ -d "$d/.git" ] || continue                       # canonical only (worktrees have a .git file)
-  name="${d#"$root"/}"
+  dirs+=("$d")
+  names+=("${d#"$root"/}")
+done
+done
+# Resume at the first deferred checkout, wrapping once across all roots.
+count=${#dirs[@]}
+start=0
+if [ -f "$lock.next" ]; then
+  read -r start < "$lock.next"
+  [[ $start =~ ^[1-9][0-9]*$ ]] && ((start < count)) || start=0
+fi
+for ((i=0; i<count; i++)); do
+  index=$(((start + i) % count))
+  d=${dirs[index]} name=${names[index]}
+  if ((SECONDS >= max)); then
+    echo "$index" > "$lock.next"
+    echo "WARN time limit reached at $name; it and the rest wait for the next run"; rc=1; break
+  fi
   # The installed ai-devops toolkit moves only through its protected updater.
   is_toolkit "$d" && { echo "SKIP $name is the protected toolkit checkout"; continue; }
   head="$(git -C "$d" symbolic-ref -q --short HEAD 2>/dev/null)" || { echo "SKIP $name detached"; continue; }
   def="$(git -C "$d" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)"; def="${def#origin/}"
   [ -n "$def" ] || def="$(timeout 60 git -C "$d" ls-remote --symref origin HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\(.*\)\tHEAD$|\1|p')"
   [ -n "$def" ] && [ "$head" = "$def" ] || { echo "SKIP $name on $head, not ${def:-default}"; continue; }
-  st="$(git -C "$d" status --porcelain --untracked-files=no)" || { echo "WARN $name status failed"; rc=1; continue; }
+  # No optional locks: a status cut short must not leave an index.lock behind.
+  st="$(GIT_OPTIONAL_LOCKS=0 timeout 120 git -C "$d" status --porcelain --untracked-files=no)" || { echo "WARN $name status failed"; rc=1; continue; }
   [ -z "$st" ] || { echo "SKIP $name has local changes"; continue; }
   if ! err="$(timeout 120 git -C "$d" fetch -q origin "+refs/heads/$def:refs/remotes/origin/$def" 2>&1)"; then
     echo "WARN $name fetch failed: $(printf '%s' "$err" | tr '\n' ' ' | cut -c1-300)"; rc=1; continue; fi
-  if [ "$(git -C "$d" rev-parse -q --verify "refs/remotes/origin/$def" 2>/dev/null)" != "$(git -C "$d" rev-parse -q --verify FETCH_HEAD 2>/dev/null)" ]; then
+  { read -r at; read -r remote; read -r fetched; } <<<"$(git -C "$d" rev-parse HEAD "refs/remotes/origin/$def" FETCH_HEAD 2>/dev/null)"
+  if [ -z "$remote" ] || [ "$remote" != "$fetched" ]; then
     echo "WARN $name origin/$def did not update to the fetched head"; rc=1; continue; fi
-  if git -C "$d" merge -q --ff-only --no-overwrite-ignore "refs/remotes/origin/$def" >/dev/null 2>&1; then echo "OK $name $(git -C "$d" rev-parse --short HEAD)"
+  [ "$at" != "$remote" ] || { echo "OK $name ${at:0:8}"; continue; }
+  # Continue past a slow merge, but wait for it before releasing the lock.
+  git -C "$d" merge -q --ff-only --no-overwrite-ignore "refs/remotes/origin/$def" >/dev/null 2>&1 & m=$!
+  until_s=$((SECONDS + merge_max))
+  while kill -0 "$m" 2>/dev/null && ((SECONDS < until_s)); do sleep 0.2; done
+  if kill -0 "$m" 2>/dev/null; then echo "WARN $name merge still running after ${merge_max}s; left to finish"; rc=1
+  elif wait "$m"; then echo "OK $name $(git -C "$d" rev-parse --short HEAD)"
   else echo "SKIP $name not a fast-forward"; fi
 done
-done
+((i < count)) || rm -f "$lock.next"
+wait
+echo "DONE $(now) in ${SECONDS}s, exit $rc"
 exit "$rc"

@@ -117,6 +117,14 @@ health() {
 }
 if unhealthy="$(health)"; then note health ok; else note health fail; fi
 
+# The transcript-store writer runs from its own copy of the toolkit (#4048).
+# Only the writer host has that folder; a stale copy redacts with an old list.
+writer=""
+if [ "$installed" = "$T" ] && [ -d "$HOME/.config/ai-devops/transcript-store" ]; then
+  if timeout 300 "$R/bin/ai-install-transcript-store" && timeout 60 "$R/bin/ai-install-transcript-store" --check; then writer=ok; else writer=fail; fi
+  note writer "$writer"
+fi
+
 if timeout --foreground 600 "$R/bin/ai-second-opinion" deepseek doctor --route deepseek-openrouter --live; then
   note doctor ok
 else
@@ -130,4 +138,5 @@ fi
 [ "$installed" = "$T" ] || finish fail "installed checkout is at ${installed:0:8}, not $T8"
 [ "$m" = "$T" ] || finish fail "install manifest missing or does not match $T8"
 [ -z "$unhealthy" ] || finish fail "health check failed: $unhealthy"
+[ "$writer" != fail ] || finish fail "transcript-store writer was not refreshed: $(grep -E '^ERROR' "$LOG" | tail -n1 | cut -c1-200)"
 finish ok

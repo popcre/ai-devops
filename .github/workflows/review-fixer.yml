@@ -6,9 +6,11 @@ name: review-fixer
 # opens a PR, or closes the issue as not planned. Fix PRs are never reviewed
 # (ai-review skips review-fix/* heads), so this cannot loop. Agent credentials
 # stay in the runner user's own login, never here.
-# Source/branch update events only retire stale fix PRs. They never start a
-# model. Stale retirement uses pull_request_target, finding-closed events and
-# the two-hourly schedule; push and delete triggers were removed (step 1.5).
+# This workflow has no pull request trigger here (#3384): almost every
+# such run found nothing to do. A fix whose source changed is retired by the
+# `stale-fixes` job of verify.yml, on every pull request and merge queue run,
+# and by finding-closed events and the two-hourly schedule here. A caller may
+# still pass pull request events; those only retire and never start a model.
 # Each repository/target branch has one publisher across all entrypoints.
 # A finding whose source PR already merged is fixed forward on the default
 # branch in its own PR and queued to merge (#2367); those run in up to three
@@ -17,8 +19,6 @@ name: review-fixer
 on:
   issues:
     types: [labeled, closed]
-  pull_request_target:
-    types: [synchronize, closed]
   schedule:
     - cron: '17 */2 * * *'
   workflow_dispatch:
@@ -45,11 +45,15 @@ permissions:
 
 jobs:
   prepare:
+    # Pull request events (callers only) count for the repository's own branches;
+    # an outside contribution uses no fixer machine time (#3384).
     if: >-
-      github.event_name != 'issues' ||
-      (github.event.action == 'labeled' &&
-        (github.event.label.name == 'review-finding' || github.event.label.name == 'ci-red')) ||
-      github.event.action == 'closed'
+      (github.event_name != 'issues' ||
+        (github.event.action == 'labeled' &&
+          (github.event.label.name == 'review-finding' || github.event.label.name == 'ci-red')) ||
+        github.event.action == 'closed') &&
+      ((github.event_name != 'pull_request_target' && github.event_name != 'pull_request') ||
+        github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(inputs.runner_labels || '["self-hosted", "ai-devops-linux"]') }}
     permissions:
       contents: read
@@ -120,14 +124,21 @@ jobs:
         run: |
           set -uo pipefail
           export PATH="$HOME/.local/bin:$PATH"
+          todo="$(jq -r '.[]' <<< "$ISSUES")"
           if [ "$RETIRE" != false ]; then
-            python3 toolkit/tools/ci/review-fixer-state.py retire "$TARGET" || exit 1
+            freed="$RUNNER_TEMP/freed-findings.txt"; : > "$freed"
+            python3 toolkit/tools/ci/review-fixer-state.py retire "$TARGET" "$freed" || exit 1
+            # A retired fix whose source has merged gets its fix-forward attempt
+            # in this same run, not at the next sweep (#3384).
+            case "$GITHUB_EVENT_NAME" in
+              pull_request|pull_request_target) ;;
+              *) todo="$todo $(cat "$freed")" ;;
+            esac
           fi
           # Jobs on one host share one Codex sign-in; refresh it under a lock
           # before any agent run (#3873).
           python3 toolkit/tools/ci/codex-auth-keepfresh.py || \
             echo "::warning::Codex sign-in on this runner needs attention"
-          todo="$(jq -r '.[]' <<< "$ISSUES")"
           status=0
           for n in $todo; do
             # The job has 30 minutes. Give each agent run what is left and stop

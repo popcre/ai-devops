@@ -66,6 +66,14 @@ the merge, and a fix PR GitHub retargeted onto the default branch is adopted
 or retired the same way. A closed, unmerged source still never falls back to
 the default branch.
 
+In this repository no pull request event starts the fixer (#3384). The
+`stale-fixes` job of `.github/workflows/verify.yml` checks every open fix PR on
+each pull request and merge queue run, and closes one whose still open source
+changed, also when it already waits in a merge queue. Merged sources belong to
+the sweep. The two-hourly sweep is the
+backstop; when it retires a fix whose source has merged, it starts the
+fix-forward attempt in the same run. Other repositories keep their own triggers.
+
 Acceptance requires an actual current finding to produce a usable fix, safe
 stale retirement and retained findings, duplicate and overlap prevention,
 invalid-finding hold proof and preserved holds for unresolved findings. Record

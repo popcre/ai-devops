@@ -935,3 +935,18 @@ does not cover messages to anyone outside POP.
 An AI may ask a POP employee a question in a shared +Claude+Albert group chat without asking Albert for permission first.
 
 Evidence: docs/owner-rulings.md
+
+## 2026-12-25 — DeepSeek on review runners
+
+Albert Hazan, 2026-12-25: "Q137: B". Choice B on his questions page was: "Use
+the existing login that can read nearly all company data. Quickest." He chose it
+over a new login limited to the provider list, after being told that review
+runners run code from proposed changes.
+
+Setup: `docs/deployment.md` "Runner sign-ins".
+
+The edge-dev4 Linux review runners may hold the existing read-only company database login (ai_readonly_reader), so DeepSeek can look up its cheapest provider there. Albert chose this over a new login limited to the provider list. It adds no write access and covers no other login.
+
+Evidence: docs/owner-rulings.md#2026-12-25--deepseek-on-review-runners
+
+<!-- kb-decision {"id":"ai-devops.deepseek-review-runners-deepseek-on-review-runners","kind":"rule","scope":"deepseek-review-runners","authority":"owner","date":"2026-12-25","status":"settled","source":"docs/owner-rulings.md#2026-12-25--deepseek-on-review-runners","terms":["DeepSeek runner","ai_readonly_reader","review runner database login"],"bindings":[],"includes":["The edge-dev4 Linux review runners may hold the existing read-only company database login (ai_readonly_reader), so DeepSeek can look up its cheapest provider there. Albert chose this over a new login limited to the provider list. It adds no write access and covers no other login."],"excludes":[],"exception_to":[],"supersedes":[]} -->

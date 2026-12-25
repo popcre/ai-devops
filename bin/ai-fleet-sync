@@ -32,6 +32,9 @@
 #            traverse user junctions (tools/fleet-sync/windows-host.ps1).
 #   Linux    candidate worktree + update.sh --installed-checkout --expected-head,
 #            started detached (tools/fleet-sync/linux-host.sh).
+#   WSL      the Linux route, entered through the Windows computer that holds it
+#            (user@distro column of config/fleet-hosts.tsv, #4048).
+# On the transcript-store writer host the Linux route also refreshes that writer.
 # The installed checkout is read from each host's managed ai-task-gates launcher.
 # Every run uses a fresh per-SHA candidate name and removes it afterwards, and
 # removes stale candidate folders that are not registered worktrees. Each host
@@ -102,20 +105,21 @@ result_field() { printf '%s\n' "$2" | tr -d '\r' | sed -n "s/^$1=//p" | tail -n1
 
 # One summary line from a host's result text.
 summary_line() {
-  local name="$1" text="$2" status installed install doctor memsync reason removed kept note msg
+  local name="$1" text="$2" status installed install doctor memsync reason removed kept note writer msg
   status="$(result_field status "$text")"; installed="$(result_field installed "$text")"
   install="$(result_field install "$text")"; doctor="$(result_field doctor "$text")"
   memsync="$(result_field memsync "$text")"; reason="$(result_field reason "$text")"
   removed="$(result_field cleanup_removed "$text")"; kept="$(result_field cleanup_kept "$text")"
-  note="$(result_field note "$text")"
+  note="$(result_field note "$text")"; writer="$(result_field writer "$text")"
   case "$install" in already-at-target) msg="already at target" ;; ran) msg="installed" ;; *) msg="not installed" ;; esac
   msg+="; deepseek doctor ${doctor:-not run}; memory sync ${memsync:-not run}"
+  [ -n "$writer" ] && msg+="; transcript writer ${writer}"
   [ -n "$removed" ] && msg+="; removed ${removed} stale candidate(s)"
   [ "${kept:-0}" != 0 ] && [ -n "$kept" ] && msg+=", kept ${kept} with local work"
   if [ "$status" = ok ] && { [ "$doctor" != ok ] || [ "$memsync" != ok ]; }; then status=warn; fi
   [ -n "$note" ] && msg+="; $note"
   [ -n "$reason" ] && msg+="; $reason"
-  printf '%-10s %-5s %-8s %s\n' "$name" "$(tr '[:lower:]' '[:upper:]' <<< "${status:-fail}")" "${installed:0:8}" "$msg"
+  printf '%-13s %-5s %-8s %s\n' "$name" "$(tr '[:lower:]' '[:upper:]' <<< "${status:-fail}")" "${installed:0:8}" "$msg"
 }
 
 # jq: one "oid<TAB>pass|skip<TAB>reason" line per commit in a tested_query answer.
@@ -229,14 +233,20 @@ probe_host() {  # prints the installed checkout (host-native path) and HEAD
 LOCAL_HOST="$(tr '[:upper:]' '[:lower:]' <<< "${AI_FLEET_LOCAL_HOSTNAME:-$(hostname 2>/dev/null)}")"
 is_local() { local h; IFS=',' read -r -a hs <<< "$1"; for h in "${hs[@]}"; do [ "${h,,}" = "$LOCAL_HOST" ] && return 0; done; return 1; }
 
-# host_* functions read: H_NAME H_OS H_SSH H_KEY H_LOCAL
+# host_* functions read: H_NAME H_OS H_SSH H_KEY H_LOCAL H_WSL
 ssh_opts() {
   SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30)
   if [ "$H_KEY" != "-" ]; then SSH_OPTS+=(-i "${H_KEY/#\~/$HOME}" -o IdentitiesOnly=yes); fi
 }
 # Run a shell command (Linux host) and print its stdout.
 lx() {
-  if [ "$H_LOCAL" = 1 ]; then bash -c "$1"; else ssh_opts; "$SSH_BIN" "${SSH_OPTS[@]}" "$H_SSH" "$1" 2>/dev/null; fi
+  if [ -n "$H_WSL" ]; then
+    # The command goes in on stdin: Windows would mangle its quotes as an argument.
+    local wsl="-d ${H_WSL#*@} -u ${H_WSL%%@*} -- bash -s"
+    # shellcheck disable=SC2086 # $wsl is a word list
+    if [ "$H_LOCAL" = 1 ]; then printf '{ %s\n} </dev/null\n' "$1" | wsl.exe $wsl 2>/dev/null
+    else ssh_opts; printf '{ %s\n} </dev/null\n' "$1" | "$SSH_BIN" "${SSH_OPTS[@]}" "$H_SSH" "wsl $wsl" 2>/dev/null; fi
+  elif [ "$H_LOCAL" = 1 ]; then bash -c "$1"; else ssh_opts; "$SSH_BIN" "${SSH_OPTS[@]}" "$H_SSH" "$1" 2>/dev/null; fi
 }
 # Run a PowerShell snippet (Windows host) and print its stdout.
 wps() {
@@ -251,7 +261,9 @@ wps() {
 # Copy a local file to <home>/<STATE_NAME>/<name> on the host.
 put_file() {
   local src="$1" name="$2"
-  if [ "$H_LOCAL" = 1 ]; then
+  if [ -n "$H_WSL" ]; then
+    lx "mkdir -p ~/$STATE_NAME && echo '$(base64 < "$src" | tr -d '\n')' | base64 -d > ~/$STATE_NAME/$name"
+  elif [ "$H_LOCAL" = 1 ]; then
     local home="$HOME"; [ "$H_OS" = windows ] && home="$(cygpath -u "$USERPROFILE")"
     mkdir -p "$home/$STATE_NAME" && cp "$src" "$home/$STATE_NAME/$name"
   else
@@ -266,8 +278,10 @@ start_linux() {
   local script="$STATE_NAME/linux-host-$T8.sh"
   lx "mkdir -p ~/$STATE_NAME" >/dev/null
   put_file "$ROOT/tools/fleet-sync/linux-host.sh" "linux-host-$T8.sh" || return 1
+  # Closing a WSL connection kills a job that has not detached yet (#4048), so wait
+  # until the host script reports its process.
   # setsid is absent on some shells (Git Bash on Windows); start without it there.
-  lx "cd ~ && { S=; command -v setsid >/dev/null && S=setsid; nohup \$S timeout -k 5s ${TIMEOUT_MIN}m bash $script --target $TARGET --repo '$PROBE_REPO' --state \"\$HOME/$STATE_NAME\" --keep-days $KEEP_DAYS >/dev/null 2>&1 </dev/null & echo started; }" | grep -q started
+  lx "cd ~ && { S=; command -v setsid >/dev/null && S=setsid; nohup \$S timeout -k 5s ${TIMEOUT_MIN}m bash $script --target $TARGET --repo '$PROBE_REPO' --state \"\$HOME/$STATE_NAME\" --keep-days $KEEP_DAYS >/dev/null 2>&1 </dev/null & for _ in {1..60}; do [ -s ~/$STATE_NAME/timeout.pid ] && { echo started; break; }; sleep 0.5; done; }" | grep -q started
 }
 
 start_windows() {
@@ -335,11 +349,12 @@ cleanup_windows_task() {
 
 load_host() {  # $1 = host number: sets the H_* fields
   IFS=$'\t' read -r H_NAME H_OS H_SSH H_KEY H_HOSTNAMES H_DRIVE <<< "${host_lines[$1]}"
+  H_WSL=""; [ "$H_OS" = linux ] && H_WSL="${H_DRIVE:-}"
   H_LOCAL=0; is_local "$H_HOSTNAMES" && H_LOCAL=1
   return 0
 }
 
-host_line() { printf '%-10s %-5s %-8s %s\n' "$H_NAME" "$1" "$2" "$3" > "$WORK/$n.line"; }
+host_line() { printf '%-13s %-5s %-8s %s\n' "$H_NAME" "$1" "$2" "$3" > "$WORK/$n.line"; }
 
 # Read one host's checkout and HEAD (changes nothing). $WORK/N.probe marks a host
 # that can take the target; any other host gets its final line here.
@@ -466,6 +481,7 @@ if [ "$DRY_RUN" = 1 ]; then
     [ -f "$WORK/$n.probe" ] || continue
     load_host "$n"; { IFS= read -r repo; IFS= read -r head; } < "$WORK/$n.probe"
     where="ssh $H_SSH"; [ "$H_LOCAL" = 1 ] && where="this machine"
+    [ -z "$H_WSL" ] || where+=", WSL $H_WSL"
     state="would install"; [ "$head" = "$TARGET" ] && state="already at target"
     order="after the first $H_OS machine"; [[ "$seen" == *" $H_OS "* ]] || { order="first $H_OS machine"; seen+="$H_OS "; }
     host_line PLAN "${head:0:8}" "$state; checkout $repo ($H_OS, $where); $order"

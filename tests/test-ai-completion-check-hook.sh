@@ -299,6 +299,8 @@ cp -p rows.txt out.csv
 EOF
 check "delivery: a missing grep output is held" 'ran_command "grep active rows.txt > out.csv"; [ $? = 2 ]'
 check "delivery: a missing rg append target is held" 'ran_command "rg active rows.txt >>out.csv"; [ $? = 2 ]'
+check "delivery: grep stderr redirect does not mark search text as a missing file" 'ran_command "python show.py; grep 2>/dev/null '\''missing.csv'\'' notes.txt"'
+check "delivery: grep stderr redirect still holds a real output redirect" 'ran_command "grep 2>/dev/null '\''missing.csv'\'' notes.txt > buyer-import.csv"; [ $? = 2 ]'
 # A request in everyday words is a request, whoever's hook asks.
 for flag in "" --delivery-only; do
   worded_reply() { delivery_turn "$1" false | XDG_STATE_HOME="$TMP/worded" PATH="$TMP/receiver:$PATH" EXPECTED_KB_TEXT="$TMP/expected" bash "$HOOK" $flag >/dev/null 2>&1; }
@@ -462,6 +464,8 @@ The questions have not been sent.
 The list is out of date. If you already sent them that sheet, tell me so I can correct it.
 Before the rows are submitted, the check must pass.
 I'll show you the list before the rows are submitted.
+I checked whether the rows were submitted.
+I checked whether we submitted the rows.
 EOF
 while IFS= read -r reply; do
   check "delivery: an unsettled mention is held: $reply" 'ran_command "./tool" "" "$gone" "$reply"; [ $? = 2 ]'
@@ -477,6 +481,9 @@ Before lunch I emailed the buyer.
 Before lunch the rows were submitted.
 Before the new rows are submitted, I emailed the buyer.
 Before the buyer replied I submitted the rows.
+Whether the buyer replied I submitted the rows.
+Whether the rows were submitted I emailed the buyer.
+I checked whether the rows were submitted and I emailed the buyer.
 The rows were submitted.
 We have just emailed our newest buyer.
 The new codes have already been uploaded.
@@ -531,6 +538,8 @@ for agent_mode in "" --delivery-only; do
     jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2
     echo "create|SP001|tabletop" >"$TMP/work/out.csv"; agent_ran "python run.py"; agent_ends "I reviewed ColdLion-import.xlsx."; [ $? = 2 ]'
   check "delivery: a marked reply after changing an existing import is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; printf "create|SP001|tabletop\n" >"$TMP/work/ColdLion-import.xlsx"; agent_ran "python run.py" "$guide"; agent_ends "I reviewed ColdLion-import.xlsx."; [ $? = 2 ]'
+  check "delivery: a marked reply for a changed leading-underscore import beside an unchanged file is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "a,b\n1,2\n" >"$TMP/work/buyer-import.csv"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review _buyer-import.csv\"}" | agent_event; sleep 0.2; printf "a,b\n1,2\n" >"$TMP/work/_buyer-import.csv"; agent_ends "I reviewed _buyer-import.csv."; [ $? = 2 ]'
+  check "delivery: a marked reply for an unchanged leading-underscore import passes $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "a,b\n1,2\n" >"$TMP/work/_buyer-import.csv"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review _buyer-import.csv\"}" | agent_event; sleep 0.2; agent_ends "I reviewed _buyer-import.csv."'
 done
 # Codex records what each turn may do. A turn that could not write made no file. $1 is the marker, $2 the
 # sandbox, $3 the approval policy, $4 the tool, $5 its command and $6 the turn the record is about.

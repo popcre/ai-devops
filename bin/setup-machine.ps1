@@ -1352,7 +1352,7 @@ if (Test-Path $gitBash) {
   $escapedBash = $gitBash.Replace('"', '""')
   $csLauncherBody = @"
 Set shell = CreateObject("WScript.Shell")
-exitCode = shell.Run("""$escapedBash"" -lc ""mkdir -p ~/.cache && bash ~/.config/ai-devops/canonical-sync > ~/.cache/ai-canonical-sync.log 2>&1""", 0, True)
+exitCode = shell.Run("""$escapedBash"" -lc ""mkdir -p ~/.cache && bash ~/.config/ai-devops/canonical-sync --log ~/.cache/ai-canonical-sync.log""", 0, True)
 WScript.Quit exitCode
 "@
   Set-Content -LiteralPath $csLauncher -Value $csLauncherBody -Encoding ascii
@@ -1361,8 +1361,10 @@ WScript.Quit exitCode
       -Argument "//B //NoLogo `"$csLauncher`""
     $csTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date `
       -RepetitionInterval (New-TimeSpan -Minutes 10)
+    # The limit ends only this launcher, never the Git Bash run under it, so it
+    # must outlast the sync's own limit or IgnoreNew stops seeing the run (#4055).
     $csSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew `
-      -ExecutionTimeLimit (New-TimeSpan -Minutes 9) -StartWhenAvailable
+      -ExecutionTimeLimit (New-TimeSpan -Minutes 29) -StartWhenAvailable
     $csPrincipal = New-ScheduledTaskPrincipal -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) `
       -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName "AiDevOps-CanonicalSync" -Action $csAction -Trigger $csTrigger `

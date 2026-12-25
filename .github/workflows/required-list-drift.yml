@@ -36,7 +36,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          node tools/ci/check-required-lists.mjs | tee "$GITHUB_STEP_SUMMARY"
+          # An unreadable list also fails, because quiet must mean healthy. The
+          # summary says REFUSED for that and REQUIRED-LIST-DRIFT for drift.
+          node tools/ci/check-required-lists.mjs 2>&1 | tee "$GITHUB_STEP_SUMMARY"
 
   # Hears successes too: three clean runs close the issue a drift opened.
   report:
