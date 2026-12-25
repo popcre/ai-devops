@@ -383,6 +383,32 @@ def all_valid(message: str, cwd: str, start: float, seen: list[str], *, acts: bo
     return changed and not (hint and ELSEWHERE.search(rest))
 
 
+def only_existing(message: str, cwd: str, start: float, seen: list[str], *, hint: bool, ran: bool) -> bool:
+    """A marked answer that only names files existing unchanged before this turn."""
+    if not start or seen or any(far(place) for place in PLACE.findall(message)):
+        return False
+    allowed = {"same"} if ran else {"same", "maybe"}
+    turn, named = Turn(start, QUIET_BUDGET), []
+    try:
+        for name, _ in names(message):
+            raw = name.strip("*_[]()")
+            state, _ = settle(turn, raw, [cwd])
+            if state not in allowed:
+                return False
+            named.append(Path(raw).name)
+    except (Late, OSError, ValueError):
+        return False
+    if not named:
+        return False
+    if hint:
+        rest = message
+        for base in named:
+            rest = re.sub(r"[\w:~./\\-]*" + re.escape(base), " ", rest)
+        if ELSEWHERE.search(rest):
+            return False
+    return True
+
+
 def turn_passes(message: str) -> bool:
     """The end of a turn, as bin/ai-completion-check-hook describes it."""
     record, stamp = Path(os.environ.get("AI_KB_TURN_RECORD") or os.devnull), os.environ.get("AI_KB_TURN_START")
@@ -391,9 +417,14 @@ def turn_passes(message: str) -> bool:
         seen = record.read_text(encoding="ascii").split() if record.is_file() else []
     except (OSError, ValueError):
         return False
-    return bool(start) and all_valid(message, os.environ.get("AI_KB_TURN_CWD") or os.getcwd(), start, seen,
-                                     acts=os.environ.get("AI_KB_REPLY_ACTS") == "1",
-                                     hint=os.environ.get("AI_KB_TURN_HINT") == "1")
+    cwd = os.environ.get("AI_KB_TURN_CWD") or os.getcwd()
+    hint = os.environ.get("AI_KB_TURN_HINT") == "1"
+    if os.environ.get("AI_KB_AGENT_EXISTING") == "1" and only_existing(
+        message, cwd, start, seen, hint=hint, ran=os.environ.get("AI_KB_TURN_RAN") == "1"
+    ):
+        return True
+    return bool(start) and all_valid(message, cwd, start, seen,
+                                     acts=os.environ.get("AI_KB_REPLY_ACTS") == "1", hint=hint)
 
 
 def main(stamp: str, mode: str) -> int:

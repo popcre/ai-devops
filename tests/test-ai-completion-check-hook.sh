@@ -460,6 +460,8 @@ Nothing was sent or changed.
 No rows were submitted.
 The questions have not been sent.
 The list is out of date. If you already sent them that sheet, tell me so I can correct it.
+Before the rows are submitted, the check must pass.
+I'll show you the list before the rows are submitted.
 EOF
 while IFS= read -r reply; do
   check "delivery: an unsettled mention is held: $reply" 'ran_command "./tool" "" "$gone" "$reply"; [ $? = 2 ]'
@@ -472,6 +474,8 @@ All set.
 Sent to the buyer.
 I emailed the buyer.
 Before lunch I emailed the buyer.
+Before lunch the rows were submitted.
+Before the new rows are submitted, I emailed the buyer.
 The rows were submitted.
 We have just emailed our newest buyer.
 The new codes have already been uploaded.
@@ -519,6 +523,10 @@ for agent_mode in "" --delivery-only; do
   check "delivery: a marked call that made an import is held $agent_mode" 'agent_begin $token; echo "create|SP001|tabletop" >"$TMP/work/out.csv"; agent_ran "python run.py" "$guide"; agent_ends "Two rows are wrong."; [ $? = 2 ]'
   check "delivery: a marked call that silently made an import is held $agent_mode" 'agent_begin $token; echo "create|SP001|tabletop" >"$TMP/work/out.csv"; agent_ran "python run.py"; agent_ends "$bad_reply"; [ $? = 2 ]'
   check "delivery: a marked call that names a missing file is held $agent_mode" 'agent_begin $token; agent_ran "python export.py out.csv" "$guide"; agent_ends "Two rows are wrong."; [ $? = 2 ]'
+  check "delivery: a marked reply naming an existing import file passes $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; printf "a\tb\n1\t2\n" >"$TMP/work/buyer-import.tsv"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; agent_ends "I reviewed ColdLion-import.xlsx and buyer-import.tsv; row 2 looks fine."'
+  check "delivery: an unmarked reply naming an existing import file is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=""; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; agent_ends "I reviewed ColdLion-import.xlsx."; [ $? = 2 ]'
+  check "delivery: a marked reply naming existing and missing imports is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; agent_ends "I reviewed ColdLion-import.xlsx and out.tsv."; [ $? = 2 ]'
+  check "delivery: a marked reply after changing an existing import is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; printf "create|SP001|tabletop\n" >"$TMP/work/ColdLion-import.xlsx"; agent_ran "python run.py" "$guide"; agent_ends "I reviewed ColdLion-import.xlsx."; [ $? = 2 ]'
 done
 agent_mode=""
 check "delivery: a marked call whose files could not be searched is held" 'agent_begin $token; agent_ran "python run.py"; kept="$REAL_KB"; REAL_KB=/nonexistent; agent_ends "$bad_reply"; got=$?; REAL_KB="$kept"; [ $got = 2 ]'
