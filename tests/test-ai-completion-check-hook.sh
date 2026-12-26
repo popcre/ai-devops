@@ -466,6 +466,7 @@ Before the rows are submitted, the check must pass.
 I'll show you the list before the rows are submitted.
 I checked whether the rows were submitted.
 I checked whether we submitted the rows.
+I checked whether we submitted the rows. We did not.
 EOF
 while IFS= read -r reply; do
   check "delivery: an unsettled mention is held: $reply" 'ran_command "./tool" "" "$gone" "$reply"; [ $? = 2 ]'
@@ -484,6 +485,7 @@ Before the buyer replied I submitted the rows.
 Whether the buyer replied I submitted the rows.
 Whether the rows were submitted I emailed the buyer.
 I checked whether the rows were submitted and I emailed the buyer.
+I checked whether we submitted the rows. We did.
 The rows were submitted.
 We have just emailed our newest buyer.
 The new codes have already been uploaded.
