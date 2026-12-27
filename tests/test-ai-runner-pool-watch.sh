@@ -178,17 +178,31 @@ cut_off_jobs 2026-11-06T11:12:00Z
 check 'a section cancelled before the limit is not a timeout' "bash $SCRIPT health && [ ! -f '$PUT_BODY' ]"
 
 reset_calls
-host_roster win-restored 9 '["ai-devops-windows","ai-devops-windows-paused","was-ai-devops-windows-qualified","canary-win-restored"]'
+host_roster win-restored 9 '["ai-devops-windows","ai-devops-windows-paused","was-ai-devops-windows-qualified","canary-win-restored","ai-devops-restored-1"]'
 printf '{"dispatch_bound": true, "run_id": "901", "dispatched_at": 0}\n' > "$TMP/home/canary-win-restored.json"
 cat > "$JOBS_FILE" <<'EOF'
 {"jobs":[]}
 EOF
 check 'a passing canary restores the work label' "AI_RUNNER_POOL_WATCH_SETTLE=0 bash $SCRIPT health; [ \$? -eq 0 ]"
 check 'restore removes the paused markers' \
-  "jq -e '.labels == [\"ai-devops-windows\",\"ai-devops-windows-qualified\"]' '$PUT_BODY'"
+  "jq -e '.labels[:2] == [\"ai-devops-windows\",\"ai-devops-windows-qualified\"]' '$PUT_BODY'"
 check 'restore clears the canary state' "[ ! -f '$TMP/home/canary-win-restored.json' ]"
-check 'restore time is remembered' "grep -q '^20' '$TMP/home/restored-win-restored'"
+check 'restore replaces the old cutoff on the shared roster' \
+  "jq -e '(.labels | length) == 3 and (.labels[2] | test(\"^ai-devops-restored-[0-9]{10}$\"))' '$PUT_BODY'"
 check 'restore is reported' "grep -q 'RESTORED host=win-restored work=ai-devops-windows-qualified' '$TMP/home/tick.log'"
+
+host_roster win-restored 9 "$(jq -c .labels "$PUT_BODY")"
+reset_calls
+retake_health(){ AI_RUNNER_POOL_WATCH_HOME="$TMP/second-duty" bash "$SCRIPT" health; }
+for year in 2000 2099; do
+  printf '{"jobs":[{"name":"verify","runner_id":9,"runner_name":"win-restored","started_at":null,"completed_at":"%s-01-01T00:00:00Z","conclusion":"failure"}]}\n' "$year" > "$JOBS_FILE"
+  if [ "$year" = 2000 ]; then
+    check 'a new duty host ignores pre-restore failures' 'retake_health && [ ! -f "$PUT_BODY" ]'
+  else
+    check 'the new duty host still pauses on a fresh failure' 'retake_health && grep -q ai-devops-windows-paused "$PUT_BODY"'
+  fi
+done
+echo '{"jobs":[]}' > "$JOBS_FILE"
 
 reset_calls
 host_roster win-new 10 '["ai-devops-windows","ai-devops-windows-paused","was-ai-devops-windows-qualified","canary-win-new"]'
