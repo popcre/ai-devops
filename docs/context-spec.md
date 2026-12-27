@@ -142,6 +142,16 @@ a dirty, stale or unpushed head, an uncommitted declaration, an unreachable
 GitHub, or a broadened central entry stays sealed, and the `infrastructure`
 action itself is never opened.
 
+The DesignFlow infrastructure runtime identity source pins are a disabled
+candidate for one bounded release. The candidate validator binds the canonical
+repository, its numeric identity, the infrastructure class, the clean current
+main commit and the exact reviewed private scope and proof blobs. It lends no
+production authority. A separate release requires a source-pinned executor and a
+one-use reservation consumed there. It must also complete an isolated refused-read
+proof with each new login before moving that service's traffic. A proof revision
+on the real service can change the template a concurrent build inherits even at
+zero traffic, so it is outside this candidate's proof path.
+
 The central `application_source_releases` map is a separate source-only route for
 four exact DesignFlow sandbox targets: backend (core), tracking, frontend, and
 Item Master (item). `deploy` can reach each application's

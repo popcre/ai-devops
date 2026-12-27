@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "enabled": false,
+  "repository": "popcre/infrastructure",
+  "repository_id": 1184423011,
+  "issue": 39,
+  "ref": "refs/heads/main",
+  "blobs": {
+    ".ai-devops/df39-runtime-identity.json": "bfe7f1ba875ca464e107af195a53055b1b9a5261",
+    "scripts/df39_runtime_identity.py": "c1d8d5fe2131d7ac77a5492501ca9562141e2597",
+    "scripts/df39-runtime-denial-probe.mjs": "24c329ca175b5dff3d00cf0e299c71293f5c812d"
+  }
+}
