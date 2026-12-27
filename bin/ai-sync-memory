@@ -202,6 +202,9 @@ drop_index_target() {
 # upload). Drops index descriptions, longest first, only until the index fits,
 # and only when the adjacent note contains the description verbatim.
 # Keep bracketed text, including wiki links and Markdown references.
+# Still over: a link label that only repeats its file name is cut to its first
+# two words, longest first (2026-12-25, #4082: dflow-plm stayed 95 bytes over).
+# The file name beside it still holds every word.
 INDEX_CAP_BYTES="${AI_MEMORY_INDEX_CAP_BYTES:-12288}"
 shed_index_descriptions() {
   local file="$1" dir="$2" bytes out
@@ -221,6 +224,15 @@ shed_index_descriptions() {
       close(path)
       return found
     }
+    function short_label(text,  label, name, words) {
+      if (!match(text, /^- \[[^]]+\]\([^)]+\.md\)/)) return ""
+      match(text, /\]\(/)
+      label = substr(text, 4, RSTART - 4)
+      name = substr(text, RSTART + 2); sub(/\.md\).*$/, "", name)
+      gsub(/[-_]/, " ", name)
+      if (tolower(label) != tolower(name) || split(label, words, " ") < 3) return ""
+      return "- [" words[1] " " words[2] substr(text, RSTART)
+    }
     FILENAME == "-" { exists[$0] = 1; next }
     {
       line[++n] = $0
@@ -236,6 +248,16 @@ shed_index_descriptions() {
         for (i = 1; i <= n; i++) if ((i in save) && (best == 0 || save[i] > save[best])) best = i
         if (best == 0) break
         total -= save[best]; line[best] = keep[best]; delete save[best]
+      }
+      if (total > cap) for (i = 1; i <= n; i++) {
+        keep[i] = short_label(line[i])
+        if (keep[i] != "") cut[i] = length(line[i]) - length(keep[i])
+      }
+      while (total > cap) {
+        best = 0
+        for (i = 1; i <= n; i++) if ((i in cut) && (best == 0 || cut[i] > cut[best])) best = i
+        if (best == 0) break
+        total -= cut[best]; line[best] = keep[best]; delete cut[best]
       }
       for (i = 1; i <= n; i++) print line[i]
     }
