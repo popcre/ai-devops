@@ -362,6 +362,12 @@ def salvage(sections: list[dict], source: str) -> list[dict]:
         if copied_phrase(s["text"], source):
             keep = [x for x in re.split(r"(?<=[.!?])\s+|\n+", s["text"]) if not copied_phrase(x, source)]
             s["text"] = "\n".join(keep).strip()
+            # A phrase can span lines, including ones just joined by filtering.
+            while copied_phrase(s["text"], source):
+                for phrase in EXAMPLE_PHRASES:
+                    if copied_phrase(phrase, source):
+                        pattern = r"\s+".join(map(re.escape, phrase.split()))
+                        s["text"] = re.sub(pattern, " ", s["text"], flags=re.I).strip()
             s["marks"].append("copied-text-removed")
         if copied_phrase(s["subject"], source):
             s["subject"] = " ".join(s["text"].split()[:8])

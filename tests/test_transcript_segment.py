@@ -66,6 +66,11 @@ class BadSections(unittest.TestCase):
         with self.assertRaises(segment.ScaleDownError):
             self.label("### TOPIC: ci | Merge queue blocked by billing lock | repo=x")
 
+    def test_split_copy_removed_before_retitling(self):
+        res, _ = self.label("### TOPIC: ci | Billing lock | repo=x\nBilling\n lock\nThe disk was replaced.")
+        self.assertEqual(res.sections[0]["text"], "The disk was replaced.")
+        self.assertEqual(res.sections[0]["subject"], "The disk was replaced.")
+
     def test_real_billing_lock_is_kept(self):
         res, fake = self.label("### TOPIC: ci | Merge queue blocked by billing lock | repo=x\nA billing lock stopped CI.",
                                src="[user] CI says: account has a Billing\nlock")

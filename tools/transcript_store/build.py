@@ -589,8 +589,11 @@ def repair(conn, archive: Path, runner: Runner) -> dict:
         try:
             parsed = normalize.parse_file(archive / path, machine=path.split("/", 1)[0], rel_path=path)
             turns = {(x["turn_hash"], str(x["occurrence_no"])): x for x in parsed["turns"]}
-        except OSError:
+        except FileNotFoundError:
             turns = {}
+        except OSError:
+            # Leave every affected chunk intact for the next repair run.
+            return path, [(cid, repo, "failed", None) for cid, _, repo, _ in jobs[path]]
         done = []
         for cid, keys, repo, rows in jobs[path]:
             text = source_text(turns, keys)
