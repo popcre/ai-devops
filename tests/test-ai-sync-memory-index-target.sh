@@ -180,6 +180,19 @@ AI_MEMORY_INDEX_CAP_BYTES=1 AI_MEMORY_HUB_ROOT="$TARGET_HUB" \
   bash "$ROOT/bin/ai-sync-memory" compact-index "$SHED/MEMORY.md"
 cmp "$TMP/keep" "$SHED/MEMORY.md" || fail "lost unique wording or a reference"
 
+# Still over the cap (#4082): only a label that repeats its file name is cut,
+# longest first, and only until the index fits. Links and unique words stay.
+cat > "$SHED/MEMORY.md" <<'EOF'
+- [long label that repeats its file name](long-label-that-repeats-its-file-name.md) [+x](long-label-that-repeats-its-file-name--x.md): unique wording
+- [Unique words nobody else has here](some-other-file.md)
+- [short label here](short_label_here.md)
+EOF
+cp "$SHED/MEMORY.md" "$SHED/before"
+AI_MEMORY_INDEX_CAP_BYTES=$(( $(wc -c < "$SHED/before") - 5 )) AI_MEMORY_HUB_ROOT="$TARGET_HUB" \
+  bash "$ROOT/bin/ai-sync-memory" compact-index "$SHED/MEMORY.md"
+sed 's/^- \[long label that repeats its file name\]/- [long label]/' "$SHED/before" |
+  cmp - "$SHED/MEMORY.md" || fail "label shortening lost a link, unique words, or went past the cap"
+
 printf '# Index\r\n' > "$SHED/MEMORY.md"
 AI_MEMORY_INDEX_CAP_BYTES=8 AI_MEMORY_HUB_ROOT="$TARGET_HUB" \
   bash "$ROOT/bin/ai-sync-memory" compact-index "$SHED/MEMORY.md"

@@ -702,7 +702,8 @@ universe and rewrites `/etc/ai-devops/install-manifest.tsv` owned by root.
 If the private memory seed refuses an oversized navigation index, the current
 toolkit's `ai-memory-sync compact-index <project>` compacts the published
 index: it normalizes link separators, drops filler descriptions, trims
-cut-off descriptions, and folds machine-copy entries onto their plain entry.
+cut-off descriptions, and folds machine-copy entries onto their plain entry. If the
+index is still too big, it cuts link labels that only repeat their file name (#4082).
 Every link target and fact file is kept, and the same secret and index health
 checks run. A normal sync does this automatically for any hub index over the
 cap before the health gate. Retry the pinned install after the private transaction succeeds.
