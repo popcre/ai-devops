@@ -75,21 +75,6 @@ jobs:
   fast-classifier:
     uses: ./.github/workflows/fast-classifier.yml
 
-  # Abandoned-push control (owner 2026-10-01): rapid PR pushes already cancel
-  # the previous run, but its long jobs may have taken runners by then. A short
-  # quiet window on pull requests means intermediate pushes hold only this job;
-  # the last push runs the full matrix once.
-  push-settle:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Quiet window for abandoned pushes
-        if: github.event_name == 'pull_request'
-        run: sleep 90
-      - name: Non-PR events run immediately
-        if: github.event_name != 'pull_request'
-        run: echo "no settle window for ${{ github.event_name }}"
-
   # The complete offline Bash suite, split into four sections that run at the
   # same time on separate hosted machines (docs/ci-speed-audit-2026-09-17.md,
   # speedup 2). tests/test-all.sh --balanced packs every discovered suite into
@@ -101,7 +86,7 @@ jobs:
   # merge queue, schedule, and manual runs keep the complete inventory, so
   # main's safety does not change. Unknown paths still select every suite.
   linux-offline-shard:
-    needs: [fast-classifier, manual-preflight, push-settle, runner-router]
+    needs: [fast-classifier, manual-preflight, runner-router]
     if: ${{ !cancelled() && needs.fast-classifier.outputs.validation_result != 'failure' && (needs.fast-classifier.outputs.selection_result != 'success' || needs.fast-classifier.outputs.run_long != 'false') && (github.event_name != 'workflow_dispatch' || needs.manual-preflight.outputs.run_expensive_jobs == 'true') }}
     strategy:
       # One failing section must never hide the other sections' results.
@@ -361,7 +346,7 @@ jobs:
             await router.run({ github, poolGithub, context, core, cfg });
 
   windows-offline-section:
-    needs: [fast-classifier, manual-preflight, push-settle, runner-router]
+    needs: [fast-classifier, manual-preflight, runner-router]
     # Not run on merge_group: only verification-closure is required there; the Windows
     # proof comes from the pull_request run on the exact head commit (#204).
     # Also skipped when the fast classifier proves the change is prose-only.
@@ -436,7 +421,7 @@ jobs:
   # pull-request selection. Sections are packed by measured Windows seconds, and
   # tests/test-workflow-policy.sh proves that they cover the inventory exactly.
   windows-offline-complete:
-    needs: [fast-classifier, manual-preflight, push-settle]
+    needs: [fast-classifier, manual-preflight]
     # Not run on merge_group: only verification-closure is required there; the Windows
     # proof comes from the pull_request run on the exact head commit (#204).
     # Fail-closed: any classifier result other than a clean prose-only verdict

@@ -296,8 +296,7 @@ success. The verify test jobs (Linux and Windows) run on GitHub-hosted
 (`ubuntu-24.04`, `windows-2025`; owner
 2026-10-02: "use blacksmith to run your tests", superseded 2026-11-03: Blacksmith removed). Exceptions: idle qualified
 self-hosted hosts take Windows sections as extra capacity (`runner-router`,
-below) and run the preferred reviewer lane; the free `push-settle` quiet
-window and the watchdog/drift workflows run on GitHub-hosted `ubuntu-24.04`. WarpBuild and Blacksmith are retired (owner ruling 2026-11-24; history in [`warpbuild-azure-byoc.md`](warpbuild-azure-byoc.md)). Required check names
+below) and run the preferred reviewer lane; the watchdog/drift workflows run on GitHub-hosted `ubuntu-24.04`. WarpBuild and Blacksmith are retired (owner ruling 2026-11-24; history in [`warpbuild-azure-byoc.md`](warpbuild-azure-byoc.md)). Required check names
 are unchanged, so a green GitHub-hosted run is the required `verification-closure`
 merge check (Albert, 2026-09-23). One addition: on pull requests the
 `runner-router` job gives ordinary Windows sections to idle qualified self-hosted
@@ -315,6 +314,13 @@ policy tests.
 New offline tests named `tests/test-*.sh` or `tests/test-*.ps1` are discovered
 automatically in sorted order. Paid or live provider qualification must live
 under `tests/probes/` and remains an explicit release gate, never CI.
+
+A pull request's `verify` run usually finishes after its change has merged. Leave
+it running: the merge queue skips Windows, so that run holds the only Windows
+result. Cancelling the rest was measured and not worth building: over 1,000 runs
+(December 8 to 26, 2026) it could have saved 199 of 27,855 runner minutes
+([#3986](https://github.com/popcre/ai-devops/issues/3986)). To measure again, run
+`python3 tools/ci/measure-leftover-runs.py`.
 
 ### Running only the relevant suites
 

@@ -492,12 +492,10 @@ fixed_windows_ok() {
   job_has windows-offline-complete windows-offline 'runs-on: windows-2025' || return 1
 }
 check 'the fixed non-preferred Windows verify jobs run on GitHub-hosted' fixed_windows_ok
-# The only GitHub-hosted job in verify.yml or the fast classifier it calls
-# (checked above) is the free push-settle quiet window; it never gates on a
-# test result and sleeps at most 90 seconds (owner
-# 2026-10-01 abandoned-push cost control); every test job runs on GitHub-hosted
-# (owner 2026-10-02: "use blacksmith to run your tests", superseded 2026-11-03: Blacksmith removed).
-check 'push-settle runs on a free GitHub-hosted runner' "job_has push-settle linux-offline-shard 'runs-on: ubuntu-24.04'"
+# Tests start as soon as their suites are chosen (#3986). The 90-second quiet
+# window saved paid minutes; this repository is public, so its minutes are free,
+# and a newer push already cancels the older run.
+check 'no verify job sleeps before the tests start' "! grep -Eq '^[[:space:]]*(run:[[:space:]]*)?sleep[[:space:]]+[0-9]' '$workflow'"
 if grep -qi 'blacksmith' "$workflow"; then
   printf 'FAIL: verify jobs must not use Blacksmith runners (removed 2026-11-03)\n' >&2
   exit 1
@@ -543,7 +541,7 @@ check 'the offline Bash suite runs as balanced parallel sections' \
 # other event and every fork head gets the all-GitHub-hosted literal, and the check
 # names stay "linux-offline-shard (N)".
 check 'routed Linux sections fall back to GitHub-hosted, never run fork heads, and keep their names' \
-  'printf "%s" "$linux_shard_block" | classification_contains -F "needs: [fast-classifier, manual-preflight, push-settle, runner-router]" && printf "%s" "$linux_shard_block" | classification_contains -F "github.event_name == '"'"'pull_request'"'"' && github.event.pull_request.head.repo.full_name == github.repository && needs.runner-router.outputs.linux_matrix ||" && printf "%s" "$linux_shard_block" | classification_contains -F "name: linux-offline-shard (\${{ matrix.shard }})" && printf "%s" "$linux_shard_block" | classification_contains -F "runs-on: \${{ matrix.runs_on }}" && printf "%s" "$linux_shard_block" | classification_contains -F "if: \${{ matrix.lane != '"'"'github-hosted'"'"' }}"'
+  'printf "%s" "$linux_shard_block" | classification_contains -F "needs: [fast-classifier, manual-preflight, runner-router]" && printf "%s" "$linux_shard_block" | classification_contains -F "github.event_name == '"'"'pull_request'"'"' && github.event.pull_request.head.repo.full_name == github.repository && needs.runner-router.outputs.linux_matrix ||" && printf "%s" "$linux_shard_block" | classification_contains -F "name: linux-offline-shard (\${{ matrix.shard }})" && printf "%s" "$linux_shard_block" | classification_contains -F "runs-on: \${{ matrix.runs_on }}" && printf "%s" "$linux_shard_block" | classification_contains -F "if: \${{ matrix.lane != '"'"'github-hosted'"'"' }}"'
 check 'the required linux-offline name is a fail-closed aggregate over every section' \
   'printf "%s" "$linux_aggregate_block" | grep -qF "needs: [fast-classifier, manual-preflight, linux-offline-shard]" && printf "%s" "$linux_aggregate_block" | grep -qF "bash tools/ci/linux-offline-aggregate.sh \"\$SHARD_RESULT\" 4" && printf "%s" "$linux_aggregate_block" | grep -qF "needs.linux-offline-shard.result" && printf "%s" "$linux_aggregate_block" | awk "/uses: actions\/checkout@/{c=NR} /linux-offline-aggregate.sh/{r=NR} END {exit !(c && r && c < r)}"'
 check 'the aggregate and its sections share one run condition, so a skip is never a pass' \
