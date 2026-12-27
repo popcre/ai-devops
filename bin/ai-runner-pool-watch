@@ -107,6 +107,8 @@ cmd_check(){
 
 # --- host health (step 3.2) ----------------------------------------------
 HEALTH_RUNS="${AI_RUNNER_POOL_WATCH_RUNS:-20}"
+# verify.yml windows-offline-section timeout-minutes (30), in seconds.
+SECTION_CUTOFF_SEC=1800
 CANARY_WORKFLOW='windows-host-canary.yml'
 CANARY_COOLDOWN_SEC="${AI_RUNNER_POOL_WATCH_CANARY_COOLDOWN:-21600}"
 ROUTING="${AI_RUNNER_POOL_WATCH_ROUTING:-$TOOL_ROOT/config/ci-runner-routing.json}"
@@ -125,19 +127,23 @@ health_roster(){
 }
 
 # One TSV line per self-hosted job with a health signal:
-#   runner_name <TAB> never-started|section-timeout <TAB> job name <TAB> run id
+#   runner_name <TAB> never-started|section-timeout <TAB> job name <TAB> run id <TAB> end time
 health_signals(){
   local runs id
   runs="$("$GH" api "repos/$REPO/actions/workflows/verify.yml/runs?per_page=$HEALTH_RUNS" 2>/dev/null \
     | jq -r '.workflow_runs[]?.id')" || return 1
   for id in $runs; do
-    "$GH" api "repos/$REPO/actions/runs/$id/jobs?per_page=100" 2>/dev/null | jq -r --arg id "$id" '
+    "$GH" api "repos/$REPO/actions/runs/$id/jobs?per_page=100" 2>/dev/null | jq -r --arg id "$id" --argjson cutoff "$SECTION_CUTOFF_SEC" '
       .jobs[]?
       | select(.runner_id != null and .runner_name != null)
       | if (.started_at == null and ((.conclusion // "") == "timed_out" or (.conclusion // "") == "cancelled" or (.conclusion // "") == "failure")) then
-          [.runner_name, "never-started", (.name // ""), $id] | @tsv
-        elif (((.name // "") | startswith("windows-offline-section")) and ((.conclusion // "") == "timed_out")) then
-          [.runner_name, "section-timeout", (.name // ""), $id] | @tsv
+          [.runner_name, "never-started", (.name // ""), $id, (.completed_at // "")] | @tsv
+        elif (((.name // "") | startswith("windows-offline-section")) and
+              ((.conclusion // "") == "timed_out" or
+               # GitHub concludes a job cut off by timeout-minutes as "cancelled" (#4047).
+               ((.conclusion // "") == "cancelled" and
+                ((try ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) catch 0) >= $cutoff)))) then
+          [.runner_name, "section-timeout", (.name // ""), $id, (.completed_at // "")] | @tsv
         else empty end' 2>/dev/null || true
   done
   return 0
@@ -181,6 +187,21 @@ health_set_labels(){
 
 health_canary_state(){ printf '%s/canary-%s.json' "$HOME_DIR" "$(printf '%s' "$1" | lower)"; }
 
+# When the host last came back: evidence from before that was already acted on.
+health_restored_state(){ printf '%s/restored-%s' "$HOME_DIR" "$(printf '%s' "$1" | lower)"; }
+
+# Drops signals (stdin) that ended before their host's last restore. ISO UTC
+# times compare as text; a signal with no end time is always kept.
+health_fresh_signals(){
+  local host kind job id ended since
+  while IFS=$'\t' read -r host kind job id ended; do
+    since="$(cat "$(health_restored_state "$host")" 2>/dev/null || true)"
+    if [ -n "$host" ] && { [ -z "$ended" ] || [ -z "$since" ] || [[ "$ended" > "$since" ]]; }; then
+      printf '%s\t%s\t%s\t%s\t%s\n' "$host" "$kind" "$job" "$id" "$ended"
+    fi
+  done
+}
+
 health_canary_dispatch(){
   # $1 host name, $2 canary label
   if [ "$REPORT_ONLY" = 1 ]; then
@@ -213,7 +234,7 @@ cmd_health(){
     printf '%s\n' "$signals" >> "$LOG"
   fi
   # Pause candidates: one never-started signal, or two section timeouts.
-  candidates="$(printf '%s\n' "$signals" | awk -F'\t' '
+  candidates="$(printf '%s\n' "$signals" | health_fresh_signals | awk -F'\t' '
     $2 == "never-started" { ns[$1] = 1 }
     $2 == "section-timeout" { st[$1]++ }
     END {
@@ -271,6 +292,7 @@ cmd_health(){
             note "RESTORED $host to $restored_work after canary run $run_id passed"
             printf '%s health: RESTORED host=%s work=%s canary_run=%s\n' "$(stamp)" "$host" "$restored_work" "$run_id" >> "$LOG"
             rm -f "$state"
+            date -u +%Y-%m-%dT%H:%M:%SZ > "$(health_restored_state "$host")"
           else
             note "ALARM: canary passed but restoring $host failed"
             printf '%s ALARM: restore failed for %s after canary %s\n' "$(stamp)" "$host" "$run_id" >> "$LOG"
