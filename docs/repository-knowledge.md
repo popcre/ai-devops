@@ -285,6 +285,12 @@ a merchandise request in chat, before a tool and in the receiver.
 `tools/repo_knowledge/worded_request.py` is the one rule for all three. Add a name or a
 phrase there, never in a copy.
 
+The worker-dispatch route requires an observed checkpoint, an exact POST destination and a protected grant for the original start time, requester and parameters. Only resume and stop transitions are supported. Verify the exact request again before transmission and refuse redirects. No generic command-line grant can substitute for the checkpoint.
+
+Evidence: tools/repo_knowledge/tests/test_delivery.py
+
+<!-- kb-decision {"id":"ai-devops.worker-dispatch-worker-dispatch-verification","kind":"rule","scope":"worker-dispatch","authority":"application","date":"2026-12-27","status":"settled","source":"docs/repository-knowledge.md#delivery-preflight","terms":["worker dispatch","resume","stop"],"bindings":[],"includes":["The worker-dispatch route requires an observed checkpoint, an exact POST destination and a protected grant for the original start time, requester and parameters. Only resume and stop transitions are supported. Verify the exact request again before transmission and refuse redirects. No generic command-line grant can substitute for the checkpoint."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Check before a tool runs
 
 `ai-kb delivery --before-tool` judges the exact content of a connector send or a

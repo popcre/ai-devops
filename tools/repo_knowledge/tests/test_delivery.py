@@ -339,6 +339,43 @@ class TestLocalDeliveryAuthority(unittest.TestCase):
     def _write_config(self, grants, *, version=1):
         self.config_path.write_text(json.dumps({"version": version, "grants": grants}), encoding="utf-8")
 
+    def test_worker_transition(self):
+        from dataclasses import asdict, replace
+        import uuid
+
+        target = delivery.Target("worker-dispatch", "POST", "https://example.invalid/api",
+                                 "tag-popsg-files")
+        state = dict(cursor=str(uuid.uuid4()), status="interrupted", params={"rebuild": True},
+                     progress={"processed": 7}, started_at="original", requested_by="fixture")
+        transition = (state, "resume", "2026-12-27T12:01:00.000Z", str(uuid.uuid4()))
+        binding = delivery.WORKER_BINDING
+        record = dict(self.grant_record, target=asdict(target), binding=asdict(binding),
+                      operations=["resume", "stop"],
+                      policy={"approved_digests": [delivery.worker_lineage(state)]})
+        self._write_config([record])
+
+        def guard():
+            return delivery.load_local_guard(config_path=self.config_path, key_path=self.key_path,
+                                             transition=transition, check_ownership=False,
+                                             caller_fn=lambda: self.principal, clock=lambda: self.now,
+                                             scanner=lambda *_: True)
+
+        payload = delivery.worker_payload(*transition)
+        receipt = guard().preflight(payload, target, binding).receipt
+        self.assertTrue(guard().verify(payload, target, binding, receipt).allowed)
+        for bad in (replace(payload, message=payload.message + b" "),
+                    replace(payload, requested_operation="stop")):
+            self.assertFalse(guard().preflight(bad, target, binding).allowed)
+        self.assertFalse(guard().preflight(payload, replace(target, identifier="other"), binding).allowed)
+        state = json.loads(payload.message)["op_state"]
+        transition = (state, "stop", transition[2], transition[3])
+        stop = delivery.worker_payload(*transition)
+        self.assertTrue(guard().preflight(stop, target, binding).allowed)
+        self._write_config([dict(record, operations=["resume"])])
+        self.assertFalse(guard().preflight(stop, target, binding).allowed)
+        self._write_config([])
+        self.assertFalse(guard().preflight(stop, target, binding).allowed)
+
     def test_stop_session_requires_verified_current_grant(self):
         root = self.config_path.parent
         message = root / "note.txt"
