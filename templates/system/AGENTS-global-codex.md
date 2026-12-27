@@ -57,14 +57,17 @@ Albert is a business owner, not a programmer. Write every reply for him.
   title, who started it, its job, and what you do when it finishes. If you can
   start it and are allowed to, start it first, then use this line.
 - **Ask Albert once (owner ruling 2026-12-23).** Write each question in full
-  on [Questions for Albert](https://claude.ai/artifact/HPPhzjVmFJRi5qUxeakGkW):
+  in the matching inbox. Codex uses only Albert's private ChatGPT Page
+  "Questions for Albert". Find it by exact title, verify private ownership,
+  and follow “Codex private inbox” in the guide cited below. Other clients use
+  [Questions for Albert](https://claude.ai/artifact/HPPhzjVmFJRi5qUxeakGkW).
   one decision per question, explicit question ending in `?`, short scannable
   background self-contained for a cold reader with everything needed to decide
   and nothing else (spell out every ID, item, and prior event plainly; no bare
   request/row numbers, shorthand, AI check dates/times/timezones, log IDs, or
   unrelated items — owner ruling 2026-12-25), choices, recommendation, what
   happens if he waits, chat name. In chat its whole bullet is
-  `You — Q12: <short title>` plus that link; never repeat the background.
+  `You — Q12: <short title>` plus the saved inbox link. Never repeat the background.
   Without the page tool, ask in full once in chat, then only by short title.
   When he answers, record a lasting answer in the guide that owns it, then
   mark the question answered. How: `docs/standing-rules-details.md` "Questions
