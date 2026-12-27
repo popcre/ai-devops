@@ -14,6 +14,7 @@ import time
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "transcript_store"))
@@ -288,6 +289,17 @@ class Repair(Base):
         self.assertEqual(self.count("SELECT count(*) FROM segments"), n)
         out = self.fix(FakeSD())
         self.assertEqual((out["relabelled"], out["after"]["blank_text"]), (n, 0))
+
+    def test_read_error_preserves_sections_for_next_repair(self):
+        self.sessions("ci stopped by a billing lock today")
+        self.plant("Billing lock", "CI stopped by a billing lock.")
+        before = self.conn.execute("SELECT * FROM segments").fetchall()
+        sd = FakeSD()
+        with patch.object(build.normalize, "parse_file", side_effect=PermissionError()):
+            out = self.fix(sd)
+        self.assertEqual((out["failed"], out["no_source"], sd.calls), (1, 0, 0))
+        self.assertEqual(self.conn.execute("SELECT * FROM segments").fetchall(), before)
+        self.assertEqual(self.fix(sd)["sound"], 1)
 
     def test_missing_source_never_leaves_blank_or_copied(self):
         self.sessions("fix the nas disk alert", "update the readme file")

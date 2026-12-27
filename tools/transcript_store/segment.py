@@ -362,6 +362,11 @@ def salvage(sections: list[dict], source: str) -> list[dict]:
         if copied_phrase(s["text"], source):
             keep = [x for x in re.split(r"(?<=[.!?])\s+|\n+", s["text"]) if not copied_phrase(x, source)]
             s["text"] = "\n".join(keep).strip()
+            # A wrapped phrase can span surviving lines. Check whole sentences
+            # before using the cleaned text as a replacement title.
+            if copied_phrase(s["text"], source):
+                sentences = re.split(r"(?<=[.!?])\s+", s["text"])
+                s["text"] = "\n".join(x for x in sentences if not copied_phrase(x, source)).strip()
             s["marks"].append("copied-text-removed")
         if copied_phrase(s["subject"], source):
             s["subject"] = " ".join(s["text"].split()[:8])
