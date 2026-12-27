@@ -154,6 +154,29 @@ EOF
 check 'one section timeout does not pause' "AI_RUNNER_POOL_WATCH_SETTLE=0 bash $SCRIPT health; [ \$? -eq 0 ]"
 check 'no label write without enough evidence' "[ ! -f '$PUT_BODY' ]"
 
+cut_off_jobs(){
+  # $1 end time of the second job: 30 minutes is a cut-off, less is a plain cancel
+  cat > "$JOBS_FILE" <<EOF
+{"jobs":[
+  {"name":"windows-offline-section (2, qualified-self-hosted)","runner_id":7,"runner_name":"win-slow","started_at":"2026-11-06T10:00:00Z","completed_at":"2026-11-06T10:30:12Z","conclusion":"cancelled","status":"completed"},
+  {"name":"windows-offline-section (2, qualified-self-hosted)","runner_id":7,"runner_name":"win-slow","started_at":"2026-11-06T11:00:00Z","completed_at":"$1","conclusion":"cancelled","status":"completed"}
+]}
+EOF
+}
+reset_calls
+cut_off_jobs 2026-11-06T11:30:12Z
+check 'two sections GitHub cut off at the limit (reported cancelled) pause the host (#4047)' \
+  "bash $SCRIPT health && jq -e '.labels | index(\"ai-devops-windows-paused\")' '$PUT_BODY'"
+reset_calls
+echo 2026-11-06T12:00:00Z > "$TMP/home/restored-win-slow"
+check 'cut-offs from before the last restore do not pause it again' "bash $SCRIPT health && [ ! -f '$PUT_BODY' ]"
+echo 2026-11-06T09:00:00Z > "$TMP/home/restored-win-slow"
+check 'cut-offs after the last restore pause it' "bash $SCRIPT health && [ -f '$PUT_BODY' ]"
+rm -f "$TMP/home/restored-win-slow"
+reset_calls
+cut_off_jobs 2026-11-06T11:12:00Z
+check 'a section cancelled before the limit is not a timeout' "bash $SCRIPT health && [ ! -f '$PUT_BODY' ]"
+
 reset_calls
 host_roster win-restored 9 '["ai-devops-windows","ai-devops-windows-paused","was-ai-devops-windows-qualified","canary-win-restored"]'
 printf '{"dispatch_bound": true, "run_id": "901", "dispatched_at": 0}\n' > "$TMP/home/canary-win-restored.json"
@@ -164,6 +187,7 @@ check 'a passing canary restores the work label' "AI_RUNNER_POOL_WATCH_SETTLE=0 
 check 'restore removes the paused markers' \
   "jq -e '.labels == [\"ai-devops-windows\",\"ai-devops-windows-qualified\"]' '$PUT_BODY'"
 check 'restore clears the canary state' "[ ! -f '$TMP/home/canary-win-restored.json' ]"
+check 'restore time is remembered' "grep -q '^20' '$TMP/home/restored-win-restored'"
 check 'restore is reported' "grep -q 'RESTORED host=win-restored work=ai-devops-windows-qualified' '$TMP/home/tick.log'"
 
 reset_calls

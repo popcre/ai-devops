@@ -482,6 +482,26 @@ gh api repos/popcre/ai-devops/actions/runners --jq '.runners[]|"\(.name) \(.stat
 Do not add `edge-dev` merely to drain the backlog before qualification. Required
 green checks are approval evidence, so faster unqualified checks are not useful.
 
+### A background service can make a runner slow over weeks
+
+`EDGE-RUNN-ENVY` finished no full Windows section 2 on 2026-12-25 while short
+sections looked normal (popcre/ai-devops#4047). Its preinstalled sound service
+(`SECOMNService`, Sound Research 2.0.10.12) leaks about 2 handles a second. After
+16 days it held 2.7 million handles and 5.5 GB of kernel memory. Windows
+PowerShell 5.1 then took 3.2 s to start instead of 0.15 s, and WMI queries 4.6 s
+instead of 0.03 s; Git Bash, `pwsh` and Node stayed fast. Restarting only that
+service fixed all of it at once.
+
+The host now restarts the service daily at 4:30 AM Eastern with the SYSTEM scheduled
+task `RunnerRestartLeakingSoundService` (stop, then start with retries, because
+the service can crash while stopping). Recreate that task if the host is rebuilt.
+To check any slow Windows host for the same fault:
+
+```powershell
+Get-Process | Sort-Object HandleCount -Descending | Select-Object -First 5 Name, HandleCount
+Measure-Command { powershell -NoProfile -Command exit }   # healthy: well under 1 s
+```
+
 ## Failures found during the first setup
 
 The first host, `EDGE-RUNN-ENVY`, exposed these reusable traps:
