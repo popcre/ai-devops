@@ -66,7 +66,7 @@ class ScaleDownError(Exception):
         self.status = status
 
 
-DEFAULT_PROMPT = "v6"
+DEFAULT_PROMPT = "v7"
 
 
 def load_prompt(version: str = DEFAULT_PROMPT) -> str:
@@ -161,15 +161,20 @@ def parse_reply(content) -> list[dict]:
         subject = parts[1] if len(parts) > 1 else ""
         repo_hint = None
         spill = ""
+        extra = []
         for p in parts[2:]:
             if p.lower().startswith("repo="):
                 tokens = p[5:].split(None, 1)
                 repo_hint = tokens[0] if tokens else None
                 spill = tokens[1] if len(tokens) > 1 else ""
+            elif p:
+                extra.append(p)
         words = subject.split()
-        if len(parts) < 3 and len(words) > 8:
-            # header and body flattened onto one line: the body spilled into it
-            spill = " ".join(words[8:])
+        if len(words) > 8:
+            # The summary was written on the header line. Without repo= the body
+            # follows the title; with it, keep the whole line so no word is lost.
+            extra.insert(0, " ".join(words[8:]) if len(parts) < 3 else subject)
+        spill = "\n".join(extra + ([spill] if spill else []))
         subject = " ".join(words[:8])
         if spill:
             body = (spill + "\n" + body).strip()
@@ -300,6 +305,78 @@ def fallback_section(reply) -> list[dict]:
              "repo_hint": None, "text": body, "no_header": True}]
 
 
+# Phrases that earlier prompts used in their example. ScaleDown copied them onto
+# unrelated sections (v5: about 1,800 titles). A phrase here is accepted only
+# when the conversation itself contains it.
+EXAMPLE_PHRASES = ("billing lock", "example subject placeholder", "example-slug", "example-repo")
+RULED_RX = _RX(r"\balbert (?:has )?(?:ruled|ruling)\b")
+RULING_SOURCE_RX = _RX(r"\b(ruled|rulings?|owner[- ]decisions?)\b")
+BAD_REPLY_REASKS = 2
+REASK_NOTE = ("\n\nYour previous reply was rejected. Under every header write the cleaned text of that section, "
+              "take every subject from this portion only, and do not claim a ruling this portion does not show.")
+
+
+def _squash(text) -> str:
+    return " ".join((text or "").lower().split())
+
+
+def copied_phrase(value, source: str) -> bool:
+    """True when ``value`` holds a prompt-example phrase absent from ``source``."""
+    v = _squash(value)
+    hits = [p for p in EXAMPLE_PHRASES if p in v]
+    if not hits:
+        return False
+    src = _squash(source)
+    return any(p not in src for p in hits)
+
+
+def section_faults(subject, body, source: str) -> list[str]:
+    """Why a section must not be stored as it is; empty when it is sound."""
+    faults = []
+    if not (body or "").strip():
+        faults.append("blank")
+    if copied_phrase(subject, source):
+        faults.append("copied-title")
+    if copied_phrase(body, source):
+        faults.append("copied-text")
+    if RULED_RX.search(body or "") and not RULING_SOURCE_RX.search(source):
+        faults.append("unshown-ruling")
+    return faults
+
+
+def drop_repeats(sections: list[dict]) -> list[dict]:
+    seen, out = set(), []
+    for s in sections:
+        key = (_squash(s["subject"]), _squash(s["text"]))
+        if key not in seen:
+            seen.add(key)
+            out.append(s)
+    return out
+
+
+def salvage(sections: list[dict], source: str) -> list[dict]:
+    """Last resort once the re-asks are spent: store nothing false or blank."""
+    out = []
+    for s in sections:
+        s = dict(s, marks=list(s.get("marks", ())))
+        if copied_phrase(s["text"], source):
+            keep = [x for x in re.split(r"(?<=[.!?])\s+|\n+", s["text"]) if not copied_phrase(x, source)]
+            s["text"] = "\n".join(keep).strip()
+            s["marks"].append("copied-text-removed")
+        if copied_phrase(s["subject"], source):
+            s["subject"] = " ".join(s["text"].split()[:8])
+            s["marks"].append("retitled")
+        if not s["text"].strip():
+            if not s["subject"].strip():
+                continue  # only copied words: there is nothing true to keep
+            s["text"] = s["subject"]
+            s["marks"].append("title-only")
+        if "unshown-ruling" in section_faults(s["subject"], s["text"], source):
+            s["marks"].append("unverified-ruling")
+        out.append(s)
+    return out
+
+
 def label_chunk(text: str, call, prompt: str, aliases: dict[str, str], sleep=time.sleep) -> LabelResult:
     """Label one chunk. Raises ScaleDownError when every retry failed or the
     reply holds no section header."""
@@ -318,6 +395,26 @@ def label_chunk(text: str, call, prompt: str, aliases: dict[str, str], sleep=tim
         sections = fallback_section(reply)
     if not sections:
         raise ScaleDownError("reply had no TOPIC sections")
+
+    def fault_share(secs):
+        return sum(bool(section_faults(s["subject"], s["text"], text)) for s in secs) / len(secs)
+
+    sections = drop_repeats(sections)
+    for _ in range(BAD_REPLY_REASKS):
+        if not fault_share(sections):
+            break
+        try:
+            again = drop_repeats(parse_reply(call_with_retry(call, prompt + REASK_NOTE, text, sleep=sleep)))
+        except ScaleDownError as exc:
+            if getattr(exc, "no_retry", False):
+                raise
+            break  # keep the best reply so far
+        res.calls += 1
+        if again and fault_share(again) < fault_share(sections):
+            sections = again
+    sections = salvage(sections, text)
+    if not sections:
+        raise ScaleDownError("reply held only text copied from the prompt")
     resolved = [(s, *resolve_slugs(s["raw_slugs"], aliases)) for s in sections]
     if any(inv or not slugs for _, slugs, inv, _ in resolved):
         res.reasked = True
@@ -325,7 +422,11 @@ def label_chunk(text: str, call, prompt: str, aliases: dict[str, str], sleep=tim
         try:
             reply2 = call_with_retry(call, reask, text, sleep=sleep)
             res.calls += 1
-            sections2 = parse_reply(reply2)
+            sections2 = drop_repeats(parse_reply(reply2))
+            if sections2 and fault_share(sections2) <= fault_share(sections):
+                sections2 = salvage(sections2, text)
+            else:
+                sections2 = []
             if sections2:
                 resolved = [(s, *resolve_slugs(s["raw_slugs"], aliases)) for s in sections2]
         except ScaleDownError:
@@ -341,6 +442,7 @@ def label_chunk(text: str, call, prompt: str, aliases: dict[str, str], sleep=tim
             flags.append("forced-other")
         if s.get("no_header"):
             flags.append("no-header")
+        flags += s["marks"]
         slugs, refined = refine_slugs(slugs, s["subject"], s["text"])
         if refined:
             flags.append("refined")
@@ -386,7 +488,7 @@ def live_check(path: str, threads: int = 6) -> dict:
     parsed = normalize.parse_file(path)
     lineage = parsed["meta"]["session_id"]
     records = [(turn_key_str(lineage, t), t) for t in parsed["turns"]]
-    chunks = make_chunks(lineage, records, "v1")
+    chunks = make_chunks(lineage, records, DEFAULT_PROMPT)
     call = scaledown_call(api_key_from_env())
     prompt, aliases = load_prompt(DEFAULT_PROMPT), load_aliases()
     stats = {"file_bytes": os.path.getsize(path), "turns": len(parsed["turns"]),
