@@ -131,7 +131,7 @@ class Binding:
 ITEM_MASTER_BINDING = Binding(ITEM_MASTER_CHECKER, ITEM_MASTER_REVISION, ITEM_MASTER_SCHEMA)
 STAFF_MESSAGE_BINDING = Binding(STAFF_MESSAGE_CHECKER, STAFF_MESSAGE_REVISION, STAFF_MESSAGE_SCHEMA)
 WORKER_CHECKER = "popcre/ai-devops:worker-transition"
-WORKER_BINDING = Binding(WORKER_CHECKER, digest(b"tag-popsg-files:resume-stop:v1"), 1)
+WORKER_BINDING = Binding(WORKER_CHECKER, digest(b"tag-popsg-files:resume-stop:v2"), 2)
 WORKER_OPS = frozenset({"resume", "stop"})
 APPROVED_FILE_BINDING = Binding(APPROVED_FILE_CHECKER, APPROVED_FILE_REVISION, 1)
 
@@ -788,6 +788,11 @@ def worker_lineage(state):
     return digest(packed({key: state[key] for key in ("started_at", "requested_by", "params")}))
 
 
+def worker_checkpoint(state):
+    """The protected grant issuer pins one independently observed worker snapshot."""
+    return digest(packed({"checkpoint": state}))
+
+
 def worker_payload(previous, operation, timestamp, run_id):
     """Derive only a continuation or a user stop from the observed worker record."""
     import datetime
@@ -798,6 +803,8 @@ def worker_payload(previous, operation, timestamp, run_id):
               "progress", "requested_by", "state_revision", "last_successful_cursor",
               "error", "interruption_reason_code", "next_retry_at"}
     if (not previous.keys() <= fields or str(uuid.UUID(cursor)) != cursor
+            or not bounded(previous.get("run_id"))
+            or type(previous.get("state_revision")) is not int or previous["state_revision"] < 0
             or not isinstance(previous["progress"], dict)
             or previous["params"] != {"rebuild": True}
             or type(previous["params"]["rebuild"]) is not bool):
@@ -816,7 +823,9 @@ def worker_payload(previous, operation, timestamp, run_id):
     else:
         raise ValueError("invalid transition")
     body = json.dumps({"action": "update-bulk-op", "op_key": "tag-popsg-files",
-                       "op_state": state, "only_if_status": previous["status"]}).encode()
+                       "op_state": state, "only_if_status": previous["status"],
+                       "only_if_run_id": previous["run_id"],
+                       "only_if_state_revision": previous["state_revision"]}).encode()
     return Payload(body, requested_operation=operation)
 
 
@@ -824,10 +833,13 @@ def _worker_checker(config_path, transition, *, caller_fn, clock, check_ownershi
     def assess(payload, target):
         if transition is None or target.route != "worker-dispatch":
             return Assessment(False)
-        expected = worker_payload(*transition)
+        previous, operation, timestamp, run_id = transition
+        previous = json.loads(json.dumps(previous), object_pairs_hook=_unique_json)
+        expected = worker_payload(previous, operation, timestamp, run_id)
         found = _lookup_local_grant(config_path, target, caller=caller_fn(),
                                     now=int(clock()), check_ownership=check_ownership)
-        if not found or payload != expected or worker_lineage(transition[0]) not in found[1][0]:
+        if (not found or payload != expected
+                or found[1][0] != {worker_lineage(previous), worker_checkpoint(previous)}):
             return Assessment(False)
         return Assessment(True, frozenset({expected.requested_operation}))
 
