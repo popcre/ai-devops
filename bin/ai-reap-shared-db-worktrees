@@ -51,7 +51,8 @@ cfg(){ [ -f "$CONFIG" ] && jq -r "$1 // empty" "$CONFIG" 2>/dev/null || true; }
 # --- locate the shared-db checkout ------------------------------------------
 # Machine-specific paths live in the private machine atlas, not in this public
 # repo, so resolution is: explicit env override, then the reviewed candidate
-# list from config, then common conventions. A machine with no shared-db
+# list from config, then the folder beside this toolkit (any drive, e.g.
+# D:/repos/shared-db), then common conventions. A machine with no shared-db
 # checkout simply has nothing to reap.
 find_checkout(){
   local candidate
@@ -62,7 +63,7 @@ find_checkout(){
   while IFS= read -r candidate; do
     [ -n "$candidate" ] || continue
     [ -f "$candidate/scripts/reap-merged-worktrees.mjs" ] && { printf '%s' "$candidate"; return 0; }
-  done < <(jq -r '.checkout_candidates[]' "$CONFIG" 2>/dev/null; printf '%s\n' "$HOME/repos/shared-db" /worksp/shared-db /c/repos/shared-db)
+  done < <(jq -r '.checkout_candidates[]' "$CONFIG" 2>/dev/null; printf '%s\n' "$(dirname "$TOOL_ROOT")/shared-db" "$HOME/repos/shared-db" /worksp/shared-db /c/repos/shared-db)
   return 1
 }
 
