@@ -34,7 +34,7 @@ MAX_TEMPLATES = 32
 MAX_DIGESTS = 128
 MAX_FORBIDDEN = 64
 MAX_GRANTS = 128
-ROUTES = {"direct-message", "workbook", "unattended-import"}
+ROUTES = {"direct-message", "workbook", "unattended-import", "worker-dispatch"}
 ITEM_MASTER_CHECKER = "popcre/designflow-item-master:merch-group-workbook"
 ITEM_MASTER_REVISION = "12c9335a738c4e8e674bd6711bfa0dd05d4cc82d"
 ITEM_MASTER_SCHEMA = 1
@@ -130,6 +130,9 @@ class Binding:
 
 ITEM_MASTER_BINDING = Binding(ITEM_MASTER_CHECKER, ITEM_MASTER_REVISION, ITEM_MASTER_SCHEMA)
 STAFF_MESSAGE_BINDING = Binding(STAFF_MESSAGE_CHECKER, STAFF_MESSAGE_REVISION, STAFF_MESSAGE_SCHEMA)
+WORKER_CHECKER = "popcre/ai-devops:worker-transition"
+WORKER_BINDING = Binding(WORKER_CHECKER, digest(b"tag-popsg-files:resume-stop:v1"), 1)
+WORKER_OPS = frozenset({"resume", "stop"})
 APPROVED_FILE_BINDING = Binding(APPROVED_FILE_CHECKER, APPROVED_FILE_REVISION, 1)
 
 
@@ -691,13 +694,18 @@ def _parse_grant_record(raw: object) -> tuple[Grant, tuple[frozenset[str], tuple
             or type(binding_raw["schema"]) is not int):
         raise ValueError("invalid grant binding")
     binding = Binding(binding_raw["checker_id"], binding_raw["revision"], binding_raw["schema"])
-    if binding not in (STAFF_MESSAGE_BINDING, APPROVED_FILE_BINDING):
+    if binding not in (STAFF_MESSAGE_BINDING, APPROVED_FILE_BINDING, WORKER_BINDING):
         raise ValueError("unsupported grant checker")
     target = Target(target_raw["route"], target_raw["channel"], target_raw["identifier"], target_raw["role"])
-    if target.route != ("direct-message" if binding == STAFF_MESSAGE_BINDING else "workbook") or raw["operations"]:
+    if binding == WORKER_BINDING:
+        if (target.route != "worker-dispatch" or target.channel != "POST"
+                or target.role != "tag-popsg-files" or not target.identifier.startswith("https://")
+                or not raw["operations"] or not set(raw["operations"]) <= WORKER_OPS):
+            raise ValueError("invalid worker scope")
+    elif target.route != ("direct-message" if binding == STAFF_MESSAGE_BINDING else "workbook") or raw["operations"]:
         raise ValueError("invalid grant scope")
     policy = _parse_policy(raw["policy"])
-    if binding == APPROVED_FILE_BINDING and (policy[1] or policy[2]):
+    if binding in (WORKER_BINDING, APPROVED_FILE_BINDING) and (policy[1] or policy[2]):
         raise ValueError("a file grant approves exact bytes only")
     grant = Grant(target=target, binding=binding, grant_id=raw["grant_id"], principal=raw["principal"],
                   operations=frozenset(raw["operations"]), checked_at=0, expires_at=raw["expires_at"],
@@ -776,7 +784,57 @@ def _make_approved_file_checker(config_path: Path, *, caller_fn: Callable[[], st
     return Checker(APPROVED_FILE_BINDING, frozenset(), assess)
 
 
-def load_local_guard(*, config_path: Path | None = None, key_path: Path | None = None,
+def worker_lineage(state):
+    return digest(packed({key: state[key] for key in ("started_at", "requested_by", "params")}))
+
+
+def worker_payload(previous, operation, timestamp, run_id):
+    """Derive only a continuation or a user stop from the observed worker record."""
+    import datetime
+    import uuid
+
+    cursor = previous["cursor"]
+    fields = {"status", "cursor", "params", "run_id", "started_at", "updated_at",
+              "progress", "requested_by", "state_revision", "last_successful_cursor",
+              "error", "interruption_reason_code", "next_retry_at"}
+    if (not previous.keys() <= fields or str(uuid.UUID(cursor)) != cursor
+            or not isinstance(previous["progress"], dict)
+            or previous["params"] != {"rebuild": True}
+            or type(previous["params"]["rebuild"]) is not bool):
+        raise ValueError("invalid checkpoint")
+    datetime.datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%S.%fZ")
+    state = dict(previous)
+    if operation == "resume" and previous["status"] == "interrupted":
+        if str(uuid.UUID(run_id, version=4)) != run_id:
+            raise ValueError("invalid run")
+        for key in ("error", "interruption_reason_code", "next_retry_at"):
+            state.pop(key, None)
+        state.update(status="running", updated_at=timestamp, run_id=run_id)
+    elif operation == "stop" and previous["status"] == "running" and previous["run_id"] == run_id:
+        state.update(status="interrupted", interruption_reason_code="user_stop",
+                     error="Stopped by user", updated_at=timestamp)
+    else:
+        raise ValueError("invalid transition")
+    body = json.dumps({"action": "update-bulk-op", "op_key": "tag-popsg-files",
+                       "op_state": state, "only_if_status": previous["status"]}).encode()
+    return Payload(body, requested_operation=operation)
+
+
+def _worker_checker(config_path, transition, *, caller_fn, clock, check_ownership):
+    def assess(payload, target):
+        if transition is None or target.route != "worker-dispatch":
+            return Assessment(False)
+        expected = worker_payload(*transition)
+        found = _lookup_local_grant(config_path, target, caller=caller_fn(),
+                                    now=int(clock()), check_ownership=check_ownership)
+        if not found or payload != expected or worker_lineage(transition[0]) not in found[1][0]:
+            return Assessment(False)
+        return Assessment(True, frozenset({expected.requested_operation}))
+
+    return Checker(WORKER_BINDING, WORKER_OPS, assess)
+
+
+def load_local_guard(*, transition=None, config_path: Path | None = None, key_path: Path | None = None,
                      scanner: Callable[..., bool] = scan_payload,
                      clock: Callable[[], float] = time.time,
                      caller_fn: Callable[[], str] = current_principal,
@@ -821,7 +879,8 @@ def load_local_guard(*, config_path: Path | None = None, key_path: Path | None =
 
     settings = dict(caller_fn=caller_fn, clock=clock, check_ownership=check_ownership)
     try:
-        return DeliveryGuard({STAFF_MESSAGE_CHECKER: _make_staff_message_checker(config_path, **settings),
+        return DeliveryGuard({WORKER_CHECKER: _worker_checker(config_path, transition, **settings),
+                              STAFF_MESSAGE_CHECKER: _make_staff_message_checker(config_path, **settings),
                               APPROVED_FILE_CHECKER: _make_approved_file_checker(config_path, **settings)},
                              authorize, signing_key, scanner=scanner, clock=clock, grants=grants)
     except ValueError:
