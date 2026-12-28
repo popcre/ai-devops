@@ -12,14 +12,19 @@ pass=0; fail=0
 ok() { printf '  ok   %s\n' "$1"; pass=$((pass + 1)); }
 bad() { printf '  FAIL %s\n' "$1"; fail=$((fail + 1)); }
 
-# alarm_problem <workflow file> <file name>: prints what is missing; silent when fine.
+# alarm_problem <workflow file> <file name> [keeper script]: prints what is missing.
 alarm_problem() {
-  python3 - "$1" "$2" "$OWN_ALARM" <<'PY'
+  python3 - "$1" "$2" "$OWN_ALARM" "${3:-$ROOT/tools/ci/doc-health-keeper.sh}" <<'PY'
 import re, sys
 text = "\n".join(l for l in open(sys.argv[1], encoding="utf-8").read().splitlines() if not l.lstrip().startswith("#"))
 if not re.search(r"^  schedule:", text, re.M):
     sys.exit()
 if sys.argv[2] in sys.argv[3].split():
+    if sys.argv[2] == "doc-health.yml":
+        if "run: bash tools/ci/doc-health-keeper.sh report" not in text:
+            print("no step calls the documentation keeper alarm")
+            sys.exit()
+        text = open(sys.argv[4], encoding="utf-8").read()
     for step in ("issue create", "issue close"):
         if step not in text:
             print(f"its own alarm no longer runs '{step}'")
@@ -53,13 +58,15 @@ if [ "$scheduled" -ge 9 ]; then ok "found $scheduled scheduled workflows"; else 
 
 # The test itself must be able to fail.
 expect_problem() {
-  problem="$(alarm_problem "$2" "$3")"
+  problem="$(alarm_problem "$2" "$3" "${4:-}")"
   if [ -n "$problem" ]; then ok "$1 is refused"; else bad "$1 was accepted"; fi
 }
 sed '/report-scheduled-failure\.sh/d' "$WORKFLOWS/required-list-drift.yml" > "$TMP/a.yml"
 expect_problem 'a workflow without its reporter' "$TMP/a.yml" required-list-drift.yml
-sed '/gh issue create/d' "$WORKFLOWS/doc-health.yml" > "$TMP/b.yml"
+sed '/doc-health-keeper.sh report/d' "$WORKFLOWS/doc-health.yml" > "$TMP/b.yml"
 expect_problem 'doc-health without its alarm step' "$TMP/b.yml" doc-health.yml
+sed '/gh issue create/d' "$ROOT/tools/ci/doc-health-keeper.sh" > "$TMP/keeper.sh"
+expect_problem 'doc-health alarm without issue creation' "$WORKFLOWS/doc-health.yml" doc-health.yml "$TMP/keeper.sh"
 sed "s/if: always()/if: always() \&\& contains(needs.*.result, 'failure')/" "$WORKFLOWS/required-list-drift.yml" > "$TMP/c.yml"
 expect_problem 'a reporter that hears failures only' "$TMP/c.yml" required-list-drift.yml
 printf 'on:\n  schedule:\n    - cron: "1 1 * * *"\njobs:\n  x:\n    steps:\n      - run: "true"\n' > "$TMP/d.yml"

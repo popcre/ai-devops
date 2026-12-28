@@ -114,10 +114,31 @@ history. Never put a decision only in a handoff: handoffs are deleted.
 - The advisory workflow is `.github/workflows/doc-health.yml`; it is never a
   required check.
 
+## Weekly index repair
+
+The keeper regenerates a stale index even when other faults are present. It
+uses a one-hour GitHub App token scoped to this repository with Contents and
+Pull requests write permissions for the push and pull request creation. The
+workflow token looks up pull requests and maintains the rolling issue. The
+`pop-ai-watchers` installation must grant both write permissions for the repair
+to open a pull request and start its normal checks.
+
+An open repair pull request up to one day old clears only the `index-stale`
+entry from the rolling issue. The keeper leaves open repair branches alone.
+If the keeper cannot confirm or open a pull request, the fault stays visible.
+Other faults continue to be reported.
+
+The weekly keeper retains index-stale when its pull request is more than one day old, and names that pull request in the rolling issue.
+
+Evidence: tests/test-doc-health-keeper.sh
+
+<!-- kb-decision {"id":"ai-devops.doc-health-keeper-weekly-index-repair","kind":"rule","scope":"doc-health-keeper","authority":"application","date":"2026-12-28","status":"settled","source":"docs/doc-health.md#weekly-index-repair","terms":["weekly documentation keeper","index-stale"],"bindings":["tools/ci/doc-health-keeper.sh"],"includes":["Keep reporting a stale index when the repair pull request is more than one day old."],"excludes":["Clearing unrelated documentation faults when the keeper opens a pull request."],"exception_to":[],"supersedes":[]} -->
+
 ## Tests
 
 ```bash
 python3 tests/test-ai-doc-health.py
+bash tests/test-doc-health-keeper.sh
 ```
 
 Retirement path: if `ai-doc-safety` absorbs these checks, this command becomes
