@@ -249,8 +249,7 @@ checker (`receiver.shown_rows_pass`). Valid rows pass silently. Anything invalid
 unreadable, unjudgeable or asked for in prose, or a computer without the checker or
 Node, gets this exact text: `Correction: I withdrew my last reply because it could not be verified. Do not use anything in it.`
 The author gets one retry to send it. After that the hook shows it itself. A pass
-here is not a receipt and permits no delivery, and a reply that names a file still
-needs a receipt. `codex exec` does not print the hook's own notice; the interactive
+here is not a receipt and permits no delivery. The author is told the reason. `codex exec` does not print the hook's own notice; the interactive
 screen does. Antigravity cannot show a correction, so its chat is unprotected.
 
 The Codex installer registers PostToolUse and Stop separately from startup.
@@ -275,6 +274,15 @@ last reply points to a file, a local place or something made or ready. At the en
 real import in the working folder. The
 [route list](bake-offs/2026-12-23-receiving-side.md#a-mention-is-not-a-file) names what
 this misses and which harmless turns it still holds.
+
+A held turn is then judged by what its reply does (`tools/repo_knowledge/reply.py`). A
+status line, a file's name or place beside a request for approval, and "please don't send it
+yet" pass. A reply is held when it presents a file as ready, tells the reader to send it, says
+that something was delivered, or holds a request or row. "Ready to send" passes only when
+every file it names has a current `approved-file` grant for its exact content. Name the file
+exactly; it is looked for in the working folder, Desktop, Documents, Downloads and Dropbox
+`ai`. The grant's destination is not compared with the words of the reply. `--stop-session`
+answers `worktree-out-of-date` when the working copy is behind the official revision.
 
 A turn that made only valid files ends quietly: Item Master's checker must accept every
 merchandise file that changed, and the reply may ask for nothing and claim no delivery.

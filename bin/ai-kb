@@ -42,7 +42,7 @@ def main():
         from tools.repo_knowledge import turn_files
         sys.exit(turn_files.main(sys.argv[2], sys.argv[3]))
     if sys.argv[1:] == ["verify-stop"]:
-        from tools.repo_knowledge import delivery, receiver, stop, turn_files
+        from tools.repo_knowledge import delivery, receiver, reply, stop, turn_files
         session, message = os.getenv("AI_KB_SESSION", ""), sys.stdin.buffer.read(delivery.MAX_BYTES + 1)
         guard = delivery.load_local_guard()
         try:
@@ -50,14 +50,27 @@ def main():
                 return
         except (ValueError, OSError, subprocess.SubprocessError):
             pass  # Outside a known repository there is no receipt to find.
+        # A refusal says why on stdout, for the author of the reply.
         # A reply that follows a withheld one needs a receipt. One that points at a
-        # file needs that, or files that Item Master's checker accepts.
+        # file needs that, a current approval of the file, or files that Item Master's checker accepts.
         if os.getenv("AI_KB_REQUIRE_RECEIPT") == "1":
+            print("an earlier reply in this turn was held" + stop.why_unusable(Path.cwd(), session))
             sys.exit(1)
         text = message.decode()
         if os.getenv("AI_KB_REQUIRE_FILE") != "1" and receiver.shown_rows_pass(text):
             return
-        sys.exit(0 if turn_files.turn_passes(text) else 1)
+        if turn_files.turn_passes(text):
+            return
+        why = "the request asked for output that needs a receipt, and no receipt covers this reply"
+        if os.getenv("AI_KB_STATUS_PASSES") == "1":
+            cwd = os.getenv("AI_KB_TURN_CWD") or os.getcwd()
+            why = reply.refusal(text, cwd, guard)
+            if why == "" and os.getenv("AI_KB_REPLY_ACTS") == "1":
+                why = "it holds a merchandise request or a row that could not be checked"
+        if why:
+            print(why + stop.why_unusable(Path.cwd(), session))
+            sys.exit(1)
+        return
     if sys.argv[1:2] == ["delivery"]:
         from tools.repo_knowledge import delivery
         sys.exit(delivery.main(sys.argv[2:], guard=delivery.load_local_guard()))
