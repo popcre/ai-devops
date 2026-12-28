@@ -29,6 +29,9 @@ config/ci-suites/** text eol=lf
 config/ssh/ai-lan-probe text eol=lf
 tools/ci-suites/* text eol=lf
 
+# The workflow pin test matches complete Dependabot lines with grep and awk.
+.github/dependabot.yml text eol=lf
+
 # P1 test receipts and review snapshots must see identical Python bytes.
 tools/github-requests/*.py text eol=lf
 tools/github-requests/pr-status-context text eol=lf
