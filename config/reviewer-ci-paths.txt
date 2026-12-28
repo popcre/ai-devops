@@ -121,6 +121,9 @@ tools/github-requests/**
 tools/application_source_release.py
 tools/public_cbp_mapping.py
 tests/test_public_cbp_mapping.py
+# DesignFlow runtime identity release dependencies loaded by bin/ai-task-gates (#4127).
+tools/designflow_runtime_identity_release.py
+config/designflow-runtime-identity-release.json
 
 # Closed public generated-definition native gate (no execution).
 tools/generated_definition_action.py
