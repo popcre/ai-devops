@@ -30,7 +30,7 @@ MADE = (r"(?:ready|available|attached|here|saved|created|written|made|built|gene
         r"|done|finished|completed?)")
 MAKE = r"(?:saved|created|wrote|written|made|built|generated|exported|copied|moved|placed|put|attached|prepared)"
 SEND = r"(?:send|forward|submit|upload|import|deliver|e-?mail|share)"
-SENT = r"(?:sent|e-?mailed|uploaded|delivered|submitted|shared|imported|published)"
+SENT = r"(?:sent|forwarded|e-?mailed|uploaded|delivered|submitted|shared|imported|published)"
 ROWS = r"\b(?:rows?|records?|entries|codes?|assignments?)\b"
 OUTSIDE = r"\b(?:buyers?|vendors?|factor(?:y|ies)|customers?|retailers?|coldlion|portals?)\b"
 SUBJECT = "".join(f"(?<!{word} )" for word in ("for", "of", "in", "on", "with", "to", "from", "about")) + IT
@@ -59,6 +59,7 @@ SHOWN = tuple(re.compile(pattern, re.I) for pattern in (
     rf"(?:{FILE}|{IT}|{ROWS}|\blists?\b)\s+(?:is|are)\s+{ADVERB}(?:at|in|under|on)\s+[^.!?]{{0,40}}?(?:{PLACE}|\S*\w{EXTENSION})",
 ))
 LOCAL_LINK = re.compile(r"\]\(\s*(?!https?:|#|mailto:)[^)\s]")
+WEB_FILE = re.compile(r"(?i)https?://[^\s)>\]]+\.(?:xls[xmb]?|csv|tsv)\b")
 BARE = re.compile(r"(?i)^\W*(?:(?:all|it\s+is|it's|that\s+is|that's)\s+)?(?:done|set|good|ready|finished|completed?)\W*$")
 # These words before a claim, in its own clause, say that it has not happened.
 NEVER = r"\b(?:no|none|nothing|never|not|cannot|without)\b|n't\b"
@@ -98,9 +99,15 @@ def says(patterns, sentence: str, denial: re.Pattern) -> bool:
     return False
 
 
+def named(message: str) -> set[str]:
+    return {next(filter(None, found.groups())).strip() for found in NAME.finditer(message)}
+
+
 def claim(message: str) -> str:
     """What the reply does with a file: "delivered", "ready", "shown" or nothing."""
-    waits, found = bool(WAITS.search(message.replace("\u2019", "'"))), ""
+    # With two files in the reply, the approval one waits for says nothing about the other.
+    waits = bool(WAITS.search(message.replace("\u2019", "'"))) and len({Path(name).name for name in named(message)}) < 2
+    found = "shown" if WEB_FILE.search(message) else ""
     for sentence in sentences(message):
         if says(DELIVERED, sentence, NOT_SENT):
             return "delivered"
@@ -129,7 +136,7 @@ def unapproved(message: str, cwd: str, guard) -> str:
     """Why a file this reply names is not approved as it is now, or nothing when every one is."""
     if guard is None:
         return "the delivery authority is not available on this computer"
-    names = {next(filter(None, found.groups())).strip() for found in NAME.finditer(message)}
+    names = named(message)
     if not names:
         return "it does not name the file. Name the approved file exactly"
     for name in names:
