@@ -381,6 +381,21 @@ class Inbox(Base):
         self.assertEqual(out["duplicates"], 1)
         self.assertEqual(self.count("SELECT count(*) FROM question_labels"), 2)
 
+    def test_labels_of_replaced_sections_are_set_aside(self):
+        self.session("m1/a.jsonl", [line("user", "fix the nas disk alert")])
+        self.run_build(FakeSD())
+        live = self.count("SELECT id FROM segments")
+        rows = [{"section": live, "labels": "kept"}, {"section": "gone", "labels": "moved"}, {"labels": "no section"}]
+        self.put(self.NAME, [self.good(fields=f) for f in rows])
+        build.apply_inbox(self.conn, self.store / "inbox")
+        before = self.conn.execute("SELECT * FROM question_labels WHERE fields_json LIKE '%moved%'").fetchone()
+        self.assertEqual([build.retire_labels(self.conn), build.retire_labels(self.conn)], [1, 0])
+        kept = [json.loads(r[0])["labels"] for r in self.conn.execute("SELECT fields_json FROM question_labels")]
+        self.assertEqual(sorted(kept), ["kept", "no section"])
+        moved = self.conn.execute("SELECT * FROM question_labels_retired").fetchall()
+        self.assertEqual([r[:5] for r in moved], [before])
+        self.assertTrue(moved[0][5])
+
     def assert_rejected(self, name, lines):
         self.put(name, lines)
         out = build.apply_inbox(self.conn, self.store / "inbox")
