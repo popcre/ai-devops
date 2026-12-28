@@ -85,6 +85,8 @@ CREATE TABLE IF NOT EXISTS seen_turns (
   PRIMARY KEY (lineage_id, turn_hash, occurrence_no));
 CREATE TABLE IF NOT EXISTS question_labels (
   question TEXT, src TEXT, prompt_version TEXT, fields_json TEXT, created TEXT);
+CREATE TABLE IF NOT EXISTS question_labels_retired (
+  question TEXT, src TEXT, prompt_version TEXT, fields_json TEXT, created TEXT, retired TEXT);
 CREATE TABLE IF NOT EXISTS inbox_applied (filename TEXT PRIMARY KEY, sha256 TEXT, applied TEXT);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS machine_status (
@@ -772,6 +774,18 @@ def apply_inbox(conn, inbox: Path, now: float | None = None) -> dict:
     return out
 
 
+def retire_labels(conn) -> int:
+    """Move labels whose ``section`` is no longer stored to
+    ``question_labels_retired``; labels that name no section stay."""
+    cols = "question, src, prompt_version, fields_json, created"
+    gone = ("json_valid(fields_json) AND json_extract(fields_json, '$.section') IS NOT NULL"
+            " AND NOT EXISTS (SELECT 1 FROM segments WHERE id = json_extract(fields_json, '$.section'))")
+    with conn:
+        conn.execute(f"INSERT INTO question_labels_retired SELECT {cols}, ? FROM question_labels WHERE {gone}",
+                     (iso_now(),))
+        return conn.execute(f"DELETE FROM question_labels WHERE {gone}").rowcount
+
+
 # ---------------------------------------------------------------- publish
 
 def move_conflicts(store_root: Path) -> int:
@@ -925,6 +939,7 @@ def stats(conn) -> dict:
             "other": q("SELECT count(*) FROM segments WHERE topic_slugs='other'")[0][0]},
         "quality": quality(conn),
         "question_labels": dict(q("SELECT question, count(*) FROM question_labels GROUP BY question")),
+        "question_labels_retired": q("SELECT count(*) FROM question_labels_retired")[0][0],
         "inbox_applied": q("SELECT count(*) FROM inbox_applied")[0][0],
         "last_build": meta_get(conn, "last_build"),
         "machine_status": {m: {"state": st, "detail": d, "upload_at": u, "checked": c} for m, st, d, u, c in
@@ -976,6 +991,7 @@ def main(argv=None) -> int:
         run_archive(conn, a.archive, runner)
         result = dict(runner.stats, quality=quality(conn))
     result["inbox"] = apply_inbox(conn, a.store_root / "inbox")
+    result["labels_retired"] = retire_labels(conn)
     if not a.no_publish:
         result["publish"] = publish(a.db, a.store_root)
     result["wall_seconds"] = round(time.time() - started, 1)

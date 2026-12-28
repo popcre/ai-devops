@@ -475,6 +475,7 @@ The prompt version is stored with every row (see risks).
 | `segments_fts` | FTS5 over `subject, text` |
 | `seen_turns` | `lineage_id, turn_hash, occurrence_no, chunk_id`; PK on the first three |
 | `question_labels` | `question, src, prompt_version, fields_json, created` |
+| `question_labels_retired` | the same columns plus `retired`: labels whose `section` is no longer in `segments`, moved here on every writer run after the inbox and before publishing |
 | `inbox_applied` | `filename PK, sha256, applied` |
 | `meta` | `key PK, value` (schema version, last build time, published file name) |
 
