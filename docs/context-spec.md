@@ -198,6 +198,15 @@ The separate single Job reservation requires fresh verification of the prepared
 result and no earlier Job activity. It cannot become another preparation
 attempt. Activation still requires four completed denials and confirmed deletion.
 
+First-slot reconciliation preserves the spent preparation marker and its
+missing result. The exact audited rollback identities can be checked without
+writes. A separate once-only reconciliation can disable only the BFF account
+by its immutable ID, and a read-only certification step can recover the
+receipt after an acknowledged disable. The receipt requires independent
+confirmation of four disabled accounts, unchanged scoped policies and the
+successful BFF disable audit. Only slots two and three may continue, reusing
+all four existing accounts. The existing Job reservation remains separate.
+
 The central `application_source_releases` map is a separate source-only route for
 four exact DesignFlow sandbox targets: backend (core), tracking, frontend, and
 Item Master (item). `deploy` can reach each application's

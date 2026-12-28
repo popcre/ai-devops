@@ -107,7 +107,8 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
                          "failed_job_reservation_head": self.profile["failed_job_recovery_from"],
                          "failed_activation_reservation_head": self.profile["failed_activation_recovery_from"],
                          "failed_item_iam_reservation_head": self.profile["failed_item_iam_recovery_from"],
-                         "failed_item_enable_reservation_head": self.profile["failed_item_enable_recovery_from"]},
+                         "failed_item_enable_reservation_head": self.profile["failed_item_enable_recovery_from"],
+                         "slot_one_checkpoint": {"reservation_head": self.profile["failed_slot_one_from"]}},
         }).encode()
         sources = {".ai-devops/df39-runtime-identity.json": private_config}
         failed_auth = None if authorized else Refused("synthetic unauthorized direct invocation")
@@ -156,7 +157,7 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         self.assertNotIn(("gh", "/git/refs"), replay)
 
     def run_replacement_gate(self, mode, *, markers=None, proof=None, activation_result=None,
-                             prior_states=(), next_state="prepared", preflight_error=None):
+                             prior_states=(), next_state="prepared", preflight_error=None, reconciled=True):
         context = {key: value for key, value in self.inputs.items() if key != "main"}
         branch = {"ref": "refs/heads/main", "object": {"type": "commit", "sha": self.head}}
         anchors = {
@@ -165,11 +166,13 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
             release.JOB_RECOVERY_RESERVATION: self.profile["failed_activation_recovery_from"],
             release.REPLACEMENT_PROOF_USED: self.profile["failed_item_iam_recovery_from"],
             release.ITEM_IAM_RECOVERY_USED: self.profile["failed_item_enable_recovery_from"],
+            release.PREPARATION_SLOTS[0][0]: self.profile["failed_slot_one_from"],
             **(markers or {}),
         }
         identity = {key: value for key, value in self.manifest.items() if key != "mode"}
         identity.update(replacement_scope=self.profile["failed_activation_recovery_from"],
-                        item_enable_recovery_scope=self.profile["failed_item_enable_recovery_from"])
+                        item_enable_recovery_scope=self.profile["failed_item_enable_recovery_from"],
+                        first_slot_recovery_scope=self.profile["failed_slot_one_from"])
         expected_receipt = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         refs = {key: {"ref": key, "object": {"type": "commit", "sha": head}} for key, head in anchors.items() if head}
         events, results = [], {}
@@ -177,10 +180,15 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         def phase_record(state):
             names = ("item", "sync", "core", "bff")
             return {"schema_version": 1, "rollout": expected_receipt, "state": state, "policy": "b" * 64,
-                    "accounts": {name: str(index) * 21 for index, name in enumerate(names if state == "prepared" else ("item",), start=1)},
+                    "accounts": {name: str(index) * 21 for index, name in enumerate(names, start=1)},
                     "baselines": {name: "a" * 64 for name in ("frontend", *names)}}
 
-        for (reservation, result), state in zip(release.PREPARATION_SLOTS, prior_states):
+        if reconciled:
+            refs[release.RECONCILE_USED] = {"ref": release.RECONCILE_USED, "object": {"type": "commit", "sha": self.head}}
+            refs[release.RECONCILE_COMPLETE] = {"ref": release.RECONCILE_COMPLETE, "object": {"type": "tag", "sha": "b" * 40}}
+            results[release.RECONCILE_COMPLETE] = phase_record("paused")
+
+        for (reservation, result), state in zip(release.PREPARATION_SLOTS[1:], prior_states):
             refs[reservation] = {"ref": reservation, "object": {"type": "commit", "sha": self.head}}
             if state is not None:
                 results[result] = phase_record(state)
@@ -190,7 +198,7 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
             events.append(("launch", mode, proof_record))
             if mode.endswith("-verify") and preflight_error:
                 raise Refused(preflight_error)
-            if mode == "replacement-prepare-verify":
+            if mode in {"replacement-prepare-verify", "replacement-reconcile-verify", "replacement-reconcile-execute", "replacement-reconcile-certify"}:
                 return phase_record("paused")
             if mode == "replacement-prepare-execute":
                 return phase_record(next_state)
@@ -233,17 +241,17 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
                 events.append(("refuse", str(error)))
         return events
 
-    def test_preparation_requires_five_exact_prior_anchors(self):
+    def test_preparation_requires_six_exact_prior_anchors(self):
         for anchor in (release.RESERVATION, release.RECOVERY_RESERVATION, release.JOB_RECOVERY_RESERVATION,
-                       release.REPLACEMENT_PROOF_USED, release.ITEM_IAM_RECOVERY_USED):
+                       release.REPLACEMENT_PROOF_USED, release.ITEM_IAM_RECOVERY_USED, release.PREPARATION_SLOTS[0][0]):
             with self.subTest(anchor=anchor):
                 refused = self.run_replacement_gate("replacement-prepare-execute", markers={anchor: None})
                 self.assertEqual([event[0] for event in refused], ["refuse"])
         old = self.run_replacement_gate("replacement-iam-recovery-execute")
         self.assertEqual(old, [("refuse", "prior replacement proof and IAM recovery reservations are spent")])
 
-    def test_preparation_pause_can_resume_only_after_verified_rollback_and_at_most_three_slots(self):
-        first, second, _ = release.PREPARATION_SLOTS
+    def test_preparation_can_use_only_remaining_two_slots_after_verified_rollback(self):
+        _, first, second = release.PREPARATION_SLOTS
         events = self.run_replacement_gate("replacement-prepare-execute", next_state="paused")
         self.assertEqual([event[0] for event in events], ["launch", "reserve", "launch", "stage", "refuse"])
         self.assertEqual(events[1], ("reserve", first[0]))
@@ -251,12 +259,34 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         resumed = self.run_replacement_gate("replacement-prepare-execute", prior_states=("paused",))
         self.assertEqual(resumed[1], ("reserve", second[0]))
         self.assertEqual(resumed[3], ("stage", second[1], "prepared"))
-        for states in ((None,), ("paused", "paused", "paused"), ("prepared",)):
+        for states in ((None,), ("paused", "paused"), ("prepared",)):
             with self.subTest(states=states):
                 refused = self.run_replacement_gate("replacement-prepare-execute", prior_states=states)
                 self.assertEqual([event[0] for event in refused], ["refuse"])
         build = self.run_replacement_gate("replacement-prepare-execute", preflight_error="normal build active")
         self.assertEqual([event[0] for event in build], ["launch", "refuse"])
+
+    def test_reconciliation_preserves_spent_slot_and_only_certifies_a_reserved_disable(self):
+        prior = self.run_replacement_gate("replacement-prepare-execute", reconciled=False)
+        self.assertEqual([event[0] for event in prior], ["refuse"])
+        verified = self.run_replacement_gate("replacement-reconcile-verify", reconciled=False)
+        self.assertEqual(verified, [("launch", "replacement-reconcile-verify", None)])
+        executed = self.run_replacement_gate("replacement-reconcile-execute", reconciled=False)
+        self.assertEqual(executed[:2], [("launch", "replacement-reconcile-verify", None), ("reserve", release.RECONCILE_USED)])
+        self.assertEqual(executed[2][:2], ("launch", "replacement-reconcile-execute"))
+        self.assertEqual(executed[2][2]["state"], "paused")
+        self.assertEqual(executed[3:], [("stage", release.RECONCILE_COMPLETE, "paused")])
+        first_result = self.run_replacement_gate("replacement-reconcile-execute", reconciled=False,
+                                                 markers={release.PREPARATION_SLOTS[0][1]: self.head})
+        self.assertEqual([event[0] for event in first_result], ["refuse"])
+        claimed = {release.RECONCILE_USED: self.head}
+        replay = self.run_replacement_gate("replacement-reconcile-execute", reconciled=False, markers=claimed)
+        self.assertEqual([event[0] for event in replay], ["refuse"])
+        certified = self.run_replacement_gate("replacement-reconcile-certify", reconciled=False, markers=claimed)
+        self.assertEqual(certified, [("launch", "replacement-reconcile-certify", None),
+                                    ("stage", release.RECONCILE_COMPLETE, "paused")])
+        unclaimed = self.run_replacement_gate("replacement-reconcile-certify", reconciled=False)
+        self.assertEqual([event[0] for event in unclaimed], ["refuse"])
 
     def test_job_cannot_reserve_until_prepared_and_never_reserves_again(self):
         for states in ((), ("paused",), (None,)):
