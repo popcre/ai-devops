@@ -894,6 +894,12 @@ Evidence: bin/setup-machine.ps1
 
 <!-- kb-decision {"id":"ai-devops.canonical-sync-install-canonical-sync-install-and-speed","kind":"rule","scope":"canonical-sync-install","authority":"application","date":"2026-12-25","status":"settled","source":"docs/deployment.md#update","terms":["canonical sync","setup-machine","scheduled task priority"],"bindings":[],"includes":["The fleet sync does not refresh the Windows canonical sync: its installed copy, launcher and scheduled task change only when setup-machine.ps1 runs on that host. Task Scheduler starts a task at below-normal priority unless -Priority is set, which made each small process 4 to 20 times slower on edge-dev, so the sync task sets -Priority 6; a one-time schtasks setup run is slowed the same way."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+Fleet sync accepts spaces around host names in a comma-separated --hosts list. It rejects unknown names and uses the order in config/fleet-hosts.tsv.
+
+Evidence: tests/test-ai-fleet-sync.sh
+
+<!-- kb-decision {"id":"ai-devops.fleet-sync-host-selection-fleet-sync-host-selection","kind":"rule","scope":"fleet-sync-host-selection","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#update","terms":["fleet sync","host list","--hosts"],"bindings":["bin/ai-fleet-sync","tests/test-ai-fleet-sync.sh"],"includes":["Whitespace around entries is accepted."],"excludes":["Whitespace inside a host name and unknown names are rejected."],"exception_to":[],"supersedes":[]} -->
+
 ## Rollback
 
 - **Whole release:** revert the bad change in a pull request, merge it, and run

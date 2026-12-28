@@ -9,7 +9,7 @@
 #                (default: the newest origin/main commit whose tests passed)
 #   --allow-untested  install --target without test proof; the reason is recorded
 #                in ~/.ai-devops-fleet-sync/untested-installs.log on this machine
-#   --hosts      subset of config/fleet-hosts.tsv (default: every host listed)
+#   --hosts      comma-separated subset of config/fleet-hosts.tsv (surrounding whitespace allowed)
 #   --dry-run    find each host's installed checkout and HEAD; change nothing
 #   --keep-days  stale candidate folders older than this are removed (default 7)
 #   --timeout    per-host limit in minutes, at most 30 (default 30)
@@ -71,12 +71,13 @@ select_hosts() {
     [[ "$name" =~ $NETWORK_ONLY_RE ]] && die "$name is networking-only and must never get the toolkit ($HOSTS_FILE)"
   done <<< "$all"
   if [ -z "$want" ]; then printf '%s\n' "$all"; return 0; fi
+  want="$(printf '%s' "$want" | tr '\n' '\t' | sed -E 's/^[[:space:]]+|[[:space:]]+$//g; s/[[:space:]]*,[[:space:]]*/,/g')"
+  [ -n "$want" ] || die "empty host list"
   local w
   IFS=',' read -r -a list <<< "$want"
   for w in "${list[@]}"; do
     [[ "$w" =~ $NETWORK_ONLY_RE ]] && die "$w is networking-only and must never get the toolkit"
-    local line; line="$(awk -F'\t' -v n="$w" '$1 == n' <<< "$all")"
-    [ -n "$line" ] || die "unknown host $w (known: $(cut -f1 <<< "$all" | paste -sd, -))"
+    [[ $'\n'$all == *$'\n'"$w"$'\t'* ]] || die "unknown host $w (known: $(cut -f1 <<< "$all" | paste -sd, -))"
   done
   awk -F'\t' -v want=",$want," 'index(want, "," $1 ",")' <<< "$all"
 }
