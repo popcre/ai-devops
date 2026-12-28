@@ -30,6 +30,7 @@ bin/install-ai-devops-windows.ps1
 bin/ai-task-gates
 bin/ai-task-gates.cmd
 tools/lib/task-gates.sh
+tools/lib/tested-commit.sh
 config/task-gates.json
 config/task-gates.schema.json
 
@@ -79,6 +80,7 @@ config/ci-suites/test-ai-gh.sh.json
 # Tests of the workflows and tools/ci/ scripts, and their CI registrations
 tests/test-action-taxonomy.sh
 tests/test-check-required-lists.sh
+tests/test-ci-stable-tag.sh
 tests/test-check-runner-labels.sh
 tests/test-ci-edge-dev4-host.sh
 tests/test-ci-edge-dev4-route.sh
@@ -95,6 +97,7 @@ tests/test-test-selection.sh
 tests/test-verify-closure.sh
 tests/test-windows-runner-qualification-workflow.sh
 tests/test-workflow-policy.sh
+tests/test-workflow-pins.sh
 tests/test_check_hold_limits.py
 tests/test_edge_wake.py
 config/ci-suites/test-action-taxonomy.sh.json

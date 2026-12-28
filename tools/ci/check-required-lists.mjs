@@ -14,8 +14,8 @@
 // watchdog duty pool holding an administration token; the workflow itself
 // runs compare-only (its token cannot write rulesets).
 //
-// SECRET PROTECTION: `--secret-protection` instead compares GitHub's secret
-// scanning and push protection settings on the same repositories (#3981).
+// REPOSITORY SETTINGS: `--secret-protection` (or `--repo-settings`) compares
+// secret scanning, push protection and fork-PR approvals (#3981, #3984).
 // Only an administrator's login can read them, so bin/ai-secret-protection-watch
 // runs this from the watchdog duty pool, not the workflow.
 //
@@ -78,16 +78,25 @@ export function compareSecretProtection(repo, repository) {
   return { repo, settings, differences }
 }
 
-function checkSecretProtection(repos) {
-  let bad = 0
+export function compareForkApproval(repo, policy) {
+  const actual = policy?.approval_policy || 'not visible to this login'
+  const differences = actual === 'all_external_contributors' ? [] : [`fork_pr_contributor_approval is ${actual}`]
+  return { repo, approval_policy: actual, differences }
+}
+
+function checkRepoSettings(repos) {
+  let drift = false
   for (const repo of repos) {
     const report = compareSecretProtection(repo, JSON.parse(gh(['api', `repos/${repo}`])))
     for (const [name, status] of Object.entries(report.settings)) console.log(`${repo}: ${name} ${status}`)
     for (const difference of report.differences) console.log(`SECRET-PROTECTION-OFF ${repo}: ${difference}`)
-    if (report.differences.length > 0) bad += 1
+    const fork = compareForkApproval(repo, JSON.parse(gh(['api', `repos/${repo}/actions/permissions/fork-pr-contributor-approval`])))
+    console.log(`${repo}: fork_pr_contributor_approval ${fork.approval_policy}`)
+    for (const difference of fork.differences) console.log(`FORK-APPROVAL-WEAK ${repo}: ${difference}`)
+    if (report.differences.length || fork.differences.length) drift = true
   }
-  if (bad > 0) return 1
-  console.log('secret protection is on')
+  if (drift) return 1
+  console.log('secret protection is on and fork-PR approval covers all external contributors')
   return 0
 }
 
@@ -99,11 +108,11 @@ export function main(argv) {
     console.error(`REFUSED: ${error.message}`)
     return 2
   }
-  if (argv.includes('--secret-protection')) {
+  if (argv.includes('--secret-protection') || argv.includes('--repo-settings')) {
     try {
-      return checkSecretProtection(Object.keys(expected))
+      return checkRepoSettings(Object.keys(expected))
     } catch (error) {
-      console.error(`REFUSED: secret protection read broke: ${String(error.message).slice(0, 200)}`)
+      console.error(`REFUSED: repository settings read broke: ${String(error.message).slice(0, 200)}`)
       return 2
     }
   }
