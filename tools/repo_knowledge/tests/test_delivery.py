@@ -339,6 +339,68 @@ class TestLocalDeliveryAuthority(unittest.TestCase):
     def _write_config(self, grants, *, version=1):
         self.config_path.write_text(json.dumps({"version": version, "grants": grants}), encoding="utf-8")
 
+    def test_worker_transition(self):
+        from dataclasses import asdict, replace
+        import uuid
+
+        target = delivery.Target("worker-dispatch", "POST", "https://example.invalid/api",
+                                 "tag-popsg-files")
+        state = dict(cursor=str(uuid.uuid4()), status="interrupted", params={"rebuild": True},
+                     run_id=str(uuid.uuid4()), state_revision=5,
+                     progress={"processed": 7}, started_at="original", requested_by="fixture")
+        transition = (state, "resume", "2026-12-27T12:01:00.000Z", str(uuid.uuid4()))
+        binding = delivery.WORKER_BINDING
+        record = dict(self.grant_record, target=asdict(target), binding=asdict(binding),
+                      operations=["resume", "stop"],
+                      policy={"approved_digests": [delivery.worker_lineage(state),
+                                                   delivery.worker_checkpoint(state)]})
+        self._write_config([record])
+
+        def guard():
+            return delivery.load_local_guard(config_path=self.config_path, key_path=self.key_path,
+                                             transition=transition, check_ownership=False,
+                                             caller_fn=lambda: self.principal, clock=lambda: self.now,
+                                             scanner=lambda *_: True)
+
+        payload = delivery.worker_payload(*transition)
+        body = json.loads(payload.message)
+        self.assertEqual(body["only_if_run_id"], state["run_id"])
+        self.assertEqual(body["only_if_state_revision"], 5)
+        self.assertEqual(body["op_state"]["run_id"], transition[3])
+        receipt = guard().preflight(payload, target, binding).receipt
+        self.assertTrue(guard().verify(payload, target, binding, receipt).allowed)
+        for change in (dict(cursor=str(uuid.uuid4())), dict(progress={"processed": 99})):
+            transition = (dict(state, **change), *transition[1:])
+            forged = delivery.worker_payload(*transition)
+            self.assertFalse(guard().preflight(forged, target, binding).allowed)
+        transition = (state, *transition[1:])
+        for bad in (replace(payload, message=payload.message + b" "),
+                    replace(payload, requested_operation="stop")):
+            self.assertFalse(guard().preflight(bad, target, binding).allowed)
+        self.assertFalse(guard().preflight(payload, replace(target, identifier="other"), binding).allowed)
+        state = dict(body["op_state"], state_revision=6)
+        transition = (state, "stop", transition[2], transition[3])
+        stop = delivery.worker_payload(*transition)
+        self.assertFalse(guard().preflight(stop, target, binding).allowed)
+        record["policy"]["approved_digests"] = [delivery.worker_lineage(state),
+                                                 delivery.worker_checkpoint(state)]
+        self._write_config([record])
+        request = json.loads(stop.message)
+        self.assertEqual(request["only_if_run_id"], state["run_id"])
+        self.assertEqual(request["only_if_state_revision"], 6)
+        current = guard()
+        receipt = current.preflight(stop, target, binding).receipt
+        self.assertTrue(current.verify(stop, target, binding, receipt).allowed)
+        for change in (dict(run_id=str(uuid.uuid4())), dict(state_revision=7)):
+            record["policy"]["approved_digests"][1] = delivery.worker_checkpoint(dict(state, **change))
+            self._write_config([record])
+            self.assertFalse(current.verify(stop, target, binding, receipt).allowed)
+        record["policy"]["approved_digests"][1] = delivery.worker_checkpoint(state)
+        self._write_config([dict(record, operations=["resume"])])
+        self.assertFalse(guard().preflight(stop, target, binding).allowed)
+        self._write_config([])
+        self.assertFalse(guard().preflight(stop, target, binding).allowed)
+
     def test_stop_session_requires_verified_current_grant(self):
         root = self.config_path.parent
         message = root / "note.txt"

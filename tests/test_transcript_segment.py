@@ -32,12 +32,82 @@ class Fake:
         return r
 
 
+class BadSections(unittest.TestCase):
+    """Blank text and words copied from the prompt never reach the store."""
+    SRC = "[user] please fix the nas disk alert\n\n[assistant] replaced the failed disk"
+    GOOD = "### TOPIC: machines-setup | NAS disk alert repaired | repo=x\nThe failed disk was replaced."
+
+    def label(self, *replies, src=SRC):
+        fake = Fake(*replies)
+        return segment.label_chunk(src, fake, "p", ALIASES, sleep=NOSLEEP), fake
+
+    def test_blank_text_is_reasked(self):
+        res, fake = self.label("### TOPIC: machines-setup | NAS disk alert repaired | repo=x", self.GOOD)
+        self.assertEqual((len(fake.calls), res.calls), (2, 2))
+        self.assertIn("previous reply was rejected", fake.calls[1][0])
+        self.assertEqual(res.sections[0]["text"], "The failed disk was replaced.")
+
+    def test_blank_text_never_stored_when_reasks_fail(self):
+        res, fake = self.label("### TOPIC: machines-setup | NAS disk alert repaired | repo=x")
+        self.assertEqual(len(fake.calls), 1 + segment.BAD_REPLY_REASKS)
+        self.assertEqual(res.sections[0]["text"], "NAS disk alert repaired")
+        self.assertIn("title-only", res.sections[0]["flags"])
+
+    def test_copied_title_is_reasked(self):
+        copied = "### TOPIC: ci,owner-decision | Merge queue blocked by billing lock | repo=x\nThe disk was replaced."
+        res, _ = self.label(copied, self.GOOD)
+        self.assertEqual(res.sections[0]["subject"], "NAS disk alert repaired")
+
+    def test_copied_title_and_text_removed_when_reasks_fail(self):
+        res, _ = self.label("### TOPIC: ci | Merge queue blocked by billing lock | repo=x\n"
+                            "The disk was replaced. The queue is blocked due to a billing lock.")
+        self.assertEqual(res.sections[0]["subject"], "The disk was replaced.")
+        self.assertEqual(res.sections[0]["text"], "The disk was replaced.")
+        with self.assertRaises(segment.ScaleDownError):
+            self.label("### TOPIC: ci | Merge queue blocked by billing lock | repo=x")
+
+    def test_real_billing_lock_is_kept(self):
+        res, fake = self.label("### TOPIC: ci | Merge queue blocked by billing lock | repo=x\nA billing lock stopped CI.",
+                               src="[user] CI says: account has a Billing\nlock")
+        self.assertEqual(len(fake.calls), 1)
+        self.assertEqual(res.sections[0]["subject"], "Merge queue blocked by billing lock")
+
+    def test_ruling_absent_from_source_is_flagged(self):
+        bad = "### TOPIC: ci | Disk swap approved today | repo=x\nAlbert ruled that disks are swapped weekly."
+        res, _ = self.label(bad, self.GOOD)
+        self.assertNotIn("ruled", res.sections[0]["text"])
+        res, _ = self.label(bad)
+        self.assertIn("unverified-ruling", res.sections[0]["flags"])
+        res, fake = self.label(bad, src="[user] I have ruled on disks")
+        self.assertEqual((len(fake.calls), res.sections[0]["flags"]), (1, []))
+
+    def test_repeated_sections_stored_once(self):
+        res, _ = self.label("\n".join([self.GOOD] * 40))
+        self.assertEqual(len(res.sections), 1)
+
+    def test_summary_on_header_line_is_not_cut(self):
+        line = "one two three four five six seven eight nine ten"
+        sec = segment.parse_reply(f"### TOPIC: ci | {line} | repo=x")[0]
+        self.assertEqual((sec["subject"], sec["text"]), ("one two three four five six seven eight", line))
+        sec = segment.parse_reply("### TOPIC: ci | Short title | the body is here | repo=x")[0]
+        self.assertEqual(sec["text"], "the body is here")
+
+
 class Prompt(unittest.TestCase):
+    def test_every_prompt_example_is_guarded(self):
+        """A filled-in example in any prompt must be covered by the copy check."""
+        import re
+        for f in sorted((ROOT / "tools" / "transcript_store").glob("prompt_v*.txt")):
+            for ex in re.findall(r"^Example header: (.*)$", f.read_text(encoding="utf-8"), re.M):
+                self.assertTrue(segment.copied_phrase(ex, ""), f.name)
+        self.assertNotIn("Example header", segment.load_prompt())
+
     def test_prompt_has_all_slugs_and_rules(self):
-        for s in segment.SLUGS:
-            self.assertIn(f"- {s}:", PROMPT)
-        self.assertIn("Tie-break: action repeated", PROMPT)
-        self.assertIn("### TOPIC: <slugs> | <subject> | repo=<repo>", PROMPT)
+        for prompt in (PROMPT, segment.load_prompt()):
+            for s in segment.SLUGS:
+                self.assertIn(f"- {s}:", prompt)
+            self.assertIn("Tie-break: action repeated", prompt)
+            self.assertIn("### TOPIC: <slugs> | <subject> | repo=<repo>", prompt)
         self.assertEqual(len(segment.SLUGS), 19)
 
 

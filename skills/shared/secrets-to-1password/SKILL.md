@@ -217,6 +217,7 @@ same change. Never add a value, address, or project identifier.
   (production)`, `Supabase DB Password - shared POP database`, `Supabase CLI
   Personal Access Token`, `Supabase Preview Branch Credentials - shared POP
   database (shared-db-schema-rehearsal)`
+- `Supabase Secret Key - POP CRM background jobs (production, popcrm_jobs)`
 - Reviewer/model keys: `deepseek API key for reviewer only`, `GLM z.ai API`,
   `Meta ai Muse Spark API Key tied to hello@popcre.com`,
   `ai provider api keys openai deepseek claude` (holds the per-app Claude keys)

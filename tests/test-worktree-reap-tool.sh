@@ -89,6 +89,17 @@ tail -3 "$WORK/home/.ai-devops/worktree-reap/reap.log" | grep -qx 'stub argv: ' 
 # No checkout on the machine: exit 0, nothing to reap.
 if AI_SHARED_DB_CHECKOUT="$WORK/absent" bash "$TOOL" run >> "$WORK/out.log" 2>&1; then ok "a machine with no shared-db checkout exits 0 (nothing to reap)"; else bad "missing checkout failed the run"; fi
 
+# A machine whose repos live on another drive (D:/repos) matched no listed path,
+# so the daily sweep exited 0 having done nothing for weeks. The checkout beside
+# the toolkit must be found with no override and no matching config candidate.
+mkdir -p "$WORK/repos/ai-devops/bin" "$WORK/repos/ai-devops/config" "$WORK/home2"
+cp "$TOOL" "$WORK/repos/ai-devops/bin/"
+printf '{"checkout_candidates":["%s/absent"],"daily_at":"03:23"}\n' "$WORK" > "$WORK/repos/ai-devops/config/worktree-reap.json"
+sibling_status(){ env -u AI_SHARED_DB_CHECKOUT -u AI_WORKTREE_REAP_CONFIG HOME="$WORK/home2" bash "$WORK/repos/ai-devops/bin/$(basename "$TOOL")" status 2>&1; }
+if sibling_status | grep -qF "checkout: $WORK/repos/shared-db"; then bad "a missing sibling checkout was reported as found"; else ok "no sibling checkout, none reported"; fi
+mkdir -p "$WORK/repos/shared-db/scripts"; : > "$WORK/repos/shared-db/scripts/reap-merged-worktrees.mjs"
+if sibling_status | grep -qF "checkout: $WORK/repos/shared-db"; then ok "the shared-db checkout beside the toolkit is found on any drive"; else bad "the shared-db checkout beside the toolkit was not found"; fi
+
 # The checkout must actually contain the reaper (a moved/stale checkout refuses, never guesses).
 mkdir -p "$WORK/broken/scripts"; echo "not the reaper" > "$WORK/broken/scripts/other.txt"
 if AI_SHARED_DB_CHECKOUT="$WORK/broken" bash "$TOOL" run >> "$WORK/out.log" 2>&1; then bad "a checkout without the reaper script silently 'succeeded'"; else ok "a checkout lacking the reaper script fails loudly"; fi
