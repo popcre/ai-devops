@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -105,7 +106,8 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
             "recovery": {"original_reservation_head": self.profile["recovery_from"],
                          "failed_job_reservation_head": self.profile["failed_job_recovery_from"],
                          "failed_activation_reservation_head": self.profile["failed_activation_recovery_from"],
-                         "failed_item_iam_reservation_head": self.profile["failed_item_iam_recovery_from"]},
+                         "failed_item_iam_reservation_head": self.profile["failed_item_iam_recovery_from"],
+                         "failed_item_enable_reservation_head": self.profile["failed_item_enable_recovery_from"]},
         }).encode()
         sources = {".ai-devops/df39-runtime-identity.json": private_config}
         failed_auth = None if authorized else Refused("synthetic unauthorized direct invocation")
@@ -153,7 +155,8 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         self.assertIn(("refused", "job-recovery-execute"), replay)
         self.assertNotIn(("gh", "/git/refs"), replay)
 
-    def run_replacement_gate(self, mode, *, markers=None, proof=None, activation_result=None):
+    def run_replacement_gate(self, mode, *, markers=None, proof=None, activation_result=None,
+                             prior_states=(), next_state="prepared", preflight_error=None):
         context = {key: value for key, value in self.inputs.items() if key != "main"}
         branch = {"ref": "refs/heads/main", "object": {"type": "commit", "sha": self.head}}
         anchors = {
@@ -161,14 +164,37 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
             release.RECOVERY_RESERVATION: self.profile["failed_job_recovery_from"],
             release.JOB_RECOVERY_RESERVATION: self.profile["failed_activation_recovery_from"],
             release.REPLACEMENT_PROOF_USED: self.profile["failed_item_iam_recovery_from"],
+            release.ITEM_IAM_RECOVERY_USED: self.profile["failed_item_enable_recovery_from"],
             **(markers or {}),
         }
+        identity = {key: value for key, value in self.manifest.items() if key != "mode"}
+        identity.update(replacement_scope=self.profile["failed_activation_recovery_from"],
+                        item_enable_recovery_scope=self.profile["failed_item_enable_recovery_from"])
+        expected_receipt = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         refs = {key: {"ref": key, "object": {"type": "commit", "sha": head}} for key, head in anchors.items() if head}
-        events = []
+        events, results = [], {}
+
+        def phase_record(state):
+            names = ("item", "sync", "core", "bff")
+            return {"schema_version": 1, "rollout": expected_receipt, "state": state, "policy": "b" * 64,
+                    "accounts": {name: str(index) * 21 for index, name in enumerate(names if state == "prepared" else ("item",), start=1)},
+                    "baselines": {name: "a" * 64 for name in ("frontend", *names)}}
+
+        for (reservation, result), state in zip(release.PREPARATION_SLOTS, prior_states):
+            refs[reservation] = {"ref": reservation, "object": {"type": "commit", "sha": self.head}}
+            if state is not None:
+                results[result] = phase_record(state)
 
         def launch(sources, receipt, *, mode, proof_record=None):
+            self.assertEqual(receipt, expected_receipt)
             events.append(("launch", mode, proof_record))
-            if mode == "replacement-iam-recovery-execute":
+            if mode.endswith("-verify") and preflight_error:
+                raise Refused(preflight_error)
+            if mode == "replacement-prepare-verify":
+                return phase_record("paused")
+            if mode == "replacement-prepare-execute":
+                return phase_record(next_state)
+            if mode == "replacement-job-execute":
                 return {"verified": "job deleted"}
             if mode.endswith("-execute"):
                 return activation_result
@@ -178,12 +204,28 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
                 raise Refused("no completed replacement proof record is published")
             return proof
 
+        def read_stage(ref, head):
+            self.assertEqual(head, self.head)
+            if ref not in results:
+                raise Refused("no scoped release result is published")
+            return results[ref]
+
         def create_ref(suffix, *, data):
             self.assertEqual(suffix, "/git/refs")
             events.append(("rollback", data["ref"]))
             return {"ref": data["ref"], "object": {"type": "commit", "sha": self.head}}
 
-        with patch.object(release, "read_ref", side_effect=refs.get),              patch.object(release, "reserve", side_effect=lambda _, __, ___, ref: events.append(("reserve", ref))),              patch.object(release, "launch", side_effect=launch), patch.object(release, "gh_api", side_effect=create_ref),              patch.object(release, "read_completed_proof", side_effect=read_proof),              patch.object(release, "publish_completed_proof", side_effect=lambda _, record, __: events.append(("publish", record))):
+        with ExitStack() as stack:
+            for name, behavior in {
+                "read_ref": refs.get,
+                "reserve": lambda _, __, ___, ref: events.append(("reserve", ref)),
+                "launch": launch, "gh_api": create_ref,
+                "read_annotated_record": read_stage,
+                "publish_annotated_record": lambda ref, _, record: events.append(("stage", ref, record["state"])),
+                "read_completed_proof": read_proof,
+                "publish_completed_proof": lambda _, record, __: events.append(("publish", record)),
+            }.items():
+                stack.enter_context(patch.object(release, name, side_effect=behavior))
             try:
                 release.run_replacement(".", {**self.manifest, "mode": mode}, self.profile, branch, {},
                                         not mode.endswith("-verify"), context)
@@ -191,29 +233,47 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
                 events.append(("refuse", str(error)))
         return events
 
-    def test_item_iam_recovery_requires_four_exact_anchors_and_runs_only_once(self):
+    def test_preparation_requires_five_exact_prior_anchors(self):
         for anchor in (release.RESERVATION, release.RECOVERY_RESERVATION, release.JOB_RECOVERY_RESERVATION,
-                       release.REPLACEMENT_PROOF_USED):
+                       release.REPLACEMENT_PROOF_USED, release.ITEM_IAM_RECOVERY_USED):
             with self.subTest(anchor=anchor):
-                refused = self.run_replacement_gate("replacement-iam-recovery-execute", markers={anchor: None})
+                refused = self.run_replacement_gate("replacement-prepare-execute", markers={anchor: None})
                 self.assertEqual([event[0] for event in refused], ["refuse"])
-        self.assertEqual(self.run_replacement_gate("replacement-iam-recovery-verify"), [("launch", "replacement-iam-recovery-verify", None)])
-        self.assertEqual(self.run_replacement_gate("replacement-iam-recovery-execute"), [
-            ("launch", "replacement-iam-recovery-verify", None), ("reserve", release.ITEM_IAM_RECOVERY_USED),
-            ("launch", "replacement-iam-recovery-execute", None), ("publish", {"verified": "job deleted"}),
-        ])
-        old = self.run_replacement_gate("replacement-proof-execute")
-        self.assertEqual(old, [("refuse", "the prior replacement proof reservation is spent")])
-        replay = self.run_replacement_gate("replacement-iam-recovery-execute", markers={release.ITEM_IAM_RECOVERY_USED: self.head})
-        self.assertEqual([event[0] for event in replay], ["refuse"])
-        proof_exists = self.run_replacement_gate("replacement-iam-recovery-execute",
-                                                 markers={release.REPLACEMENT_PROOF_COMPLETE: self.head})
-        self.assertEqual([event[0] for event in proof_exists], ["refuse"])
-        old_grant = self.run_replacement_gate("replacement-activate-verify", proof={"verified": "job deleted"})
-        self.assertEqual([event[0] for event in old_grant], ["refuse"])
+        old = self.run_replacement_gate("replacement-iam-recovery-execute")
+        self.assertEqual(old, [("refuse", "prior replacement proof and IAM recovery reservations are spent")])
+
+    def test_preparation_pause_can_resume_only_after_verified_rollback_and_at_most_three_slots(self):
+        first, second, _ = release.PREPARATION_SLOTS
+        events = self.run_replacement_gate("replacement-prepare-execute", next_state="paused")
+        self.assertEqual([event[0] for event in events], ["launch", "reserve", "launch", "stage", "refuse"])
+        self.assertEqual(events[1], ("reserve", first[0]))
+        self.assertEqual(events[3], ("stage", first[1], "paused"))
+        resumed = self.run_replacement_gate("replacement-prepare-execute", prior_states=("paused",))
+        self.assertEqual(resumed[1], ("reserve", second[0]))
+        self.assertEqual(resumed[3], ("stage", second[1], "prepared"))
+        for states in ((None,), ("paused", "paused", "paused"), ("prepared",)):
+            with self.subTest(states=states):
+                refused = self.run_replacement_gate("replacement-prepare-execute", prior_states=states)
+                self.assertEqual([event[0] for event in refused], ["refuse"])
+        build = self.run_replacement_gate("replacement-prepare-execute", preflight_error="normal build active")
+        self.assertEqual([event[0] for event in build], ["launch", "refuse"])
+
+    def test_job_cannot_reserve_until_prepared_and_never_reserves_again(self):
+        for states in ((), ("paused",), (None,)):
+            refused = self.run_replacement_gate("replacement-job-execute", prior_states=states)
+            self.assertEqual([event[0] for event in refused], ["refuse"])
+        events = self.run_replacement_gate("replacement-job-execute", prior_states=("prepared",))
+        self.assertEqual([event[0] for event in events], ["launch", "reserve", "launch", "publish"])
+        self.assertEqual(events[1], ("reserve", release.STAGED_JOB_USED))
+        self.assertEqual(events[-1], ("publish", {"verified": "job deleted"}))
+        for reference in (release.STAGED_JOB_USED, release.REPLACEMENT_PROOF_COMPLETE):
+            replay = self.run_replacement_gate("replacement-job-execute", prior_states=("prepared",), markers={reference: self.head})
+            self.assertEqual([event[0] for event in replay], ["refuse"])
+        drift = self.run_replacement_gate("replacement-job-execute", prior_states=("prepared",), preflight_error="IAM drift")
+        self.assertEqual([event[0] for event in drift], ["launch", "refuse"])
 
     def test_activation_needs_completion_and_only_safe_rollback_grants_one_continuation(self):
-        markers = {release.ITEM_IAM_RECOVERY_USED: self.head}
+        markers = {release.STAGED_JOB_USED: self.head}
         missing = self.run_replacement_gate("replacement-activate-execute", markers=markers)
         self.assertEqual([event[0] for event in missing], ["refuse"])
         proof = {"verified": "job deleted"}

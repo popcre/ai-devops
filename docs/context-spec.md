@@ -187,6 +187,17 @@ every attempted login and scoped policy. The recovery can use the replacement
 job once. Activation and continuation still require completed
 proof, confirmed job deletion, and fresh health and drift checks.
 
+The next recovery retains the five consumed reservations and admits the exact
+audited Item enable and subsequent disable. It separates IAM preparation from
+the Job. At most three preparation attempts can be reserved, each with an
+immutable result bound to the merged source. A retry requires an independently
+verified paused receipt with disabled login identities and the original policy
+and deployment commitments. An interrupted attempt or unknown rollback stops.
+A prepared result binds all four independently checked identities and policies.
+The separate single Job reservation requires fresh verification of the prepared
+result and no earlier Job activity. It cannot become another preparation
+attempt. Activation still requires four completed denials and confirmed deletion.
+
 The central `application_source_releases` map is a separate source-only route for
 four exact DesignFlow sandbox targets: backend (core), tracking, frontend, and
 Item Master (item). `deploy` can reach each application's
