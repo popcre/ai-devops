@@ -31,9 +31,9 @@
 #   AI_GH_MIN_SPACING_SECONDS  gap between any two calls (default 3)
 #   AI_GH_BACKOFF_SECONDS      minimum back-off after a refusal (default 600)
 #   AI_GH_NO_WAIT=1            during back-off, exit 75 at once instead of sleeping
-#   AI_GH_LOCK_STALE_SECONDS   lock age treated as abandoned (default 90). The lock
-#                              covers only bookkeeping and a time-limited budget probe,
-#                              never the gh call itself, so a long call cannot be reclaimed.
+#   AI_GH_LOCK_STALE_SECONDS   minimum age before checking for abandonment (default 90).
+#                              The lock covers only bookkeeping and a time-limited budget probe,
+#                              never the main gh call itself.
 #   AI_GH_PROBE_TIMEOUT_SECONDS  time limit on each budget/header probe (default 15)
 #   AI_GH_NO_WAIT_LOCK_SECONDS with AI_GH_NO_WAIT=1, max lock wait before exit 75 (default 10)
 #   AI_GH_QUOTA_PROBE_SECONDS  hourly-budget probe cache age (default 300; "off" disables)
@@ -300,39 +300,70 @@ extend_backoff(){ [ "$1" -gt "$(readnum "$STATE/backoff_until")" ] && put "$STAT
 # authority for every reservation, including callers running older copies.
 QUEUE="$STATE/admission.d"
 TICKET=''
+# Linux and Git Bash both expose process start times in /proc. Include the
+# Linux PID namespace so a Git Bash or WSL PID is never looked up in the other
+# runtime. Process start time distinguishes a holder from a recycled PID.
+PID_SCOPE="$OSTYPE"
+if [ "$OSTYPE" = linux-gnu ]; then
+  PID_SCOPE="$(readlink /proc/self/ns/pid 2>/dev/null || true)"
+fi
+process_start(){
+  local pid="$1" row
+  PROCESS_START=''
+  isnum "$pid" && { read -r row < "/proc/$pid/stat"; } 2>/dev/null || return 1
+  local IFS=' '
+  set -- ${row##*) }
+  [[ "${1:-}" != Z && "${1:-}" != X ]] && isnum "${20:-}" || return 1
+  PROCESS_START="${20}"
+}
+# Return true if a recorded owner is alive, or has an identity in a namespace
+# we cannot inspect. Empty identities are legacy records with age-only expiry.
+owner_protected(){
+  local pid="$1" scope="$2" start="$3"
+  [ -n "$scope" ] && isnum "$start" || return 1
+  [ "$scope" = "$PID_SCOPE" ] || return 0
+  process_start "$pid" && [ "$PROCESS_START" = "$start" ]
+}
 leave_queue(){
   [ -z "$TICKET" ] || rm -f -- "$TICKET"
   TICKET=''
 }
 no_wait_expired(){
+  [ $(( SECONDS - $1 )) -ge 1800 ] && return 0
   deadline_passed && return 0
   [ "${AI_GH_NO_WAIT:-0}" = 1 ] &&
     [ $(( SECONDS - $1 )) -ge "${AI_GH_NO_WAIT_LOCK_SECONDS:-10}" ]
 }
 queue_head(){
-  local started="$1" queued age stamp first='' ticket_name LC_ALL=C
-  private_dir "$QUEUE" || private_dir "$QUEUE" || { say "invalid GitHub admission directory"; exit 3; }
+  local started="$1" identity="$2" queued stamp checked_at pid scope birth first='' ticket_name LC_ALL=C
+  # Another runtime or an older wrapper can retire a ticket while we are
+  # descheduled. Rejoin within the original wait budget if that happens.
+  if [ -n "$TICKET" ] && [ ! -e "$TICKET" ] && [ ! -L "$TICKET" ]; then TICKET=''; fi
   if [ -z "$TICKET" ]; then
+    private_dir "$QUEUE" || private_dir "$QUEUE" || { say "invalid GitHub admission directory"; exit 3; }
     stamp="$(now_ms)"
     # Clamp new arrivals after all visible tickets even when wall time moves
     # backwards. Same-millisecond races have a stable random-suffix tie-break.
     for queued in "$QUEUE"/[0-9]*; do
       [[ "${queued##*/}" =~ ^([0-9]{13})\.[A-Za-z0-9]{6}$ ]] || continue
-      no_wait_expired "$started" && return 1
       [ "${BASH_REMATCH[1]}" -lt "$stamp" ] || stamp=$(( 10#${BASH_REMATCH[1]} + 1 ))
     done
     TICKET="$(umask 077; mktemp "$QUEUE/$stamp.XXXXXX")" || exit 3
+    printf '%s\n' "$identity" > "$TICKET" || exit 3
   fi
   ticket_name="${TICKET##*/}"
-  # Heartbeat does not use PID liveness: Windows/WSL PID namespaces differ.
-  [ ! -L "$TICKET" ] && [ -f "$TICKET" ] || { say "invalid own GitHub admission ticket"; exit 3; }
-  touch -- "$TICKET" || { say "cannot refresh GitHub admission ticket"; exit 3; }
+  if [ -L "$TICKET" ] || [ ! -f "$TICKET" ]; then
+    if [ ! -L "$TICKET" ] && [ ! -e "$TICKET" ]; then return 1; fi
+    say "invalid own GitHub admission ticket"; exit 3
+  fi
+  touch -c -- "$TICKET" || { say "cannot refresh GitHub admission ticket"; exit 3; }
   # One stat for the whole queue: a child process per ticket made every
   # waiter's pass slower as the queue grew, for all callers on the machine.
   local -A stamps=()
   while read -r stamp queued; do
     [ -z "$queued" ] || stamps["${queued##*/}"]="$stamp"
   done < <(stat -c '%Y %n' "$QUEUE"/* 2>/dev/null)
+  printf -v checked_at '%(%s)T' -1
   for queued in "$QUEUE"/*; do
     [ -e "$queued" ] || [ -L "$queued" ] || continue
     [[ "${queued##*/}" =~ ^[0-9]{13}\.[A-Za-z0-9]{6}$ ]] &&
@@ -343,12 +374,18 @@ queue_head(){
         say "invalid GitHub admission ticket"; exit 3
       }
     if [ "${queued##*/}" != "$ticket_name" ]; then
-      no_wait_expired "$started" && return 1
       # Unknown age (created or removed since the scan): treat it as live.
       stamp="${stamps["${queued##*/}"]:-}"
-      [ -n "$stamp" ] || stamp="$(now)"
-      age=$(( $(now) - stamp ))
-      if [ "$age" -gt "$STALE" ]; then
+      if [[ -n "$stamp" ]] && (( checked_at - stamp > STALE )); then
+        pid='' scope='' birth=''
+        { read -r pid scope birth < "$queued"; } 2>/dev/null || true
+        # Foreign tickets still expire by heartbeat and can rejoin. An old
+        # stat sample must not override a heartbeat written during this scan.
+        if [ "$scope" = "$PID_SCOPE" ] && owner_protected "$pid" "$scope" "$birth"; then
+          [ -n "$first" ] || first="${queued##*/}"
+          continue
+        fi
+        [ "$(stat -c %Y "$queued" 2>/dev/null)" = "$stamp" ] || return 1
         # Expired tickets are only queue hints, never the reservation mutex.
         # Rename before removal, so cleanup cannot unlink a replacement.
         local retired="$QUEUE/.expired.$TOKEN"
@@ -358,6 +395,7 @@ queue_head(){
     fi
     [ -n "$first" ] || first="${queued##*/}"
   done
+  [ $(( SECONDS - started )) -lt 1800 ] && ! deadline_passed || return 1
   [ "$first" = "$ticket_name" ]
 }
 HELD=0
@@ -383,24 +421,28 @@ quarantine(){
 # The gate itself is self-healing: a gate left behind by a killed process is
 # removed once it is older than 30s, so it can never wedge the machine.
 reclaim(){
-  local sampled="$1" g="$LOCK.reclaim" cur gage
+  local sampled="$1" g="$LOCK.reclaim" cur gage pid ts scope birth token reclaimed=1
   if ! mkdir "$g" 2>/dev/null; then
     gage=$(( $(now) - $(stat -c %Y "$g" 2>/dev/null || now) ))
     # Atomic rename, never rm of the live gate path (a racer may have just made a new one).
     if [ "$gage" -gt 30 ]; then local gq="$g.stale.$$.$RANDOM"; mv "$g" "$gq" 2>/dev/null && rm -rf "$gq"; fi
     return 1
   fi
-  cur="$(cat "$LOCK/owner" 2>/dev/null)"
+  cur=''
+  if [ -f "$LOCK/owner" ]; then { read -r cur < "$LOCK/owner"; } 2>/dev/null || true; fi
   if [ -z "$sampled" ]; then
     # No owner record: re-check under the gate that it is still empty AND old,
     # so a brand-new lock whose owner line is not written yet is never taken.
     local dage=$(( $(now) - $(stat -c %Y "$LOCK" 2>/dev/null || now) ))
-    [ -z "$cur" ] && [ "$dage" -gt 60 ] && quarantine
+    [ -z "$cur" ] && [ "$dage" -gt 60 ] && quarantine && reclaimed=0
   else
-    [ "$cur" = "$sampled" ] && quarantine
+    read -r pid ts scope birth token <<< "$cur"
+    if [ "$cur" = "$sampled" ] && ! owner_protected "$pid" "$scope" "$birth"; then
+      quarantine && reclaimed=0
+    fi
   fi
   rmdir "$g" 2>/dev/null
-  return 0
+  return "$reclaimed"
 }
 # Release only a lock this process still owns (token match).
 release(){
@@ -413,36 +455,43 @@ release(){
 }
 trap 'status=$?; release; measure_exit "$status"' EXIT
 trap 'release; exit 130' INT TERM
-# Lock liveness is age-based only: pid checks are unreliable across Git Bash,
-# MSYS and WSL pid namespaces sharing one state directory.
 acquire(){
   # Windows process/filesystem work can dominate each pass. Count that time,
   # not just the quarter-second sleeps, in the caller's no-wait deadline.
-  local started=$SECONDS
+  local started=$SECONDS pid="$BASHPID" scope='' birth='' info ts age check stamp owner_scope owner_birth
+  if [ -n "$PID_SCOPE" ] && process_start "$pid"; then scope="$PID_SCOPE"; birth="$PROCESS_START"; fi
   while :; do
-    if queue_head "$started" && mkdir "$LOCK" 2>/dev/null; then
-      echo "$$ $(now) $TOKEN" > "$LOCK/owner"
+    if queue_head "$started" "$pid $scope $birth" && mkdir "$LOCK" 2>/dev/null; then
+      printf -v stamp '%(%s)T' -1
+      printf '%s %s %s %s %s\n' "$pid" "$stamp" "$scope" "$birth" "$TOKEN" > "$LOCK/owner"
       # Confirm the lock we hold is still ours (a racing reclaimer could have
       # carried the directory off between mkdir and this read).
-      local check; check="$(cat "$LOCK/owner" 2>/dev/null)"
+      check=''; { read -r check < "$LOCK/owner"; } 2>/dev/null || true
       if [ "${check##* }" = "$TOKEN" ]; then HELD=1; leave_queue; return 0; fi
       continue
     fi
-    local info ts age
     # Checked before any reclaim, so a reclaim that keeps failing (Windows refusing
     # to remove an open file) can never keep a NO_WAIT caller spinning.
     if no_wait_expired "$started"; then
       deadline_passed && deferred_by_lock
+      if [ $(( SECONDS - started )) -ge 1800 ]; then
+        say 'GitHub throttle admission reached its 30-minute limit; deferred before asking GitHub.'; exit 75
+      fi
       say "another GitHub call holds the throttle lock; not waiting (AI_GH_NO_WAIT=1)."; exit 75
     fi
-    info="$(cat "$LOCK/owner" 2>/dev/null)"; ts="$(echo "$info" | awk '{print $2}')"
+    info='' ts=''
+    if [ -f "$LOCK/owner" ]; then { read -r info < "$LOCK/owner"; } 2>/dev/null || true; fi
+    read -r _ ts owner_scope owner_birth _ <<< "$info"
     if isnum "${ts:-}"; then
-      age=$(( $(now) - ts ))
-      if [ "$age" -gt "$STALE" ]; then say "reclaiming abandoned lock (${age}s old)"; reclaim "$info" && continue; fi
+      printf -v stamp '%(%s)T' -1
+      age=$(( stamp - ts ))
+      if [ "$age" -gt "$STALE" ] && ! owner_protected "${info%% *}" "$owner_scope" "$owner_birth" && reclaim "$info"; then
+        say "reclaimed abandoned lock (${age}s old)"; continue
+      fi
     else
       # Owner never written (holder killed between mkdir and write): use the directory age.
       age=$(( $(now) - $(stat -c %Y "$LOCK" 2>/dev/null || now) ))
-      if [ "$age" -gt 60 ]; then say "reclaiming lock with no owner record (${age}s old)"; reclaim "$info" && continue; fi
+      if [ "$age" -gt 60 ] && reclaim "$info"; then say "reclaimed lock with no owner record (${age}s old)"; continue; fi
     fi
     sleep 0.25
   done

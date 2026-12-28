@@ -21,6 +21,12 @@ class AdmissionTests(unittest.TestCase):
         self.state.mkdir()
         self.fake = self.base / "fake-gh"
         self.fake.write_text('''#!/usr/bin/env bash
+if [ "$1 $2" = 'api rate_limit' ] && [ -n "${FAKE_PROBE_RELEASE:-}" ]; then
+  : > "${FAKE_PROBE_RELEASE}.ready"
+  while [ ! -e "$FAKE_PROBE_RELEASE" ]; do sleep 0.1; done
+  printf 'core\\t4000\\t5000\\t%s\\n' "$(( EPOCHSECONDS + 3600 ))"
+  exit 0
+fi
 [ -z "${FAKE_CALL_LOG:-}" ] || printf '%s\\n' "$*" >> "$FAKE_CALL_LOG"
 if [ "${FAKE_ERROR_PAYLOAD:-}" = 1 ]; then printf 'fixture stdout\\n'; printf 'fixture stderr\\n' >&2; exit 7; fi
 if [ "${FAKE_IGNORE_TERM:-}" = 1 ]; then trap '' TERM; while :; do sleep 1; done; fi
@@ -244,6 +250,85 @@ exec "$FAKE_NATIVE_PYTHON" "$@"
         shutil.rmtree(lock)
         self.assertEqual(self.finish(p), "api recover-expired-ticket\n")
         self.assertEqual(self.ticket_count(), 0)
+
+    def pause_ticket_scan(self):
+        script = self.base / "pause-scan.sh"
+        script.write_text('''stat() {
+  case "$*" in
+    *admission.d/*)
+      : > "$SCAN_READY"
+      while [ ! -e "$SCAN_RELEASE" ]; do sleep 0.1; done ;;
+  esac
+  command stat "$@"
+}
+''')
+        ready = self.base / "scan-ready"
+        release = self.base / "scan-release"
+        caller = self.start("slow", BASH_ENV=script.as_posix(),
+                            SCAN_READY=ready.as_posix(), SCAN_RELEASE=release.as_posix())
+        self.addCleanup(release.touch)
+        self.wait_for(ready.exists)
+        return caller, release, next((self.state / "admission.d").glob("[0-9]*"))
+
+    def test_slow_scan_does_not_expire_live_waiting_ticket(self):
+        lock = self.hold()
+        caller, release, ticket = self.pause_ticket_scan()
+        old = time.time() - 120
+        os.utime(ticket, (old, old))
+        self.finish(self.start("contender", AI_GH_NO_WAIT="1", AI_GH_NO_WAIT_LOCK_SECONDS="3"), 75)
+        self.assertTrue(ticket.exists())
+        shutil.rmtree(lock)
+        release.touch()
+        self.assertEqual(self.finish(caller), "api slow\n")
+
+    def test_live_waiter_rejoins_after_its_ticket_is_retired(self):
+        lock = self.hold()
+        caller, release, ticket = self.pause_ticket_scan()
+        ticket.unlink()
+        shutil.rmtree(lock)
+        release.touch()
+        self.assertEqual(self.finish(caller), "api slow\n")
+        self.assertEqual(self.ticket_count(), 0)
+
+    def test_admission_ceiling_prevents_a_late_reservation(self):
+        script = self.base / "advance-timer.sh"
+        script.write_text('touch() { SECONDS=$((SECONDS + 1800)); command touch "$@"; }\n')
+        calls = self.base / "calls"
+        caller = self.start("too-late", BASH_ENV=script.as_posix(), FAKE_CALL_LOG=calls.as_posix())
+        _, err = caller.communicate(timeout=20)
+        self.assertEqual(caller.returncode, 75, err)
+        self.assertIn("30-minute limit", err)
+        self.assertFalse(calls.exists())
+
+    def hold_real_lock(self):
+        release = self.base / "release-probe"
+        caller = self.start("holder", AI_GH_QUOTA_PROBE_SECONDS="300", AI_GH_PROBE_TIMEOUT_SECONDS="30",
+                            FAKE_PROBE_RELEASE=release.as_posix())
+        self.addCleanup(release.touch)
+        self.wait_for(lambda: release.with_suffix(".ready").exists())
+        owner = self.state / "lock.d" / "owner"
+        record = owner.read_text().split()
+        record[1] = str(int(time.time()) - 120)
+        owner.write_text(" ".join(record) + "\n", newline="\n")
+        return caller, release, owner
+
+    def test_old_lock_with_live_holder_is_not_reclaimed(self):
+        caller, release, owner = self.hold_real_lock()
+        original = owner.read_text()
+        self.finish(self.start("contender", AI_GH_NO_WAIT="1", AI_GH_NO_WAIT_LOCK_SECONDS="3"), 75)
+        self.assertEqual(owner.read_text(), original)
+        release.touch()
+        self.assertEqual(self.finish(caller), "api holder\n")
+
+    def test_old_lock_with_crashed_holder_is_reclaimed(self):
+        caller, release, owner = self.hold_real_lock()
+        self.signal(caller, "KILL")
+        release.touch()
+        caller.communicate(timeout=8)
+        self.assertNotEqual(caller.returncode, 0)
+        self.assertTrue(owner.exists())
+        self.assertEqual(self.finish(self.start("recovered")), "api recovered\n")
+        self.assertFalse(owner.exists())
 
     def test_hard_killed_waiter_expires_without_pid_recovery(self):
         lock = self.hold()

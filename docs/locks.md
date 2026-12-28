@@ -97,7 +97,7 @@ because `flock` does not exist in Git Bash.
 |---|---|---|---|
 | `bin/ai-blocker-watch` | tick lock (`1073`, release `1080`) | `mkdir` / `rmdir` on EXIT | age > wake timeout + 5 min → `rmdir` + re-`mkdir` |
 | `bin/ai-reviewer-start-watch` | tick lock (`46`, stale config read `66`) | `mkdir` / `rm -rf` on EXIT | age > `lock_stale_minutes` → break with a note |
-| `bin/ai-gh` | throttle lock `lock.d`; admission tickets `admission.d/` | FIFO admission among upgraded callers, then the existing `mkdir` + owner record; serialized reclaim gate | Waiting tickets heartbeat on each acquisition pass; expired tickets are renamed/removed after `AI_GH_LOCK_STALE_SECONDS` (90 s), never by PID. Cancellation removes only the caller's ticket. Ticket cleanup never removes the reservation mutex. Original lock reclaim remains gated, gate self-heals after 30 s. The lock is machine-wide, so hold time sets the whole queue's speed: keep reporting and per-row file writes out of it (measured December 24, 2026 on edge-dev4: 37-51 s per call, against about 200 calls an hour, so the queue never drained). |
+| `bin/ai-gh` | throttle lock `lock.d`; admission tickets `admission.d/` | FIFO admission among upgraded callers, then the existing `mkdir` + owner record; serialized reclaim gate | Admission stops after at most 30 minutes. Tickets refresh their heartbeat on each pass. After `AI_GH_LOCK_STALE_SECONDS` (90 s), a same-namespace PID and process start time protect a live ticket or lock from reclaim. Legacy records still expire by age. A foreign-namespace lock remains protected until its namespace can verify the owner, while a foreign ticket can expire and its waiter can rejoin within the original deadline. Ticket cleanup never removes the reservation mutex. The reclaim gate self-heals after 30 s. Keep reporting and per-row file writes out of the machine-wide lock. |
 | `bin/ai-canonical-sync` | run lock `~/.cache/ai-canonical-sync.lock` | one file, hard-linked into place, holding pid, start time and epoch / removed on EXIT by its owner only | owner gone (pid or start time differs) → replaced at once; owner older than 30 min with no `git` under it → its process tree is ended and it is replaced; otherwise the second run logs `BUSY` and exits 0 |
 | `bin/ai-memory-sync` | hub lock (`95`) | `mkdir` / `rmdir` on EXIT | none: concurrent sync fails loudly |
 | `bin/ai-review-scoreboard` | ledger lock (`22`) | `mkdir`, waits `LOCK_WAIT` s / `rmdir` on EXIT | none: busy after the wait → die |
@@ -106,6 +106,12 @@ because `flock` does not exist in Git Bash.
 | `bin/ai-review-sandbox` | snapshot build lock (`572`) | `mkdir` / `rmdir` in cleanup | none: concurrent build of one tag dies |
 | `bin/ai-glm` sandbox build claim | stage lock (comment `2084`, `2085,2086`) | `mkdir`, never waits | none: a claimed stage refuses |
 | `bin/ai-deepseek-agent` | transcript store lock (`551`) | `mkdir` + owner token, waits `LOCK_WAIT` s / token-checked release | none: "session is busy" after the wait |
+
+GitHub admission checks the same-namespace PID and process start time before expiring a stale ticket or taking a stale lock. A retired ticket can rejoin within its original 30-minute admission ceiling.
+
+Evidence: tests/test-ai-gh-admission.py
+
+<!-- kb-decision {"id":"ai-devops.github-throttle-ownership-github-throttle-ownership-under-heavy-load","kind":"incident","scope":"github-throttle-ownership","authority":"application","date":"2026-12-28","status":"settled","source":"docs/locks.md#d-one-shot-mkdir-locks-tick-run-and-build-serialization","terms":["ai-gh","GitHub admission","stale lock","stale ticket"],"bindings":["bin/ai-gh","tests/test-ai-gh-admission.py"],"includes":["Protect live ticket and lock owners on Windows Git Bash and Linux.","Recover an abandoned ticket and a crashed lock holder."],"excludes":["Taking a stale lock from a live or uninspectable owner."],"exception_to":[],"supersedes":[]} -->
 
 ## What step 2 changed
 
