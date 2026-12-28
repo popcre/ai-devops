@@ -28,8 +28,14 @@ has() { printf '%s' "$1" | grep -Eq -- "$2"; }
   [ "$(select_hosts hetz | cut -f3,4)" = $'ai@hetz\t~/.ssh/916-alien' ] || { echo hetz-route; exit 1; }
   [ "$(select_hosts edge-dev4-wsl | cut -f2,3,6)" = $'linux\tedge-dev4\tai@Ubuntu-24.04' ] || { echo wsl-route; exit 1; }
   [ "$(select_hosts edge-dev,t16 | cut -f1 | paste -sd, -)" = t16,edge-dev ] || { echo "subset not in file order"; exit 1; }
+  [ "$(select_hosts 't16, 916' | cut -f1 | paste -sd, -)" = t16,916 ] || { echo "space skipped numeric host"; exit 1; }
+  [ "$(select_hosts $'\t hetz , 4837\t,\n t16 ' | cut -f1 | paste -sd, -)" = t16,4837,hetz ] || { echo "padded subset not in file order"; exit 1; }
   ( select_hosts edge-alien ) 2>/dev/null && { echo "edge-alien accepted"; exit 1; }
   ( select_hosts nosuch ) 2>/dev/null && { echo "unknown accepted"; exit 1; }
+  ( select_hosts 't16, nosuch ' ) 2>/dev/null && { echo "padded unknown accepted"; exit 1; }
+  ( select_hosts 't16, 0916 ' ) 2>/dev/null && { echo "numeric lookalike accepted"; exit 1; }
+  ( select_hosts 't16, he tz' ) 2>/dev/null && { echo "internal whitespace accepted"; exit 1; }
+  ( select_hosts '  ' ) 2>/dev/null && { echo "whitespace-only list accepted"; exit 1; }
   printf 'edge-runn-envy\twindows\tenvy\t-\tenvy\n' > "$work/bad.tsv"
   ( AI_FLEET_HOSTS_FILE="$work/bad.tsv"; HOSTS_FILE="$work/bad.tsv"; select_hosts '' ) 2>/dev/null && { echo "networking-only in file accepted"; exit 1; }
   l="$(summary_line h1 $'status=ok\ninstalled=0123456789abcdef\ninstall=ran\ndoctor=ok\nmemsync=ok\ncleanup_removed=2\ncleanup_kept=1')"
