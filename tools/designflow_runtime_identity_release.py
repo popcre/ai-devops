@@ -25,10 +25,13 @@ JOB_RECOVERY_RESERVATION = "refs/tags/df39-runtime-identity-job-recovery-used"
 REPLACEMENT_PROOF_USED = "refs/tags/df39-runtime-identity-four-proof-used"
 ITEM_IAM_RECOVERY_USED = "refs/tags/df39-runtime-identity-item-iam-recovery-used"
 STAGED_JOB_USED = "refs/tags/df39-runtime-identity-prepared-job-used"
+RECONCILE_USED = "refs/tags/df39-runtime-identity-slot-one-reconcile-used"
+RECONCILE_COMPLETE = "refs/tags/df39-runtime-identity-slot-one-reconciled"
 PREPARATION_SLOTS = tuple((f"refs/tags/df39-runtime-identity-prepare-{index}-used",
                            f"refs/tags/df39-runtime-identity-prepare-{index}-result") for index in range(1, 4))
+RECONCILE_MODES = frozenset({"replacement-reconcile-verify", "replacement-reconcile-execute", "replacement-reconcile-certify"})
 STAGED_MODES = frozenset({"replacement-prepare-verify", "replacement-prepare-execute",
-                          "replacement-job-verify", "replacement-job-execute", "replacement-job-cleanup"})
+                          "replacement-job-verify", "replacement-job-execute", "replacement-job-cleanup"}) | RECONCILE_MODES
 REPLACEMENT_PROOF_COMPLETE = "refs/tags/df39-runtime-identity-four-proof-complete"
 ACTIVATION_USED = "refs/tags/df39-runtime-identity-activation-used"
 ACTIVATION_FAILED = "refs/tags/df39-runtime-identity-activation-rolled-back"
@@ -94,7 +97,7 @@ def validate_profile(profile):
     require(isinstance(profile, dict) and set(profile) == {
         "schema_version", "enabled", "repository", "repository_id", "issue", "ref", "blobs", "recovery_from",
         "failed_job_recovery_from", "failed_activation_recovery_from", "failed_item_iam_recovery_from",
-        "failed_item_enable_recovery_from",
+        "failed_item_enable_recovery_from", "failed_slot_one_from",
     }, "unexpected installed release profile fields")
     require(
         canonical_id(profile)
@@ -103,7 +106,7 @@ def validate_profile(profile):
         and SHA.fullmatch(profile["failed_job_recovery_from"])
         and SHA.fullmatch(profile["failed_activation_recovery_from"])
         and SHA.fullmatch(profile["failed_item_iam_recovery_from"])
-        and SHA.fullmatch(profile["failed_item_enable_recovery_from"]),
+        and SHA.fullmatch(profile["failed_item_enable_recovery_from"]) and SHA.fullmatch(profile["failed_slot_one_from"]),
         "the installed profile has not enabled the exact #39 release",
     )
     pins = profile["blobs"]
@@ -376,7 +379,8 @@ def launch(sources, receipt, *, mode, proof_record=None):
         if result.returncode == 42 and mode in {"replacement-activate-execute", "replacement-continue-execute"}:
             return 42
         require(result.returncode == 0, "bounded executor did not complete; inspect the existing release marker")
-        if mode in {"replacement-prepare-verify", "replacement-prepare-execute", "replacement-job-execute"}:
+        if mode in {"replacement-prepare-verify", "replacement-prepare-execute", "replacement-job-execute",
+                    "replacement-reconcile-verify", "replacement-reconcile-execute", "replacement-reconcile-certify"}:
             require(result_path.is_file() and not result_path.is_symlink() and result_path.stat().st_size <= 8192,
                     "staged executor did not emit its bounded receipt")
             return parse(result_path.read_text(encoding="utf-8"))
@@ -461,8 +465,11 @@ def preparation_payload(record, receipt):
 
 
 def preparation_checkpoint(head, receipt):
-    prior = None
-    for reservation, result in PREPARATION_SLOTS:
+    check_marker(read_ref(RECONCILE_USED), head, RECONCILE_USED)
+    prior = preparation_payload(read_annotated_record(RECONCILE_COMPLETE, head), receipt)
+    require(prior["state"] == "paused" and set(prior["accounts"]) == {"item", "sync", "core", "bff"},
+            "first slot reconciliation does not cover four exact rollback logins")
+    for reservation, result in PREPARATION_SLOTS[1:]:
         used = read_ref(reservation)
         if used is None:
             require(read_ref(result) is None, "preparation result has no matching reservation")
@@ -485,12 +492,16 @@ def run_replacement(repo, manifest, profile, main, sources, execute, context):
     for reference, field in ((REPLACEMENT_PROOF_USED, "failed_item_iam_recovery_from"),
                              (ITEM_IAM_RECOVERY_USED, "failed_item_enable_recovery_from")):
         check_marker(read_ref(reference), profile[field], reference)
+    first_reservation, first_result = PREPARATION_SLOTS[0]
+    check_marker(read_ref(first_reservation), profile["failed_slot_one_from"], first_reservation)
+    require(read_ref(first_result) is None, "first preparation receipt exists outside the known rollback")
     require(mode in (STAGED_MODES | {"replacement-activate-verify", "replacement-activate-execute",
                                      "replacement-continue-verify", "replacement-continue-execute"}),
             "prior replacement proof and IAM recovery reservations are spent")
     identity = {field: value for field, value in manifest.items() if field != "mode"}
     identity["replacement_scope"] = profile["failed_activation_recovery_from"]
     identity["item_enable_recovery_scope"] = profile["failed_item_enable_recovery_from"]
+    identity["first_slot_recovery_scope"] = profile["failed_slot_one_from"]
     receipt = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if mode == "replacement-job-cleanup":
         check_marker(read_ref(STAGED_JOB_USED), head, STAGED_JOB_USED)
@@ -500,6 +511,28 @@ def run_replacement(repo, manifest, profile, main, sources, execute, context):
     if mode in STAGED_MODES:
         require(read_ref(STAGED_JOB_USED) is None and read_ref(REPLACEMENT_PROOF_COMPLETE) is None,
                 "the sole replacement Job has already been reserved")
+        if mode in RECONCILE_MODES:
+            require(read_ref(RECONCILE_COMPLETE) is None, "first preparation rollback already reconciled")
+            require(all(read_ref(reference) is None for pair in PREPARATION_SLOTS[1:] for reference in pair),
+                    "later preparation activity prevents first-slot reconciliation")
+            claimed = read_ref(RECONCILE_USED)
+            verified = None
+            if mode != "replacement-reconcile-certify":
+                if execute:
+                    require(claimed is None, "BFF disable reconciliation already reserved; certify a verified disable only")
+                verified = preparation_payload(launch(sources, receipt, mode="replacement-reconcile-verify"), receipt)
+                require(verified["state"] == "paused" and set(verified["accounts"]) == {"item", "sync", "core", "bff"},
+                        "reconciliation preflight requires all four exact rollback accounts")
+                if not execute:
+                    return
+                reserve(repo, head, main, RECONCILE_USED)
+            else:
+                check_marker(claimed, head, RECONCILE_USED)
+            record = preparation_payload(launch(sources, receipt, mode=mode, proof_record=verified), receipt)
+            require(record["state"] == "paused" and set(record["accounts"]) == {"item", "sync", "core", "bff"},
+                    "first slot reconciliation must cover four exact rollback accounts")
+            publish_annotated_record(RECONCILE_COMPLETE, head, record)
+            return
         reservation, result, prior = preparation_checkpoint(head, receipt)
         if mode in {"replacement-prepare-verify", "replacement-prepare-execute"}:
             require(reservation is not None, "preparation already completed or all bounded attempts are spent")
@@ -565,7 +598,8 @@ def run(repo, class_name, base, execute, manifest, descriptor_digest=None):
             and checkpoint["failed_job_reservation_head"] == profile["failed_job_recovery_from"]
             and checkpoint["failed_activation_reservation_head"] == profile["failed_activation_recovery_from"]
             and checkpoint["failed_item_iam_reservation_head"] == profile["failed_item_iam_recovery_from"]
-            and checkpoint["failed_item_enable_reservation_head"] == profile["failed_item_enable_recovery_from"],
+            and checkpoint["failed_item_enable_reservation_head"] == profile["failed_item_enable_recovery_from"]
+            and checkpoint["slot_one_checkpoint"]["reservation_head"] == profile["failed_slot_one_from"],
             "installed recovery source disagrees with the private checkpoint")
     context = dict(verified_repo=metadata.get("full_name"), verified_repo_id=metadata.get("id"),
                    head=head, dirty=dirty, effective_class=class_name, blobs=actual)
