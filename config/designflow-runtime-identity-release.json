@@ -8,13 +8,15 @@
   "recovery_from": "e77a49a97ad8ce8bf532b96203d3ac117645b976",
   "failed_job_recovery_from": "65229164548a20ec9db2bc08d8cdb3ea352794f7",
   "blobs": {
-    ".ai-devops/df39-runtime-identity.json": "eb6a0d979e4fbb82e57787c4ef00ce49fccace06",
+    ".ai-devops/df39-runtime-identity.json": "aaca7596e2bfeb63b88ac8eff401071edb3fce80",
     ".ai-devops/task-gates.json": "622a42e3d9fea4fae860265155adb0e6c0b32ebe",
     "scripts/df39-runtime-denial-probe.mjs": "221f52be3936e3bd16749c3fe07f54ddb9363687",
-    "scripts/df39_replacement_runtime.py": "aa5f302a3c78d77f4cbe82894383000f155d42d8",
-    "scripts/df39_runtime_identity.py": "ab4a2350a850f72086222bfd4c5ef3023e7c1977",
-    "scripts/df39_runtime_rollout.py": "cf865f3218a87082da9ce915d0a18f3854cc643e"
+    "scripts/df39_replacement_runtime.py": "396730732ac749cd083ccbc0a71b4ee22c100bda",
+    "scripts/df39_runtime_identity.py": "0d6ade35f82af9048e64640634140c0d36086569",
+    "scripts/df39_runtime_rollout.py": "37606e9a948664b225062f710944aa225d629391",
+    "scripts/df39_staged_runtime.py": "2b4f734b7dfa2b5a3763257a0187df5b3a564696"
   },
   "failed_activation_recovery_from": "8fd828b4464b3b2e46276e60b249147fb782dedf",
-  "failed_item_iam_recovery_from": "31792a1f3130702fae93dd92f9b151d95d4d44c5"
+  "failed_item_iam_recovery_from": "31792a1f3130702fae93dd92f9b151d95d4d44c5",
+  "failed_item_enable_recovery_from": "a9ecc80d17d32c1c6be38b4bd20c977806856c16"
 }

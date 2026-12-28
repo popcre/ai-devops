@@ -24,6 +24,11 @@ RECOVERY_RESERVATION = "refs/tags/df39-runtime-identity-recovery-used"
 JOB_RECOVERY_RESERVATION = "refs/tags/df39-runtime-identity-job-recovery-used"
 REPLACEMENT_PROOF_USED = "refs/tags/df39-runtime-identity-four-proof-used"
 ITEM_IAM_RECOVERY_USED = "refs/tags/df39-runtime-identity-item-iam-recovery-used"
+STAGED_JOB_USED = "refs/tags/df39-runtime-identity-prepared-job-used"
+PREPARATION_SLOTS = tuple((f"refs/tags/df39-runtime-identity-prepare-{index}-used",
+                           f"refs/tags/df39-runtime-identity-prepare-{index}-result") for index in range(1, 4))
+STAGED_MODES = frozenset({"replacement-prepare-verify", "replacement-prepare-execute",
+                          "replacement-job-verify", "replacement-job-execute", "replacement-job-cleanup"})
 REPLACEMENT_PROOF_COMPLETE = "refs/tags/df39-runtime-identity-four-proof-complete"
 ACTIVATION_USED = "refs/tags/df39-runtime-identity-activation-used"
 ACTIVATION_FAILED = "refs/tags/df39-runtime-identity-activation-rolled-back"
@@ -33,7 +38,7 @@ REPLACEMENT_MODES = frozenset({
     "replacement-iam-recovery-verify", "replacement-iam-recovery-execute", "replacement-iam-recovery-cleanup",
     "replacement-activate-verify", "replacement-activate-execute",
     "replacement-continue-verify", "replacement-continue-execute",
-})
+}) | STAGED_MODES
 MODES = frozenset(prefix + mode for prefix in ("", "recovery-", "job-recovery-")
                   for mode in ("verify", "execute", "cleanup"))
 STATE_OVERRIDES = frozenset({"AI_TASK_GATES_DIR", "AI_TASK_GATES_FILE", "AI_REPO_POLICY_BIN", "BASH_ENV", "ENV"})
@@ -44,6 +49,7 @@ FILES = frozenset({
     "scripts/df39_runtime_identity.py",
     "scripts/df39_runtime_rollout.py",
     "scripts/df39_replacement_runtime.py",
+    "scripts/df39_staged_runtime.py",
     "scripts/df39-runtime-denial-probe.mjs",
 })
 CONSUMER_GATE = "designflow-df39-one-use-rollout"
@@ -88,6 +94,7 @@ def validate_profile(profile):
     require(isinstance(profile, dict) and set(profile) == {
         "schema_version", "enabled", "repository", "repository_id", "issue", "ref", "blobs", "recovery_from",
         "failed_job_recovery_from", "failed_activation_recovery_from", "failed_item_iam_recovery_from",
+        "failed_item_enable_recovery_from",
     }, "unexpected installed release profile fields")
     require(
         canonical_id(profile)
@@ -95,7 +102,8 @@ def validate_profile(profile):
         and profile["enabled"] is True and SHA.fullmatch(profile["recovery_from"])
         and SHA.fullmatch(profile["failed_job_recovery_from"])
         and SHA.fullmatch(profile["failed_activation_recovery_from"])
-        and SHA.fullmatch(profile["failed_item_iam_recovery_from"]),
+        and SHA.fullmatch(profile["failed_item_iam_recovery_from"])
+        and SHA.fullmatch(profile["failed_item_enable_recovery_from"]),
         "the installed profile has not enabled the exact #39 release",
     )
     pins = profile["blobs"]
@@ -342,6 +350,7 @@ def launch(sources, receipt, *, mode, proof_record=None):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(contents)
         proof_path = path / "proof.json"
+        result_path = path / "result.json"
         if proof_record is not None:
             proof_path.write_text(json.dumps(proof_record), encoding="utf-8")
         loader = (
@@ -355,18 +364,22 @@ def launch(sources, receipt, *, mode, proof_record=None):
         if mode in REPLACEMENT_MODES:
             loader = ("import sys; sys.path.insert(0, sys.argv[1]); "
                       "from df39_replacement_runtime import run_phase; run_phase(sys.argv[2], sys.argv[3], sys.argv[4])")
+        if mode in STAGED_MODES:
+            loader = ("import sys; sys.path.insert(0, sys.argv[1]); "
+                      "from df39_staged_runtime import run_staged_phase; "
+                      "run_staged_phase(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])")
         result = subprocess.run(
             [sys.executable, "-I", "-B", "-c", loader, str(path / "scripts"), receipt,
-             mode, str(proof_path)],
+             mode, str(proof_path), str(result_path)],
             cwd=staging, check=False,
         )
         if result.returncode == 42 and mode in {"replacement-activate-execute", "replacement-continue-execute"}:
             return 42
         require(result.returncode == 0, "bounded executor did not complete; inspect the existing release marker")
-        if mode == "replacement-iam-recovery-execute":
-            require(proof_path.is_file() and not proof_path.is_symlink() and proof_path.stat().st_size <= 8192,
-                    "replacement proof executor did not emit its bounded deletion receipt")
-            return parse(proof_path.read_text(encoding="utf-8"))
+        if mode in {"replacement-prepare-verify", "replacement-prepare-execute", "replacement-job-execute"}:
+            require(result_path.is_file() and not result_path.is_symlink() and result_path.stat().st_size <= 8192,
+                    "staged executor did not emit its bounded receipt")
+            return parse(result_path.read_text(encoding="utf-8"))
         return None
 
 
@@ -401,31 +414,64 @@ def proof_payload(record, receipt):
     return record
 
 
-def read_completed_proof(head, receipt):
-    reference = read_ref(REPLACEMENT_PROOF_COMPLETE)
-    require(reference and reference.get("ref") == REPLACEMENT_PROOF_COMPLETE
-            and reference.get("object", {}).get("type") == "tag"
-            and SHA.fullmatch(reference["object"].get("sha", "")),
-            "no completed replacement proof record is published")
-    tag = gh_api("/git/tags/" + reference["object"]["sha"])
-    require(tag.get("sha") == reference["object"]["sha"]
-            and tag.get("tag") == REPLACEMENT_PROOF_COMPLETE.removeprefix("refs/tags/")
+def read_annotated_record(reference, head):
+    ref = read_ref(reference)
+    require(ref and ref.get("ref") == reference and ref.get("object", {}).get("type") == "tag"
+            and SHA.fullmatch(ref["object"].get("sha", "")), "no scoped release result is published")
+    tag = gh_api("/git/tags/" + ref["object"]["sha"])
+    require(tag.get("sha") == ref["object"]["sha"] and tag.get("tag") == reference.removeprefix("refs/tags/")
             and tag.get("object", {}).get("type") == "commit" and tag["object"].get("sha") == head,
-            "published proof record is not attached to the exact recovery source")
-    return proof_payload(parse(tag["message"]), receipt)
+            "published record is not attached to the exact recovery source")
+    return parse(tag["message"])
+
+
+def publish_annotated_record(reference, head, record):
+    message = json.dumps(record, sort_keys=True, separators=(",", ":"))
+    tag = gh_api("/git/tags", data={"tag": reference.removeprefix("refs/tags/"), "message": message,
+                                   "object": head, "type": "commit"})
+    require(SHA.fullmatch(tag.get("sha", "")) and tag.get("object", {}).get("sha") == head,
+            "could not publish the exact release evidence object")
+    ref = gh_api("/git/refs", data={"ref": reference, "sha": tag["sha"]})
+    require(ref.get("ref") == reference and ref.get("object", {}).get("type") == "tag"
+            and ref["object"].get("sha") == tag["sha"], "could not reserve the release result reference")
+
+
+def read_completed_proof(head, receipt):
+    return proof_payload(read_annotated_record(REPLACEMENT_PROOF_COMPLETE, head), receipt)
 
 
 def publish_completed_proof(head, record, receipt):
-    message = json.dumps(proof_payload(record, receipt), sort_keys=True, separators=(",", ":"))
-    tag = gh_api("/git/tags", data={
-        "tag": REPLACEMENT_PROOF_COMPLETE.removeprefix("refs/tags/"), "message": message,
-        "object": head, "type": "commit",
-    })
-    require(SHA.fullmatch(tag.get("sha", "")) and tag.get("object", {}).get("sha") == head,
-            "could not publish the exact proof evidence object")
-    ref = gh_api("/git/refs", data={"ref": REPLACEMENT_PROOF_COMPLETE, "sha": tag["sha"]})
-    require(ref.get("ref") == REPLACEMENT_PROOF_COMPLETE and ref.get("object", {}).get("type") == "tag"
-            and ref["object"].get("sha") == tag["sha"], "could not reserve the proof completion reference")
+    publish_annotated_record(REPLACEMENT_PROOF_COMPLETE, head, proof_payload(record, receipt))
+
+
+def preparation_payload(record, receipt):
+    names = {"item", "sync", "core", "bff"}
+    require(isinstance(record, dict) and set(record) == {"schema_version", "rollout", "state", "accounts", "baselines", "policy"}
+            and record["schema_version"] == 1 and record["rollout"] == receipt and record["state"] in {"paused", "prepared"},
+            "invalid scoped preparation result")
+    accounts = record["accounts"]
+    require(isinstance(accounts, dict) and "item" in accounts and set(accounts) <= names
+            and (record["state"] == "paused" or set(accounts) == names)
+            and all(re.fullmatch(r"[0-9]{21}", uid) for uid in accounts.values())
+            and len(set(accounts.values())) == len(accounts), "invalid scoped preparation accounts")
+    require(set(record["baselines"]) == names | {"frontend"}
+            and all(re.fullmatch(r"[0-9a-f]{64}", value) for value in (*record["baselines"].values(), record["policy"])),
+            "invalid scoped preparation commitments")
+    return record
+
+
+def preparation_checkpoint(head, receipt):
+    prior = None
+    for reservation, result in PREPARATION_SLOTS:
+        used = read_ref(reservation)
+        if used is None:
+            require(read_ref(result) is None, "preparation result has no matching reservation")
+            return reservation, result, prior
+        check_marker(used, head, reservation)
+        prior = preparation_payload(read_annotated_record(result, head), receipt)
+        if prior["state"] == "prepared":
+            return None, None, prior
+    return None, None, prior
 
 
 def run_replacement(repo, manifest, profile, main, sources, execute, context):
@@ -436,28 +482,43 @@ def run_replacement(repo, manifest, profile, main, sources, execute, context):
                              (RECOVERY_RESERVATION, "failed_job_recovery_from"),
                              (JOB_RECOVERY_RESERVATION, "failed_activation_recovery_from")):
         check_marker(read_ref(reference), profile[field], reference)
-    check_marker(read_ref(REPLACEMENT_PROOF_USED), profile["failed_item_iam_recovery_from"], REPLACEMENT_PROOF_USED)
-    require(mode not in {"replacement-proof-verify", "replacement-proof-execute", "replacement-cleanup"},
-            "the prior replacement proof reservation is spent")
+    for reference, field in ((REPLACEMENT_PROOF_USED, "failed_item_iam_recovery_from"),
+                             (ITEM_IAM_RECOVERY_USED, "failed_item_enable_recovery_from")):
+        check_marker(read_ref(reference), profile[field], reference)
+    require(mode in (STAGED_MODES | {"replacement-activate-verify", "replacement-activate-execute",
+                                     "replacement-continue-verify", "replacement-continue-execute"}),
+            "prior replacement proof and IAM recovery reservations are spent")
     identity = {field: value for field, value in manifest.items() if field != "mode"}
     identity["replacement_scope"] = profile["failed_activation_recovery_from"]
-    identity["item_iam_recovery_scope"] = profile["failed_item_iam_recovery_from"]
+    identity["item_enable_recovery_scope"] = profile["failed_item_enable_recovery_from"]
     receipt = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    if mode == "replacement-iam-recovery-cleanup":
-        check_marker(read_ref(ITEM_IAM_RECOVERY_USED), head, ITEM_IAM_RECOVERY_USED)
+    if mode == "replacement-job-cleanup":
+        check_marker(read_ref(STAGED_JOB_USED), head, STAGED_JOB_USED)
         launch(sources, receipt, mode=mode)
         return
     require(main["object"].get("sha") == head, "release HEAD differs from freshly verified canonical main")
-    if mode.startswith("replacement-iam-recovery-"):
-        require(read_ref(ITEM_IAM_RECOVERY_USED) is None and read_ref(REPLACEMENT_PROOF_COMPLETE) is None,
-                "the pre-job IAM recovery has already been reserved")
-        launch(sources, receipt, mode="replacement-iam-recovery-verify")
-        if execute:
-            reserve(repo, head, main, ITEM_IAM_RECOVERY_USED)
-            record = launch(sources, receipt, mode=mode)
-            publish_completed_proof(head, record, receipt)
+    if mode in STAGED_MODES:
+        require(read_ref(STAGED_JOB_USED) is None and read_ref(REPLACEMENT_PROOF_COMPLETE) is None,
+                "the sole replacement Job has already been reserved")
+        reservation, result, prior = preparation_checkpoint(head, receipt)
+        if mode in {"replacement-prepare-verify", "replacement-prepare-execute"}:
+            require(reservation is not None, "preparation already completed or all bounded attempts are spent")
+            verified = preparation_payload(launch(sources, receipt, mode="replacement-prepare-verify", proof_record=prior), receipt)
+            require(verified["state"] == "paused", "read-only preparation must not claim prepared state")
+            if execute:
+                reserve(repo, head, main, reservation)
+                record = preparation_payload(launch(sources, receipt, mode=mode, proof_record=verified), receipt)
+                publish_annotated_record(result, head, record)
+                require(record["state"] == "prepared", "preparation paused safely before Job reservation")
+        else:
+            require(prior is not None and prior["state"] == "prepared", "all four prepared logins must be verified before Job reservation")
+            launch(sources, receipt, mode="replacement-job-verify", proof_record=prior)
+            if execute:
+                reserve(repo, head, main, STAGED_JOB_USED)
+                record = launch(sources, receipt, mode=mode, proof_record=prior)
+                publish_completed_proof(head, record, receipt)
         return
-    check_marker(read_ref(ITEM_IAM_RECOVERY_USED), head, ITEM_IAM_RECOVERY_USED)
+    check_marker(read_ref(STAGED_JOB_USED), head, STAGED_JOB_USED)
     record = read_completed_proof(head, receipt)
     if mode.startswith("replacement-continue-"):
         check_marker(read_ref(ACTIVATION_USED), head, ACTIVATION_USED)
@@ -503,7 +564,8 @@ def run(repo, class_name, base, execute, manifest, descriptor_digest=None):
     require(checkpoint["original_reservation_head"] == profile["recovery_from"]
             and checkpoint["failed_job_reservation_head"] == profile["failed_job_recovery_from"]
             and checkpoint["failed_activation_reservation_head"] == profile["failed_activation_recovery_from"]
-            and checkpoint["failed_item_iam_reservation_head"] == profile["failed_item_iam_recovery_from"],
+            and checkpoint["failed_item_iam_reservation_head"] == profile["failed_item_iam_recovery_from"]
+            and checkpoint["failed_item_enable_reservation_head"] == profile["failed_item_enable_recovery_from"],
             "installed recovery source disagrees with the private checkpoint")
     context = dict(verified_repo=metadata.get("full_name"), verified_repo_id=metadata.get("id"),
                    head=head, dirty=dirty, effective_class=class_name, blobs=actual)
