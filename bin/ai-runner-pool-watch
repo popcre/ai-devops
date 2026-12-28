@@ -167,11 +167,14 @@ health_signals(){
     signals="$(health_job_signals "$id" <<< "$jobs" 2>/dev/null)" || continue
     if [ -n "$signals" ]; then printf '%s\n' "$signals"; fi
     # Cache empty results too, but only after a successful, final jobs response.
-    if [ "$status" = completed ] && jq -e '.jobs | type == "array" and all(.[]; .status == "completed")' <<< "$jobs" >/dev/null 2>&1 &&
-       tmp="$(mktemp "$cache_dir/.signals.XXXXXX" 2>/dev/null)"; then
-      if ! { printf '%s' "${signals:+$signals$'\n'}" > "$tmp" && mv -f "$tmp" "$cache"; }; then
-        rm -f "$tmp"
-      fi
+    if [ "$status" = completed ] && jq -e '.jobs | type == "array" and all(.[]; .status == "completed")' <<< "$jobs" >/dev/null 2>&1; then
+      (
+        tmp=
+        trap 'if [ -n "$tmp" ]; then rm -f "$tmp"; fi' EXIT
+        trap 'exit 1' HUP INT TERM
+        tmp="$(mktemp "$cache_dir/.signals.XXXXXX" 2>/dev/null)" || exit 1
+        printf '%s' "${signals:+$signals$'\n'}" > "$tmp" && mv -f "$tmp" "$cache" && tmp=
+      ) || true
     fi
   done <<< "$runs"
   for cache in "$cache_dir"/*.tsv; do
