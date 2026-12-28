@@ -111,7 +111,11 @@ def spellings(message: str) -> list[set[str]]:
         for match in NAME.finditer(line):
             name = next(filter(None, match.groups())).strip()
             starts = [word.start() for word in re.finditer(r"\S+", line[:match.start()])][-20:] if match[4] else []
-            found.append({name, *(line[at:match.end()].lstrip("*_`\"'([>#- ") for at in starts)})
+            candidates = {name}
+            for at in starts:
+                spelling = line[at:match.end()]
+                candidates.update((spelling, spelling.lstrip("*_`\"'([>#- ")))
+            found.append(candidates)
     return found
 
 
