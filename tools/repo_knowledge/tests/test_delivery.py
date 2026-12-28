@@ -421,6 +421,13 @@ class TestLocalDeliveryAuthority(unittest.TestCase):
             self.assertEqual(delivery.main(args + ["--receipt", str(proof), "--stop-session", session],
                                            guard=guard), 0)
             self.assertTrue(stop.matches(root, task, session, self.exact_message, guard=guard))
+            for official, reason in (("b" * 40, "worktree-out-of-date"), (None, "official-revision-unavailable")):
+                with patch.object(stop.capture, "current_revision", return_value=None), \
+                        patch.object(stop.capture, "official_revision", return_value=official), \
+                        redirect_stdout(io.StringIO()) as said:
+                    self.assertEqual(delivery.main(args + ["--receipt", str(proof), "--stop-session", session],
+                                                   guard=guard), 1)
+                self.assertEqual(json.loads(said.getvalue())["reason"], reason)
             with patch.dict("os.environ", AI_KB_REQUIRE_FILE="1"):
                 self.assertFalse(stop.matches(root, task, session, self.exact_message, guard=guard))
             self._write_config([])
@@ -618,6 +625,24 @@ class TestBeforeTool(unittest.TestCase):
                                           scanner=lambda *a: True, check_ownership=False)
         self.assertIsNotNone(guard)
         return before_tool.check(dict(tool_name=tool, tool_input=given, cwd=str(self.root), **event), guard)
+
+    def test_only_a_current_grant_approves_a_file(self):
+        def approved(data, caller="me"):
+            guard = delivery.load_local_guard(config_path=self.config, key_path=self.key, caller_fn=lambda: caller,
+                                              scanner=lambda *a: True, check_ownership=False)
+            return guard.file_approved(delivery.Attachment("rows.xlsx", data))
+
+        current = self.grant("file", "workbook", "manual", "sam", b"approved", file=True)
+        self.grants = [self.grant("text", "direct-message", self.SEND, "chat-1", b"words"), current]
+        self.save()
+        self.assertTrue(approved(b"approved"))
+        self.assertFalse(approved(b"approved", "someone else"))
+        for data in (b"changed", b"words"):
+            self.assertFalse(approved(data))
+        for change in ({"expires_at": 1}, {"active": False}):
+            self.grants = [{**current, **change}]
+            self.save()
+            self.assertFalse(approved(b"approved"))
 
     def send(self, text, chat="chat-1", **extra):
         return self.ask(self.SEND, dict(text=text, chat_id=chat, asker="any session", **extra))

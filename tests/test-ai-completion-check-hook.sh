@@ -159,7 +159,15 @@ KB_PYTHON="$(command -v python3 || command -v python)"
 REAL_KB="$ROOT/bin/ai-kb" work="$TMP/work"
 if command -v cygpath >/dev/null; then REAL_KB="$(cygpath -m "$REAL_KB")" work="$(cygpath -m "$work")"; fi
 export KB_PYTHON REAL_KB
-printf '#!/usr/bin/env bash\n[[ "$1" == turn-files ]] && exec "$KB_PYTHON" "$REAL_KB" "$@"\n[[ "$1" == verify-stop && "$AI_KB_REQUIRE_FILE" != 1 && "${AI_KB_REQUIRE_RECEIPT:-0}" == "${EXPECTED_HELD:-0}" ]] && cmp -s - "$EXPECTED_KB_TEXT"\n' >"$TMP/receiver/ai-kb"
+cat >"$TMP/receiver/ai-kb" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == turn-files ]] && exec "$KB_PYTHON" "$REAL_KB" "$@"
+[[ "$1" == verify-stop ]] || exit 1
+got="$(mktemp)"; trap 'rm -f "$got"' EXIT; cat >"$got"
+[[ "$AI_KB_REQUIRE_FILE" != 1 && "${AI_KB_REQUIRE_RECEIPT:-0}" == "${EXPECTED_HELD:-0}" ]] && cmp -s "$got" "$EXPECTED_KB_TEXT" && exit 0
+# A reply that only talks about the work is judged by the real check.
+[[ "${AI_KB_STATUS_PASSES:-}" == 1 ]] && "$KB_PYTHON" "$REAL_KB" "$@" <"$got"
+STUB
 chmod +x "$TMP/receiver/ai-kb"
 printf 'sample' >"$TMP/expected"
 kb_stop() {
@@ -218,8 +226,8 @@ delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt
 check "delivery: accurate description remains exempt" 'delivery_event "$(delivery_turn "SP001 has an invalid tabletop row." false)"'
 delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":"Bash","tool_input":{"command":"python build.py /tmp/buyer-import.xlsx"}}'
 check "delivery: script-written temporary file" 'delivery_event "$(delivery_turn "" false)"; [ $? = 2 ]'
-check "delivery: content-free correction can end a retry" 'delivery_event "$(delivery_turn "$correction" true)"'
 check "delivery: a changed correction is not accepted" 'shown "$(delivery_turn "$correction Use SP001." true)"'
+check "delivery: content-free correction can end a retry" 'delivery_event "$(delivery_turn "$correction" true)"'
 delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'
 check "delivery: unrelated next request is clear" 'delivery_event "$(delivery_turn "Nothing changed." false)"'
 delivery_event '{"hook_event_name":"PostToolUse","session_id":"kb2","tool_name":"Read","tool_input":{"file_path":"/tmp/buyer-import.xlsx"}}'
@@ -278,7 +286,7 @@ sed 1d rows.txt -i
 EOF
 # Each of these made a file. A program that names none is judged by what it made.
 while IFS= read -r command; do
-  check "delivery: still held: $command" 'ran_command "$command" out.csv; [ $? = 2 ]'
+  check "delivery: still held: $command" 'ran_command "$command" out.csv "$guide" "Done."; [ $? = 2 ]'
 done <<'EOF'
 python export.py
 cat plan.md; python export.py
@@ -297,10 +305,10 @@ git fetch --upload-pack=./export origin
 mv rows.txt out.csv
 cp -p rows.txt out.csv
 EOF
-check "delivery: a missing grep output is held" 'ran_command "grep active rows.txt > out.csv"; [ $? = 2 ]'
-check "delivery: a missing rg append target is held" 'ran_command "rg active rows.txt >>out.csv"; [ $? = 2 ]'
+check "delivery: a missing grep output is held" 'ran_command "grep active rows.txt > out.csv" "" "$guide" "Done."; [ $? = 2 ]'
+check "delivery: a missing rg append target is held" 'ran_command "rg active rows.txt >>out.csv" "" "$guide" "Done."; [ $? = 2 ]'
 check "delivery: grep stderr redirect does not mark search text as a missing file" 'ran_command "python show.py; grep 2>/dev/null '\''missing.csv'\'' notes.txt"'
-check "delivery: grep stderr redirect still holds a real output redirect" 'ran_command "grep 2>/dev/null '\''missing.csv'\'' notes.txt > buyer-import.csv"; [ $? = 2 ]'
+check "delivery: grep stderr redirect still holds a real output redirect" 'ran_command "grep 2>/dev/null '\''missing.csv'\'' notes.txt > buyer-import.csv" "" "$guide" "Done."; [ $? = 2 ]'
 # A request in everyday words is a request, whoever's hook asks.
 for flag in "" --delivery-only; do
   worded_reply() { delivery_turn "$1" false | XDG_STATE_HOME="$TMP/worded" PATH="$TMP/receiver:$PATH" EXPECTED_KB_TEXT="$TMP/expected" bash "$HOOK" $flag >/dev/null 2>&1; }
@@ -329,7 +337,7 @@ patched() {
   delivery_event '{"hook_event_name":"UserPromptSubmit","session_id":"kb2","prompt":"Read the status"}'; sleep 0.1
   printf '%s\n' "$2" >"$TMP/work/my rows.csv"
   delivery_event "$(jq -nc --arg k "$1" --arg r "$2" --arg d "$work" '{hook_event_name:"PostToolUse",session_id:"kb2",cwd:"/",tool_name:"apply_patch",tool_input:{($k):("*** Begin Patch\n*** Add File: "+$d+"/my rows.csv\n+"+$r+"\n*** End Patch")},tool_response:"Done!"}')"
-  delivery_event "$(delivery_turn "Six sessions are running." false)"
+  delivery_event "$(delivery_turn "Done." false)"
 }
 for key in command input patch; do
   check "delivery: a patch ($key) that makes an import is held" 'patched $key "create|SP001|tabletop"; [ $? = 2 ]'
@@ -395,8 +403,27 @@ if command -v node >/dev/null && "$KB_PYTHON" -c "import sys; sys.path.insert(0,
 else
   echo "skip: no Item Master checkout, so its checker cannot judge a made file"
 fi
-check "delivery: a file named but not found is still held" 'ran_command "python export.py out.csv"; [ $? = 2 ]'
-check "delivery: a silent script that made an import is held" 'ran_command "python run.py" out.csv ""; [ $? = 2 ]'
+check "delivery: a file named but not found is still held" 'ran_command "python export.py out.csv" "" "$guide" "Done."; [ $? = 2 ]'
+check "delivery: a silent script that made an import is held" 'ran_command "python run.py" out.csv "" "Done."; [ $? = 2 ]'
+# The turn made or changed an import. A reply that only talks about it passes.
+while IFS= read -r reply; do
+  check "delivery: a made import lets a status reply pass: $reply" 'ran_command "python run.py" out.csv "$guide" "$reply"'
+done <<'EOF'
+Six sessions are running.
+I added the 8 rows to out.csv. It still needs your approval, so please don't send it yet.
+The file name is out.csv. The check withdrew my earlier replies.
+You — approve the finished file, out.csv.
+EOF
+while IFS= read -r reply; do
+  check "delivery: a made import is still held: $reply" 'ran_command "python run.py" out.csv "$guide" "$reply"; [ $? = 2 ]'
+done <<'EOF'
+out.csv is approved and ready for you to send.
+You — send out.csv to Sam.
+I sent out.csv to the buyer.
+I added the rows to out.csv. Please add clocks to Spruce Generic.
+create|SP001|tabletop
+EOF
+check "delivery: the author is told the real reason" 'ran_command "python run.py" out.csv "$guide" "Six sessions are running." && delivery_turn "out.csv is ready to send." false | jq -c --arg d "$work" ".cwd = \$d" | XDG_STATE_HOME="$TMP/delivery" EXPECTED_KB_TEXT="$TMP/expected" PATH="$TMP/receiver:$PATH" bash "$HOOK" 2>&1 >/dev/null | grep -q "Reason: it presents a file as ready, but "'
 check "delivery: a silent script that made nothing passes" 'ran_command "python run.py" "" ""'
 # A file the search cannot see: the reply decides. $1 says how it was hidden.
 hidden_turn() {
@@ -534,7 +561,8 @@ for agent_mode in "" --delivery-only; do
   check "delivery: a marked call that silently made an import is held $agent_mode" 'agent_begin $token; echo "create|SP001|tabletop" >"$TMP/work/out.csv"; agent_ran "python run.py"; agent_ends "$bad_reply"; [ $? = 2 ]'
   check "delivery: a marked call that names a missing file is held $agent_mode" 'agent_begin $token; agent_ran "python export.py out.csv" "$guide"; agent_ends "Two rows are wrong."; [ $? = 2 ]'
   check "delivery: a marked reply naming an existing import file passes $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; printf "a\tb\n1\t2\n" >"$TMP/work/buyer-import.tsv"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; agent_ends "I reviewed ColdLion-import.xlsx and buyer-import.tsv; row 2 looks fine."'
-  check "delivery: an unmarked reply naming an existing import file is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=""; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; agent_ends "I reviewed ColdLion-import.xlsx."; [ $? = 2 ]'
+  check "delivery: an unmarked reply that only names an existing import file passes $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=""; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; agent_ends "I reviewed ColdLion-import.xlsx."'
+  check "delivery: an unmarked reply handing over an existing import file is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=""; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; agent_ends "Here is ColdLion-import.xlsx."; [ $? = 2 ]'
   check "delivery: a marked reply naming existing and missing imports is held $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"; jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2; agent_ends "I reviewed ColdLion-import.xlsx and out.tsv."; [ $? = 2 ]'
   check "delivery: a marked reply naming an unchanged workbook cannot hide a silent import $agent_mode" 'rm -rf "$TMP/work"; mkdir -p "$TMP/work"; printf "row\n1\n" >"$TMP/work/ColdLion-import.xlsx"; sleep 0.2; marker=$token; rm -rf "$TMP/agent"
     jq -nc "{hook_event_name:\"UserPromptSubmit\",session_id:\"kb2\",prompt:\"Review ColdLion-import.xlsx\"}" | agent_event; sleep 0.2

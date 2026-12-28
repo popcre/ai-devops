@@ -314,6 +314,15 @@ class DeliveryGuard:
         except Exception:
             return deny("authorization-unavailable")
 
+    def file_approved(self, attachment: Attachment) -> bool:
+        """Does any current grant approve exactly this file? This releases nothing."""
+        payload = Payload(b"", (attachment,))
+        checker = self.registry[APPROVED_FILE_CHECKER]
+        # The digest is compared first, because every preflight scans the whole file.
+        return any(checker.assess(payload, grant.target).allowed
+                   and self.preflight(payload, grant.target, grant.binding).allowed
+                   for grant in self.grants() if grant.binding == APPROVED_FILE_BINDING)
+
     def verify(self, payload: Payload, target: Target, binding: Binding,
                receipt: Receipt | None) -> Decision:
         """Compare the signed preflight with a fresh check of the actual bytes."""
@@ -436,9 +445,12 @@ def main(argv: list[str] | None = None, *, guard: DeliveryGuard | None = None) -
                 result = guard.verify(payload, target, binding, receipt_from_file(args.receipt))
                 if result.allowed and args.stop_session is not None:
                     from tools.repo_knowledge import stop
-                    stop.record(Path.cwd(), stop.task_id(args.stop_session), args.stop_session,
-                                guard, payload, target, binding, result.receipt,
-                                [path.absolute() for path in args.attachment])
+                    try:
+                        stop.record(Path.cwd(), stop.task_id(args.stop_session), args.stop_session,
+                                    guard, payload, target, binding, result.receipt,
+                                    [path.absolute() for path in args.attachment])
+                    except stop.Unverified as problem:
+                        result = deny(str(problem))
         except (OSError, TypeError, ValueError):
             result = deny("input-unavailable")
     print(json.dumps(asdict(result), sort_keys=True))

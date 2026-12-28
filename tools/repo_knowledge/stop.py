@@ -1,11 +1,31 @@
 """Local completion evidence only. Never authorizes a send or execution."""
 import json
 import os
+import subprocess
 from pathlib import Path
 import time
 from dataclasses import asdict
 
 from tools.repo_knowledge import capture, catalog, delivery
+
+
+class Unverified(ValueError):
+    """The working copy cannot prove a receipt. The text is the reason to report."""
+
+
+def revision_problem(root):
+    if capture.current_revision(root):
+        return ""
+    return "worktree-out-of-date" if capture.official_revision(root) else "official-revision-unavailable"
+
+
+def why_unusable(root, session):
+    """Why a receipt that was saved for this session does not count, when the working copy is the reason."""
+    try:
+        problem = location(root, task_id(session), session).is_file() and revision_problem(root)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+    return f"; the saved receipt does not count here ({problem})" if problem else ""
 
 
 def task_id(session):
@@ -35,7 +55,7 @@ def record(root, task, session, guard, payload, target, binding, receipt, paths)
                     signature=receipt.signature, files=files, principal=capture.principal(),
                     revision=capture.current_revision(root))
     if not evidence["revision"]:
-        raise ValueError("unverified revision")
+        raise Unverified(revision_problem(root) or "official-revision-unavailable")
     dest = location(root, task, session)
     tmp = dest.with_suffix("." + os.urandom(16).hex())
     with tmp.open("xb") as stream:

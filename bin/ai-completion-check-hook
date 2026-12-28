@@ -771,16 +771,22 @@ elif [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required
      [[ ! -s "$delivery_marker.seen" ]]; then agent_existing=1; fi
   # Command substitution strips trailing newlines. Supply the JSON string
   # directly to verification, including an empty attachment-only message.
-  if ! command -v ai-kb >/dev/null || ! (
+  # Only talking about a file is no reason to withhold a reply, unless the prompt asked for the
+  # output itself or the answer goes to an agent, which cannot see what this turn made.
+  status_passes=0
+  if [[ "${AI_KB_ACTIONABLE:-}" != 1 ]] && ! marked action && ! marked held && ! answers_agent; then status_passes=1; fi
+  why='the check could not run on this computer'
+  if ! command -v ai-kb >/dev/null || ! why="$(
     set -o pipefail
     printf '%s' "$payload" | jq -ej 'if (.last_assistant_message | type) == "string" then .last_assistant_message else error("missing text") end' |
       AI_KB_SESSION="$safe_session" AI_KB_REQUIRE_FILE="$file_required" AI_KB_REQUIRE_RECEIPT="$held" \
       AI_KB_TURN_START="$turn_start" AI_KB_TURN_RECORD="$delivery_marker.seen" AI_KB_REPLY_ACTS="$reply_acts" \
       AI_KB_TURN_HINT="$([[ -f "$delivery_marker.hint" ]] && echo 1)" \
       AI_KB_TURN_RAN="$([[ -f "$delivery_marker.ran" ]] && echo 1)" \
-      AI_KB_AGENT_EXISTING="$agent_existing" \
-      AI_KB_TURN_CWD="$(printf '%s' "$payload" | jq -r '.cwd // empty' | tr -d '\r')" $(limit 8) ai-kb verify-stop
-  ) >/dev/null 2>&1; then
+      AI_KB_AGENT_EXISTING="$agent_existing" AI_KB_STATUS_PASSES="$status_passes" \
+      AI_KB_TURN_CWD="$(printf '%s' "$payload" | jq -r '.cwd // empty' | tr -d '\r')" $(limit 8) ai-kb verify-stop 2>/dev/null | tr -d '\r'
+  )"; then
+    why="${why:-the check gave no answer}"
     if [[ "$active" == true ]]; then
       # The author had one chance. Some answer nothing, so the client shows the
       # correction itself and the turn ends.
@@ -789,7 +795,7 @@ elif [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required
       exit 0
     fi
     { mkdir -p "$action_dir" && mark_held; } 2>/dev/null
-    printf 'Your last reply could not be verified, and the reader has seen it. Send a new reply now, even if the request asked for something else. It must be only this exact text: %s\nFor approved output only: check final bytes and destination with --stop-session %s first.\n' "$hold" "$safe_session" >&2
+    printf 'Your last reply could not be verified, and the reader has seen it. Reason: %s. Send a new reply now, even if the request asked for something else. It must be only this exact text: %s\nFor approved output only: check final bytes and destination with --stop-session %s first.\n' "$why" "$hold" "$safe_session" >&2
     exit 2
   fi
 fi
