@@ -104,6 +104,17 @@ def named(message: str) -> set[str]:
     return {next(filter(None, found.groups())).strip() for found in NAME.finditer(message)}
 
 
+def spellings(message: str) -> list[set[str]]:
+    """For each name, what it may be: one written without quotes can start words earlier."""
+    found = []
+    for line in message.splitlines():
+        for match in NAME.finditer(line):
+            name = next(filter(None, match.groups())).strip()
+            starts = [word.start() for word in re.finditer(r"\S+", line[:match.start()])][-20:] if match[4] else []
+            found.append({name, *(line[at:match.end()].lstrip("*_`\"'([>#- ") for at in starts)})
+    return found
+
+
 def claim(message: str) -> str:
     """What the reply does with a file: "delivered", "ready", "shown" or nothing."""
     # With two files in the reply, the approval one waits for says nothing about the other.
@@ -137,14 +148,14 @@ def unapproved(message: str, cwd: str, guard) -> str:
     """Why a file this reply names is not approved as it is now, or nothing when every one is."""
     if guard is None:
         return "the delivery authority is not available on this computer"
-    names = named(message)
+    names = spellings(message)
     if not names:
         return "it does not name the file. Name the approved file exactly"
-    for name in names:
-        paths = {path for place in places(cwd)
+    for spelled in names:
+        paths = {path for place in places(cwd) for name in spelled
                  if not turn_files.server(path := before_tool.native(name, str(place))) and path.is_file()}
         if not paths:
-            return "a file it names was not found. Give its full path"
+            return "a file it names was not found. Put its exact name or full path in backticks"
         for path in paths:
             if not guard.file_approved(delivery.Attachment(path.name, delivery.read_file(path)[0])):
                 return "a file it names has no current approval for its exact content"
