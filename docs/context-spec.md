@@ -161,6 +161,11 @@ the managed task-state record for the exact descriptor and installed source
 receipt before it can reserve or act. Quota-sensitive reads use the intended
 quota project with bounded retries.
 
+An exact job-schema recovery requires both consumed reservations and uses a
+sole separate marker. The private checkpoint admits only the observed failed
+CreateJob request and the two recorded validation diagnostics, with the proof
+job still absent. Cloud Run preflights use provider validation-only requests.
+
 The central `application_source_releases` map is a separate source-only route for
 four exact DesignFlow sandbox targets: backend (core), tracking, frontend, and
 Item Master (item). `deploy` can reach each application's
