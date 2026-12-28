@@ -276,6 +276,19 @@ class Repair(Base):
         self.assertEqual((out["before"]["repeated"], out["before"]["example_phrase_title"]), (1, 2))
         self.assertEqual((out["after"]["segments"], out["after"]["example_phrase_title"]), (1, 0))
 
+    def test_missing_title_filled_without_a_call(self):
+        self.sessions("fix the nas disk alert", "update the readme file")
+        self.plant("repo=ai-devops", "The failed disk was replaced.", 0)
+        self.plant("Readme updated repo=ai-devops", "The readme was updated.", 1)
+        ids = self.conn.execute("SELECT id FROM segments ORDER BY path").fetchall()
+        sd = FakeSD()
+        out = self.fix(sd)
+        self.assertEqual((sd.calls, out["retitled"], out["before"]["untitled"], out["after"]["untitled"]), (0, 2, 2, 0))
+        self.assertEqual([r[0] for r in self.conn.execute("SELECT subject FROM segments ORDER BY path")],
+                         ["The failed disk was replaced.", "Readme updated"])
+        self.assertEqual(self.conn.execute("SELECT id FROM segments ORDER BY path").fetchall(), ids)
+        self.assertEqual(self.count("SELECT count(*) FROM segments_fts WHERE segments_fts MATCH 'disk'"), 1)
+
     def test_failed_call_keeps_old_rows_and_outage_stops(self):
         n = build.REPAIR_STOP_AFTER + 10
         self.sessions(*[f"request number {i} about disks" for i in range(n)])
