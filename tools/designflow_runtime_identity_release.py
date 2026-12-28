@@ -21,7 +21,9 @@ ISSUE = 39
 REF = "refs/heads/main"
 RESERVATION = "refs/tags/df39-runtime-identity-used"
 RECOVERY_RESERVATION = "refs/tags/df39-runtime-identity-recovery-used"
-MODES = frozenset({"verify", "execute", "cleanup", "recovery-verify", "recovery-execute", "recovery-cleanup"})
+JOB_RECOVERY_RESERVATION = "refs/tags/df39-runtime-identity-job-recovery-used"
+MODES = frozenset(prefix + mode for prefix in ("", "recovery-", "job-recovery-")
+                  for mode in ("verify", "execute", "cleanup"))
 STATE_OVERRIDES = frozenset({"AI_TASK_GATES_DIR", "AI_TASK_GATES_FILE", "AI_REPO_POLICY_BIN", "BASH_ENV", "ENV"})
 SHA = re.compile("[0-9a-f]{40}")
 FILES = frozenset({
@@ -72,11 +74,13 @@ def canonical_id(record):
 def validate_profile(profile):
     require(isinstance(profile, dict) and set(profile) == {
         "schema_version", "enabled", "repository", "repository_id", "issue", "ref", "blobs", "recovery_from",
+        "failed_job_recovery_from",
     }, "unexpected installed release profile fields")
     require(
         canonical_id(profile)
         and type(profile["schema_version"]) is int and profile["schema_version"] == 1
-        and profile["enabled"] is True and SHA.fullmatch(profile["recovery_from"]),
+        and profile["enabled"] is True and SHA.fullmatch(profile["recovery_from"])
+        and SHA.fullmatch(profile["failed_job_recovery_from"]),
         "the installed profile has not enabled the exact #39 release",
     )
     pins = profile["blobs"]
@@ -86,7 +90,8 @@ def validate_profile(profile):
 
 
 def verify_candidate(manifest, profile, *, verified_repo, verified_repo_id, main, head,
-                     dirty, effective_class, blobs, mark=None, original_mark=None, run_allowed=False):
+                     dirty, effective_class, blobs, mark=None, original_mark=None, failed_job_mark=None,
+                     run_allowed=False):
     validate_profile(profile)
     require(verified_repo == REPOSITORY and verified_repo_id == REPOSITORY_ID,
             "repository identity could not be proved")
@@ -100,16 +105,20 @@ def verify_candidate(manifest, profile, *, verified_repo, verified_repo_id, main
         canonical_id(manifest) and manifest["operation"] == "df39-runtime-identity/v1"
         and type(manifest["schema_version"]) is int and manifest["schema_version"] == 1
         and isinstance(head, str) and SHA.fullmatch(head) and manifest["head"] == head
-        and mode in MODES,
+        and isinstance(mode, str) and mode in MODES,
         "manifest does not name the closed #39 release",
     )
-    recovery = mode.startswith("recovery-")
-    operation = mode.removeprefix("recovery-")
+    job_recovery = mode.startswith("job-recovery-")
+    recovery = job_recovery or mode.startswith("recovery-")
+    operation = mode.removeprefix("job-").removeprefix("recovery-")
     require(run_allowed == (operation != "verify"), "mode does not match the explicit launch option")
     if recovery:
         check_marker(original_mark, profile["recovery_from"], RESERVATION)
+    if job_recovery:
+        check_marker(failed_job_mark, profile["failed_job_recovery_from"], RECOVERY_RESERVATION)
     if operation == "cleanup":
-        check_marker(mark, head, RECOVERY_RESERVATION if recovery else RESERVATION)
+        reference = JOB_RECOVERY_RESERVATION if job_recovery else RECOVERY_RESERVATION if recovery else RESERVATION
+        check_marker(mark, head, reference)
     else:
         require(main == head, "release HEAD differs from freshly verified canonical main")
         require(mark is None, "one-use production release has already been reserved")
@@ -117,6 +126,8 @@ def verify_candidate(manifest, profile, *, verified_repo, verified_repo_id, main
     identity = {field: value for field, value in manifest.items() if field != "mode"}
     if recovery:
         identity["recovery_from"] = profile["recovery_from"]
+    if job_recovery:
+        identity["failed_job_recovery_from"] = profile["failed_job_recovery_from"]
     return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -313,7 +324,9 @@ def launch(sources, receipt, *, mode):
             "import sys; sys.path.insert(0, sys.argv[1]); "
             "from df39_runtime_rollout import run; "
             "run(sys.argv[2], cleanup=sys.argv[3].endswith('cleanup'), "
-            "verify_only=sys.argv[3].endswith('verify'), recovery=sys.argv[3].startswith('recovery-'))"
+            "verify_only=sys.argv[3].endswith('verify'), "
+            "recovery=sys.argv[3].startswith(('recovery-', 'job-recovery-')), "
+            "job_recovery=sys.argv[3].startswith('job-recovery-'))"
         )
         result = subprocess.run(
             [sys.executable, "-I", "-B", "-c", loader, str(path / "scripts"), receipt,
@@ -342,21 +355,31 @@ def run(repo, class_name, base, execute, manifest, descriptor_digest=None):
             "canonical main reference unavailable")
     actual, sources = source_bytes(repo, head, profile["blobs"])
     mode = manifest["mode"]
-    recovery = mode.startswith("recovery-")
-    operation = mode.removeprefix("recovery-")
+    require(isinstance(mode, str) and isinstance(mode, str) and mode in MODES, "mode is outside the exact release descriptors")
+    job_recovery = mode.startswith("job-recovery-")
+    recovery = job_recovery or mode.startswith("recovery-")
+    operation = mode.removeprefix("job-").removeprefix("recovery-")
     original = gh_api("/git/ref/tags/df39-runtime-identity-used", missing=True)
-    reference = RECOVERY_RESERVATION if recovery else RESERVATION
-    mark = gh_api("/git/ref/tags/df39-runtime-identity-recovery-used", missing=True) if recovery else original
+    prior_recovery = gh_api("/git/ref/tags/df39-runtime-identity-recovery-used", missing=True) if recovery else None
+    if job_recovery:
+        mark = gh_api("/git/ref/tags/df39-runtime-identity-job-recovery-used", missing=True)
+        reference = JOB_RECOVERY_RESERVATION
+    elif recovery:
+        mark, reference = prior_recovery, RECOVERY_RESERVATION
+    else:
+        mark, reference = original, RESERVATION
     private = parse(sources[".ai-devops/df39-runtime-identity.json"].decode("utf-8"))
-    require(private["recovery"]["original_reservation_head"] == profile["recovery_from"],
+    require(private["recovery"]["original_reservation_head"] == profile["recovery_from"]
+            and private["recovery"]["failed_job_reservation_head"] == profile["failed_job_recovery_from"],
             "installed recovery source disagrees with the private checkpoint")
     receipt = verify_candidate(
         manifest, profile, verified_repo=metadata.get("full_name"), verified_repo_id=metadata.get("id"),
         main=main["object"].get("sha"), head=head, dirty=dirty, effective_class=class_name,
-        blobs=actual, mark=mark, original_mark=original, run_allowed=execute,
+        blobs=actual, mark=mark, original_mark=original, failed_job_mark=prior_recovery, run_allowed=execute,
     )
     if operation in ("verify", "execute"):
-        launch(sources, receipt, mode="recovery-verify" if recovery else "verify")
+        prefix = mode.removesuffix(operation)
+        launch(sources, receipt, mode=prefix + "verify")
     if operation == "verify":
         print("DesignFlow #39 production gate passed for the exact reviewed executor. No reservation consumed.")
         return

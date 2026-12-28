@@ -6,11 +6,12 @@
   "issue": 39,
   "ref": "refs/heads/main",
   "recovery_from": "e77a49a97ad8ce8bf532b96203d3ac117645b976",
+  "failed_job_recovery_from": "65229164548a20ec9db2bc08d8cdb3ea352794f7",
   "blobs": {
     ".ai-devops/task-gates.json": "622a42e3d9fea4fae860265155adb0e6c0b32ebe",
-    ".ai-devops/df39-runtime-identity.json": "ea11d6f13f4ba898491857181f0096c56d7275f2",
-    "scripts/df39_runtime_identity.py": "8bcdf2619ccffb351b0f63f0edc8462fce06b405",
-    "scripts/df39_runtime_rollout.py": "2ee0094a8dba8cdb4680370ee891c3e788a644e9",
+    ".ai-devops/df39-runtime-identity.json": "14602ce4e14b19e457c09356e1897820caac7fc5",
+    "scripts/df39_runtime_identity.py": "7c9fe73ba450d3785c0aef3c788de26eaff37dea",
+    "scripts/df39_runtime_rollout.py": "61b9b61dceeaac51ed20cc07a5671b696bd6cedf",
     "scripts/df39-runtime-denial-probe.mjs": "cd83104a52f5a870a96adc5ba45328640e8870a3"
   }
 }

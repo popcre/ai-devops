@@ -76,7 +76,7 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "reservation"):
             verify_candidate({**manifest, "mode": "cleanup"}, self.profile, **self.inputs, run_allowed=True)
 
-    def run_mocked_gate(self, mode, existing=None, reservation=None, original=None, authorized=True):
+    def run_mocked_gate(self, mode, existing=None, reservation=None, original=None, authorized=True, previous=None):
         actions = []
         branch = {"ref": "refs/heads/main", "object": {"type": "commit", "sha": self.head}}
 
@@ -87,18 +87,23 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
             if suffix == "/git/ref/heads/main":
                 return branch
             if suffix == "/git/ref/tags/df39-runtime-identity-used":
-                return original if mode.startswith("recovery-") else existing
+                return original if mode.startswith(("recovery-", "job-recovery-")) else existing
             if suffix == "/git/ref/tags/df39-runtime-identity-recovery-used":
+                return previous if mode.startswith("job-recovery-") else existing
+            if suffix == "/git/ref/tags/df39-runtime-identity-job-recovery-used":
                 return existing
             assert suffix == "/git/refs"
-            tag = release.RECOVERY_RESERVATION if mode.startswith("recovery-") else RESERVATION
+            tag = release.JOB_RECOVERY_RESERVATION if mode.startswith("job-recovery-") else (
+                release.RECOVERY_RESERVATION if mode.startswith("recovery-") else RESERVATION
+            )
             assert kwargs["data"] == {"ref": tag, "sha": self.head}
             if reservation is None:
                 raise Refused("synthetic conflict")
             return reservation
 
         private_config = json.dumps({
-            "recovery": {"original_reservation_head": self.profile["recovery_from"]},
+            "recovery": {"original_reservation_head": self.profile["recovery_from"],
+                         "failed_job_reservation_head": self.profile["failed_job_recovery_from"]},
         }).encode()
         sources = {".ai-devops/df39-runtime-identity.json": private_config}
         failed_auth = None if authorized else Refused("synthetic unauthorized direct invocation")
@@ -127,6 +132,23 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         self.assertNotIn(("gh", "/git/refs"), refused)
         replay = self.run_mocked_gate("recovery-execute", original=original, reservation=recovery, existing=recovery)
         self.assertIn(("refused", "recovery-execute"), replay)
+        self.assertNotIn(("gh", "/git/refs"), replay)
+
+    def test_job_schema_recovery_needs_both_old_markers_and_can_only_claim_its_new_marker(self):
+        original = {"ref": RESERVATION, "object": {"type": "commit", "sha": self.profile["recovery_from"]}}
+        previous = {"ref": release.RECOVERY_RESERVATION, "object": {
+            "type": "commit", "sha": self.profile["failed_job_recovery_from"],
+        }}
+        newer = {"ref": release.JOB_RECOVERY_RESERVATION, "object": {"type": "commit", "sha": self.head}}
+        for wrong in (None, self.marker):
+            refused = self.run_mocked_gate("job-recovery-execute", original=original, previous=wrong, reservation=newer)
+            self.assertIn(("refused", "job-recovery-execute"), refused)
+            self.assertNotIn(("gh", "/git/refs"), refused)
+        actions = self.run_mocked_gate("job-recovery-execute", original=original, previous=previous, reservation=newer)
+        self.assertLess(actions.index(("launch", "job-recovery-verify")), actions.index(("gh", "/git/refs")))
+        self.assertIn(("launch", "job-recovery-execute"), actions)
+        replay = self.run_mocked_gate("job-recovery-execute", original=original, previous=previous, existing=newer)
+        self.assertIn(("refused", "job-recovery-execute"), replay)
         self.assertNotIn(("gh", "/git/refs"), replay)
 
     def test_direct_launcher_cannot_claim_a_recovery_marker_without_managed_authorization(self):
