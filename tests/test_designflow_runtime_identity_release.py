@@ -133,12 +133,17 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         actions = self.run_mocked_gate("recovery-execute", authorized=False)
         self.assertEqual(actions, [("refused", "recovery-execute")])
 
+    def test_account_home_ignores_caller_profile_variables(self):
+        home = release.account_home()
+        with TemporaryDirectory() as fake, patch.dict(release.os.environ, {"HOME": fake, "USERPROFILE": fake}):
+            self.assertTrue(release.account_home().samefile(home))
+
     def test_managed_task_state_must_attest_exact_scope_source_and_fresh_descriptor(self):
         head, digest = self.head, "a" * 64
         worktree = "C:/test/infrastructure"
         now = datetime(2030, 1, 1, 0, 0, tzinfo=timezone.utc)
         key = hashlib.sha256(("popcre/infrastructure" + "\0" + worktree).encode()).hexdigest()
-        with TemporaryDirectory() as home, patch.object(release.Path, "home", return_value=Path(home)), \
+        with TemporaryDirectory() as home, patch.object(release, "account_home", return_value=Path(home)), \
                 patch.object(release, "git", return_value=worktree.encode()), \
                 patch.dict(release.os.environ, {}, clear=True):
             state = Path(home) / ".local/state/ai-devops/task-gates" / (key + ".json")

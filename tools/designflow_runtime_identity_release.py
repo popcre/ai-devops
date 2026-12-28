@@ -138,10 +138,28 @@ def git(repo, *args):
     ).stdout
 
 
+def account_home():
+    """Locate managed receipts independently of caller-supplied home variables."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        profile = ctypes.create_unicode_buffer(32768)
+        size = wintypes.DWORD(len(profile))
+        # GetCurrentProcessToken() is the Windows pseudo-handle -4.
+        require(ctypes.windll.userenv.GetUserProfileDirectoryW(
+            wintypes.HANDLE(-4), profile, ctypes.byref(size)), "account profile unavailable")
+        home = Path(profile.value)
+    else:
+        import pwd
+        home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    require(home.is_absolute(), "account profile unavailable")
+    return home
+
+
 def verify_task_authorization(repo, head, digest, *, now=None):
     require(not STATE_OVERRIDES.intersection(os.environ), "task state or shell overrides are forbidden")
     worktree = git(repo, "rev-parse", "--show-toplevel").decode().strip()
-    home = Path.home()
+    home = account_home()
     key = hashlib.sha256((REPOSITORY + "\0" + worktree).encode()).hexdigest()
     state = home / ".local/state/ai-devops/task-gates" / (key + ".json")
     require(state.is_file() and not state.is_symlink() and state.stat().st_size <= 65536,
@@ -175,7 +193,7 @@ def verify_installed_toolkit():
     gate = git(ROOT, "cat-file", "blob", f"{head}:bin/ai-task-gates")
     digest = hashlib.sha256(gate).hexdigest()
     if os.name == "nt":
-        launcher = Path.home() / ".local/bin/ai-task-gates"
+        launcher = account_home() / ".local/bin/ai-task-gates"
         require(launcher.is_file(), "managed toolkit launcher unavailable")
         receipt = launcher.read_text(encoding="utf-8").splitlines()
         command_receipt = launcher.with_suffix(".cmd").read_text(encoding="utf-8").splitlines()
@@ -186,13 +204,17 @@ def verify_installed_toolkit():
         launcher = Path("/usr/local/bin/ai-task-gates")
         manifest = Path("/etc/ai-devops/install-manifest.tsv").read_text(encoding="utf-8").splitlines()
         require(launcher.is_symlink() and launcher.resolve() == (ROOT / "bin/ai-task-gates").resolve()
-                and f"meta\tsource_sha\t{head}" in manifest
+                and f"meta\tsource_sha\t{head}\t-" in manifest
                 and f"symlink\t{launcher}\t{ROOT / 'bin/ai-task-gates'}\t{digest}" in manifest,
                 "managed Linux launch receipt does not attest this source")
     for path in ("bin/ai-task-gates", "tools/designflow_runtime_identity_release.py",
                  "config/designflow-runtime-identity-release.json"):
         committed = git(ROOT, "cat-file", "blob", f"{head}:{path}")
-        require((ROOT / path).read_bytes() == committed, "managed toolkit release source changed on disk")
+        installed = (ROOT / path).read_bytes()
+        require(installed == committed or (
+            os.name == "nt" and path.endswith((".py", ".json"))
+            and installed == committed.replace(b"\n", b"\r\n")
+        ), "managed toolkit release source changed on disk")
 
 def gh_api(suffix, *, missing=False, data=None):
     require("AI_GH_REAL_GH" not in os.environ, "GitHub client overrides are forbidden")
