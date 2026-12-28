@@ -22,6 +22,16 @@ REF = "refs/heads/main"
 RESERVATION = "refs/tags/df39-runtime-identity-used"
 RECOVERY_RESERVATION = "refs/tags/df39-runtime-identity-recovery-used"
 JOB_RECOVERY_RESERVATION = "refs/tags/df39-runtime-identity-job-recovery-used"
+REPLACEMENT_PROOF_USED = "refs/tags/df39-runtime-identity-four-proof-used"
+REPLACEMENT_PROOF_COMPLETE = "refs/tags/df39-runtime-identity-four-proof-complete"
+ACTIVATION_USED = "refs/tags/df39-runtime-identity-activation-used"
+ACTIVATION_FAILED = "refs/tags/df39-runtime-identity-activation-rolled-back"
+CONTINUATION_USED = "refs/tags/df39-runtime-identity-activation-continuation-used"
+REPLACEMENT_MODES = frozenset({
+    "replacement-proof-verify", "replacement-proof-execute", "replacement-cleanup",
+    "replacement-activate-verify", "replacement-activate-execute",
+    "replacement-continue-verify", "replacement-continue-execute",
+})
 MODES = frozenset(prefix + mode for prefix in ("", "recovery-", "job-recovery-")
                   for mode in ("verify", "execute", "cleanup"))
 STATE_OVERRIDES = frozenset({"AI_TASK_GATES_DIR", "AI_TASK_GATES_FILE", "AI_REPO_POLICY_BIN", "BASH_ENV", "ENV"})
@@ -31,6 +41,7 @@ FILES = frozenset({
     ".ai-devops/df39-runtime-identity.json",
     "scripts/df39_runtime_identity.py",
     "scripts/df39_runtime_rollout.py",
+    "scripts/df39_replacement_runtime.py",
     "scripts/df39-runtime-denial-probe.mjs",
 })
 CONSUMER_GATE = "designflow-df39-one-use-rollout"
@@ -74,13 +85,14 @@ def canonical_id(record):
 def validate_profile(profile):
     require(isinstance(profile, dict) and set(profile) == {
         "schema_version", "enabled", "repository", "repository_id", "issue", "ref", "blobs", "recovery_from",
-        "failed_job_recovery_from",
+        "failed_job_recovery_from", "failed_activation_recovery_from",
     }, "unexpected installed release profile fields")
     require(
         canonical_id(profile)
         and type(profile["schema_version"]) is int and profile["schema_version"] == 1
         and profile["enabled"] is True and SHA.fullmatch(profile["recovery_from"])
-        and SHA.fullmatch(profile["failed_job_recovery_from"]),
+        and SHA.fullmatch(profile["failed_job_recovery_from"])
+        and SHA.fullmatch(profile["failed_activation_recovery_from"]),
         "the installed profile has not enabled the exact #39 release",
     )
     pins = profile["blobs"]
@@ -89,9 +101,7 @@ def validate_profile(profile):
             "invalid committed blob ID")
 
 
-def verify_candidate(manifest, profile, *, verified_repo, verified_repo_id, main, head,
-                     dirty, effective_class, blobs, mark=None, original_mark=None, failed_job_mark=None,
-                     run_allowed=False):
+def verify_context(manifest, profile, *, verified_repo, verified_repo_id, head, dirty, effective_class, blobs):
     validate_profile(profile)
     require(verified_repo == REPOSITORY and verified_repo_id == REPOSITORY_ID,
             "repository identity could not be proved")
@@ -105,9 +115,18 @@ def verify_candidate(manifest, profile, *, verified_repo, verified_repo_id, main
         canonical_id(manifest) and manifest["operation"] == "df39-runtime-identity/v1"
         and type(manifest["schema_version"]) is int and manifest["schema_version"] == 1
         and isinstance(head, str) and SHA.fullmatch(head) and manifest["head"] == head
-        and isinstance(mode, str) and mode in MODES,
+        and isinstance(mode, str) and mode in (MODES | REPLACEMENT_MODES),
         "manifest does not name the closed #39 release",
     )
+    require(blobs == profile["blobs"], "release sources differ from the installed pins")
+
+
+def verify_candidate(manifest, profile, *, main, mark=None, original_mark=None,
+                     failed_job_mark=None, run_allowed=False, **context):
+    verify_context(manifest, profile, **context)
+    mode = manifest["mode"]
+    require(mode in MODES, "use the separate four-login replacement release")
+    head = context["head"]
     job_recovery = mode.startswith("job-recovery-")
     recovery = job_recovery or mode.startswith("recovery-")
     operation = mode.removeprefix("job-").removeprefix("recovery-")
@@ -122,7 +141,6 @@ def verify_candidate(manifest, profile, *, verified_repo, verified_repo_id, main
     else:
         require(main == head, "release HEAD differs from freshly verified canonical main")
         require(mark is None, "one-use production release has already been reserved")
-    require(blobs == profile["blobs"], "release sources differ from the installed pins")
     identity = {field: value for field, value in manifest.items() if field != "mode"}
     if recovery:
         identity["recovery_from"] = profile["recovery_from"]
@@ -313,13 +331,16 @@ def source_bytes(repo, head, pins):
     return actual, sources
 
 
-def launch(sources, receipt, *, mode):
+def launch(sources, receipt, *, mode, proof_record=None):
     with tempfile.TemporaryDirectory(prefix="df39-pinned-") as staging:
         path = Path(staging)
         for name, contents in sources.items():
             destination = path / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(contents)
+        proof_path = path / "proof.json"
+        if proof_record is not None:
+            proof_path.write_text(json.dumps(proof_record), encoding="utf-8")
         loader = (
             "import sys; sys.path.insert(0, sys.argv[1]); "
             "from df39_runtime_rollout import run; "
@@ -328,12 +349,126 @@ def launch(sources, receipt, *, mode):
             "recovery=sys.argv[3].startswith(('recovery-', 'job-recovery-')), "
             "job_recovery=sys.argv[3].startswith('job-recovery-'))"
         )
+        if mode in REPLACEMENT_MODES:
+            loader = ("import sys; sys.path.insert(0, sys.argv[1]); "
+                      "from df39_replacement_runtime import run_phase; run_phase(sys.argv[2], sys.argv[3], sys.argv[4])")
         result = subprocess.run(
             [sys.executable, "-I", "-B", "-c", loader, str(path / "scripts"), receipt,
-             mode],
+             mode, str(proof_path)],
             cwd=staging, check=False,
         )
+        if result.returncode == 42 and mode in {"replacement-activate-execute", "replacement-continue-execute"}:
+            return 42
         require(result.returncode == 0, "bounded executor did not complete; inspect the existing release marker")
+        if mode == "replacement-proof-execute":
+            require(proof_path.is_file() and not proof_path.is_symlink() and proof_path.stat().st_size <= 8192,
+                    "replacement proof executor did not emit its bounded deletion receipt")
+            return parse(proof_path.read_text(encoding="utf-8"))
+        return None
+
+
+def read_ref(reference):
+    return gh_api("/git/ref/" + reference.removeprefix("refs/"), missing=True)
+
+
+def reserve(repo, head, main, reference):
+    require(gh_api("/git/ref/heads/main") == main, "canonical main moved before reservation")
+    require(git(repo, "rev-parse", "HEAD").decode().strip() == head, "checkout moved before reservation")
+    check_marker(gh_api("/git/refs", data={"ref": reference, "sha": head}), head, reference)
+
+
+def proof_payload(record, receipt):
+    require(isinstance(record, dict) and set(record) == {
+        "schema_version", "rollout", "job_deleted", "frontend_account_id", "baselines", "proofs",
+    } and record["schema_version"] == 1 and record["rollout"] == receipt and record["job_deleted"] is True
+        and re.fullmatch(r"[0-9]{21}", record["frontend_account_id"])
+        and set(record["baselines"]) == {"frontend", "item", "sync", "core", "bff"}
+        and set(record["proofs"]) == {"item", "sync", "core", "bff"},
+        "replacement proof record is outside the exact release")
+    require(all(re.fullmatch(r"[0-9a-f]{64}", value) for value in record["baselines"].values()),
+            "replacement proof record contains invalid baseline commitments")
+    require(all(set(proof) == {"account_id", "execution", "completed_at"}
+                and re.fullmatch(r"[0-9]{21}", proof["account_id"])
+                and re.fullmatch(r"df39-runtime-denial-replacement-[a-z0-9]+", proof["execution"])
+                and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z", proof["completed_at"])
+                for proof in record["proofs"].values()), "replacement proof record has invalid execution metadata")
+    require(len({entry["execution"] for entry in record["proofs"].values()}) == 4
+            and len({entry["account_id"] for entry in record["proofs"].values()} | {record["frontend_account_id"]}) == 5,
+            "replacement proof record repeats an execution or identity")
+    return record
+
+
+def read_completed_proof(head, receipt):
+    reference = read_ref(REPLACEMENT_PROOF_COMPLETE)
+    require(reference and reference.get("ref") == REPLACEMENT_PROOF_COMPLETE
+            and reference.get("object", {}).get("type") == "tag"
+            and SHA.fullmatch(reference["object"].get("sha", "")),
+            "no completed replacement proof record is published")
+    tag = gh_api("/git/tags/" + reference["object"]["sha"])
+    require(tag.get("sha") == reference["object"]["sha"]
+            and tag.get("tag") == REPLACEMENT_PROOF_COMPLETE.removeprefix("refs/tags/")
+            and tag.get("object", {}).get("type") == "commit" and tag["object"].get("sha") == head,
+            "published proof record is not attached to the exact recovery source")
+    return proof_payload(parse(tag["message"]), receipt)
+
+
+def publish_completed_proof(head, record, receipt):
+    message = json.dumps(proof_payload(record, receipt), sort_keys=True, separators=(",", ":"))
+    tag = gh_api("/git/tags", data={
+        "tag": REPLACEMENT_PROOF_COMPLETE.removeprefix("refs/tags/"), "message": message,
+        "object": head, "type": "commit",
+    })
+    require(SHA.fullmatch(tag.get("sha", "")) and tag.get("object", {}).get("sha") == head,
+            "could not publish the exact proof evidence object")
+    ref = gh_api("/git/refs", data={"ref": REPLACEMENT_PROOF_COMPLETE, "sha": tag["sha"]})
+    require(ref.get("ref") == REPLACEMENT_PROOF_COMPLETE and ref.get("object", {}).get("type") == "tag"
+            and ref["object"].get("sha") == tag["sha"], "could not reserve the proof completion reference")
+
+
+def run_replacement(repo, manifest, profile, main, sources, execute, context):
+    verify_context(manifest, profile, **context)
+    mode, head = manifest["mode"], context["head"]
+    require(execute == (not mode.endswith("-verify")), "mode does not match the explicit launch option")
+    for reference, field in ((RESERVATION, "recovery_from"),
+                             (RECOVERY_RESERVATION, "failed_job_recovery_from"),
+                             (JOB_RECOVERY_RESERVATION, "failed_activation_recovery_from")):
+        check_marker(read_ref(reference), profile[field], reference)
+    identity = {field: value for field, value in manifest.items() if field != "mode"}
+    identity["replacement_scope"] = profile["failed_activation_recovery_from"]
+    receipt = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    if mode == "replacement-cleanup":
+        check_marker(read_ref(REPLACEMENT_PROOF_USED), head, REPLACEMENT_PROOF_USED)
+        launch(sources, receipt, mode=mode)
+        return
+    require(main["object"].get("sha") == head, "release HEAD differs from freshly verified canonical main")
+    if mode.startswith("replacement-proof-"):
+        require(read_ref(REPLACEMENT_PROOF_USED) is None and read_ref(REPLACEMENT_PROOF_COMPLETE) is None,
+                "the one replacement job has already been reserved")
+        launch(sources, receipt, mode="replacement-proof-verify")
+        if execute:
+            reserve(repo, head, main, REPLACEMENT_PROOF_USED)
+            record = launch(sources, receipt, mode=mode)
+            publish_completed_proof(head, record, receipt)
+        return
+    check_marker(read_ref(REPLACEMENT_PROOF_USED), head, REPLACEMENT_PROOF_USED)
+    record = read_completed_proof(head, receipt)
+    if mode.startswith("replacement-continue-"):
+        check_marker(read_ref(ACTIVATION_USED), head, ACTIVATION_USED)
+        check_marker(read_ref(ACTIVATION_FAILED), head, ACTIVATION_FAILED)
+        reference = CONTINUATION_USED
+    else:
+        reference = ACTIVATION_USED
+    require(read_ref(reference) is None, "this bounded activation attempt has already been reserved")
+    launch(sources, receipt, mode=mode.removesuffix("-execute") + "-verify"
+           if execute else mode, proof_record=record)
+    if execute:
+        reserve(repo, head, main, reference)
+        result = launch(sources, receipt, mode=mode, proof_record=record)
+        if result == 42:
+            if reference == ACTIVATION_USED:
+                check_marker(gh_api("/git/refs", data={"ref": ACTIVATION_FAILED, "sha": head}),
+                             head, ACTIVATION_FAILED)
+            raise Refused("activation stopped after verified rollback; the proof job remains deleted")
 
 
 def run(repo, class_name, base, execute, manifest, descriptor_digest=None):
@@ -355,7 +490,20 @@ def run(repo, class_name, base, execute, manifest, descriptor_digest=None):
             "canonical main reference unavailable")
     actual, sources = source_bytes(repo, head, profile["blobs"])
     mode = manifest["mode"]
-    require(isinstance(mode, str) and isinstance(mode, str) and mode in MODES, "mode is outside the exact release descriptors")
+    require(isinstance(mode, str) and mode in (MODES | REPLACEMENT_MODES), "mode is outside the exact release descriptors")
+    private = parse(sources[".ai-devops/df39-runtime-identity.json"].decode("utf-8"))
+    checkpoint = private["recovery"]
+    require(checkpoint["original_reservation_head"] == profile["recovery_from"]
+            and checkpoint["failed_job_reservation_head"] == profile["failed_job_recovery_from"]
+            and checkpoint["failed_activation_reservation_head"] == profile["failed_activation_recovery_from"],
+            "installed recovery source disagrees with the private checkpoint")
+    context = dict(verified_repo=metadata.get("full_name"), verified_repo_id=metadata.get("id"),
+                   head=head, dirty=dirty, effective_class=class_name, blobs=actual)
+    if mode in REPLACEMENT_MODES:
+        run_replacement(repo, manifest, profile, main, sources, execute, context)
+        if not execute:
+            print("DesignFlow #39 passed the exact scoped phase preflight. No reservation consumed.")
+        return
     job_recovery = mode.startswith("job-recovery-")
     recovery = job_recovery or mode.startswith("recovery-")
     operation = mode.removeprefix("job-").removeprefix("recovery-")
@@ -368,14 +516,9 @@ def run(repo, class_name, base, execute, manifest, descriptor_digest=None):
         mark, reference = prior_recovery, RECOVERY_RESERVATION
     else:
         mark, reference = original, RESERVATION
-    private = parse(sources[".ai-devops/df39-runtime-identity.json"].decode("utf-8"))
-    require(private["recovery"]["original_reservation_head"] == profile["recovery_from"]
-            and private["recovery"]["failed_job_reservation_head"] == profile["failed_job_recovery_from"],
-            "installed recovery source disagrees with the private checkpoint")
     receipt = verify_candidate(
-        manifest, profile, verified_repo=metadata.get("full_name"), verified_repo_id=metadata.get("id"),
-        main=main["object"].get("sha"), head=head, dirty=dirty, effective_class=class_name,
-        blobs=actual, mark=mark, original_mark=original, failed_job_mark=prior_recovery, run_allowed=execute,
+        manifest, profile, main=main["object"].get("sha"), mark=mark, original_mark=original,
+        failed_job_mark=prior_recovery, run_allowed=execute, **context,
     )
     if operation in ("verify", "execute"):
         prefix = mode.removesuffix(operation)
@@ -384,9 +527,7 @@ def run(repo, class_name, base, execute, manifest, descriptor_digest=None):
         print("DesignFlow #39 production gate passed for the exact reviewed executor. No reservation consumed.")
         return
     if operation == "execute":
-        require(gh_api("/git/ref/heads/main") == main, "canonical main moved before reservation")
-        require(git(repo, "rev-parse", "HEAD").decode().strip() == head, "checkout moved before reservation")
-        check_marker(gh_api("/git/refs", data={"ref": reference, "sha": head}), head, reference)
+        reserve(repo, head, main, reference)
     launch(sources, receipt, mode=mode)
 
 if __name__ == "__main__":

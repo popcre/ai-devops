@@ -103,7 +103,8 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
 
         private_config = json.dumps({
             "recovery": {"original_reservation_head": self.profile["recovery_from"],
-                         "failed_job_reservation_head": self.profile["failed_job_recovery_from"]},
+                         "failed_job_reservation_head": self.profile["failed_job_recovery_from"],
+                         "failed_activation_reservation_head": self.profile["failed_activation_recovery_from"]},
         }).encode()
         sources = {".ai-devops/df39-runtime-identity.json": private_config}
         failed_auth = None if authorized else Refused("synthetic unauthorized direct invocation")
@@ -150,6 +151,102 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         replay = self.run_mocked_gate("job-recovery-execute", original=original, previous=previous, existing=newer)
         self.assertIn(("refused", "job-recovery-execute"), replay)
         self.assertNotIn(("gh", "/git/refs"), replay)
+
+    def run_replacement_gate(self, mode, *, markers=None, proof=None, activation_result=None):
+        context = {key: value for key, value in self.inputs.items() if key != "main"}
+        branch = {"ref": "refs/heads/main", "object": {"type": "commit", "sha": self.head}}
+        anchors = {
+            release.RESERVATION: self.profile["recovery_from"],
+            release.RECOVERY_RESERVATION: self.profile["failed_job_recovery_from"],
+            release.JOB_RECOVERY_RESERVATION: self.profile["failed_activation_recovery_from"],
+            **(markers or {}),
+        }
+        refs = {key: {"ref": key, "object": {"type": "commit", "sha": head}} for key, head in anchors.items() if head}
+        events = []
+
+        def launch(sources, receipt, *, mode, proof_record=None):
+            events.append(("launch", mode, proof_record))
+            if mode == "replacement-proof-execute":
+                return {"verified": "job deleted"}
+            if mode.endswith("-execute"):
+                return activation_result
+
+        def read_proof(*args):
+            if proof is None:
+                raise Refused("no completed replacement proof record is published")
+            return proof
+
+        def create_ref(suffix, *, data):
+            self.assertEqual(suffix, "/git/refs")
+            events.append(("rollback", data["ref"]))
+            return {"ref": data["ref"], "object": {"type": "commit", "sha": self.head}}
+
+        with patch.object(release, "read_ref", side_effect=refs.get),              patch.object(release, "reserve", side_effect=lambda _, __, ___, ref: events.append(("reserve", ref))),              patch.object(release, "launch", side_effect=launch), patch.object(release, "gh_api", side_effect=create_ref),              patch.object(release, "read_completed_proof", side_effect=read_proof),              patch.object(release, "publish_completed_proof", side_effect=lambda _, record, __: events.append(("publish", record))):
+            try:
+                release.run_replacement(".", {**self.manifest, "mode": mode}, self.profile, branch, {},
+                                        not mode.endswith("-verify"), context)
+            except Refused as error:
+                events.append(("refuse", str(error)))
+        return events
+
+    def test_replacement_requires_three_exact_anchors_and_runs_only_once(self):
+        for anchor in (release.RESERVATION, release.RECOVERY_RESERVATION, release.JOB_RECOVERY_RESERVATION):
+            with self.subTest(anchor=anchor):
+                refused = self.run_replacement_gate("replacement-proof-execute", markers={anchor: None})
+                self.assertEqual([event[0] for event in refused], ["refuse"])
+        self.assertEqual(self.run_replacement_gate("replacement-proof-verify"), [("launch", "replacement-proof-verify", None)])
+        self.assertEqual(self.run_replacement_gate("replacement-proof-execute"), [
+            ("launch", "replacement-proof-verify", None), ("reserve", release.REPLACEMENT_PROOF_USED),
+            ("launch", "replacement-proof-execute", None), ("publish", {"verified": "job deleted"}),
+        ])
+        replay = self.run_replacement_gate("replacement-proof-execute", markers={release.REPLACEMENT_PROOF_USED: self.head})
+        self.assertEqual([event[0] for event in replay], ["refuse"])
+
+    def test_activation_needs_completion_and_only_safe_rollback_grants_one_continuation(self):
+        markers = {release.REPLACEMENT_PROOF_USED: self.head}
+        missing = self.run_replacement_gate("replacement-activate-execute", markers=markers)
+        self.assertEqual([event[0] for event in missing], ["refuse"])
+        proof = {"verified": "job deleted"}
+        initial = self.run_replacement_gate("replacement-activate-execute", markers=markers,
+                                            proof=proof, activation_result=42)
+        self.assertEqual(initial[:-1], [
+            ("launch", "replacement-activate-verify", proof), ("reserve", release.ACTIVATION_USED),
+            ("launch", "replacement-activate-execute", proof), ("rollback", release.ACTIVATION_FAILED),
+        ])
+        markers[release.ACTIVATION_USED] = self.head
+        unverified = self.run_replacement_gate("replacement-continue-execute", markers=markers, proof=proof)
+        self.assertEqual([event[0] for event in unverified], ["refuse"])
+        markers[release.ACTIVATION_FAILED] = self.head
+        resumed = self.run_replacement_gate("replacement-continue-execute", markers=markers, proof=proof)
+        self.assertEqual(resumed, [
+            ("launch", "replacement-continue-verify", proof), ("reserve", release.CONTINUATION_USED),
+            ("launch", "replacement-continue-execute", proof),
+        ])
+        markers[release.CONTINUATION_USED] = self.head
+        refused = self.run_replacement_gate("replacement-continue-execute", markers=markers, proof=proof)
+        self.assertEqual([event[0] for event in refused], ["refuse"])
+
+    def test_completed_replacement_proof_ref_is_bound_to_exact_source_scope_and_deletion(self):
+        receipt = "b" * 64
+        proof_names = ("item", "sync", "core", "bff")
+        record = {"schema_version": 1, "rollout": receipt, "job_deleted": True,
+                  "frontend_account_id": "5" * 21,
+                  "baselines": {name: "a" * 64 for name in ("frontend", *proof_names)},
+                  "proofs": {name: {"account_id": str(index) * 21, "execution": f"df39-runtime-denial-replacement-{index}",
+                                     "completed_at": "2026-12-28T17:46:00Z"}
+                             for index, name in enumerate(proof_names, start=1)}}
+        self.assertEqual(release.proof_payload(record, receipt), record)
+        for invalid in ({**record, "job_deleted": False}, {**record, "rollout": "c" * 64},
+                        {**record, "proofs": {**record["proofs"], "frontend": {}}}):
+            with self.subTest(invalid=invalid), self.assertRaises(Refused):
+                release.proof_payload(invalid, receipt)
+        ref = {"ref": release.REPLACEMENT_PROOF_COMPLETE, "object": {"type": "tag", "sha": "d" * 40}}
+        tag = {"sha": "d" * 40, "tag": release.REPLACEMENT_PROOF_COMPLETE.removeprefix("refs/tags/"),
+               "object": {"type": "commit", "sha": self.head}, "message": json.dumps(record)}
+        with patch.object(release, "read_ref", return_value=ref), patch.object(release, "gh_api", return_value=tag):
+            self.assertEqual(release.read_completed_proof(self.head, receipt), record)
+            with self.assertRaisesRegex(Refused, "exact recovery source"):
+                release.read_completed_proof("e" * 40, receipt)
 
     def test_direct_launcher_cannot_claim_a_recovery_marker_without_managed_authorization(self):
         actions = self.run_mocked_gate("recovery-execute", authorized=False)
