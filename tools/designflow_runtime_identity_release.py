@@ -23,12 +23,14 @@ RESERVATION = "refs/tags/df39-runtime-identity-used"
 RECOVERY_RESERVATION = "refs/tags/df39-runtime-identity-recovery-used"
 JOB_RECOVERY_RESERVATION = "refs/tags/df39-runtime-identity-job-recovery-used"
 REPLACEMENT_PROOF_USED = "refs/tags/df39-runtime-identity-four-proof-used"
+ITEM_IAM_RECOVERY_USED = "refs/tags/df39-runtime-identity-item-iam-recovery-used"
 REPLACEMENT_PROOF_COMPLETE = "refs/tags/df39-runtime-identity-four-proof-complete"
 ACTIVATION_USED = "refs/tags/df39-runtime-identity-activation-used"
 ACTIVATION_FAILED = "refs/tags/df39-runtime-identity-activation-rolled-back"
 CONTINUATION_USED = "refs/tags/df39-runtime-identity-activation-continuation-used"
 REPLACEMENT_MODES = frozenset({
     "replacement-proof-verify", "replacement-proof-execute", "replacement-cleanup",
+    "replacement-iam-recovery-verify", "replacement-iam-recovery-execute", "replacement-iam-recovery-cleanup",
     "replacement-activate-verify", "replacement-activate-execute",
     "replacement-continue-verify", "replacement-continue-execute",
 })
@@ -85,14 +87,15 @@ def canonical_id(record):
 def validate_profile(profile):
     require(isinstance(profile, dict) and set(profile) == {
         "schema_version", "enabled", "repository", "repository_id", "issue", "ref", "blobs", "recovery_from",
-        "failed_job_recovery_from", "failed_activation_recovery_from",
+        "failed_job_recovery_from", "failed_activation_recovery_from", "failed_item_iam_recovery_from",
     }, "unexpected installed release profile fields")
     require(
         canonical_id(profile)
         and type(profile["schema_version"]) is int and profile["schema_version"] == 1
         and profile["enabled"] is True and SHA.fullmatch(profile["recovery_from"])
         and SHA.fullmatch(profile["failed_job_recovery_from"])
-        and SHA.fullmatch(profile["failed_activation_recovery_from"]),
+        and SHA.fullmatch(profile["failed_activation_recovery_from"])
+        and SHA.fullmatch(profile["failed_item_iam_recovery_from"]),
         "the installed profile has not enabled the exact #39 release",
     )
     pins = profile["blobs"]
@@ -360,7 +363,7 @@ def launch(sources, receipt, *, mode, proof_record=None):
         if result.returncode == 42 and mode in {"replacement-activate-execute", "replacement-continue-execute"}:
             return 42
         require(result.returncode == 0, "bounded executor did not complete; inspect the existing release marker")
-        if mode == "replacement-proof-execute":
+        if mode == "replacement-iam-recovery-execute":
             require(proof_path.is_file() and not proof_path.is_symlink() and proof_path.stat().st_size <= 8192,
                     "replacement proof executor did not emit its bounded deletion receipt")
             return parse(proof_path.read_text(encoding="utf-8"))
@@ -433,24 +436,28 @@ def run_replacement(repo, manifest, profile, main, sources, execute, context):
                              (RECOVERY_RESERVATION, "failed_job_recovery_from"),
                              (JOB_RECOVERY_RESERVATION, "failed_activation_recovery_from")):
         check_marker(read_ref(reference), profile[field], reference)
+    check_marker(read_ref(REPLACEMENT_PROOF_USED), profile["failed_item_iam_recovery_from"], REPLACEMENT_PROOF_USED)
+    require(mode not in {"replacement-proof-verify", "replacement-proof-execute", "replacement-cleanup"},
+            "the prior replacement proof reservation is spent")
     identity = {field: value for field, value in manifest.items() if field != "mode"}
     identity["replacement_scope"] = profile["failed_activation_recovery_from"]
+    identity["item_iam_recovery_scope"] = profile["failed_item_iam_recovery_from"]
     receipt = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    if mode == "replacement-cleanup":
-        check_marker(read_ref(REPLACEMENT_PROOF_USED), head, REPLACEMENT_PROOF_USED)
+    if mode == "replacement-iam-recovery-cleanup":
+        check_marker(read_ref(ITEM_IAM_RECOVERY_USED), head, ITEM_IAM_RECOVERY_USED)
         launch(sources, receipt, mode=mode)
         return
     require(main["object"].get("sha") == head, "release HEAD differs from freshly verified canonical main")
-    if mode.startswith("replacement-proof-"):
-        require(read_ref(REPLACEMENT_PROOF_USED) is None and read_ref(REPLACEMENT_PROOF_COMPLETE) is None,
-                "the one replacement job has already been reserved")
-        launch(sources, receipt, mode="replacement-proof-verify")
+    if mode.startswith("replacement-iam-recovery-"):
+        require(read_ref(ITEM_IAM_RECOVERY_USED) is None and read_ref(REPLACEMENT_PROOF_COMPLETE) is None,
+                "the pre-job IAM recovery has already been reserved")
+        launch(sources, receipt, mode="replacement-iam-recovery-verify")
         if execute:
-            reserve(repo, head, main, REPLACEMENT_PROOF_USED)
+            reserve(repo, head, main, ITEM_IAM_RECOVERY_USED)
             record = launch(sources, receipt, mode=mode)
             publish_completed_proof(head, record, receipt)
         return
-    check_marker(read_ref(REPLACEMENT_PROOF_USED), head, REPLACEMENT_PROOF_USED)
+    check_marker(read_ref(ITEM_IAM_RECOVERY_USED), head, ITEM_IAM_RECOVERY_USED)
     record = read_completed_proof(head, receipt)
     if mode.startswith("replacement-continue-"):
         check_marker(read_ref(ACTIVATION_USED), head, ACTIVATION_USED)
@@ -495,7 +502,8 @@ def run(repo, class_name, base, execute, manifest, descriptor_digest=None):
     checkpoint = private["recovery"]
     require(checkpoint["original_reservation_head"] == profile["recovery_from"]
             and checkpoint["failed_job_reservation_head"] == profile["failed_job_recovery_from"]
-            and checkpoint["failed_activation_reservation_head"] == profile["failed_activation_recovery_from"],
+            and checkpoint["failed_activation_reservation_head"] == profile["failed_activation_recovery_from"]
+            and checkpoint["failed_item_iam_reservation_head"] == profile["failed_item_iam_recovery_from"],
             "installed recovery source disagrees with the private checkpoint")
     context = dict(verified_repo=metadata.get("full_name"), verified_repo_id=metadata.get("id"),
                    head=head, dirty=dirty, effective_class=class_name, blobs=actual)

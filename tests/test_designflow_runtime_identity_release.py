@@ -104,7 +104,8 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         private_config = json.dumps({
             "recovery": {"original_reservation_head": self.profile["recovery_from"],
                          "failed_job_reservation_head": self.profile["failed_job_recovery_from"],
-                         "failed_activation_reservation_head": self.profile["failed_activation_recovery_from"]},
+                         "failed_activation_reservation_head": self.profile["failed_activation_recovery_from"],
+                         "failed_item_iam_reservation_head": self.profile["failed_item_iam_recovery_from"]},
         }).encode()
         sources = {".ai-devops/df39-runtime-identity.json": private_config}
         failed_auth = None if authorized else Refused("synthetic unauthorized direct invocation")
@@ -159,6 +160,7 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
             release.RESERVATION: self.profile["recovery_from"],
             release.RECOVERY_RESERVATION: self.profile["failed_job_recovery_from"],
             release.JOB_RECOVERY_RESERVATION: self.profile["failed_activation_recovery_from"],
+            release.REPLACEMENT_PROOF_USED: self.profile["failed_item_iam_recovery_from"],
             **(markers or {}),
         }
         refs = {key: {"ref": key, "object": {"type": "commit", "sha": head}} for key, head in anchors.items() if head}
@@ -166,7 +168,7 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
 
         def launch(sources, receipt, *, mode, proof_record=None):
             events.append(("launch", mode, proof_record))
-            if mode == "replacement-proof-execute":
+            if mode == "replacement-iam-recovery-execute":
                 return {"verified": "job deleted"}
             if mode.endswith("-execute"):
                 return activation_result
@@ -189,21 +191,29 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
                 events.append(("refuse", str(error)))
         return events
 
-    def test_replacement_requires_three_exact_anchors_and_runs_only_once(self):
-        for anchor in (release.RESERVATION, release.RECOVERY_RESERVATION, release.JOB_RECOVERY_RESERVATION):
+    def test_item_iam_recovery_requires_four_exact_anchors_and_runs_only_once(self):
+        for anchor in (release.RESERVATION, release.RECOVERY_RESERVATION, release.JOB_RECOVERY_RESERVATION,
+                       release.REPLACEMENT_PROOF_USED):
             with self.subTest(anchor=anchor):
-                refused = self.run_replacement_gate("replacement-proof-execute", markers={anchor: None})
+                refused = self.run_replacement_gate("replacement-iam-recovery-execute", markers={anchor: None})
                 self.assertEqual([event[0] for event in refused], ["refuse"])
-        self.assertEqual(self.run_replacement_gate("replacement-proof-verify"), [("launch", "replacement-proof-verify", None)])
-        self.assertEqual(self.run_replacement_gate("replacement-proof-execute"), [
-            ("launch", "replacement-proof-verify", None), ("reserve", release.REPLACEMENT_PROOF_USED),
-            ("launch", "replacement-proof-execute", None), ("publish", {"verified": "job deleted"}),
+        self.assertEqual(self.run_replacement_gate("replacement-iam-recovery-verify"), [("launch", "replacement-iam-recovery-verify", None)])
+        self.assertEqual(self.run_replacement_gate("replacement-iam-recovery-execute"), [
+            ("launch", "replacement-iam-recovery-verify", None), ("reserve", release.ITEM_IAM_RECOVERY_USED),
+            ("launch", "replacement-iam-recovery-execute", None), ("publish", {"verified": "job deleted"}),
         ])
-        replay = self.run_replacement_gate("replacement-proof-execute", markers={release.REPLACEMENT_PROOF_USED: self.head})
+        old = self.run_replacement_gate("replacement-proof-execute")
+        self.assertEqual(old, [("refuse", "the prior replacement proof reservation is spent")])
+        replay = self.run_replacement_gate("replacement-iam-recovery-execute", markers={release.ITEM_IAM_RECOVERY_USED: self.head})
         self.assertEqual([event[0] for event in replay], ["refuse"])
+        proof_exists = self.run_replacement_gate("replacement-iam-recovery-execute",
+                                                 markers={release.REPLACEMENT_PROOF_COMPLETE: self.head})
+        self.assertEqual([event[0] for event in proof_exists], ["refuse"])
+        old_grant = self.run_replacement_gate("replacement-activate-verify", proof={"verified": "job deleted"})
+        self.assertEqual([event[0] for event in old_grant], ["refuse"])
 
     def test_activation_needs_completion_and_only_safe_rollback_grants_one_continuation(self):
-        markers = {release.REPLACEMENT_PROOF_USED: self.head}
+        markers = {release.ITEM_IAM_RECOVERY_USED: self.head}
         missing = self.run_replacement_gate("replacement-activate-execute", markers=markers)
         self.assertEqual([event[0] for event in missing], ["refuse"])
         proof = {"verified": "job deleted"}

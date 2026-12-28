@@ -177,6 +177,14 @@ allow cutover. A continuation can be reserved once, only after verified rollback
 It revalidates completed and pending services and does not launch a job.
 Verification-only runs use no reservation and make no production changes.
 
+The Item IAM recovery retains the spent proof reservation and fixes the exact
+pre-job audit checkpoint. It requires the private source to verify that the
+replacement job never started, that the already-created Item login is disabled
+without residual grants, and that current policies and deployments remain in
+scope. The recovery may use the same replacement job once. It cannot reopen
+an earlier proof window. Activation and continuation still require completed
+proof, confirmed job deletion, and fresh health and drift checks.
+
 The central `application_source_releases` map is a separate source-only route for
 four exact DesignFlow sandbox targets: backend (core), tracking, frontend, and
 Item Master (item). `deploy` can reach each application's
