@@ -207,6 +207,14 @@ confirmation of four disabled accounts, unchanged scoped policies and the
 successful BFF disable audit. Only slots two and three may continue, reusing
 all four existing accounts. The existing Job reservation remains separate.
 
+The activation-only release retains the completed proof by exact annotated tag,
+source commit and original mode-independent receipt. Its private preflight
+reconstructs the original Core fingerprint by changing only the audited trigger
+minimum in a local copy. Current Core service scaling and the exact new
+fingerprint are checked separately. The old Job reservation remains bound to
+its own source. The separate activation marker binds the new merged source.
+Existing preparation, proof, and Job modes cannot run in this release.
+
 The central `application_source_releases` map is a separate source-only route for
 four exact DesignFlow sandbox targets: backend (core), tracking, frontend, and
 Item Master (item). `deploy` can reach each application's

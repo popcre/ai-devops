@@ -84,6 +84,11 @@ def parse(text):
     return json.loads(text, object_pairs_hook=strict_object)
 
 
+def parse_pinned_private_profile(source):
+    require(len(source) <= 12288, "pinned private profile exceeds its size bound")
+    return json.loads(source.decode("utf-8"), object_pairs_hook=strict_object)
+
+
 def canonical_id(record):
     return (
         record["repository"] == REPOSITORY
@@ -94,7 +99,7 @@ def canonical_id(record):
 
 
 def validate_profile(profile):
-    require(isinstance(profile, dict) and set(profile) == {
+    require(isinstance(profile, dict) and set(profile) - {"retained_activation"} == {
         "schema_version", "enabled", "repository", "repository_id", "issue", "ref", "blobs", "recovery_from",
         "failed_job_recovery_from", "failed_activation_recovery_from", "failed_item_iam_recovery_from",
         "failed_item_enable_recovery_from", "failed_slot_one_from",
@@ -109,6 +114,11 @@ def validate_profile(profile):
         and SHA.fullmatch(profile["failed_item_enable_recovery_from"]) and SHA.fullmatch(profile["failed_slot_one_from"]),
         "the installed profile has not enabled the exact #39 release",
     )
+    retained = profile.get("retained_activation")
+    if "retained_activation" in profile:
+        require(isinstance(retained, dict) and set(retained) == {"proof_head", "proof_tag", "receipt"}
+                and all(SHA.fullmatch(retained[key]) for key in ("proof_head", "proof_tag"))
+                and re.fullmatch(r"[0-9a-f]{64}", retained["receipt"]), "invalid retained production proof pin")
     pins = profile["blobs"]
     require(isinstance(pins, dict) and set(pins) == FILES, "unexpected release source paths")
     require(all(isinstance(pin, str) and SHA.fullmatch(pin) for pin in pins.values()),
@@ -418,10 +428,12 @@ def proof_payload(record, receipt):
     return record
 
 
-def read_annotated_record(reference, head):
+def read_annotated_record(reference, head, *, expected_tag=None):
     ref = read_ref(reference)
     require(ref and ref.get("ref") == reference and ref.get("object", {}).get("type") == "tag"
             and SHA.fullmatch(ref["object"].get("sha", "")), "no scoped release result is published")
+    require(expected_tag is None or ref["object"]["sha"] == expected_tag,
+            "completed proof tag differs from the exact retained evidence object")
     tag = gh_api("/git/tags/" + ref["object"]["sha"])
     require(tag.get("sha") == ref["object"]["sha"] and tag.get("tag") == reference.removeprefix("refs/tags/")
             and tag.get("object", {}).get("type") == "commit" and tag["object"].get("sha") == head,
@@ -440,8 +452,8 @@ def publish_annotated_record(reference, head, record):
             and ref["object"].get("sha") == tag["sha"], "could not reserve the release result reference")
 
 
-def read_completed_proof(head, receipt):
-    return proof_payload(read_annotated_record(REPLACEMENT_PROOF_COMPLETE, head), receipt)
+def read_completed_proof(head, receipt, *, expected_tag=None):
+    return proof_payload(read_annotated_record(REPLACEMENT_PROOF_COMPLETE, head, expected_tag=expected_tag), receipt)
 
 
 def publish_completed_proof(head, record, receipt):
@@ -502,6 +514,10 @@ def run_replacement(repo, manifest, profile, main, sources, execute, context):
     identity["replacement_scope"] = profile["failed_activation_recovery_from"]
     identity["item_enable_recovery_scope"] = profile["failed_item_enable_recovery_from"]
     identity["first_slot_recovery_scope"] = profile["failed_slot_one_from"]
+    retained = profile.get("retained_activation")
+    if retained is not None:
+        require(mode not in STAGED_MODES, "the completed proof is immutable and this release admits activation only")
+        identity["head"] = retained["proof_head"]
     receipt = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if mode == "replacement-job-cleanup":
         check_marker(read_ref(STAGED_JOB_USED), head, STAGED_JOB_USED)
@@ -551,8 +567,13 @@ def run_replacement(repo, manifest, profile, main, sources, execute, context):
                 record = launch(sources, receipt, mode=mode, proof_record=prior)
                 publish_completed_proof(head, record, receipt)
         return
-    check_marker(read_ref(STAGED_JOB_USED), head, STAGED_JOB_USED)
-    record = read_completed_proof(head, receipt)
+    if retained is None:
+        check_marker(read_ref(STAGED_JOB_USED), head, STAGED_JOB_USED)
+        record = read_completed_proof(head, receipt)
+    else:
+        require(receipt == retained["receipt"], "retained proof does not match the exact historical release receipt")
+        check_marker(read_ref(STAGED_JOB_USED), retained["proof_head"], STAGED_JOB_USED)
+        record = read_completed_proof(retained["proof_head"], receipt, expected_tag=retained["proof_tag"])
     if mode.startswith("replacement-continue-"):
         check_marker(read_ref(ACTIVATION_USED), head, ACTIVATION_USED)
         check_marker(read_ref(ACTIVATION_FAILED), head, ACTIVATION_FAILED)
@@ -592,7 +613,7 @@ def run(repo, class_name, base, execute, manifest, descriptor_digest=None):
     actual, sources = source_bytes(repo, head, profile["blobs"])
     mode = manifest["mode"]
     require(isinstance(mode, str) and mode in (MODES | REPLACEMENT_MODES), "mode is outside the exact release descriptors")
-    private = parse(sources[".ai-devops/df39-runtime-identity.json"].decode("utf-8"))
+    private = parse_pinned_private_profile(sources[".ai-devops/df39-runtime-identity.json"])
     checkpoint = private["recovery"]
     require(checkpoint["original_reservation_head"] == profile["recovery_from"]
             and checkpoint["failed_job_reservation_head"] == profile["failed_job_recovery_from"]
@@ -601,6 +622,12 @@ def run(repo, class_name, base, execute, manifest, descriptor_digest=None):
             and checkpoint["failed_item_enable_reservation_head"] == profile["failed_item_enable_recovery_from"]
             and checkpoint["slot_one_checkpoint"]["reservation_head"] == profile["failed_slot_one_from"],
             "installed recovery source disagrees with the private checkpoint")
+    retained = profile.get("retained_activation")
+    private_retained = checkpoint.get("retained_activation")
+    require((retained is None and private_retained is None) or (retained is not None and isinstance(private_retained, dict)
+            and all(private_retained.get(key) == value for key, value in retained.items())),
+            "installed retained-proof pin disagrees with the private activation checkpoint")
+    require(retained is None or mode not in MODES, "the completed proof is immutable and this release admits activation only")
     context = dict(verified_repo=metadata.get("full_name"), verified_repo_id=metadata.get("id"),
                    head=head, dirty=dirty, effective_class=class_name, blobs=actual)
     if mode in REPLACEMENT_MODES:

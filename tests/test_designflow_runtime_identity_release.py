@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from copy import deepcopy
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import designflow_runtime_identity_release as release
 from designflow_runtime_identity_release import (
@@ -17,6 +17,7 @@ from designflow_runtime_identity_release import (
 class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
     def setUp(self):
         self.profile = parse(PROFILE_PATH.read_text(encoding="utf-8"))
+        self.retained = self.profile.pop("retained_activation")
         self.head = "a" * 40
         self.manifest = {
             "schema_version": 1, "operation": "df39-runtime-identity/v1",
@@ -29,6 +30,14 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
             "effective_class": "infrastructure", "blobs": self.profile["blobs"],
         }
         self.marker = {"ref": RESERVATION, "object": {"type": "commit", "sha": self.head}}
+
+    def test_embedded_private_profile_needs_separate_pinned_read_bound(self):
+        fixture = json.dumps({"document": "a" * 8300})
+        with self.assertRaisesRegex(Refused, "release descriptor exceeds"):
+            parse(fixture)
+        self.assertEqual(release.parse_pinned_private_profile(fixture.encode()), json.loads(fixture))
+        with self.assertRaisesRegex(Refused, "pinned private profile exceeds"):
+            release.parse_pinned_private_profile(json.dumps({"document": "b" * 12288}).encode())
 
     def test_verify_is_non_consuming_and_cleanup_has_same_exact_receipt(self):
         digest = verify_candidate(self.manifest, self.profile, **self.inputs)
@@ -112,7 +121,8 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         }).encode()
         sources = {".ai-devops/df39-runtime-identity.json": private_config}
         failed_auth = None if authorized else Refused("synthetic unauthorized direct invocation")
-        with patch.object(release, "gh_api", gh), patch.object(release, "git", side_effect=lambda _, cmd, *args: {
+        with patch.object(release, "PROFILE_PATH", Mock(read_text=lambda **kwargs: json.dumps(self.profile))), \
+             patch.object(release, "gh_api", gh), patch.object(release, "git", side_effect=lambda _, cmd, *args: {
             "config": b"https://github.com/popcre/infrastructure.git",
             "rev-parse": self.head.encode(), "status": b"",
         }[cmd]), patch.object(release, "source_bytes", return_value=(self.profile["blobs"], sources)), \
@@ -326,6 +336,41 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         refused = self.run_replacement_gate("replacement-continue-execute", markers=markers, proof=proof)
         self.assertEqual([event[0] for event in refused], ["refuse"])
 
+    def test_activation_reuses_original_job_marker_and_tag_but_reserves_only_new_head(self):
+        profile = {**self.profile, "retained_activation": self.retained}
+        manifest = {**self.manifest, "mode": "replacement-activate-execute"}
+        context = {key: value for key, value in self.inputs.items() if key != "main"}
+        main = {"ref": "refs/heads/main", "object": {"type": "commit", "sha": self.head}}
+        anchors = {
+            release.RESERVATION: profile["recovery_from"],
+            release.RECOVERY_RESERVATION: profile["failed_job_recovery_from"],
+            release.JOB_RECOVERY_RESERVATION: profile["failed_activation_recovery_from"],
+            release.REPLACEMENT_PROOF_USED: profile["failed_item_iam_recovery_from"],
+            release.ITEM_IAM_RECOVERY_USED: profile["failed_item_enable_recovery_from"],
+            release.PREPARATION_SLOTS[0][0]: profile["failed_slot_one_from"],
+            release.STAGED_JOB_USED: self.retained["proof_head"],
+        }
+        refs = {name: {"ref": name, "object": {"type": "commit", "sha": commit}} for name, commit in anchors.items()}
+        proof = {"job_deleted": True}
+        with patch.object(release, "read_ref", side_effect=refs.get), \
+             patch.object(release, "read_completed_proof", return_value=proof) as retained, \
+             patch.object(release, "reserve") as reserve, patch.object(release, "launch") as launch:
+            release.run_replacement(".", manifest, profile, main, {}, True, context)
+            retained.assert_called_once_with(self.retained["proof_head"], self.retained["receipt"],
+                                            expected_tag=self.retained["proof_tag"])
+            reserve.assert_called_once_with(".", self.head, main, release.ACTIVATION_USED)
+            self.assertEqual([call.kwargs["mode"] for call in launch.call_args_list],
+                             ["replacement-activate-verify", "replacement-activate-execute"])
+            launch.reset_mock()
+            reserve.reset_mock()
+            with self.assertRaisesRegex(Refused, "admits activation only"):
+                release.run_replacement(".", {**manifest, "mode": "replacement-job-execute"}, profile, main, {}, True, context)
+            with self.assertRaisesRegex(Refused, "historical release receipt"):
+                changed = {**profile, "retained_activation": {**self.retained, "receipt": "c" * 64}}
+                release.run_replacement(".", manifest, changed, main, {}, True, context)
+            launch.assert_not_called()
+            reserve.assert_not_called()
+
     def test_completed_replacement_proof_ref_is_bound_to_exact_source_scope_and_deletion(self):
         receipt = "b" * 64
         proof_names = ("item", "sync", "core", "bff")
@@ -347,6 +392,8 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
             self.assertEqual(release.read_completed_proof(self.head, receipt), record)
             with self.assertRaisesRegex(Refused, "exact recovery source"):
                 release.read_completed_proof("e" * 40, receipt)
+            with self.assertRaisesRegex(Refused, "exact retained evidence object"):
+                release.read_completed_proof(self.head, receipt, expected_tag="e" * 40)
 
     def test_direct_launcher_cannot_claim_a_recovery_marker_without_managed_authorization(self):
         actions = self.run_mocked_gate("recovery-execute", authorized=False)

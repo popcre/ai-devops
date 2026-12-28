@@ -8,16 +8,21 @@
   "recovery_from": "e77a49a97ad8ce8bf532b96203d3ac117645b976",
   "failed_job_recovery_from": "65229164548a20ec9db2bc08d8cdb3ea352794f7",
   "blobs": {
-    ".ai-devops/df39-runtime-identity.json": "cecf9b02aed338b864cf3ff6242c8de754744866",
+    ".ai-devops/df39-runtime-identity.json": "24bdbe68a2751357ededa5b94d88c6d2e8c4e7a8",
     ".ai-devops/task-gates.json": "622a42e3d9fea4fae860265155adb0e6c0b32ebe",
     "scripts/df39-runtime-denial-probe.mjs": "221f52be3936e3bd16749c3fe07f54ddb9363687",
-    "scripts/df39_replacement_runtime.py": "8519acd34c9e51ab2f2c89a4d4a59fc4ca07a9d0",
-    "scripts/df39_runtime_identity.py": "b7888af48880e1704649e6fbf08d2fb529dd71c7",
-    "scripts/df39_runtime_rollout.py": "e1fc33509ec1485505e93d4eeb738015e03f2247",
+    "scripts/df39_replacement_runtime.py": "3f3ebae2b70834f93adaf3ba231111876a915621",
+    "scripts/df39_runtime_identity.py": "be79906490d678c365e093f8a90c64c063e0f989",
+    "scripts/df39_runtime_rollout.py": "74307db3b7894495209825754f67d0f1998cd167",
     "scripts/df39_staged_runtime.py": "3384aa9f7e284fa147da8d7657dd3d5b243f1ec0"
   },
   "failed_activation_recovery_from": "8fd828b4464b3b2e46276e60b249147fb782dedf",
   "failed_item_iam_recovery_from": "31792a1f3130702fae93dd92f9b151d95d4d44c5",
   "failed_item_enable_recovery_from": "a9ecc80d17d32c1c6be38b4bd20c977806856c16",
-  "failed_slot_one_from": "ff162bc19d0dcbea94ed026623b0ee56eec6f81d"
+  "failed_slot_one_from": "ff162bc19d0dcbea94ed026623b0ee56eec6f81d",
+  "retained_activation": {
+    "proof_head": "9a7c980cc102a57031cb3a5ca8edc5ad9c2650f6",
+    "proof_tag": "a69434cae4edce8d66f4e4a1af633ee1b826d549",
+    "receipt": "22c10e7332574fe33d6cdb0ca2adbf64b48423bf504de256d0b8e9fa7279b40a"
+  }
 }
