@@ -142,6 +142,17 @@ a dirty, stale or unpushed head, an uncommitted declaration, an unreachable
 GitHub, or a broadened central entry stays sealed, and the `infrastructure`
 action itself is never opened.
 
+The DesignFlow runtime identity owner release is bound to the protected
+infrastructure class, the canonical repository's numeric identity, clean
+published main, and the exact committed scope, executor, and proof blobs.
+Generic infrastructure production stays forbidden. The verify descriptor runs
+read-only preflight and issues no permission. Explicit execution atomically
+reserves the canonical repository's one-use marker before delegating to the
+pinned executor. An interrupted reservation can only use the corresponding
+cleanup mode at its exact source. One isolated job verifies each runtime
+identity in sequence before its service cutover. The job has no endpoint and
+must be confirmed absent before the release can finish.
+
 The central `application_source_releases` map is a separate source-only route for
 four exact DesignFlow sandbox targets: backend (core), tracking, frontend, and
 Item Master (item). `deploy` can reach each application's

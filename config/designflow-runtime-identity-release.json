@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "enabled": true,
+  "repository": "popcre/infrastructure",
+  "repository_id": 1184423011,
+  "issue": 39,
+  "ref": "refs/heads/main",
+  "blobs": {
+    ".ai-devops/task-gates.json": "622a42e3d9fea4fae860265155adb0e6c0b32ebe",
+    ".ai-devops/df39-runtime-identity.json": "bfe7f1ba875ca464e107af195a53055b1b9a5261",
+    "scripts/df39_runtime_identity.py": "c1d8d5fe2131d7ac77a5492501ca9562141e2597",
+    "scripts/df39_runtime_rollout.py": "f90234f4a05ef8bc64c556675407f9ed116528bb",
+    "scripts/df39-runtime-denial-probe.mjs": "cd83104a52f5a870a96adc5ba45328640e8870a3"
+  }
+}
