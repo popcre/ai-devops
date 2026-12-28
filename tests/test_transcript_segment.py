@@ -72,6 +72,16 @@ class BadSections(unittest.TestCase):
         self.assertEqual(len(fake.calls), 1)
         self.assertEqual(res.sections[0]["subject"], "Merge queue blocked by billing lock")
 
+    def test_repo_tag_or_slug_is_never_a_title(self):
+        for head in ("machines-setup | repo=x", "machines-setup | machines-setup | repo=x", "machines-setup | | repo=x"):
+            res, fake = self.label(f"### TOPIC: {head}\nThe failed disk was replaced.")
+            got = res.sections[0]
+            self.assertEqual((got["subject"], got["repo_hint"], len(fake.calls)),
+                             ("The failed disk was replaced.", "x", 1), head)
+            self.assertIn("retitled", got["flags"])
+        res, _ = self.label("### TOPIC: machines-setup | NAS disk replaced repo=x\nThe failed disk was replaced.")
+        self.assertEqual((res.sections[0]["subject"], res.sections[0]["repo_hint"]), ("NAS disk replaced", "x"))
+
     def test_ruling_absent_from_source_is_flagged(self):
         bad = "### TOPIC: ci | Disk swap approved today | repo=x\nAlbert ruled that disks are swapped weekly."
         res, _ = self.label(bad, self.GOOD)

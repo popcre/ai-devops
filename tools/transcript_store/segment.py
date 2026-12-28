@@ -148,6 +148,19 @@ def unwrap_reply(content) -> str:
     return s
 
 
+def clean_subject(subject, body) -> tuple[str, str | None, bool]:
+    """``(title, repo hint, retitled)``. ScaleDown sometimes skips the title and
+    puts the repo tag or a topic slug in its place; the title is then the
+    opening words of the section's own text."""
+    title, tag, repo = (subject or "").partition("repo=")
+    title = title.strip()
+    hint = (repo.split() or [None])[0] if tag else None
+    if title and any(p.strip().lower() not in SLUG_SET for p in title.split(",")):
+        return title, hint, False
+    opening = " ".join((body or "").split()[:12]).lstrip("#*-> `")
+    return " ".join(opening.split()[:8]), hint, True
+
+
 def parse_reply(content) -> list[dict]:
     """Sections ``{raw_slugs, subject, repo_hint, text}`` from a reply."""
     text = unwrap_reply(content)
@@ -178,8 +191,11 @@ def parse_reply(content) -> list[dict]:
         subject = " ".join(words[:8])
         if spill:
             body = (spill + "\n" + body).strip()
+        subject, hint, retitled = clean_subject(subject, body)
         sections.append({"raw_slugs": raw_slugs, "subject": subject,
-                         "repo_hint": repo_hint, "text": body})
+                         "repo_hint": repo_hint or hint, "text": body})
+        if retitled:
+            sections[-1]["marks"] = ["retitled"]
     return sections
 
 

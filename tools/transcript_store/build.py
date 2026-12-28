@@ -538,6 +538,8 @@ def quality(conn) -> dict:
     out = {"segments": q("SELECT count(*) FROM segments"),
            "blank_text": q("SELECT count(*) FROM segments WHERE trim(coalesce(text,''), ' ' || char(9,10,13))=''"),
            "title_only": q("SELECT count(*) FROM segments WHERE label_flags LIKE '%title-only%'"),
+           "untitled": sum(segment.clean_subject(s, "")[0] != (s or "").strip()
+                           for s, in conn.execute("SELECT subject FROM segments")),
            "example_phrase_title": 0, "example_phrase_text": 0}
     for p in segment.EXAMPLE_PHRASES:
         out["example_phrase_title"] += q("SELECT count(*) FROM segments WHERE instr(lower(subject), ?)>0", p)
@@ -551,13 +553,27 @@ def repair(conn, archive: Path, runner: Runner) -> dict:
     """Relabel only the chunks that hold a faulty section. Each file commits on
     its own, so a stopped run resumes; a failed call leaves the old rows."""
     out = {"before": quality(conn), "chunks": 0, "relabelled": 0, "sound": 0, "failed": 0,
-           "no_source": 0, "stopped": False}
+           "no_source": 0, "retitled": 0, "stopped": False}
     with conn:
         for (rowid,) in conn.execute(
                 "SELECT rowid FROM segments WHERE rowid NOT IN"
                 " (SELECT min(rowid) FROM segments GROUP BY chunk_id, subject, text)").fetchall():
             conn.execute("DELETE FROM segments_fts WHERE rowid=?", (rowid,))
             conn.execute("DELETE FROM segments WHERE rowid=?", (rowid,))
+        # A missing title needs no new call: the section's text is sound.
+        for rowid, subject, text, hint, flags in conn.execute(
+                "SELECT rowid, subject, text, repo_hint, label_flags FROM segments").fetchall():
+            title, found, retitled = segment.clean_subject(subject, text)
+            if not title or title == (subject or "").strip():
+                continue
+            marks = [f for f in (flags or "").split(",") if f]
+            if retitled and "retitled" not in marks:
+                marks.append("retitled")
+            conn.execute("UPDATE segments SET subject=?, repo_hint=?, label_flags=? WHERE rowid=?",
+                         (title, hint or found, ",".join(marks), rowid))
+            conn.execute("DELETE FROM segments_fts WHERE rowid=?", (rowid,))
+            conn.execute("INSERT INTO segments_fts(rowid, subject, text) VALUES (?,?,?)", (rowid, title, text))
+            out["retitled"] += 1
     bad = []
     for cid, subject, text, flags in conn.execute(
             "SELECT s.chunk_id, s.subject, s.text, s.label_flags FROM segments s"

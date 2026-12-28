@@ -40,7 +40,7 @@ the distinct conversation count. Source: PRs #2377, #2378 and #2381.
 Installation and recovery instructions are in the
 [hetz transcript skill](skills/shared/transcript-to-dropbox/SKILL.md).
 
-**Blank and copied sections (#4103):** the code, not the store, now decides the prompt version, so a new default prompt takes effect on the next daily run. The writer re-asks for a blank section or a title copied from a prompt example, and never stores either. `build.py --repair` relabels only the faulty chunks already stored and resumes after a stop; `build.py --stats` prints the defect counts under `quality`. Run it through the installed `ai-transcript-store-run --repair`, which holds the single-writer lock and publishes.
+**Blank and copied sections (#4103):** the code, not the store, now decides the prompt version, so a new default prompt takes effect on the next daily run. The writer re-asks for a blank section or a title copied from a prompt example, and never stores either. A section whose title slot holds only a repo tag or topic slug is titled from its own opening words. `build.py --repair` relabels only the faulty chunks already stored and resumes after a stop; `build.py --stats` prints the defect counts under `quality`. Run it through the installed `ai-transcript-store-run --repair`, which holds the single-writer lock and publishes.
 
 **Fresh-session entry:** the nine store stages and #2373 are complete. The
 hetz installation handoff was retired in #3463. The #2373 acceptance record
