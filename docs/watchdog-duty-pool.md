@@ -130,6 +130,12 @@ to click through them.
 | Timer install | edge-dev Task Scheduler `\ai-devops\ai-local-watch`; edge-dev4 (WSL) and hetz crontab `*/2` `bin/ai-local-watch tick-all`. |
 | Runner-pool token | **Provisioned** on every duty host via a user-only env file (below). Owner issue #1287. |
 
+The runner-pool watchdog reuses completed verify job signals by repository, run ID and attempt within its scan window. A cold scan reads all jobs, and later scans fetch unfinished and newly listed attempts. Failed or incomplete job responses are retried.
+
+Evidence: tests/test-ai-runner-pool-watch.sh
+
+<!-- kb-decision {"id":"ai-devops.runner-pool-completed-cache-completed-verify-job-cache","kind":"rule","scope":"runner-pool-completed-cache","authority":"application","date":"2026-12-28","status":"settled","source":"docs/watchdog-duty-pool.md#7-current-state-2026-10-05","terms":["runner-pool watchdog","completed verify run"],"bindings":["bin/ai-runner-pool-watch"],"includes":["Reuse completed attempts, including empty results, during subsequent scans."],"excludes":["Do not cache unfinished or failed responses, or reuse an earlier attempt for a rerun."],"exception_to":[],"supersedes":[]} -->
+
 ### Runner-pool token (`RUNNER_POOL_READ_TOKEN`)
 
 Scheduled `ai-runner-pool-watch` needs a GitHub Administration: Read-only token

@@ -184,12 +184,15 @@ Ok "Server password stored, current user only"
 Step "Installing the GLM server launcher"
 $LaunchSh = Join-Path $BinDir "opencode-glm-launch"
 function ConvertTo-BashPath($p) { "/" + ($p -replace '\\','/' -replace '^([A-Za-z]):','$1') }
+function Test-GlmScriptContent($Path, $Content) {
+  (Test-Path -LiteralPath $Path) -and ([IO.File]::ReadAllText($Path) -ceq $Content)
+}
 $binaryBash = ConvertTo-BashPath $Binary
 $homeBash   = ConvertTo-BashPath $HomeDir
 $gitBashFwd = $GitBash -replace '\\','/'      # C:/Program Files/Git/bin/bash.exe
 $cfgBash    = ConvertTo-BashPath $CfgDir
 $creditHelperBash = ConvertTo-BashPath (Join-Path $RepoPath 'tools\glm_credit.py')
-@"
+$launchContent = @"
 #!/usr/bin/env bash
 # Managed by ai-devops setup-opencode-glm.ps1 (Windows).
 # Scheduled Task -> Git Bash -> this launcher -> op run -> opencode serve.
@@ -250,7 +253,11 @@ export OPENCODE_SERVER_PASSWORD
 export OPENCODE_DISABLE_CLAUDE_CODE=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1
 
 exec "$binaryBash" serve --hostname 127.0.0.1 --port "`${AI_GLM_PORT:-$Port}"
-"@ | Set-Content -NoNewline -Encoding ASCII -Path $LaunchSh
+"@
+$launcherChanged = -not (Test-GlmScriptContent $LaunchSh $launchContent)
+if ($launcherChanged) {
+  Set-Content -NoNewline -Encoding ASCII -LiteralPath $LaunchSh -Value $launchContent
+}
 
 # ---------------------------------------------------------------------------
 # 5. Scheduled Task (systemd's stand-in on Windows)
@@ -282,7 +289,6 @@ if (($userPath -split ';') -notcontains $BinDir) {
 $env:Path = $BinDir + ';' + $env:Path
 Ok "ai-glm is now callable from PowerShell"
 
-Step "Smoke-testing the launcher before registering it"
 # Only ever stop the process that actually holds our port.
 #
 # This used to be `Get-Process -Name opencode | Stop-Process -Force`, which kills
@@ -304,40 +310,6 @@ function Stop-PortOwner($p) {
     Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
   }
 }
-# Run it in the foreground briefly and capture output. Without this, a broken launcher
-# only ever shows up as "server did not become healthy", with the actual error buried in
-# Task Scheduler history where nobody will look.
-$launchBashPre = ConvertTo-BashPath $LaunchSh
-$smokeLog = Join-Path $OcHome "launcher-smoke.log"
-$smoke = Start-Process -FilePath $GitBash -ArgumentList @($launchBashPre) -PassThru `
-           -RedirectStandardOutput $smokeLog -RedirectStandardError "$smokeLog.err" `
-           -WindowStyle Hidden
-$up = $false
-foreach ($i in 1..20) {
-  if ($smoke.HasExited) { break }
-  try {
-    $probe = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/global/health" -TimeoutSec 2 `
-               -UseBasicParsing -ErrorAction Stop
-    if ($probe.StatusCode -eq 401 -or $probe.StatusCode -eq 200) { $up = $true; break }
-  } catch {
-    # 401 without credentials still proves the server is listening.
-    if ($_.Exception.Response -and $_.Exception.Response.StatusCode.value__ -eq 401) { $up = $true; break }
-    Start-Sleep -Seconds 2
-  }
-}
-if (-not $smoke.HasExited) {
-  # Kill the whole tree, not just bash. Bash does not reliably take its opencode
-  # child with it, and Stop-PortOwner below can only act on what the TCP table
-  # shows -- which is nothing if Get-NetTCPConnection is unavailable or the
-  # child has not bound yet. Killing the tree we started needs no lookup and
-  # cannot touch a process we do not own.
-  & taskkill.exe /PID $smoke.Id /T /F 2>&1 | Out-Null
-  Stop-Process -Id $smoke.Id -Force -ErrorAction SilentlyContinue
-}
-Stop-PortOwner $Port
-# Killing bash does not always take the opencode child with it, and even when it does the
-# socket lingers. Starting the scheduled task while the port is still held means the real
-# server cannot bind and exits, which surfaced only as "server did not become healthy".
 function Wait-PortFree($p, $seconds) {
   foreach ($i in 1..$seconds) {
     $inUse = @(Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue).Count -gt 0
@@ -346,22 +318,59 @@ function Wait-PortFree($p, $seconds) {
   }
   return $false
 }
-if (-not (Wait-PortFree $Port 30)) {
-  Warn "Port $Port is still held after the smoke test; stopping our own listener on it."
-  Stop-PortOwner $Port
-  [void](Wait-PortFree $Port 15)
-}
-if (-not $up) {
-  $err = ""
-  foreach ($f in @("$smokeLog.err", $smokeLog)) {
-    if (Test-Path -LiteralPath $f) { $err += (Get-Content -Raw -LiteralPath $f) }
+$launchBashPre = ConvertTo-BashPath $LaunchSh
+function Invoke-GlmLauncherSmokeTest {
+  Step "Smoke-testing the launcher before registering it"
+  # Run it in the foreground briefly and capture output. Without this, a broken launcher
+  # only ever shows up as "server did not become healthy", with the actual error buried in
+  # Task Scheduler history where nobody will look.
+  $smokeLog = Join-Path $OcHome "launcher-smoke.log"
+  $smoke = Start-Process -FilePath $GitBash -ArgumentList @($launchBashPre) -PassThru `
+             -RedirectStandardOutput $smokeLog -RedirectStandardError "$smokeLog.err" `
+             -WindowStyle Hidden
+  $up = $false
+  foreach ($i in 1..20) {
+    if ($smoke.HasExited) { break }
+    try {
+      $probe = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/global/health" -TimeoutSec 2 `
+                 -UseBasicParsing -ErrorAction Stop
+      if ($probe.StatusCode -eq 401 -or $probe.StatusCode -eq 200) { $up = $true; break }
+    } catch {
+      # 401 without credentials still proves the server is listening.
+      $response = $_.Exception.PSObject.Properties['Response']
+      if ($response -and $response.Value -and [int]$response.Value.StatusCode -eq 401) { $up = $true; break }
+      Start-Sleep -Seconds 2
+    }
   }
-  if (-not $err.Trim()) { $err = "(launcher produced no output)" }
-  Die "The GLM launcher failed. This is what it said:`n`n$err`nRun it yourself to retry:`n  & '$GitBash' '$launchBashPre'"
+  if (-not $smoke.HasExited) {
+    # Kill the whole tree, not just bash. Bash does not reliably take its opencode
+    # child with it, and Stop-PortOwner below can only act on what the TCP table
+    # shows -- which is nothing if Get-NetTCPConnection is unavailable or the
+    # child has not bound yet. Killing the tree we started needs no lookup and
+    # cannot touch a process we do not own.
+    & taskkill.exe /PID $smoke.Id /T /F 2>&1 | Out-Null
+    Stop-Process -Id $smoke.Id -Force -ErrorAction SilentlyContinue
+  }
+  Stop-PortOwner $Port
+  # Killing bash does not always take the opencode child with it, and even when it does the
+  # socket lingers. Starting the scheduled task while the port is still held means the real
+  # server cannot bind and exits, which surfaced only as "server did not become healthy".
+  if (-not (Wait-PortFree $Port 30)) {
+    Warn "Port $Port is still held after the smoke test; stopping our own listener on it."
+    Stop-PortOwner $Port
+    [void](Wait-PortFree $Port 15)
+  }
+  if (-not $up) {
+    $err = ""
+    foreach ($f in @("$smokeLog.err", $smokeLog)) {
+      if (Test-Path -LiteralPath $f) { $err += (Get-Content -Raw -LiteralPath $f) }
+    }
+    if (-not $err.Trim()) { $err = "(launcher produced no output)" }
+    throw "The GLM launcher failed. This is what it said:`n`n$err`nRun it yourself to retry:`n  & '$GitBash' '$launchBashPre'"
+  }
+  Ok "Launcher starts the server correctly"
 }
-Ok "Launcher starts the server correctly"
 
-Step "Registering the OpenCodeGlm scheduled task"
 $TaskName = "AiDevOps-OpenCodeGlm"
 $launchBash = ConvertTo-BashPath $LaunchSh
 # Task Scheduler discards a task's output, so a failure there is invisible. This wrapper
@@ -369,7 +378,7 @@ $launchBash = ConvertTo-BashPath $LaunchSh
 # read back. It also uses the same plain invocation the smoke test proved, not `-lc`.
 $svcSh  = Join-Path $BinDir "opencode-glm-service"
 $logFwd = ConvertTo-BashPath (Join-Path $OcHome "server.log")
-@"
+$serviceContent = @"
 #!/usr/bin/env bash
 # Managed by ai-devops setup-opencode-glm.ps1. Wrapper so the scheduled task's output
 # lands in a bounded file instead of being thrown away by Task Scheduler.
@@ -468,7 +477,68 @@ while [ "`$attempt" -lt "`$max_attempts" ]; do
   sleep 60
 done
 exit 1
-"@ | Set-Content -NoNewline -Encoding ASCII -Path $svcSh
+"@
+
+$pw = (Get-Content -Raw -LiteralPath $PwFile).Trim()
+$pair = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:$pw"))
+function Test-GlmServerHealthy {
+  $result = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/global/health" -TimeoutSec 3 `
+              -Headers @{ Authorization = "Basic $pair" } -ErrorAction Stop
+  return [bool]$result.healthy
+}
+
+function Update-GlmServiceScript($Path, $Content, $TaskName, $LauncherChanged) {
+  $serviceChanged = -not (Test-GlmScriptContent $Path $Content)
+  $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+  $wasRunning = $task -and $task.State -eq 'Running'
+  if ($wasRunning -and -not ($serviceChanged -or $LauncherChanged)) {
+    $healthy = $false
+    try { $healthy = Test-GlmServerHealthy } catch { }
+    if ($healthy) { return $false }
+  }
+
+  $staged = "$Path.$([guid]::NewGuid()).tmp"
+  try {
+    if ($serviceChanged) {
+      [IO.File]::WriteAllText($staged, $Content, [Text.Encoding]::ASCII)
+    }
+    if ($wasRunning) {
+      Stop-ScheduledTask -TaskName $TaskName
+      if (-not (Wait-PortFree $Port 15)) {
+        Stop-PortOwner $Port
+        if (-not (Wait-PortFree $Port 15)) {
+          throw "The GLM scheduled task did not release port $Port after stopping."
+        }
+      }
+    }
+    Invoke-GlmLauncherSmokeTest
+    if ($serviceChanged) {
+      for ($retry = 0; ; $retry++) {
+        try {
+          if (Test-Path -LiteralPath $Path) {
+            [IO.File]::Replace($staged, $Path, [NullString]::Value)
+          } else {
+            [IO.File]::Move($staged, $Path)
+          }
+          break
+        } catch [IO.IOException] {
+          # Task Scheduler can return before Git Bash closes its script handle.
+          if ($retry -ge 20 -or ($_.Exception.HResult -band 0xffff) -notin @(32, 33)) { throw }
+          Start-Sleep -Milliseconds 250
+        }
+      }
+    }
+  } catch {
+    if ($wasRunning) { Start-ScheduledTask -TaskName $TaskName -ErrorAction Continue }
+    throw
+  } finally {
+    if ($serviceChanged) { Remove-Item -LiteralPath $staged -ErrorAction SilentlyContinue }
+  }
+  return $true
+}
+
+$needsStart = Update-GlmServiceScript $svcSh $serviceContent $TaskName $launcherChanged
+Step "Registering the OpenCodeGlm scheduled task"
 $svcBash = ConvertTo-BashPath $svcSh
 $action  = New-ScheduledTaskAction -Execute $GitBash -Argument "`"$svcBash`""
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
@@ -520,18 +590,15 @@ try {
         "an unelevated run of this script may not be able to change it later. Fix by deleting " +
         "the task from an elevated PowerShell and re-running this script as your normal user.")
 }
-Stop-ScheduledTask  -TaskName $TaskName -ErrorAction SilentlyContinue
-Start-ScheduledTask -TaskName $TaskName
+if ($needsStart -or (Get-ScheduledTask -TaskName $TaskName).State -ne 'Running') {
+  Start-ScheduledTask -TaskName $TaskName
+}
 
 Step "Waiting for the server to become healthy"
-$pw = (Get-Content -Raw -LiteralPath $PwFile).Trim()
-$pair = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:$pw"))
 $healthy = $false
 foreach ($i in 1..30) {
   try {
-    $r = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/global/health" -TimeoutSec 3 `
-           -Headers @{ Authorization = "Basic $pair" }
-    if ($r.healthy) { $healthy = $true; break }
+    if (Test-GlmServerHealthy) { $healthy = $true; break }
   } catch { Start-Sleep -Seconds 2 }
 }
 if (-not $healthy) {

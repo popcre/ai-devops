@@ -128,13 +128,9 @@ health_roster(){
 
 # One TSV line per self-hosted job with a health signal:
 #   runner_name <TAB> never-started|section-timeout <TAB> job name <TAB> run id <TAB> end time
-health_signals(){
-  local runs id
-  runs="$("$GH" api "repos/$REPO/actions/workflows/verify.yml/runs?per_page=$HEALTH_RUNS" 2>/dev/null \
-    | jq -r '.workflow_runs[]?.id')" || return 1
-  for id in $runs; do
-    "$GH" api "repos/$REPO/actions/runs/$id/jobs?per_page=100" 2>/dev/null | jq -r --arg id "$id" --argjson cutoff "$SECTION_CUTOFF_SEC" '
-      .jobs[]?
+health_job_signals(){
+  jq -r --arg id "$1" --argjson cutoff "$SECTION_CUTOFF_SEC" '
+      .jobs[]
       | select(.runner_id != null and .runner_name != null)
       | if (.started_at == null and ((.conclusion // "") == "timed_out" or (.conclusion // "") == "cancelled" or (.conclusion // "") == "failure")) then
           [.runner_name, "never-started", (.name // ""), $id, (.completed_at // "")] | @tsv
@@ -144,7 +140,49 @@ health_signals(){
                ((.conclusion // "") == "cancelled" and
                 ((try ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) catch 0) >= $cutoff)))) then
           [.runner_name, "section-timeout", (.name // ""), $id, (.completed_at // "")] | @tsv
-        else empty end' 2>/dev/null || true
+        else empty end'
+}
+
+health_signals(){
+  local runs id attempt status name cache_dir cache endpoint jobs signals tmp
+  local -A keep=()
+  cache_dir="$HOME_DIR/verify-signals-v1/$REPO"
+  mkdir -p "$cache_dir" 2>/dev/null || true
+  runs="$("$GH" api "repos/$REPO/actions/workflows/verify.yml/runs?per_page=$HEALTH_RUNS" 2>/dev/null \
+    | jq -r '.workflow_runs[] | [.id, (.run_attempt // 1), (.status // "unknown")] | @tsv')" || return 1
+  while IFS=$'\t' read -r id attempt status; do
+    [[ "$id" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ ]] || continue
+    name="$id-$attempt.tsv"
+    cache="$cache_dir/$name"
+    endpoint="repos/$REPO/actions/runs/$id/jobs?per_page=100"
+    if [ "$status" = completed ]; then
+      keep["$name"]=1
+      if [ -f "$cache" ] && cat "$cache" 2>/dev/null; then
+        continue
+      fi
+      # A rerun can start after the list request. Read the listed attempt.
+      endpoint="repos/$REPO/actions/runs/$id/attempts/$attempt/jobs?per_page=100"
+    fi
+    jobs="$("$GH" api "$endpoint" 2>/dev/null)" || continue
+    signals="$(health_job_signals "$id" <<< "$jobs" 2>/dev/null)" || continue
+    if [ -n "$signals" ]; then printf '%s\n' "$signals"; fi
+    # Cache empty results too, but only after a successful, final jobs response.
+    if [ "$status" = completed ] && jq -e '.jobs | type == "array" and all(.[]; .status == "completed")' <<< "$jobs" >/dev/null 2>&1; then
+      (
+        tmp=
+        trap 'if [ -n "$tmp" ]; then rm -f "$tmp"; fi' EXIT
+        trap 'exit 1' HUP INT TERM
+        tmp="$(mktemp "$cache_dir/.signals.XXXXXX" 2>/dev/null)" || exit 1
+        printf '%s' "${signals:+$signals$'\n'}" > "$tmp" && mv -f "$tmp" "$cache" && tmp=
+      ) || true
+    fi
+  done <<< "$runs"
+  for cache in "$cache_dir"/*.tsv; do
+    [ -f "$cache" ] || continue
+    name="${cache##*/}"
+    if [[ "$name" =~ ^[0-9]+-[0-9]+\.tsv$ && -z "${keep[$name]:-}" ]]; then
+      rm -f "$cache" || true
+    fi
   done
   return 0
 }
