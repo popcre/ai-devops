@@ -153,6 +153,14 @@ cleanup mode at its exact source. One isolated job verifies each runtime
 identity in sequence before its service cutover. The job has no endpoint and
 must be confirmed absent before the release can finish.
 
+The recovery action keeps the original reservation and uses a second fixed
+marker for the single verified pre-job rollback checkpoint. Its source-pinned
+consumer validates the exact disabled frontend login, the prior live logins
+and the proof job creation audit. The production launcher independently reads
+the managed task-state record for the exact descriptor and installed source
+receipt before it can reserve or act. Quota-sensitive reads use the intended
+quota project with bounded retries.
+
 The central `application_source_releases` map is a separate source-only route for
 four exact DesignFlow sandbox targets: backend (core), tracking, frontend, and
 Item Master (item). `deploy` can reach each application's
