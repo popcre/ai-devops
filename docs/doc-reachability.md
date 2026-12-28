@@ -68,7 +68,7 @@ name: Documentation reachability
 on: pull_request
 jobs:
   docs:
-  uses: popcre/ai-devops/.github/workflows/docs-reachability.yml@main
+    uses: popcre/ai-devops/.github/workflows/docs-reachability.yml@ci-stable
 ```
 
 That single `uses` line calls the shared workflow. The workflow checks out the

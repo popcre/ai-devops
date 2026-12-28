@@ -12,7 +12,7 @@
 #
 #   jobs:
 #     route:
-#       uses: popcre/ai-devops/.github/workflows/edge-dev4-route.yml@main
+#       uses: popcre/ai-devops/.github/workflows/edge-dev4-route.yml@ci-stable
 #       with:
 #         heartbeat: ${{ vars.EDGE_DEV4_RUNNER_HEARTBEAT }}
 #     test:
@@ -25,6 +25,10 @@ name: edge-dev4 route
 on:
   workflow_call:
     inputs:
+      toolkit_ref:
+        required: false
+        type: string
+        default: 'ci-stable'
       heartbeat:
         description: the caller's vars.EDGE_DEV4_RUNNER_HEARTBEAT
         required: false
@@ -54,10 +58,35 @@ jobs:
     outputs:
       runs_on: ${{ steps.route.outputs.runs_on }}
     steps:
+      - name: Resolve toolkit commit
+        id: toolkit
+        shell: bash
+        env:
+          TOOLKIT_REF: ${{ inputs.toolkit_ref || 'ci-stable' }}
+        run: |
+          set -euo pipefail
+          if [[ "$TOOLKIT_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            sha="$TOOLKIT_REF"
+          else
+            tag="refs/tags/$TOOLKIT_REF"
+            branch="refs/heads/$TOOLKIT_REF"
+            git check-ref-format "$tag"
+            refs="$(git ls-remote -- https://github.com/popcre/ai-devops.git "$tag^{}" "$tag" "$branch")"
+            for name in "$tag^{}" "$tag" "$branch"; do
+              sha="$(awk -v name="$name" '$2 == name { print $1 }' <<< "$refs")"
+              [[ -z "$sha" ]] || break
+            done
+          fi
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            printf 'Could not resolve toolkit ref: %s\n' "$TOOLKIT_REF" >&2
+            exit 1
+          fi
+          printf 'Toolkit commit: %s (from %s)\n' "$sha" "$TOOLKIT_REF"
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: popcre/ai-devops
-          ref: main
+          ref: ${{ steps.toolkit.outputs.sha }}
           sparse-checkout: tools/ci/edge-dev4-route.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
