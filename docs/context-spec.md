@@ -166,6 +166,17 @@ sole separate marker. The private checkpoint admits only the observed failed
 CreateJob request and the two recorded validation diagnostics, with the proof
 job still absent. Cloud Run preflights use provider validation-only requests.
 
+The post-proof recovery preserves all three consumed reservations. The separate
+`replacement-proof` phase permits one new private Cloud Run job for exactly the
+four logins missing proof. The protected launcher publishes its scoped evidence
+on an annotated reference only after the pinned executor confirms deletion and
+unchanged production traffic. Activation requires that reference and independently
+rechecks the exact denial records, login identities, service and trigger
+baselines, and job absence. Only then can the separate activation reservation
+allow cutover. A continuation can be reserved once, only after verified rollback.
+It revalidates completed and pending services and does not launch a job.
+Verification-only runs use no reservation and make no production changes.
+
 The central `application_source_releases` map is a separate source-only route for
 four exact DesignFlow sandbox targets: backend (core), tracking, frontend, and
 Item Master (item). `deploy` can reach each application's
