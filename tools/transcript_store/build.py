@@ -13,6 +13,7 @@ file inside Dropbox. The ScaleDown key comes from ``SCALEDOWN_API_KEY``.
 
     build.py [--limit-calls N] [--threads 6] [--no-publish]
     build.py --relabel --prompt v2      # re-chunk + relabel, then swap
+    build.py --repair                   # relabel only blank, copied or repeated sections
     build.py --import-labels labels.db  # review labels -> question_labels
     build.py --stats                    # counts only
 """
@@ -31,7 +32,7 @@ import sys
 import tempfile
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -172,7 +173,7 @@ class BudgetExhausted(segment.ScaleDownError):
 
 
 class Runner:
-    def __init__(self, conn, call, prompt_version="v1", threads=6, budget=None,
+    def __init__(self, conn, call, prompt_version=segment.DEFAULT_PROMPT, threads=6, budget=None,
                  now=None, sleep=time.sleep, tables=None):
         self.conn, self.call, self.pv, self.threads = conn, call, prompt_version, threads
         self.budget = budget or Budget(None)
@@ -344,21 +345,27 @@ class Runner:
             self.stats["calls"] += res.calls
             self.stats["chunks_ok"] += 1
             self.stats["reasked_chunks"] += res.reasked
-            self._delete_segments_for([cid])
-            for s in res.sections:
-                sid = hashlib.sha256(f"{cid}{s['section_no']}{self.pv}".encode()).hexdigest()
-                cur = self.conn.execute(
-                    f"INSERT OR REPLACE INTO {t['segments']} (id, chunk_id, section_no, path, topic_slugs, subject, repo,"
-                    " repo_hint, text, label_flags, prompt_version, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (sid, cid, s["section_no"], rel, ",".join(s["topic_slugs"]), s["subject"], repo,
-                     s["repo_hint"], s["text"], ",".join(s["flags"]), self.pv, iso_now()))
-                if t["segments"] == "segments":
-                    self.conn.execute("INSERT INTO segments_fts(rowid, subject, text) VALUES (?,?,?)",
-                                      (cur.lastrowid, s["subject"], s["text"]))
-                self.stats["segments"] += 1
-            self.conn.execute(f"UPDATE {t['chunks']} SET status='ok', attempts=attempts+1, error=NULL WHERE chunk_id=?", (cid,))
+            self.store_chunk(cid, rel, repo, res.sections)
         self.conn.commit()
         return all_ok
+
+    def store_chunk(self, cid, rel, repo, sections):
+        """Replace one chunk's sections and mark it labelled by this prompt."""
+        t = self.t
+        self._delete_segments_for([cid])
+        for s in sections:
+            sid = hashlib.sha256(f"{cid}{s['section_no']}{self.pv}".encode()).hexdigest()
+            cur = self.conn.execute(
+                f"INSERT OR REPLACE INTO {t['segments']} (id, chunk_id, section_no, path, topic_slugs, subject, repo,"
+                " repo_hint, text, label_flags, prompt_version, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (sid, cid, s["section_no"], rel, ",".join(s["topic_slugs"]), s["subject"], repo,
+                 s["repo_hint"], s["text"], ",".join(s["flags"]), self.pv, iso_now()))
+            if t["segments"] == "segments":
+                self.conn.execute("INSERT INTO segments_fts(rowid, subject, text) VALUES (?,?,?)",
+                                  (cur.lastrowid, s["subject"], s["text"]))
+            self.stats["segments"] += 1
+        self.conn.execute(f"UPDATE {t['chunks']} SET status='ok', attempts=attempts+1, error=NULL, prompt_version=?"
+                          " WHERE chunk_id=?", (self.pv, cid))
 
     def _send(self, todo):
         def budgeted(system, user):
@@ -517,6 +524,117 @@ def relabel(conn, archive: Path, call, prompt_version: str, threads=6, budget=No
         meta_set(conn, "prompt_version", prompt_version)
         conn.execute("DELETE FROM meta WHERE key='relabel_prompt'")
     return True
+
+
+# ---------------------------------------------------------------- repair
+
+REPAIR_STOP_AFTER = 20  # consecutive ScaleDown failures: the service is down
+
+
+def quality(conn) -> dict:
+    """Counts of stored sections with a known defect. The example-phrase counts
+    include sections whose conversation really says the phrase."""
+    q = lambda sql, *a: conn.execute(sql, a).fetchone()[0]  # noqa: E731
+    out = {"segments": q("SELECT count(*) FROM segments"),
+           "blank_text": q("SELECT count(*) FROM segments WHERE trim(coalesce(text,''), ' ' || char(9,10,13))=''"),
+           "title_only": q("SELECT count(*) FROM segments WHERE label_flags LIKE '%title-only%'"),
+           "example_phrase_title": 0, "example_phrase_text": 0}
+    for p in segment.EXAMPLE_PHRASES:
+        out["example_phrase_title"] += q("SELECT count(*) FROM segments WHERE instr(lower(subject), ?)>0", p)
+        out["example_phrase_text"] += q("SELECT count(*) FROM segments WHERE instr(lower(text), ?)>0", p)
+    out["repeated"] = q("SELECT coalesce(sum(n-1),0) FROM"
+                        " (SELECT count(*) n FROM segments GROUP BY chunk_id, subject, text)")
+    return out
+
+
+def repair(conn, archive: Path, runner: Runner) -> dict:
+    """Relabel only the chunks that hold a faulty section. Each file commits on
+    its own, so a stopped run resumes; a failed call leaves the old rows."""
+    out = {"before": quality(conn), "chunks": 0, "relabelled": 0, "sound": 0, "failed": 0,
+           "no_source": 0, "stopped": False}
+    with conn:
+        for (rowid,) in conn.execute(
+                "SELECT rowid FROM segments WHERE rowid NOT IN"
+                " (SELECT min(rowid) FROM segments GROUP BY chunk_id, subject, text)").fetchall():
+            conn.execute("DELETE FROM segments_fts WHERE rowid=?", (rowid,))
+            conn.execute("DELETE FROM segments WHERE rowid=?", (rowid,))
+    bad = []
+    for cid, subject, text, flags in conn.execute(
+            "SELECT s.chunk_id, s.subject, s.text, s.label_flags FROM segments s"
+            " JOIN chunks c USING (chunk_id) WHERE c.status='ok'"):
+        faults = segment.section_faults(subject, text, "")
+        if faults == ["unshown-ruling"] and "unverified-ruling" in (flags or ""):
+            continue  # already re-asked
+        if faults:
+            bad.append(cid)
+    jobs: dict[str, list[tuple]] = {}
+    for cid in dict.fromkeys(bad):
+        path, keys, repo = conn.execute(
+            "SELECT c.path, c.turn_keys_json, s.repo FROM chunks c LEFT JOIN sessions s ON s.path=c.path"
+            " WHERE c.chunk_id=?", (cid,)).fetchone()
+        rows = conn.execute("SELECT topic_slugs, subject, repo_hint, text FROM segments WHERE chunk_id=?"
+                            " ORDER BY section_no", (cid,)).fetchall()
+        jobs.setdefault(path, []).append((cid, json.loads(keys), repo, rows))
+        out["chunks"] += 1
+    stop, lock, streak = threading.Event(), threading.Lock(), [0]
+
+    def source_text(turns, keys):
+        # match on turn hash and occurrence: a later rekey changes only the lineage part
+        got = [turns.get(tuple(k.rsplit(":", 2)[1:])) for k in keys]
+        return None if None in got else "\n\n".join(segment.render_turn(x) for x in got)
+
+    def work(path):
+        if stop.is_set():
+            return path, []
+        try:
+            parsed = normalize.parse_file(archive / path, machine=path.split("/", 1)[0], rel_path=path)
+            turns = {(x["turn_hash"], str(x["occurrence_no"])): x for x in parsed["turns"]}
+        except OSError:
+            turns = {}
+        done = []
+        for cid, keys, repo, rows in jobs[path]:
+            text = source_text(turns, keys)
+            if text is None:
+                old = [{"raw_slugs": r[0].split(","), "subject": r[1] or "", "repo_hint": r[2],
+                        "text": r[3] or "", "marks": ["source-missing"]} for r in rows]
+                done.append((cid, repo, "no_source", segment.salvage(old, "")))
+                continue
+            if not any(segment.section_faults(r[1], r[3], text) for r in rows):
+                done.append((cid, repo, "sound", None))
+                continue
+            if stop.is_set():
+                break
+            res = runner._send([(cid, text)])[0][1]
+            with lock:
+                streak[0] = streak[0] + 1 if isinstance(res, Exception) else 0
+                if res is None or streak[0] >= REPAIR_STOP_AFTER:
+                    stop.set()
+            if res is not None:
+                done.append((cid, repo, "failed" if isinstance(res, Exception) else "relabelled", res))
+        return path, done
+
+    files = 0
+    with ThreadPoolExecutor(max_workers=max(1, runner.threads)) as pool:
+        for fut in as_completed([pool.submit(work, p) for p in jobs]):
+            path, done = fut.result()
+            for cid, repo, kind, res in done:
+                out[kind] += 1
+                if kind == "relabelled":
+                    runner.stats["calls"] += res.calls
+                    runner.store_chunk(cid, path, repo, res.sections)
+                elif kind == "no_source":
+                    runner.store_chunk(cid, path, repo, [
+                        dict(s, section_no=i, topic_slugs=s["raw_slugs"], flags=s["marks"])
+                        for i, s in enumerate(res)])
+            conn.commit()
+            files += 1
+            if files % 200 == 0:
+                print(json.dumps({k: out[k] for k in ("chunks", "relabelled", "sound", "failed", "no_source")}),
+                      file=sys.stderr, flush=True)
+    out["stopped"] = stop.is_set()
+    out["calls"] = runner.stats["calls"]
+    out["after"] = quality(conn)
+    return out
 
 
 # ---------------------------------------------------------------- labels.db
@@ -789,6 +907,7 @@ def stats(conn) -> dict:
             "reasked": q("SELECT count(*) FROM segments WHERE label_flags LIKE '%reasked%'")[0][0],
             "forced_other": q("SELECT count(*) FROM segments WHERE label_flags LIKE '%forced-other%'")[0][0],
             "other": q("SELECT count(*) FROM segments WHERE topic_slugs='other'")[0][0]},
+        "quality": quality(conn),
         "question_labels": dict(q("SELECT question, count(*) FROM question_labels GROUP BY question")),
         "inbox_applied": q("SELECT count(*) FROM inbox_applied")[0][0],
         "last_build": meta_get(conn, "last_build"),
@@ -807,6 +926,7 @@ def main(argv=None) -> int:
     ap.add_argument("--threads", type=int, default=6)
     ap.add_argument("--prompt", default=segment.DEFAULT_PROMPT, help="prompt version (prompt_<v>.txt)")
     ap.add_argument("--relabel", action="store_true")
+    ap.add_argument("--repair", action="store_true", help="relabel only chunks holding a faulty section")
     ap.add_argument("--import-labels", type=Path)
     ap.add_argument("--stats", action="store_true")
     ap.add_argument("--no-publish", action="store_true")
@@ -829,12 +949,16 @@ def main(argv=None) -> int:
         if not swapped:
             print(json.dumps(result))
             return 0
+    elif a.repair:
+        result = {"repair": repair(conn, a.archive, Runner(conn, call, a.prompt, a.threads, budget))}
     else:
-        pv = meta_get(conn, "prompt_version") or a.prompt
-        meta_set(conn, "prompt_version", pv)  # later runs keep the store on one version
+        # The code decides the prompt. Reading it back from the store kept every
+        # run on v5 long after v6 had fixed its leaking example.
+        pv = a.prompt
+        meta_set(conn, "prompt_version", pv)
         runner = Runner(conn, call, pv, a.threads, budget)
         run_archive(conn, a.archive, runner)
-        result = dict(runner.stats)
+        result = dict(runner.stats, quality=quality(conn))
     result["inbox"] = apply_inbox(conn, a.store_root / "inbox")
     if not a.no_publish:
         result["publish"] = publish(a.db, a.store_root)

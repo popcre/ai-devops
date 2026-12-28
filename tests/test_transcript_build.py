@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Transcript-store writer and read protocol (plan step 4). Synthetic only."""
 
+import contextlib
 import datetime as dt
+import io
 import json
 import os
 import shutil
@@ -232,6 +234,91 @@ class Incremental(Base):
         self.assertEqual(self.count("SELECT count(*) FROM chunks"), 1)
         self.assertEqual(self.count("SELECT value FROM meta WHERE key='prompt_version'"), "v2")
         self.assertEqual(self.count("SELECT count(*) FROM segments_fts"), 1)
+
+
+class Repair(Base):
+    def plant(self, subject, text, n=0):
+        """Overwrite the stored section of session ``n`` with a faulty one."""
+        rowid, = self.conn.execute("SELECT rowid FROM segments WHERE path=?", (f"m1/s{n}.jsonl",)).fetchone()
+        self.conn.execute("UPDATE segments SET subject=?, text=? WHERE rowid=?", (subject, text, rowid))
+        self.conn.execute("DELETE FROM segments_fts WHERE rowid=?", (rowid,))
+        self.conn.execute("INSERT INTO segments_fts(rowid, subject, text) VALUES (?,?,?)", (rowid, subject, text))
+        self.conn.commit()
+
+    def sessions(self, *texts):
+        for i, t in enumerate(texts):
+            self.session(f"m1/s{i}.jsonl", [line("user", t, sid=f"s{i}")])
+        self.run_build(FakeSD())
+
+    def fix(self, sd, limit=None):
+        return build.repair(self.conn, self.archive,
+                            build.Runner(self.conn, sd, threads=2, budget=build.Budget(limit), sleep=NOSLEEP))
+
+    def test_only_faulty_chunks_relabelled(self):
+        self.sessions("fix the nas disk alert", "ci stopped by a billing lock today", "update the readme file")
+        self.plant("NAS disk alert", "", 0)
+        self.plant("Merge queue blocked by billing lock", "CI stopped by a billing lock.", 1)
+        untouched = self.count("SELECT id FROM segments WHERE path='m1/s2.jsonl'")
+        sd = FakeSD()
+        out = self.fix(sd)
+        self.assertEqual((out["chunks"], out["relabelled"], out["sound"], sd.calls), (2, 1, 1, 1))
+        self.assertEqual((out["before"]["blank_text"], out["after"]["blank_text"]), (1, 0))
+        self.assertEqual(self.count("SELECT id FROM segments WHERE path='m1/s2.jsonl'"), untouched)
+        self.assertEqual(self.count("SELECT prompt_version FROM chunks WHERE path='m1/s0.jsonl'"), segment.DEFAULT_PROMPT)
+        self.assertEqual(self.count("SELECT count(*) FROM segments_fts"), 3)
+
+    def test_copied_title_relabelled_and_repeats_dropped(self):
+        self.sessions("fix the nas disk alert")
+        self.plant("Merge queue blocked by billing lock", "The disk was replaced.")
+        self.conn.execute("INSERT INTO segments SELECT 'dup', chunk_id, 9, path, topic_slugs, subject, repo, repo_hint,"
+                          " text, label_flags, prompt_version, created FROM segments")
+        out = self.fix(FakeSD())
+        self.assertEqual((out["before"]["repeated"], out["before"]["example_phrase_title"]), (1, 2))
+        self.assertEqual((out["after"]["segments"], out["after"]["example_phrase_title"]), (1, 0))
+
+    def test_failed_call_keeps_old_rows_and_outage_stops(self):
+        n = build.REPAIR_STOP_AFTER + 10
+        self.sessions(*[f"request number {i} about disks" for i in range(n)])
+        self.conn.execute("UPDATE segments SET text=''")
+        self.conn.commit()
+        sd = FakeSD(fail=True)
+        out = self.fix(sd)
+        self.assertTrue(out["stopped"])
+        self.assertLess(out["failed"], n)
+        self.assertEqual(self.count("SELECT count(*) FROM segments"), n)
+        out = self.fix(FakeSD())
+        self.assertEqual((out["relabelled"], out["after"]["blank_text"]), (n, 0))
+
+    def test_missing_source_never_leaves_blank_or_copied(self):
+        self.sessions("fix the nas disk alert", "update the readme file")
+        self.plant("NAS disk alert", "", 0)
+        self.plant("Merge queue blocked by billing lock", "Readme updated.", 1)
+        for f in self.archive.rglob("*.jsonl"):
+            f.unlink()
+        sd = FakeSD()
+        out = self.fix(sd)
+        self.assertEqual((sd.calls, out["no_source"]), (0, 2))
+        rows = self.conn.execute("SELECT subject, text, label_flags FROM segments ORDER BY path").fetchall()
+        self.assertEqual(rows, [("NAS disk alert", "NAS disk alert", "source-missing,title-only"),
+                                ("Readme updated.", "Readme updated.", "source-missing,retitled")])
+
+    def test_daily_run_uses_code_prompt_not_stored_one(self):
+        self.session("m1/a.jsonl", [line("user", "first request about the pipeline")])
+        build.meta_set(self.conn, "prompt_version", "v5")
+        self.conn.commit()
+        orig, connect = segment.scaledown_call, build.connect
+        build.connect = lambda path: self.conn
+        segment.scaledown_call = lambda key: FakeSD()
+        os.environ["SCALEDOWN_API_KEY"] = "test-only"
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(build.main(["--db", str(self.dbp), "--archive", str(self.archive),
+                                             "--store-root", str(self.store), "--no-publish"]), 0)
+        finally:
+            segment.scaledown_call, build.connect = orig, connect
+            del os.environ["SCALEDOWN_API_KEY"]
+        self.assertEqual(self.count("SELECT prompt_version FROM chunks"), segment.DEFAULT_PROMPT)
+        self.assertEqual(self.count("SELECT value FROM meta WHERE key='prompt_version'"), segment.DEFAULT_PROMPT)
 
 
 class Labels(Base):
