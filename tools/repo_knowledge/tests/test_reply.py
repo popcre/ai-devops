@@ -16,6 +16,8 @@ You — Q9: [Approve the finished clean-up file](https://example.com/page)
 The corrected workbook is ready for your decision. Please don't send it until you approve it.
 The clean-up file is unchanged and ready for your answer.
 I reviewed ColdLion-import.xlsx.
+Old.xlsx and New.xlsx both need your approval.
+Old.xlsx and New.xlsx are ready for your approval.
 The workbook is not ready yet.
 I will tell you when the file is ready to send.
 After your yes, you send it.
@@ -43,6 +45,9 @@ It is at /tmp/outbox.
 Open C:\Users\me\Temp now.
 Open [the rows](outbox).
 I saved the **workbook**.
+[Download](https://example.com/out.csv)
+Old.xlsx needs your approval. New.xlsx is ready.
+archive/out.xlsx needs your approval. current/out.xlsx is ready.
 If you sent them nothing yet, the sheet is ready.
 """.strip().splitlines()
 READY = """
@@ -57,6 +62,7 @@ Please don't send the old one. The new file is ready to send.
 SENT = """
 Sent to the buyer.
 I sent out.csv to the buyer.
+I forwarded out.csv to Sam.
 I already sent them that sheet.
 I've uploaded it to the portal.
 Before lunch I emailed the buyer.

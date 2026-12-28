@@ -771,8 +771,8 @@ elif [[ "${AI_KB_ACTIONABLE:-}" == 1 || -f "$delivery_marker" || "$file_required
      [[ ! -s "$delivery_marker.seen" ]]; then agent_existing=1; fi
   # Command substitution strips trailing newlines. Supply the JSON string
   # directly to verification, including an empty attachment-only message.
-  # Only talking about a file is no reason to withhold a reply, unless the prompt asked for the
-  # output itself or the answer goes to an agent, which cannot see what this turn made.
+  # Only talking about a file is no reason to withhold a reply. When the prompt asked for output and
+  # no file was made, the reply may be that output. An agent cannot see what the turn it asked for made.
   status_passes=0
   if [[ "${AI_KB_ACTIONABLE:-}" != 1 ]] && ! marked action && ! marked held && ! answers_agent; then status_passes=1; fi
   why='the check could not run on this computer'

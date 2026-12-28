@@ -26,11 +26,12 @@ IT = r"\b(?:it|this|these|those|they|them)\b"
 WORD = r"(?:[^\s.,:;!?]+\s+)"
 BE = r"(?:is|are|was|were|be|been|got|has\s+been|have\s+been)"
 ADVERB = r"(?:(?:now|all|both|also|already|just|finally)\s+)*"
-MADE = (r"(?:ready|available|attached|here|saved|created|written|made|built|generated|exported|copied|moved|placed"
+FOR_YES = r"\s+for\s+(?:your|albert's)\s+(?:answer|decision|review|approval|yes)\b"
+MADE = (rf"(?:ready(?!{FOR_YES})|available|attached|here|saved|created|written|made|built|generated|exported|copied|moved|placed"
         r"|done|finished|completed?)")
 MAKE = r"(?:saved|created|wrote|written|made|built|generated|exported|copied|moved|placed|put|attached|prepared)"
 SEND = r"(?:send|forward|submit|upload|import|deliver|e-?mail|share)"
-SENT = r"(?:sent|e-?mailed|uploaded|delivered|submitted|shared|imported|published)"
+SENT = r"(?:sent|forwarded|e-?mailed|uploaded|delivered|submitted|shared|imported|published)"
 ROWS = r"\b(?:rows?|records?|entries|codes?|assignments?)\b"
 OUTSIDE = r"\b(?:buyers?|vendors?|factor(?:y|ies)|customers?|retailers?|coldlion|portals?)\b"
 SUBJECT = "".join(f"(?<!{word} )" for word in ("for", "of", "in", "on", "with", "to", "from", "about")) + IT
@@ -59,6 +60,7 @@ SHOWN = tuple(re.compile(pattern, re.I) for pattern in (
     rf"(?:{FILE}|{IT}|{ROWS}|\blists?\b)\s+(?:is|are)\s+{ADVERB}(?:at|in|under|on)\s+[^.!?]{{0,40}}?(?:{PLACE}|\S*\w{EXTENSION})",
 ))
 LOCAL_LINK = re.compile(r"\]\(\s*(?!https?:|#|mailto:)[^)\s]")
+WEB_FILE = re.compile(r"(?i)https?://[^\s)>\]]+\.(?:xls[xmb]?|csv|tsv)\b")
 BARE = re.compile(r"(?i)^\W*(?:(?:all|it\s+is|it's|that\s+is|that's)\s+)?(?:done|set|good|ready|finished|completed?)\W*$")
 # These words before a claim, in its own clause, say that it has not happened.
 NEVER = r"\b(?:no|none|nothing|never|not|cannot|without)\b|n't\b"
@@ -68,7 +70,7 @@ AFTER_YES = re.compile(r"(?i)^\W*(?:after|once)\s+(?:you|your|albert)\b")
 CLAUSE = re.compile(r"(?i)[,;:—–]\s+|\b(?:and|but|so)\s+")
 WAITS = re.compile(rf"(?im)\b(?:do\s+not|don't|not\s+to|shouldn't|should\s+not)\s+{SEND}\b"
                    r"|\b(?:not|isn't|aren't)\s+(?:yet\s+)?(?:ready|approved|final|cleared)\b"
-                   r"|\bready\s+for\s+(?:your|albert's)\s+(?:answer|decision|review|approval|yes)\b"
+                   rf"|\bready{FOR_YES}"
                    r"|\b(?:needs?|waits?\s+(?:for|on)|waiting\s+(?:for|on)|until|once|after)\s+(?:\w+\s+){0,2}?"
                    r"(?:approval|approve|yes|ok|okay)\b"
                    r"|(?:^\W*|[:—–-]\s+|\bplease\s+|\[)approve\b")
@@ -98,9 +100,15 @@ def says(patterns, sentence: str, denial: re.Pattern) -> bool:
     return False
 
 
+def named(message: str) -> set[str]:
+    return {next(filter(None, found.groups())).strip() for found in NAME.finditer(message)}
+
+
 def claim(message: str) -> str:
     """What the reply does with a file: "delivered", "ready", "shown" or nothing."""
-    waits, found = bool(WAITS.search(message.replace("\u2019", "'"))), ""
+    # With two files in the reply, the approval one waits for says nothing about the other.
+    waits = bool(WAITS.search(message.replace("\u2019", "'"))) and len(named(message)) < 2
+    found = "shown" if WEB_FILE.search(message) else ""
     for sentence in sentences(message):
         if says(DELIVERED, sentence, NOT_SENT):
             return "delivered"
@@ -129,7 +137,7 @@ def unapproved(message: str, cwd: str, guard) -> str:
     """Why a file this reply names is not approved as it is now, or nothing when every one is."""
     if guard is None:
         return "the delivery authority is not available on this computer"
-    names = {next(filter(None, found.groups())).strip() for found in NAME.finditer(message)}
+    names = named(message)
     if not names:
         return "it does not name the file. Name the approved file exactly"
     for name in names:
