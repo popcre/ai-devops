@@ -79,6 +79,7 @@ usage: ai-task-gates <command> [options]
         [--target-head SHA] [--installed-checkout PATH] [--installed-launcher PATH]
         [--first-install] [--application-release-target MANIFEST]
         [--action-manifest-stdin --action-stage initial-forward|original-restoration]
+        [--df39-execute]
         [--application-workflow-target .ai-devops/application-workflow-target.json]
         [--published-sandbox-refresh] [--model-only-develop] [--item-master-hts-sandbox]
         Recompute the change set and decide whether ACTION may start.
@@ -1571,6 +1572,7 @@ cmd_check(){
   local action="" acknowledge="" reviewer_approval="" approval_summary="" base="" start_head="" source_changed_count=0
   local target_head="" installed_checkout="" installed_launcher="" first_install=0
   local small_entry="" small_rows="" small_quote="" action_manifest_stdin=0 action_manifest_file="" action_stage=initial-forward
+  local df39_execute=0
   local application_release_target="" application_workflow_target="" base_explicit=0 application_release_ready=0
   local pgss_restart_authorized=0 pgss_restart_summary=""
   local published_refresh=0 refresh_head=""
@@ -1581,6 +1583,7 @@ cmd_check(){
       --scoped-skills-plan) need_value "$@"; scoped_skills_plan="$2"; shift 2 ;;
       --action-stage) need_value "$@"; action_stage="$2"; shift 2 ;;
       --action-manifest-stdin) action_manifest_stdin=1; shift ;;
+      --df39-execute) df39_execute=1; shift ;;
       --before) need_value "$@"; action="$2"; shift 2 ;;
       --acknowledge) need_value "$@"; acknowledge="$2"; shift 2 ;;
       --reviewer-approval) need_value "$@"; reviewer_approval="$2"; shift 2 ;;
@@ -1620,6 +1623,10 @@ cmd_check(){
     [ -z "$small_rows$small_quote" ] || die '--row-count and --owner-quote need --small-owner-entry.'
   else
     [ -z "$reviewer_approval" ] || die '--small-owner-entry and --reviewer-approval are mutually exclusive.'
+  fi
+  if [ "$df39_execute" -eq 1 ]; then
+    [ "$action" = production ] && [ "$action_manifest_stdin" -eq 1 ] \
+      || die '--df39-execute requires bounded production action stdin.'
   fi
   case "$action_stage" in initial-forward) ;; original-restoration) [ "$action_manifest_stdin" -eq 1 ] || die 'restoration stage requires bounded action stdin.' ;; *) die 'unknown bounded action stage.' ;; esac
   if [ "$action_manifest_stdin" -eq 1 ]; then
@@ -1944,6 +1951,28 @@ sys.stdout.buffer.write(("\n".join(names) + "\n").encode("utf-8", "surrogateesca
   decide_local_tests_required "$action" "$required_full"
   business_preflight "$action" "$business_evidence" "$technical_only"
   case "$action" in ship|deploy|production|database) knowledge_context "${AI_KB_QUERY:-}" ;; esac
+  if [ "$action" = production ] && [ "$IDENTITY" = popcre/infrastructure ] \
+    && [ "$action_manifest_stdin" -eq 1 ]; then
+    [ "$declared" = infrastructure ] && [ "$effective" = infrastructure ] \
+      && [ "$protected" = true ] && grep -Fxq production <<<"$forbidden" \
+      && [ "$action_stage" = initial-forward ] && [ "${#acknowledge}" -ge 20 ] \
+      && [ -z "$reviewer_approval$small_entry$target_head$installed_checkout$installed_launcher$application_release_target$application_workflow_target" ] \
+      && [ "$first_install" -eq 0 ] && [ -z "${AI_TASK_GATES_FILE+x}${BASH_ENV+x}${ENV+x}" ] \
+      || blocked 'ai-task-gates: STOP. #39 requires the protected infrastructure class and its closed owner-authorized release.'
+    local df39_python
+    local -a df39_args
+    df39_python="$(command -v python3 || command -v python)" || blocked 'ai-task-gates: STOP. Python unavailable.'
+    df39_args=(--repo "$TOPLEVEL" --class "$effective" --base "$(state_field base)")
+    if [ "$df39_execute" -eq 1 ]; then
+      state_record_override owner-authorization "$action" "$acknowledge" "$effective" \
+        || blocked 'ai-task-gates: STOP. The current owner authorization could not be recorded.'
+      df39_args+=(--execute)
+    fi
+    "$df39_python" -I -B "$ROOT/tools/designflow_runtime_identity_release.py" "${df39_args[@]}" < "$action_manifest_file" \
+      || blocked 'ai-task-gates: STOP. The bounded #39 owner release did not complete.'
+    return 0
+  fi
+  [ "$df39_execute" -eq 0 ] || blocked 'ai-task-gates: STOP. #39 execution requires exact bounded stdin and the canonical infrastructure repository.'
   if [ "$action" = offline-private-capture-transform ]; then
     # Descriptor-only admission (#2041; owner rulings 2026-10-29 "reviews
     # advisory" and "reviewers preferred, never required"). The profile tool
