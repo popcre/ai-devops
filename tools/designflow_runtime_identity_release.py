@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +20,9 @@ REPOSITORY_ID = 1184423011
 ISSUE = 39
 REF = "refs/heads/main"
 RESERVATION = "refs/tags/df39-runtime-identity-used"
+RECOVERY_RESERVATION = "refs/tags/df39-runtime-identity-recovery-used"
+MODES = frozenset({"verify", "execute", "cleanup", "recovery-verify", "recovery-execute", "recovery-cleanup"})
+STATE_OVERRIDES = frozenset({"AI_TASK_GATES_DIR", "AI_TASK_GATES_FILE", "AI_REPO_POLICY_BIN", "BASH_ENV", "ENV"})
 SHA = re.compile("[0-9a-f]{40}")
 FILES = frozenset({
     ".ai-devops/task-gates.json",
@@ -68,12 +71,12 @@ def canonical_id(record):
 
 def validate_profile(profile):
     require(isinstance(profile, dict) and set(profile) == {
-        "schema_version", "enabled", "repository", "repository_id", "issue", "ref", "blobs",
+        "schema_version", "enabled", "repository", "repository_id", "issue", "ref", "blobs", "recovery_from",
     }, "unexpected installed release profile fields")
     require(
         canonical_id(profile)
         and type(profile["schema_version"]) is int and profile["schema_version"] == 1
-        and profile["enabled"] is True,
+        and profile["enabled"] is True and SHA.fullmatch(profile["recovery_from"]),
         "the installed profile has not enabled the exact #39 release",
     )
     pins = profile["blobs"]
@@ -83,7 +86,7 @@ def validate_profile(profile):
 
 
 def verify_candidate(manifest, profile, *, verified_repo, verified_repo_id, main, head,
-                     dirty, effective_class, blobs, mark=None, run_allowed=False):
+                     dirty, effective_class, blobs, mark=None, original_mark=None, run_allowed=False):
     validate_profile(profile)
     require(verified_repo == REPOSITORY and verified_repo_id == REPOSITORY_ID,
             "repository identity could not be proved")
@@ -97,42 +100,99 @@ def verify_candidate(manifest, profile, *, verified_repo, verified_repo_id, main
         canonical_id(manifest) and manifest["operation"] == "df39-runtime-identity/v1"
         and type(manifest["schema_version"]) is int and manifest["schema_version"] == 1
         and isinstance(head, str) and SHA.fullmatch(head) and manifest["head"] == head
-        and mode in ("verify", "execute", "cleanup"),
+        and mode in MODES,
         "manifest does not name the closed #39 release",
     )
-    require(run_allowed == (mode != "verify"), "mode does not match the explicit launch option")
-    if mode == "cleanup":
-        check_marker(mark, head)
+    recovery = mode.startswith("recovery-")
+    operation = mode.removeprefix("recovery-")
+    require(run_allowed == (operation != "verify"), "mode does not match the explicit launch option")
+    if recovery:
+        check_marker(original_mark, profile["recovery_from"], RESERVATION)
+    if operation == "cleanup":
+        check_marker(mark, head, RECOVERY_RESERVATION if recovery else RESERVATION)
     else:
         require(main == head, "release HEAD differs from freshly verified canonical main")
         require(mark is None, "one-use production release has already been reserved")
     require(blobs == profile["blobs"], "release sources differ from the installed pins")
     identity = {field: value for field, value in manifest.items() if field != "mode"}
+    if recovery:
+        identity["recovery_from"] = profile["recovery_from"]
     return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def check_marker(mark, head):
-    require(isinstance(mark, dict) and mark.get("ref") == RESERVATION
+def check_marker(mark, head, reference=RESERVATION):
+    require(isinstance(mark, dict) and mark.get("ref") == reference
             and mark.get("object", {}).get("type") == "commit"
             and mark["object"].get("sha") == head,
             "one-use reservation does not match this exact source")
-
-
-def command(name):
-    location = shutil.which(name) or shutil.which(name + ".cmd")
-    require(location is not None, f"required executable unavailable: {name}")
-    return location
 
 
 def git(repo, *args):
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                GIT_NO_REPLACE_OBJECTS="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+    git_binary = "C:/Program Files/Git/cmd/git.exe" if os.name == "nt" else "/usr/bin/git"
     return subprocess.run(
-        [command("git"), "-c", "core.fsmonitor=false", "-C", str(repo), *args],
+        [git_binary, "-c", "core.fsmonitor=false", "-C", str(repo), *args],
         timeout=20, capture_output=True, check=True, env=env,
     ).stdout
 
+
+def verify_task_authorization(repo, head, digest, *, now=None):
+    require(not STATE_OVERRIDES.intersection(os.environ), "task state or shell overrides are forbidden")
+    worktree = git(repo, "rev-parse", "--show-toplevel").decode().strip()
+    home = Path.home()
+    key = hashlib.sha256((REPOSITORY + "\0" + worktree).encode()).hexdigest()
+    state = home / ".local/state/ai-devops/task-gates" / (key + ".json")
+    require(state.is_file() and not state.is_symlink() and state.stat().st_size <= 65536,
+            "managed workspace task authorization is missing")
+    if os.name != "nt":
+        require(state.stat().st_uid == os.getuid() and not state.stat().st_mode & 0o077,
+                "managed workspace task authorization is not private")
+    auth = json.loads(state.read_text(encoding="utf-8"), object_pairs_hook=strict_object)
+    require(auth["identity"] == REPOSITORY and auth["worktree"] == worktree
+            and auth["base"] == head and auth["start_head"] == head
+            and auth["declared_class"] == "infrastructure",
+            "managed task authorization does not match the protected workspace and exact source")
+    current = now or datetime.now(timezone.utc)
+    require(isinstance(auth["overrides"], list), "managed task authorization records are invalid")
+    for row in reversed(auth["overrides"]):
+        if isinstance(row, dict) and row.get("kind") == "df39-owner-authorization" and row.get("action") == "production":
+            require(isinstance(row.get("at"), str), "managed task authorization time is invalid")
+            elapsed = (current - datetime.fromisoformat(row["at"].replace("Z", "+00:00"))).total_seconds()
+            require(row.get("observed_class") == "infrastructure" and row.get("reason") == digest
+                    and 0 <= elapsed <= 600, "exact gate authorization is stale or names a different action")
+            return
+    raise Refused("explicit managed gate authorization was not independently recorded")
+
+
+def verify_installed_toolkit():
+    require(git(ROOT, "symbolic-ref", "HEAD").decode().strip() == REF
+            and git(ROOT, "rev-parse", "--path-format=absolute", "--git-dir")
+            == git(ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+            "production launch requires the canonical installed toolkit checkout")
+    head = git(ROOT, "rev-parse", "HEAD").decode().strip()
+    gate = git(ROOT, "cat-file", "blob", f"{head}:bin/ai-task-gates")
+    digest = hashlib.sha256(gate).hexdigest()
+    if os.name == "nt":
+        launcher = Path.home() / ".local/bin/ai-task-gates"
+        require(launcher.is_file(), "managed toolkit launcher unavailable")
+        receipt = launcher.read_text(encoding="utf-8").splitlines()
+        command_receipt = launcher.with_suffix(".cmd").read_text(encoding="utf-8").splitlines()
+        require(f"# source-sha={head}" in receipt and f"# source-hash={digest}" in receipt
+                and f"rem source-sha={head}" in command_receipt and f"rem source-hash={digest}" in command_receipt,
+                "managed Windows launch receipts do not attest this source")
+    else:
+        launcher = Path("/usr/local/bin/ai-task-gates")
+        manifest = Path("/etc/ai-devops/install-manifest.tsv").read_text(encoding="utf-8").splitlines()
+        require(launcher.is_symlink() and launcher.resolve() == (ROOT / "bin/ai-task-gates").resolve()
+                and f"meta\tsource_sha\t{head}" in manifest
+                and f"symlink\t{launcher}\t{ROOT / 'bin/ai-task-gates'}\t{digest}" in manifest,
+                "managed Linux launch receipt does not attest this source")
+    for path in ("bin/ai-task-gates", "tools/designflow_runtime_identity_release.py",
+                 "config/designflow-runtime-identity-release.json"):
+        committed = git(ROOT, "cat-file", "blob", f"{head}:{path}")
+        require((ROOT / path).read_bytes() == committed, "managed toolkit release source changed on disk")
 
 def gh_api(suffix, *, missing=False, data=None):
     require("AI_GH_REAL_GH" not in os.environ, "GitHub client overrides are forbidden")
@@ -199,7 +259,9 @@ def launch(sources, receipt, *, mode):
             destination.write_bytes(contents)
         loader = (
             "import sys; sys.path.insert(0, sys.argv[1]); "
-            "from df39_runtime_rollout import run; run(sys.argv[2], cleanup=sys.argv[3] == 'cleanup', verify_only=sys.argv[3] == 'verify')"
+            "from df39_runtime_rollout import run; "
+            "run(sys.argv[2], cleanup=sys.argv[3].endswith('cleanup'), "
+            "verify_only=sys.argv[3].endswith('verify'), recovery=sys.argv[3].startswith('recovery-'))"
         )
         result = subprocess.run(
             [sys.executable, "-I", "-B", "-c", loader, str(path / "scripts"), receipt,
@@ -209,36 +271,48 @@ def launch(sources, receipt, *, mode):
         require(result.returncode == 0, "bounded executor did not complete; inspect the existing release marker")
 
 
-def run(repo, class_name, base, execute, manifest):
+def run(repo, class_name, base, execute, manifest, descriptor_digest=None):
     profile = parse(PROFILE_PATH.read_text(encoding="utf-8"))
     validate_profile(profile)
     require(git(repo, "config", "--local", "--get", "remote.origin.url").decode().strip() in ORIGINS,
             "checkout origin is not the canonical infrastructure repository")
     head = git(repo, "rev-parse", "HEAD").decode().strip()
     require(base == head, "recorded release starting commit no longer matches HEAD")
+    if execute:
+        require(isinstance(descriptor_digest, str) and re.fullmatch(r"[0-9a-f]{64}", descriptor_digest),
+                "release descriptor digest unavailable")
+        verify_installed_toolkit()
+        verify_task_authorization(repo, head, descriptor_digest)
     dirty = bool(git(repo, "status", "--porcelain", "--untracked-files=all", "--ignored"))
     metadata = gh_api("")
     main = gh_api("/git/ref/heads/main")
     require(main.get("ref") == REF and main.get("object", {}).get("type") == "commit",
             "canonical main reference unavailable")
     actual, sources = source_bytes(repo, head, profile["blobs"])
-    mark = gh_api("/git/ref/tags/df39-runtime-identity-used", missing=True)
+    mode = manifest["mode"]
+    recovery = mode.startswith("recovery-")
+    operation = mode.removeprefix("recovery-")
+    original = gh_api("/git/ref/tags/df39-runtime-identity-used", missing=True)
+    reference = RECOVERY_RESERVATION if recovery else RESERVATION
+    mark = gh_api("/git/ref/tags/df39-runtime-identity-recovery-used", missing=True) if recovery else original
+    private = parse(sources[".ai-devops/df39-runtime-identity.json"].decode("utf-8"))
+    require(private["recovery"]["original_reservation_head"] == profile["recovery_from"],
+            "installed recovery source disagrees with the private checkpoint")
     receipt = verify_candidate(
         manifest, profile, verified_repo=metadata.get("full_name"), verified_repo_id=metadata.get("id"),
         main=main["object"].get("sha"), head=head, dirty=dirty, effective_class=class_name,
-        blobs=actual, mark=mark, run_allowed=execute,
+        blobs=actual, mark=mark, original_mark=original, run_allowed=execute,
     )
-    if manifest["mode"] in ("verify", "execute"):
-        launch(sources, receipt, mode="verify")
-    if manifest["mode"] == "verify":
+    if operation in ("verify", "execute"):
+        launch(sources, receipt, mode="recovery-verify" if recovery else "verify")
+    if operation == "verify":
         print("DesignFlow #39 production gate passed for the exact reviewed executor. No reservation consumed.")
         return
-    if manifest["mode"] == "execute":
+    if operation == "execute":
         require(gh_api("/git/ref/heads/main") == main, "canonical main moved before reservation")
         require(git(repo, "rev-parse", "HEAD").decode().strip() == head, "checkout moved before reservation")
-        check_marker(gh_api("/git/refs", data={"ref": RESERVATION, "sha": head}), head)
-    launch(sources, receipt, mode=manifest["mode"])
-
+        check_marker(gh_api("/git/refs", data={"ref": reference, "sha": head}), head, reference)
+    launch(sources, receipt, mode=mode)
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
@@ -248,7 +322,9 @@ if __name__ == "__main__":
     cli.add_argument("--execute", action="store_true")
     args = cli.parse_args()
     try:
-        run(args.repo, args.class_name, args.base, args.execute, parse(sys.stdin.read(8193)))
+        descriptor = sys.stdin.buffer.read(8193)
+        run(args.repo, args.class_name, args.base, args.execute, parse(descriptor.decode("utf-8")),
+            hashlib.sha256(descriptor).hexdigest())
     except Refused as error:
         print(f"ai-task-gates: STOP. {error}", file=sys.stderr)
         sys.exit(3)

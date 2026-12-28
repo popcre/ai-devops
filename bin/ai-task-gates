@@ -1964,7 +1964,13 @@ sys.stdout.buffer.write(("\n".join(names) + "\n").encode("utf-8", "surrogateesca
     df39_python="$(command -v python3 || command -v python)" || blocked 'ai-task-gates: STOP. Python unavailable.'
     df39_args=(--repo "$TOPLEVEL" --class "$effective" --base "$(state_field base)")
     if [ "$df39_execute" -eq 1 ]; then
+      [ -z "${AI_TASK_GATES_DIR+x}${AI_REPO_POLICY_BIN+x}" ] \
+        || blocked 'ai-task-gates: STOP. #39 execution requires the managed task state.'
+      local df39_digest
+      df39_digest="$(sha256sum "$action_manifest_file" | cut -d' ' -f1)" \
+        || blocked 'ai-task-gates: STOP. Could not bind the exact #39 action descriptor.'
       state_record_override owner-authorization "$action" "$acknowledge" "$effective" \
+        && state_record_override df39-owner-authorization "$action" "$df39_digest" "$effective" \
         || blocked 'ai-task-gates: STOP. The current owner authorization could not be recorded.'
       df39_args+=(--execute)
     fi
