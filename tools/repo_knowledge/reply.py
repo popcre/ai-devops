@@ -26,7 +26,8 @@ IT = r"\b(?:it|this|these|those|they|them)\b"
 WORD = r"(?:[^\s.,:;!?]+\s+)"
 BE = r"(?:is|are|was|were|be|been|got|has\s+been|have\s+been)"
 ADVERB = r"(?:(?:now|all|both|also|already|just|finally)\s+)*"
-MADE = (r"(?:ready|available|attached|here|saved|created|written|made|built|generated|exported|copied|moved|placed"
+FOR_YES = r"\s+for\s+(?:your|albert's)\s+(?:answer|decision|review|approval|yes)\b"
+MADE = (rf"(?:ready(?!{FOR_YES})|available|attached|here|saved|created|written|made|built|generated|exported|copied|moved|placed"
         r"|done|finished|completed?)")
 MAKE = r"(?:saved|created|wrote|written|made|built|generated|exported|copied|moved|placed|put|attached|prepared)"
 SEND = r"(?:send|forward|submit|upload|import|deliver|e-?mail|share)"
@@ -69,7 +70,7 @@ AFTER_YES = re.compile(r"(?i)^\W*(?:after|once)\s+(?:you|your|albert)\b")
 CLAUSE = re.compile(r"(?i)[,;:—–]\s+|\b(?:and|but|so)\s+")
 WAITS = re.compile(rf"(?im)\b(?:do\s+not|don't|not\s+to|shouldn't|should\s+not)\s+{SEND}\b"
                    r"|\b(?:not|isn't|aren't)\s+(?:yet\s+)?(?:ready|approved|final|cleared)\b"
-                   r"|\bready\s+for\s+(?:your|albert's)\s+(?:answer|decision|review|approval|yes)\b"
+                   rf"|\bready{FOR_YES}"
                    r"|\b(?:needs?|waits?\s+(?:for|on)|waiting\s+(?:for|on)|until|once|after)\s+(?:\w+\s+){0,2}?"
                    r"(?:approval|approve|yes|ok|okay)\b"
                    r"|(?:^\W*|[:—–-]\s+|\bplease\s+|\[)approve\b")
@@ -106,7 +107,7 @@ def named(message: str) -> set[str]:
 def claim(message: str) -> str:
     """What the reply does with a file: "delivered", "ready", "shown" or nothing."""
     # With two files in the reply, the approval one waits for says nothing about the other.
-    waits = bool(WAITS.search(message.replace("\u2019", "'"))) and len({Path(name).name for name in named(message)}) < 2
+    waits = bool(WAITS.search(message.replace("\u2019", "'"))) and len(named(message)) < 2
     found = "shown" if WEB_FILE.search(message) else ""
     for sentence in sentences(message):
         if says(DELIVERED, sentence, NOT_SENT):

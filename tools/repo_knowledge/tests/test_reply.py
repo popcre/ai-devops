@@ -17,6 +17,7 @@ The corrected workbook is ready for your decision. Please don't send it until yo
 The clean-up file is unchanged and ready for your answer.
 I reviewed ColdLion-import.xlsx.
 Old.xlsx and New.xlsx both need your approval.
+Old.xlsx and New.xlsx are ready for your approval.
 The workbook is not ready yet.
 I will tell you when the file is ready to send.
 After your yes, you send it.
@@ -46,6 +47,7 @@ Open [the rows](outbox).
 I saved the **workbook**.
 [Download](https://example.com/out.csv)
 Old.xlsx needs your approval. New.xlsx is ready.
+archive/out.xlsx needs your approval. current/out.xlsx is ready.
 If you sent them nothing yet, the sheet is ready.
 """.strip().splitlines()
 READY = """
