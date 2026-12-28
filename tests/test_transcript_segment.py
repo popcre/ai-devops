@@ -82,6 +82,13 @@ class BadSections(unittest.TestCase):
         res, _ = self.label("### TOPIC: machines-setup | NAS disk replaced repo=x\nThe failed disk was replaced.")
         self.assertEqual((res.sections[0]["subject"], res.sections[0]["repo_hint"]), ("NAS disk replaced", "x"))
 
+    def test_missing_title_keeps_summary_after_repo_tag(self):
+        res, fake = self.label("### TOPIC: ci | repo=x Disk was replaced")
+        got = res.sections[0]
+        self.assertEqual((got["subject"], got["text"], got["repo_hint"], len(fake.calls)),
+                         ("Disk was replaced", "Disk was replaced", "x", 1))
+        self.assertIn("retitled", got["flags"])
+
     def test_ruling_absent_from_source_is_flagged(self):
         bad = "### TOPIC: ci | Disk swap approved today | repo=x\nAlbert ruled that disks are swapped weekly."
         res, _ = self.label(bad, self.GOOD)

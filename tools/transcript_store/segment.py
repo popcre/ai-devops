@@ -170,6 +170,8 @@ def parse_reply(content) -> list[dict]:
         body_end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
         body = text[m.end():body_end].strip()
         parts = [p.strip() for p in (m.group(1) or m.group(2)).split("|")]
+        if len(parts) > 1 and parts[1].lower().startswith("repo="):
+            parts.insert(1, "")  # Missing title. Let the repo parser keep inline text.
         raw_slugs = [s.strip() for s in parts[0].split(",") if s.strip()] if parts else []
         subject = parts[1] if len(parts) > 1 else ""
         repo_hint = None
