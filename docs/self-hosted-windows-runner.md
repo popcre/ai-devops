@@ -103,6 +103,10 @@ repository's Actions fork-PR approval policy, which is set to
 gh api repos/popcre/ai-devops/actions/permissions/fork-pr-contributor-approval
 ```
 
+The watchdog duty pool runs `bin/ai-secret-protection-watch` twice a day.
+Its settings reader, `tools/ci/check-required-lists.mjs`, raises an alarm
+when fork-PR approval is weaker or unreadable.
+
 That must report `all_external_contributors`. If it ever reports
 `first_time_contributors` or `first_time_contributors_new_to_github`, a fork's
 pull request can run on the machine without approval. Restore it with:

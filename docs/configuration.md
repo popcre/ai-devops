@@ -174,8 +174,9 @@ Two layers keep a password or key out of the public repositories (#3981):
   push protection, on for `popcre/ai-devops` and `popcre/shared-db` since
   2026-12-24). Do not trust this sentence; read the live setting:
   `bin/ai-secret-protection-watch`. The watchdog duty pool runs it twice a day
-  and opens a `ci-red: secret-protection-setting` issue when either setting is
-  off or cannot be read. To fix that alarm, switch the setting back on.
+  and opens a `ci-red: secret-protection-setting` issue if any watched setting
+  differs or cannot be read. Restore the expected setting or the duty-pool
+  login's read access.
 - **Our scan** (`bin/ai-public-boundary-check`) blocks the merge. The formats
   live in one file, `config/credential-patterns.tsv`, also read by
   `bin/ai-memory-sync` and `tools/memory/build-private-hub.ps1`. To add a
@@ -183,6 +184,37 @@ Two layers keep a password or key out of the public repositories (#3981):
   `tests/credential-samples.tsv`, and cover it in
   `tools/transcript_store/redact_patterns.tsv`; the suites fail until all three
   agree. A scan that could not run fails the check.
+
+### Fork-PR contributor approval
+
+The same watch checks for `all_external_contributors` on both public
+repositories (#3984).
+
+A weaker fork approval setting or an unreadable endpoint fails the twice-daily repository watch.
+
+Evidence: tests/test-check-required-lists.sh
+
+<!-- kb-decision {"id":"ai-devops.fork-approval-fork-approvals","kind":"rule","scope":"fork-approval","authority":"application","date":"2026-12-28","status":"settled","source":"docs/configuration.md#fork-pr-contributor-approval","terms":["fork PR approval","repository settings"],"bindings":["tools/ci/check-required-lists.mjs"],"includes":["A weaker fork approval setting or an unreadable endpoint fails the twice-daily repository watch."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+## Workflow toolkit tag
+
+The `ci-stable-tag` workflow owns the annotated `ci-stable` tag (#3984).
+It uses the same Linux and Windows proof as fleet sync and records the
+previous commit, selected commit, test proof, and workflow run on the tag.
+A consumer can resolve the tag with `tools/ci/resolve-toolkit-ref.sh` once
+at startup and use that exact commit for every checkout in its run.
+
+To roll back, dispatch `ci-stable-tag` in rollback mode with an earlier
+passing commit from `main` and a reason. The annotation records the reason
+and the commit rolled back from. Automatic advancement resumes only when a
+passing commit newer than that commit is available. An explicit advance
+dispatch can select a passing forward commit before then.
+
+The ci-stable tag requires Linux and Windows proof using the fleet sync rule. After rollback, automatic advancement waits for a passing commit newer than the commit rolled back from.
+
+Evidence: tests/test-ci-stable-tag.sh
+
+<!-- kb-decision {"id":"ai-devops.ci-stable-workflow-toolkit-tag-workflow-toolkit-tag","kind":"rule","scope":"ci-stable-workflow-toolkit-tag","authority":"application","date":"2026-12-28","status":"settled","source":"docs/configuration.md#workflow-toolkit-tag","terms":["ci-stable","fleet sync","rollback"],"bindings":["tools/lib/tested-commit.sh","tools/ci/ci-stable-tag.sh"],"includes":["The ci-stable tag requires Linux and Windows proof using the fleet sync rule. After rollback, automatic advancement waits for a passing commit newer than the commit rolled back from."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ## Changing configuration
 

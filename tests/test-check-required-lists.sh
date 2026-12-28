@@ -164,6 +164,68 @@ expect_secret 1 'secret_scanning is disabled' '{"security_and_analysis":{"secret
 expect_secret 1 'secret_scanning_push_protection is disabled' '{"security_and_analysis":{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"disabled"}}}'
 expect_secret 1 $'secret_scanning is not visible to this login\nsecret_scanning_push_protection is not visible to this login' '{"name":"test"}'
 
+echo "== fork-PR approval and secret protection share the settings reader (#3984)"
+node --input-type=module - "$TOOL" <<'NODE'
+import assert from 'node:assert/strict'
+import childProcess from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+import { pathToFileURL } from 'node:url'
+
+const repos = ['popcre/ai-devops', 'popcre/shared-db']
+const enabled = { status: 'enabled' }
+const weaker = ['first_time_contributors', 'first_time_contributors_new_to_github']
+let policy
+let requests
+childProcess.execFileSync = (command, [verb, endpoint]) => {
+  assert.equal(command, 'gh')
+  assert.equal(verb, 'api')
+  requests.push(endpoint)
+  if (repos.some(repo => endpoint === `repos/${repo}`)) {
+    return JSON.stringify({ security_and_analysis: { secret_scanning: enabled, secret_scanning_push_protection: enabled } })
+  }
+  assert.ok(repos.some(repo => endpoint === `repos/${repo}/actions/permissions/fork-pr-contributor-approval`))
+  if (policy instanceof Error) throw policy
+  return JSON.stringify(policy)
+}
+syncBuiltinESMExports()
+const { compareForkApproval, main } = await import(pathToFileURL(process.argv[2]).href)
+const repo = repos[0]
+const required = 'all_external_contributors'
+assert.deepEqual(compareForkApproval(repo, { approval_policy: required }), {
+  repo, approval_policy: required, differences: []
+})
+for (const actual of [...weaker, 'not visible to this login']) {
+  const body = weaker.includes(actual) ? { approval_policy: actual } : {}
+  assert.deepEqual(compareForkApproval(repo, body), {
+    repo, approval_policy: actual, differences: [`fork_pr_contributor_approval is ${actual}`]
+  })
+}
+
+const log = console.log
+const error = console.error
+let lines
+console.log = console.error = line => lines.push(line)
+function check(body, rc, expected, option = '--secret-protection') {
+  policy = body
+  lines = []
+  requests = []
+  assert.equal(main([option]), rc, lines.join('\n'))
+  assert.ok(lines.some(line => line.includes(expected)), lines.join('\n'))
+  const endpoints = repos.flatMap(repo => [`repos/${repo}`, `repos/${repo}/actions/permissions/fork-pr-contributor-approval`])
+  assert.deepEqual(requests, rc === 2 ? endpoints.slice(0, 2) : endpoints)
+  assert.ok(lines.includes(`${repo}: secret_scanning enabled`))
+  assert.ok(lines.includes(`${repo}: secret_scanning_push_protection enabled`))
+}
+check({ approval_policy: required }, 0, `fork_pr_contributor_approval ${required}`)
+check({ approval_policy: required }, 0, `fork_pr_contributor_approval ${required}`, '--repo-settings')
+for (const actual of weaker) check({ approval_policy: actual }, 1, `FORK-APPROVAL-WEAK ${repo}: fork_pr_contributor_approval is ${actual}`)
+check({}, 1, `FORK-APPROVAL-WEAK ${repo}: fork_pr_contributor_approval is not visible to this login`)
+check(new Error('HTTP 403'), 2, 'REFUSED: repository settings read broke: HTTP 403')
+console.log = log
+console.error = error
+console.log('PASS weaker_fork_policy_fails; hidden and unreadable policies fail closed')
+NODE
+
 echo "== the duty-pool tick reports the verdict it got"
 WATCH="$ROOT/bin/ai-secret-protection-watch"
 printf '#!/usr/bin/env bash\nexit "${CLAIM_RC:-0}"\n' > "$TMP/claim"

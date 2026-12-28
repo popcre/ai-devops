@@ -1,0 +1,64 @@
+name: ci-stable-tag
+
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: ["verify"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [advance, rollback]
+        default: advance
+        required: true
+      commit:
+        type: string
+        default: ''
+        required: false
+        description: Target commit SHA on main (optional for advance, required for rollback)
+      reason:
+        type: string
+        default: ''
+        required: false
+        description: Recorded reason (required for rollback)
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-stable-tag-${{ vars.LANE_EPOCH || '0' }}
+  cancel-in-progress: false
+
+jobs:
+  update-tag:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+      checks: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Fetch the current ci-stable tag if present
+        run: git fetch origin refs/tags/ci-stable:refs/tags/ci-stable 2>/dev/null || true
+      - name: Update ci-stable from verified main commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode || 'advance' }}
+          COMMIT: ${{ inputs.commit }}
+          REASON: ${{ inputs.reason }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          args=(--mode "$MODE" --run-url "$RUN_URL")
+          if [[ -n "$COMMIT" ]]; then args+=(--commit "$COMMIT"); fi
+          if [[ -n "$REASON" ]]; then args+=(--reason "$REASON"); fi
+          bash tools/ci/ci-stable-tag.sh "${args[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
