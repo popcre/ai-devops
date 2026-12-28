@@ -122,6 +122,14 @@ class Reply(unittest.TestCase):
             path.write_bytes(b"changed")
             self.assertIn("no current approval", why(Guard(b"good")))
 
+    def test_leading_underscore_can_be_part_of_the_filename(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(reply, "places", return_value=[Path(folder)]):
+            Path(folder, "Final Report.xlsx").write_bytes(b"good")
+            Path(folder, "_Final Report.xlsx").write_bytes(b"other")
+            text = "_Final Report.xlsx is ready to send."
+            self.assertIn("no current approval", reply.refusal(text, folder, Guard(b"good")))
+            self.assertEqual(reply.refusal(text, folder, Guard(b"good", b"other")), "")
+
     def test_an_old_copy_with_the_same_name_is_not_approved(self):
         with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:
             Path(one, "a.xlsx").write_bytes(b"good")
