@@ -77,6 +77,8 @@ tools/lib/task-gates.sh
 tools/lib/review-operation.sh
 tools/model_only_release.py
 tools/application_workflow_target.py
+tools/designflow_runtime_identity_release.py
+config/designflow-runtime-identity-release.json
 tools/reviewer_admission.py
 tools/review_door_diagnostics.py
 tools/reviewer_credit_stream.py
