@@ -138,13 +138,60 @@ def git(repo, *args):
     ).stdout
 
 
+def profile_home():
+    if os.name != "nt":
+        from pwd import getpwuid
+
+        return Path(getpwuid(os.getuid()).pw_dir).resolve(strict=True)
+
+    from ctypes import POINTER, WinDLL, byref, create_unicode_buffer
+    from ctypes.wintypes import BOOL, DWORD, HANDLE, LPWSTR
+
+    kernel = WinDLL("kernel32.dll", winmode=0x800)
+    security = WinDLL("advapi32.dll", winmode=0x800)
+    userenv = WinDLL("userenv.dll", winmode=0x800)
+    kernel.GetCurrentProcess.restype = HANDLE
+    kernel.CloseHandle.argtypes = (HANDLE,)
+    security.OpenProcessToken.argtypes = (HANDLE, DWORD, POINTER(HANDLE))
+    security.OpenProcessToken.restype = BOOL
+    userenv.GetUserProfileDirectoryW.argtypes = (HANDLE, LPWSTR, POINTER(DWORD))
+    userenv.GetUserProfileDirectoryW.restype = BOOL
+    token = HANDLE()
+    require(security.OpenProcessToken(kernel.GetCurrentProcess(), 0x0008, byref(token)),
+            "could not verify the current Windows user profile")
+    try:
+        length = DWORD()
+        userenv.GetUserProfileDirectoryW(token, None, byref(length))
+        require(1 < length.value < 32768, "invalid Windows user profile path")
+        result = create_unicode_buffer(length.value)
+        require(userenv.GetUserProfileDirectoryW(token, result, byref(length)),
+                "could not resolve the current Windows user profile")
+        return Path(result.value).resolve(strict=True)
+    finally:
+        kernel.CloseHandle(token)
+
+
+def linux_receipt_matches(rows, launcher, source, head, digest):
+    fields = [line.split("\t") for line in rows]
+    metadata = [row[2] for row in fields if len(row) >= 3 and row[:2] == ["meta", "source_sha"]]
+    links = [row[2:4] for row in fields
+             if len(row) >= 4 and row[:2] == ["symlink", str(launcher)]]
+    return metadata == [head] and links == [[str(source), digest]]
+
+def installed_source_matches(path, working, committed, *, windows):
+    if windows and path in ("tools/designflow_runtime_identity_release.py",
+                            "config/designflow-runtime-identity-release.json"):
+        working = working.replace(b"\r\n", b"\n")
+    return working == committed
+
 def verify_task_authorization(repo, head, digest, *, now=None):
     require(not STATE_OVERRIDES.intersection(os.environ), "task state or shell overrides are forbidden")
     worktree = git(repo, "rev-parse", "--show-toplevel").decode().strip()
-    home = Path.home()
+    home = profile_home()
     key = hashlib.sha256((REPOSITORY + "\0" + worktree).encode()).hexdigest()
     state = home / ".local/state/ai-devops/task-gates" / (key + ".json")
-    require(state.is_file() and not state.is_symlink() and state.stat().st_size <= 65536,
+    require(state.is_file() and not state.is_symlink() and state.stat().st_size <= 65536
+            and state.resolve().is_relative_to(home),
             "managed workspace task authorization is missing")
     if os.name != "nt":
         require(state.stat().st_uid == os.getuid() and not state.stat().st_mode & 0o077,
@@ -175,24 +222,29 @@ def verify_installed_toolkit():
     gate = git(ROOT, "cat-file", "blob", f"{head}:bin/ai-task-gates")
     digest = hashlib.sha256(gate).hexdigest()
     if os.name == "nt":
-        launcher = Path.home() / ".local/bin/ai-task-gates"
+        launcher = profile_home() / ".local/bin/ai-task-gates"
         require(launcher.is_file(), "managed toolkit launcher unavailable")
         receipt = launcher.read_text(encoding="utf-8").splitlines()
         command_receipt = launcher.with_suffix(".cmd").read_text(encoding="utf-8").splitlines()
+        gate_path = (ROOT / "bin/ai-task-gates").as_posix()
+        shell_path = f"/{gate_path[0]}{gate_path[2:]}"
         require(f"# source-sha={head}" in receipt and f"# source-hash={digest}" in receipt
-                and f"rem source-sha={head}" in command_receipt and f"rem source-hash={digest}" in command_receipt,
-                "managed Windows launch receipts do not attest this source")
+                and f"rem source-sha={head}" in command_receipt and f"rem source-hash={digest}" in command_receipt
+                and f'exec "{shell_path}" "$@"'.casefold() in [line.casefold() for line in receipt],
+                "managed Windows launch receipts do not attest this source and route")
     else:
         launcher = Path("/usr/local/bin/ai-task-gates")
         manifest = Path("/etc/ai-devops/install-manifest.tsv").read_text(encoding="utf-8").splitlines()
-        require(launcher.is_symlink() and launcher.resolve() == (ROOT / "bin/ai-task-gates").resolve()
-                and f"meta\tsource_sha\t{head}" in manifest
-                and f"symlink\t{launcher}\t{ROOT / 'bin/ai-task-gates'}\t{digest}" in manifest,
+        source = ROOT / "bin/ai-task-gates"
+        require(launcher.is_symlink() and launcher.resolve() == source.resolve()
+                and linux_receipt_matches(manifest, launcher, source, head, digest),
                 "managed Linux launch receipt does not attest this source")
     for path in ("bin/ai-task-gates", "tools/designflow_runtime_identity_release.py",
                  "config/designflow-runtime-identity-release.json"):
         committed = git(ROOT, "cat-file", "blob", f"{head}:{path}")
-        require((ROOT / path).read_bytes() == committed, "managed toolkit release source changed on disk")
+        working = (ROOT / path).read_bytes()
+        require(installed_source_matches(path, working, committed, windows=os.name == "nt"),
+                "managed toolkit release source changed on disk")
 
 def gh_api(suffix, *, missing=False, data=None):
     require("AI_GH_REAL_GH" not in os.environ, "GitHub client overrides are forbidden")

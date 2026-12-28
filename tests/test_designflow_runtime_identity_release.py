@@ -138,7 +138,7 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         worktree = "C:/test/infrastructure"
         now = datetime(2030, 1, 1, 0, 0, tzinfo=timezone.utc)
         key = hashlib.sha256(("popcre/infrastructure" + "\0" + worktree).encode()).hexdigest()
-        with TemporaryDirectory() as home, patch.object(release.Path, "home", return_value=Path(home)), \
+        with TemporaryDirectory() as home, patch.object(release, "profile_home", return_value=Path(home)), \
                 patch.object(release, "git", return_value=worktree.encode()), \
                 patch.dict(release.os.environ, {}, clear=True):
             state = Path(home) / ".local/state/ai-devops/task-gates" / (key + ".json")
@@ -160,6 +160,47 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(Refused, "stale"):
                 release.verify_task_authorization(worktree, head, digest,
                     now=datetime(2030, 1, 1, 0, 11, tzinfo=timezone.utc))
+    def test_linux_install_manifest_accepts_its_normal_metadata_placeholder(self):
+        launcher = Path("/usr/local/bin/ai-task-gates")
+        source = Path("/worksp/ai-devops/bin/ai-task-gates")
+        digest = "7" * 64
+        meta = f"meta\tsource_sha\t{self.head}\t-"
+        link = f"symlink\t{launcher}\t{source}\t{digest}"
+        self.assertTrue(release.linux_receipt_matches([meta, link], launcher, source, self.head, digest))
+        self.assertFalse(release.linux_receipt_matches([meta, meta, link], launcher, source, self.head, digest))
+        self.assertFalse(release.linux_receipt_matches([meta, link], launcher, source, self.head, "0" * 64))
+
+    def test_windows_source_accepts_only_expected_text_checkout_conversion(self):
+        original, converted = b"first\nsecond\n", b"first\r\nsecond\r\n"
+        for path in ("tools/designflow_runtime_identity_release.py", "config/designflow-runtime-identity-release.json"):
+            self.assertTrue(release.installed_source_matches(path, converted, original, windows=True))
+            self.assertFalse(release.installed_source_matches(path, converted, original, windows=False))
+            self.assertFalse(release.installed_source_matches(path, converted + b"changed", original, windows=True))
+        self.assertFalse(release.installed_source_matches("bin/ai-task-gates", converted, original, windows=True))
+
+    def test_os_profile_ignores_caller_home_and_refuses_its_matching_task_record(self):
+        real = release.profile_home()
+        with TemporaryDirectory() as untrusted, patch.dict(release.os.environ, {}, clear=True):
+            release.os.environ.update(HOME=untrusted, USERPROFILE=untrusted)
+            self.assertEqual(release.profile_home(), real)
+            worktree = "C:/synthetic/unmanaged-recovery-attestation-test"
+            key = hashlib.sha256(("popcre/infrastructure" + "\0" + worktree).encode()).hexdigest()
+            state = Path(untrusted) / ".local/state/ai-devops/task-gates" / (key + ".json")
+            state.parent.mkdir(parents=True)
+            now = datetime(2030, 1, 1, 0, 0, tzinfo=timezone.utc)
+            digest = "a" * 64
+            state.write_text(json.dumps({
+                "identity": "popcre/infrastructure", "worktree": worktree, "base": self.head,
+                "start_head": self.head, "declared_class": "infrastructure", "overrides": [{
+                    "kind": "df39-owner-authorization", "action": "production", "observed_class": "infrastructure",
+                    "reason": digest, "at": "2030-01-01T00:00:00Z",
+                }],
+            }), encoding="utf-8")
+            state.chmod(0o600)
+            with patch.object(release, "git", return_value=worktree.encode()):
+                with self.assertRaisesRegex(Refused, "missing"):
+                    release.verify_task_authorization(worktree, self.head, digest, now=now)
+
     def test_preflight_precedes_single_use_reservation_and_execute(self):
         actions = self.run_mocked_gate("execute", reservation=self.marker)
         self.assertLess(actions.index(("launch", "verify")), actions.index(("gh", "/git/refs")))
