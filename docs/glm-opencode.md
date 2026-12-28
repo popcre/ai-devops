@@ -162,6 +162,12 @@ Windows notes:
 - SSH to the Ubuntu host still works and is unchanged. Use whichever is closer to the
   repository you are actually editing.
 
+Windows GLM setup compares the generated service script with the installed copy. An unchanged wrapper needs no write. If the task is running and a wrapper change is needed, setup stops the task, verifies the launcher, replaces the wrapper and starts the task. A failed refresh retains the previous wrapper and attempts to restart its task.
+
+Evidence: tests/test-setup-opencode-glm.ps1
+
+<!-- kb-decision {"id":"ai-devops.windows-glm-wrapper-refresh-refreshing-the-windows-glm-service-wrapper","kind":"rule","scope":"windows-glm-wrapper-refresh","authority":"application","date":"2026-12-28","status":"settled","source":"docs/glm-opencode.md#2-windows","terms":["Windows GLM","AiDevOps-OpenCodeGlm"],"bindings":["bin/setup-opencode-glm.ps1"],"includes":["Keep an unchanged wrapper and replace a changed wrapper only after stopping a running task."],"excludes":["Do not overwrite a service wrapper that Git Bash still holds open."],"exception_to":[],"supersedes":[]} -->
+
 ---
 
 ## 3. Operations
