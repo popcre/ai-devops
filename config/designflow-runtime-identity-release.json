@@ -11,9 +11,9 @@
     ".ai-devops/df39-runtime-identity.json": "eb6a0d979e4fbb82e57787c4ef00ce49fccace06",
     ".ai-devops/task-gates.json": "622a42e3d9fea4fae860265155adb0e6c0b32ebe",
     "scripts/df39-runtime-denial-probe.mjs": "221f52be3936e3bd16749c3fe07f54ddb9363687",
-    "scripts/df39_replacement_runtime.py": "cc2eeba8c9aa9bcc17981d0de9b79473524e74ea",
+    "scripts/df39_replacement_runtime.py": "aa5f302a3c78d77f4cbe82894383000f155d42d8",
     "scripts/df39_runtime_identity.py": "ab4a2350a850f72086222bfd4c5ef3023e7c1977",
-    "scripts/df39_runtime_rollout.py": "9ccc33f936ea52ecaec0ad14aadd4ea65825c668"
+    "scripts/df39_runtime_rollout.py": "cf865f3218a87082da9ce915d0a18f3854cc643e"
   },
   "failed_activation_recovery_from": "8fd828b4464b3b2e46276e60b249147fb782dedf",
   "failed_item_iam_recovery_from": "31792a1f3130702fae93dd92f9b151d95d4d44c5"

@@ -181,8 +181,10 @@ The Item IAM recovery retains the spent proof reservation and fixes the exact
 pre-job audit checkpoint. It requires the private source to verify that the
 replacement job never started, that the already-created Item login is disabled
 without residual grants, and that current policies and deployments remain in
-scope. The recovery may use the same replacement job once. It cannot reopen
-an earlier proof window. Activation and continuation still require completed
+scope. The job can start only after the four logins and exact grants have been
+provisioned and independently verified. A failure before job creation restores
+every attempted login and scoped policy. The recovery can use the replacement
+job once. Activation and continuation still require completed
 proof, confirmed job deletion, and fresh health and drift checks.
 
 The central `application_source_releases` map is a separate source-only route for
