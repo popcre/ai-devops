@@ -186,5 +186,60 @@ for path in [*root.glob("*.yml"), *root.glob("*.yaml")]:
                      if not line.lstrip().startswith("#"))
     assert "ci-stable-tag.sh" not in text, path
     assert not re.search(r"(?:git\s+(?:tag|push|update-ref)|gh\s+api)[^\n]*ci-stable", text), path
+
+resolved_ref = '${{ steps.toolkit.outputs.sha }}'
+prepared_ref = '${{ needs.prepare.outputs.toolkit_sha }}'
+toolkit_input = "${{ inputs.toolkit_ref || 'ci-stable' }}"
+shared_workflows = {
+    "ai-review.yml": "review",
+    "review-fixer.yml": "prepare",
+    "docs-reachability.yml": "docs-reachability",
+    "edge-dev4-route.yml": "pick",
+}
+for filename, first_job in shared_workflows.items():
+    text = (root / filename).read_text(encoding="utf-8")
+    assert re.search(
+        r"^  workflow_call:\n    inputs:\n(?:(?:      |        ).*\n)*?"
+        r"      toolkit_ref:\n(?:        .*\n)*?        default: ['\"]?ci-stable['\"]?$",
+        text, re.M,
+    ), filename
+    assert len(re.findall(r"^        id: toolkit$", text, re.M)) == 1, filename
+    assert text.count("git ls-remote") == 1, filename
+    jobs = re.split(r"^  ([\w-]+):[ \t]*\n", text.split("\njobs:\n", 1)[1], flags=re.M)
+    jobs = dict(zip(jobs[1::2], jobs[2::2]))
+    steps = re.split(r"^      - ", jobs[first_job], flags=re.M)[1:]
+    resolver = steps[0]
+    assert "id: toolkit" in resolver and f"TOOLKIT_REF: {toolkit_input}" in resolver, filename
+    assert 'git ls-remote -- https://github.com/popcre/ai-devops.git "$tag^{}" "$tag" "$branch"' in resolver, filename
+    assert "Toolkit commit:" in resolver and '"$GITHUB_OUTPUT"' in resolver, filename
+
+    toolkit_checkouts = {}
+    for job, body in jobs.items():
+        for step in re.split(r"^      - ", body, flags=re.M)[1:]:
+            if not re.search(r"^          repository: popcre/ai-devops$", step, re.M):
+                continue
+            assert re.search(r"^(?:        uses: |uses: )actions/checkout@", step, re.M), filename
+            toolkit_checkouts.setdefault(job, []).extend(
+                re.findall(r"^          ref: (.+)$", step, re.M) or [None]
+            )
+    expected = {first_job: [resolved_ref]}
+    if filename == "review-fixer.yml":
+        expected["fix"] = [prepared_ref]
+        assert "    outputs:\n" in jobs["prepare"] and re.search(
+            r"^      toolkit_sha: " + re.escape(resolved_ref) + r"$",
+            jobs["prepare"].split("    outputs:\n", 1)[1].split("\n    env:\n", 1)[0], re.M,
+        ), filename
+        assert re.search(r"^    needs: prepare$", jobs["fix"], re.M), filename
+        assert f'echo "Toolkit commit: {prepared_ref} (from prepare)"' in jobs["fix"], filename
+    assert toolkit_checkouts == expected, (filename, toolkit_checkouts)
+
+for path, workflow_name in [
+    (root.parents[1] / "docs/doc-reachability.md", "docs-reachability.yml"),
+    (root / "edge-dev4-route.yml", "edge-dev4-route.yml"),
+]:
+    text = path.read_text(encoding="utf-8")
+    example = f"uses: popcre/ai-devops/.github/workflows/{workflow_name}@"
+    assert example + "ci-stable" in text and example + "main" not in text, path
 PY
+echo 'PASS shared_workflows_resolve_once'
 echo 'PASS test-ci-stable-tag'

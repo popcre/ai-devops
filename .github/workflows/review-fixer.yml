@@ -33,6 +33,11 @@ on:
   # (stage G of plan_skinny-review.md), passing their issue and runner labels.
   workflow_call:
     inputs:
+      toolkit_ref:
+        description: popcre/ai-devops ref that supplies the fixer
+        required: false
+        type: string
+        default: 'ci-stable'
       issue:
         description: review-finding issue number (empty = every pending one)
         required: false
@@ -63,14 +68,40 @@ jobs:
       pull-requests: read
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      toolkit_sha: ${{ steps.toolkit.outputs.sha }}
     env:
       GH_TOKEN: ${{ github.token }}
       ISSUE: ${{ github.event.issue.number || inputs.issue }}
     steps:
+      - name: Resolve toolkit commit
+        id: toolkit
+        shell: bash
+        env:
+          TOOLKIT_REF: ${{ inputs.toolkit_ref || 'ci-stable' }}
+        run: |
+          set -euo pipefail
+          if [[ "$TOOLKIT_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            sha="$TOOLKIT_REF"
+          else
+            tag="refs/tags/$TOOLKIT_REF"
+            branch="refs/heads/$TOOLKIT_REF"
+            git check-ref-format "$tag"
+            refs="$(git ls-remote -- https://github.com/popcre/ai-devops.git "$tag^{}" "$tag" "$branch")"
+            for name in "$tag^{}" "$tag" "$branch"; do
+              sha="$(awk -v name="$name" '$2 == name { print $1 }' <<< "$refs")"
+              [[ -z "$sha" ]] || break
+            done
+          fi
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            printf 'Could not resolve toolkit ref: %s\n' "$TOOLKIT_REF" >&2
+            exit 1
+          fi
+          printf 'Toolkit commit: %s (from %s)\n' "$sha" "$TOOLKIT_REF"
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: popcre/ai-devops
-          ref: main
+          ref: ${{ steps.toolkit.outputs.sha }}
           path: toolkit
           persist-credentials: false
       - id: plan
@@ -109,11 +140,11 @@ jobs:
       AI_GH_SIGNATURE: Posted by review-fixer workflow run ${{ github.run_id }}
       REVIEW_FIXER_TRUSTED_ROOT: ${{ github.workspace }}/caller-trusted
     steps:
-      - name: Check out the fixer (trusted popcre/ai-devops main, never the caller)
+      - name: Check out the fixer (trusted popcre/ai-devops commit resolved in prepare, never the caller)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: popcre/ai-devops
-          ref: main
+          ref: ${{ needs.prepare.outputs.toolkit_sha }}
           path: toolkit
           persist-credentials: false
       - name: Check out trusted caller lifecycle adapters (default branch only)
@@ -124,6 +155,7 @@ jobs:
           persist-credentials: false
       - name: Fix pending review findings
         run: |
+          echo "Toolkit commit: ${{ needs.prepare.outputs.toolkit_sha }} (from prepare)"
           set -uo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           todo="$(jq -r '.[]' <<< "$ISSUES")"

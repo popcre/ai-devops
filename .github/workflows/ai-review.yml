@@ -18,7 +18,7 @@ on:
       toolkit_ref:
         description: popcre/ai-devops ref that supplies the review script
         type: string
-        default: main
+        default: 'ci-stable'
       runner_labels:
         description: JSON list of runner labels for the review job (a self-hosted runner holding the provider keys)
         type: string
@@ -64,11 +64,36 @@ jobs:
       PYTHONDONTWRITEBYTECODE: '1'
       AI_GH_SIGNATURE: Posted by ai-review workflow run ${{ github.run_id }}
     steps:
+      - name: Resolve toolkit commit
+        id: toolkit
+        shell: bash
+        env:
+          TOOLKIT_REF: ${{ inputs.toolkit_ref || 'ci-stable' }}
+        run: |
+          set -euo pipefail
+          if [[ "$TOOLKIT_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            sha="$TOOLKIT_REF"
+          else
+            tag="refs/tags/$TOOLKIT_REF"
+            branch="refs/heads/$TOOLKIT_REF"
+            git check-ref-format "$tag"
+            refs="$(git ls-remote -- https://github.com/popcre/ai-devops.git "$tag^{}" "$tag" "$branch")"
+            for name in "$tag^{}" "$tag" "$branch"; do
+              sha="$(awk -v name="$name" '$2 == name { print $1 }' <<< "$refs")"
+              [[ -z "$sha" ]] || break
+            done
+          fi
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            printf 'Could not resolve toolkit ref: %s\n' "$TOOLKIT_REF" >&2
+            exit 1
+          fi
+          printf 'Toolkit commit: %s (from %s)\n' "$sha" "$TOOLKIT_REF"
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
       - name: Check out the review toolkit (trusted ref, never the PR head)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: popcre/ai-devops
-          ref: ${{ inputs.toolkit_ref || 'main' }}
+          ref: ${{ steps.toolkit.outputs.sha }}
           path: toolkit
           persist-credentials: false
       - name: Classify the change
