@@ -135,9 +135,22 @@ def git(repo, *args):
 
 
 def gh_api(suffix, *, missing=False, data=None):
+    require("AI_GH_REAL_GH" not in os.environ, "GitHub client overrides are forbidden")
+    # Keep ai-gh's admission controls, but resolve neither it nor its client
+    # through the caller's PATH. Pass login context without shell startup hooks.
     env = {key: value for key, value in os.environ.items()
-           if key not in {"GH_HOST", "GH_REPO", "GITHUB_API_URL", "GITHUB_SERVER_URL"}}
-    args = [command("ai-gh"), "api", "--hostname", "github.com", f"repos/{REPOSITORY}{suffix}"]
+           if key in {"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT",
+                      "GH_CONFIG_DIR", "XDG_CONFIG_HOME", "GH_TOKEN", "GITHUB_TOKEN",
+                      "SSH_CONNECTION", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"}}
+    if os.name == "nt":
+        bash = "C:/Program Files/Git/usr/bin/bash.exe"
+        env.update(PATH="C:/Program Files/Git/usr/bin;C:/Windows/System32",
+                   AI_GH_REAL_GH="C:/Program Files/GitHub CLI/gh.exe")
+    else:
+        bash = "/bin/bash"
+        env.update(PATH="/usr/bin:/bin", AI_GH_REAL_GH="/usr/bin/gh")
+    args = [bash, "-p", (ROOT / "bin/ai-gh").as_posix(),
+            "api", "--hostname", "github.com", f"repos/{REPOSITORY}{suffix}"]
     if data is not None:
         args.extend(("--method", "POST", "--input", "-"))
     result = subprocess.run(
