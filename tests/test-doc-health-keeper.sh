@@ -71,6 +71,9 @@ SH
 chmod +x "$tmp/bin/git" "$tmp/bin/gh"
 export PATH="$tmp/bin:$PATH"
 
+toolkit_ref="$(awk '$1 == "DOC_HEALTH_TOOLKIT_REF:" { print $2 }' "$ROOT/.github/workflows/doc-health.yml")"
+git -C "$ROOT" show "$toolkit_ref:bin/ai-doc-health" > "$tmp/ai-doc-health"
+
 lacks_line() {
   if grep -Eq "$1" "$2"; then
     printf 'Unexpected match for %s in %s\n' "$1" "$2" >&2
@@ -93,20 +96,41 @@ run_case() (
   git config user.name 'Fixture'
   git config user.email fixture@example.test
   mkdir -p docs HANDOFF.d .doc-health-toolkit/bin
-  cp "$ROOT/bin/ai-doc-health" .doc-health-toolkit/bin/
+  cp "$tmp/ai-doc-health" .doc-health-toolkit/bin/
   printf '{"index":"docs/INDEX.md","exclude":["HANDOFF.d/**"]}\n' > .doc-health.json
   echo stale > docs/INDEX.md
   if [ "$CASE" = mixed ]; then
     # A tracked old handoff is still a fault despite the stale index repair.
     printf 'issue: none\nstatus: OPEN\nowner: Fixture\n' > HANDOFF.d/2000-01-01-open.md
     printf '{"index":"docs/INDEX.md","header_exempt":["HANDOFF.d/**"]}\n' > .doc-health.json
-    git add -- HANDOFF.d/2000-01-01-open.md
+    cat > docs/decision.md <<'DECISION'
+---
+summary: A settled fixture decision.
+kind: decision
+status: current
+read-when: Testing weekly repair
+---
+DECISION
+    cat > docs/INDEX.md <<'INDEX'
+## decision
+
+| Document | Status | Summary | Read when |
+| --- | --- | --- | --- |
+| [docs/decision.md](decision.md) | current | A settled fixture decision. | Testing weekly repair |
+INDEX
+    git add -- HANDOFF.d/2000-01-01-open.md docs/decision.md
+  elif [ "$CASE" = empty-scan ]; then
+    printf 'raise RuntimeError("fixture scan crash")\n' > .doc-health-toolkit/bin/ai-doc-health
   fi
   git add -- .doc-health.json docs/INDEX.md
   git commit -qm fixture
 
   bash "$ROOT/tools/ci/doc-health-keeper.sh" scan
-  grep -Fxq 'index_stale=true' "$GITHUB_OUTPUT"
+  if [ "$CASE" = empty-scan ]; then
+    test ! -s "$GITHUB_OUTPUT"
+  else
+    grep -Fxq 'index_stale=true' "$GITHUB_OUTPUT"
+  fi
   DOC_HEALTH_APP_TOKEN="${2-fixture-app}" bash "$ROOT/tools/ci/doc-health-keeper.sh" report
   case "$CASE" in
     only|mixed|failed-create)
@@ -128,6 +152,10 @@ run_case() (
       if [ "$CASE" = mixed ]; then
         grep -q '^handoff-old ' "$RUNNER_TEMP/body.md"
         lacks_line '^index-stale ' "$RUNNER_TEMP/body.md"
+        lacks_line '^header-missing docs/decision\.md ' "$RUNNER_TEMP/body.md"
+        grep -Fq '[docs/decision.md](decision.md)' docs/INDEX.md
+      elif [ "$CASE" = empty-scan ]; then
+        grep -Fxq 'scan-error .doc-health.json documentation health scan exited 1 without reporting faults' "$RUNNER_TEMP/body.md"
       else
         grep -q '^index-stale ' "$RUNNER_TEMP/body.md"
       fi
@@ -147,6 +175,7 @@ run_case old-pr
 run_case recent-pr
 run_case failed-lookup
 run_case missing-app ''
+run_case empty-scan
 
 run_backlog_case() (
   export CASE="$1" GH_TOKEN=fixture-workflow GITHUB_REPOSITORY=org/repo

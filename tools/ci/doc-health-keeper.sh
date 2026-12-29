@@ -15,7 +15,12 @@ scan() {
   python3 "$tool" --repo . > "$faults" 2> "$errors" || status=$?
   cat "$faults" "$errors"
   case "$status" in
-    0|1) ;;
+    0) ;;
+    1)
+      if [ ! -s "$faults" ]; then
+        printf 'scan-error .doc-health.json documentation health scan exited 1 without reporting faults\n' > "$faults"
+      fi
+      ;;
     *) printf 'config-error .doc-health.json %s\n' "$(tr '\n' ' ' < "$errors")" > "$faults" ;;
   esac
   if grep -q '^index-stale ' "$faults"; then
