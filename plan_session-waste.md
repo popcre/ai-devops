@@ -467,8 +467,7 @@ cases go in the existing suites.
   installer, and a failure is listed as incomplete.
 - `tests/test-ai-task-gates.sh`: `unchanged start prints one line`, `changed
   class prints in full`, `start --help works`, `changed base is not a repeat`.
-- The existing `ai-second-opinion` suite (find it with
-  `git grep -l ai-second-opinion tests`): the helper rows, plus `declared caller
+- `tests/test_ai_second_opinion.py`: the helper rows, plus `declared caller
   adds inheritance` and `undeclared caller adds nothing`.
 - `tests/test-ai-install-skills.sh`: wrap-up's `references/` folder is installed.
 - `tests/test-session-cost-audit.py`: a small made-up transcript with one reply
