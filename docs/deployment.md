@@ -114,6 +114,18 @@ Evidence: tools/ci/codex-auth-keepfresh.py
 
 <!-- kb-decision {"id":"ai-devops.runner-codex-signin-runner-codex-sign-in","kind":"incident","scope":"runner-codex-signin","authority":"application","date":"2026-12-22","status":"settled","source":"docs/deployment.md#runner-sign-ins","terms":["codex sign-in","refresh token was already used","auth.json","runner"],"bindings":[],"includes":["Linux runner Codex sign-ins must be their own codex login, never a copied auth.json: refresh tokens are single-use, so a copy fails once the original refreshes."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+The edge-dev4 installer uses the invoking account by default. Choose the
+non-root account with `--user` or `EDGE_DEV4_RUNNER_USER`.
+New `ci-test` registrations use a clean, unpacked runner bundle set through
+`EDGE_DEV4_RUNNER_TEMPLATE` and accept a short-lived registration token on
+standard input. Use `--rootless-docker` for a runner that needs the account's
+Docker user service. Keep the `ci-test` runner inactive until both Linux
+permissions and isolation from Windows drives and process launch are verified.
+
+Evidence: tools/ci/install-edge-dev4-runner.sh
+
+<!-- kb-decision {"id":"ai-devops.edge-dev4-test-runner-account-edge-dev4-test-runner-account","kind":"rule","scope":"edge-dev4-test-runner-account","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#runner-sign-ins","terms":["edge-dev4","ci-test","rootless Docker","runner account","WSL isolation"],"bindings":[],"includes":["The edge-dev4 installer runs as the selected non-root account. New ci-test registrations use a clean runner bundle and accept a short-lived registration token on standard input. The explicit rootless Docker option connects the user service to its own Docker socket. Keep the ci-test runner inactive until both Linux permissions and isolation from Windows drives and process launch are verified."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Verify a runner wake-up
 
 1. Confirm the receiver, tunnel, user controller and recovery timer are
