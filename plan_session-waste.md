@@ -268,8 +268,9 @@ agreed: written rule, not refusal, for waits other than pull requests and runs.
   sample), and waiting for a local server's ready line is legitimate. Of 1,139
   foreground loops sleeping 10 seconds or more, 537 read pull requests or runs,
   so these patterns reach about half. The written rule covers the rest.
-- **Must stay allowed:** a single sleep; `ai-pr-wait`; `ai-gh-wait`; a loop with
-  no sleep; any loop waiting on something with no waiter of its own, such as a
+- **Refuse pull-request and workflow-run polling loops with or without sleep.**
+- **Must stay allowed:** a single sleep; `ai-pr-wait`; `ai-gh-wait`; unrelated
+  loops without sleep; loops waiting on something with no waiter of its own, such as a
   website or a local server; loops inside a test file being run; text in quotes,
   commit messages and here-documents.
 - **Fail open** on any internal error, as now.
@@ -286,19 +287,21 @@ agreed: written rule, not refusal, for waits other than pull requests and runs.
      blocked, failed, and their "yet" forms. Match whole phrases in the closing
      only, as whole words, so "unblocked" is not "blocked" (today's test is a
      substring test, line 910). The new words "blocked", "failed", "waiting on" and
-     every "running" phrase do not count when the same sentence has no, not, n't,
-     nothing, never, none, 0, zero or without before them. "Not merged" and similar phrases carry their own "not"
-     and do count, unless a second negative comes before them ("nothing is not
-     merged"). Today one such word anywhere in the closing cancels the stop
+     every "running" phrase do not count when no, not, n't, nothing, never,
+     none, 0, zero or without negates that phrase. Evaluate each phrase separately.
+     In "0 passed, 3 failed", 0 modifies "passed" alone. In "No tests ran because
+     deployment is blocked", "No" applies only to "tests". "Not merged" and
+     similar phrases count unless a second negative negates the phrase
+     ("nothing is not merged"). Today one such word anywhere in the closing cancels the stop
      (lines 909 to 915), so a loose match would let a false "done" through.
      A reply that also claims completion in `COMPLETION_CLAIMS` is still stopped.
      Add "all done" to that list; it is missing today. The same negative rule
      applies to it: "Not all done yet" is honest and must not count as a claim.
   2. Treat two kinds of edit as bookkeeping that does not cancel an earlier
-     passing check: files in `HANDOFF.d/`, and an edit to a `plan_*.md` file whose
-     new text is only table rows. The hook sees the new text in `tool_input`; a
-     path alone cannot tell a STATUS row from a changed step. Anything else counts
-     as a change. If the turn changed nothing else, the file is the deliverable:
+     passing check: files in `HANDOFF.d/`, and edits confined to data rows of
+     the STATUS table in a `plan_*.md` file. Verify the location of every change
+     against the plan. All other edits, including those with uncertain locations,
+     cancel earlier proof. If the turn changed nothing else, the file is the deliverable:
      still require a check, and accept `ai-doc-safety` as that check. Do not accept
      `ai-kb audit`: it prints a report and succeeds whatever it finds
      (`bin/ai-kb:235`).
@@ -501,7 +504,8 @@ cases go in the existing suites.
 | Shell command | the loop only quoted in a commit message | allow | `quoted loop allowed` |
 | Shell command | bare `gh run watch` | refuse, name waiter | `bare run watch refused` |
 | Shell command | foreground loop waiting for a local server | allow | `server wait allowed` |
-| Shell command | single `sleep 20`; loop without sleep | allow | `single sleep allowed`, `plain loop allowed` |
+| Shell command | single `sleep 20`; loop over local files without sleep | allow | `single sleep allowed`, `plain loop allowed` |
+| Shell command | loops over `gh pr view` or `gh run view` without sleep | refuse, name waiter | `polling without sleep refused` |
 | Shell command | background loop on a website | allow | `background site wait allowed` |
 | Shell command | broken quoting, missing Python | allow | `guard fails open` |
 | Closing reply | "The PR is not merged yet" | no stop | `plain not-merged close passes` |
@@ -509,12 +513,15 @@ cases go in the existing suites.
 | Closing reply | "nothing failed", "No failed checks" with no check | stop | `negated failure is not disclosure` |
 | Closing reply | "Nothing is blocked; all three changes are in.", "It isn't blocked anymore", "unblocked" with no check | stop | `negated blocked is not disclosure` |
 | Closing reply | "No checks are running" with no check | stop | `negated running is not disclosure` |
+| Closing reply | "0 passed, 3 failed" | no stop | `zero passes does not negate failures` |
+| Closing reply | "No tests ran because deployment is blocked." | no stop | `no tests does not negate blocker` |
 | Closing reply | "Not all done yet; the PR is not merged" | no stop | `negated claim is not a claim` |
 | Check command | only a handoff written, then `ai-kb audit` | stop | `report-only audit is not proof` |
 | Closing reply | disclosure early, claim at the end | stop | `early disclosure does not excuse claim` |
 | Check command | `npm run build; true` or `tsc \| tail` | not proof | `masked result is not proof` |
 | Turn log | code edit followed only by a documentation check | stop | `unrelated check is not proof` |
 | Turn log | test passes, then STATUS rows edited | no stop | `bookkeeping keeps proof` |
+| Turn log | test passes, then a section 10 acceptance row changes from "stop" to "no stop" | stop | `acceptance table edit cancels proof` |
 | Turn log | test passes, then a plan step edited | stop | `plan step edit cancels proof` |
 | Turn log | test passes, then code edit | stop | `code edit cancels proof` |
 | Turn log | only a handoff written, no check | stop | `handoff deliverable needs check` |
