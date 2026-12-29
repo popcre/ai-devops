@@ -217,7 +217,8 @@ hidden. Run `ai-devops doctor` after any Codex install or upgrade, on every mach
 
 ### 1. ai-devops repo (the intended hub)
 - **Skills** come from `skills/shared/*`. `bin/ai-install-skills` copies global
-  skills from the repo to `~/.claude/skills` and `~/.codex/skills`.
+  skills (including nested subdirectories such as `wrap-up/references/`) from
+  the repo to `~/.claude/skills` and `~/.codex/skills`.
 - **Global instructions:** `templates/system/CLAUDE-global.md` → `~/.claude/CLAUDE.md`;
   `templates/system/AGENTS-global-codex.md` → `~/.codex/AGENTS.md`;
   `templates/system/machine-atlas.md` → each machine's environment atlas section.
@@ -228,7 +229,9 @@ hidden. Run `ai-devops doctor` after any Codex install or upgrade, on every mach
   into a repo checkout that might move.
   `bin/ai-install-memory-hook` registers the `PostToolUse` memory-index hook;
   `bin/ai-install-pr-poll-guard-hook` registers the `PreToolUse` Bash hook
-  (`bin/ai-pr-poll-guard-hook`) that blocks hand-written PR polling loops;
+  (`bin/ai-pr-poll-guard-hook`) that blocks hand-written PR and workflow-run
+  polling loops plus destructive commands (installed by both `install.sh` on
+  Ubuntu and `bin/install-ai-devops-windows.ps1` on Windows);
   `bin/ai-install-knowledge-hook` registers the `UserPromptSubmit` repository
   knowledge lookup for Claude and, with `--client codex`, for Codex
   (`~/.codex/hooks.json`; its owner trusts it once in Codex), plus the
@@ -246,7 +249,10 @@ hidden. Run `ai-devops doctor` after any Codex install or upgrade, on every mach
   Claude closeout registration passes `--sensors`, adds `PostToolUseFailure`,
   and no longer swallows exit 2 (`--check` prints `DRIFT` for the old form).
   `--sensors` adds proof-of-done: a turn that changed things must show a
-  passing check after the last change before it closes as finished. The
+  passing check after the last change before it closes as finished (tuned in
+  #4192 for real disclosures, `HANDOFF.d/` bookkeeping, and doc-vs-code check
+  scoping; New York prompt timestamps use POSIX `TZ='EST5EDT,M3.2.0,M11.1.0'`
+  so Git Bash on Windows never falls back to GMT). The
   poll-guard hook also refuses destructive git and `rm -rf` commands. Off
   switches are files in `~/.config/ai-devops/`: `proof-of-done.off`,
   `promise-block.off`, `destructive-guard.off`.
