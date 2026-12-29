@@ -21,12 +21,12 @@ look at the transcripts. GLM signed the final text; Codex signed the one before 
 | 2a | Install the existing guard on Windows (change 7) | ✅ done (2026-12-29) | [PR #4219](https://github.com/popcre/ai-devops/pull/4219) (`1d1aec33`); `ai-install-pr-poll-guard-hook --check` OK on edge-dev after normal Windows installer |
 | 2b | Guard also covers workflow runs (change 7) | ✅ done (2026-12-29) | [PR #4222](https://github.com/popcre/ai-devops/pull/4222) (`546bf263`), [PR #4227](https://github.com/popcre/ai-devops/pull/4227) (`0e9ea5b1`) |
 | 3 | Proof-of-done reminder (change 5) | ⬜ open (2026-12-28) | none yet |
-| 4 | Task declarations (change 4) | ⬜ open (2026-12-28) | none yet |
+| 4 | Task declarations (change 4) | ✅ done (2026-12-29) | [PR #4229](https://github.com/popcre/ai-devops/pull/4229) (`e1e13691`) |
 | 5 | Global rules text (changes 1, 2, 8) | ✅ done (2026-12-29) | [PR #4220](https://github.com/popcre/ai-devops/pull/4220) (`72ca269f`) |
 | 6 | Coordinator and handoff skills (changes 1, 2) | ✅ done (2026-12-29) | [PR #4220](https://github.com/popcre/ai-devops/pull/4220) (`72ca269f`) |
 | 7 | Wrap-up quick check (change 3) | ⬜ open (2026-12-28) | none yet |
 | 8 | Install everywhere, live proof | ⬜ open (2026-12-28) | none yet |
-| 9 | Repeatable cost measurement | ⬜ open (2026-12-28) | none yet |
+| 9 | Repeatable cost measurement | ✅ done (2026-12-29) | [PR #4231](https://github.com/popcre/ai-devops/pull/4231) (`cf540b16`); Dec 23–29 audit reproduced 71,892 calls, 53 coordinators (42.51% spend) |
 
 **Build order: 2a, then 5 and 6 together, 2b, 1, 4, 7, 3, 8.** Step 9 stands alone
 and holds nothing up. Steps keep their numbers because #4192 lists them. Reasons:

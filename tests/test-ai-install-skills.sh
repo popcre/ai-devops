@@ -95,14 +95,16 @@ echo "Shared-only checkout installs sync and transcript skills for both clients"
 fixture="$TMP_ROOT/shared-only/repo"; claude="$TMP_ROOT/shared-only/claude"; codex="$TMP_ROOT/shared-only/codex"
 make_fixture "$fixture"
 rm -r "$fixture/skills/claude" "$fixture/skills/codex"
-for skill in sync-dotfiles claude-transcript-backup zcode-transcript-backup mimo-transcript-backup transcript-to-dropbox; do
+for skill in sync-dotfiles claude-transcript-backup zcode-transcript-backup mimo-transcript-backup transcript-to-dropbox wrap-up; do
   cp -R "$REPO_ROOT/skills/shared/$skill" "$fixture/skills/shared/"
 done
 run_installer "$fixture" "$claude" "$codex" >/dev/null
 for client_home in "$claude" "$codex"; do
-  for skill in sync-dotfiles claude-transcript-backup zcode-transcript-backup mimo-transcript-backup transcript-to-dropbox; do
+  for skill in sync-dotfiles claude-transcript-backup zcode-transcript-backup mimo-transcript-backup transcript-to-dropbox wrap-up; do
     assert_file "$client_home/skills/$skill/SKILL.md"
   done
+  assert_file "$client_home/skills/wrap-up/references/shared-db-ownership.md"
+  assert_file "$client_home/skills/wrap-up/references/workspace-and-paths.md"
   assert_absent "$client_home/skills/codex-sync-dotfiles"
 done
 
