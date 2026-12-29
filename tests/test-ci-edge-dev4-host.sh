@@ -125,10 +125,27 @@ grep -Fq 'must use its own home' "$tmp/wrong-home"
 export HOME="$TEST_RUNNER_HOME"
 if TEST_RUNNER_GROUPS='ci-test docker' bash "$installer" --user ci-test o/a custom > "$tmp/wrong-group" 2>&1; then exit 1; fi
 grep -Fq 'no privileged groups' "$tmp/wrong-group"
-mkdir "$tmp/interop-bin"
-printf '%s\n' '#!/usr/bin/env bash' '[[ "${*: -1}" == /proc/sys/fs/binfmt_misc/WSLInterop ]]' > "$tmp/interop-bin/grep"
-chmod +x "$tmp/interop-bin/grep"
-if PATH="$tmp/interop-bin:$PATH" bash "$installer" --user ci-test o/a custom > "$tmp/interop" 2>&1; then exit 1; fi
+# The fixture's identity is mocked, so its access checks must not depend on
+# the real CI user's permissions or the presence of WSL mounts on the host.
+test() {
+  case "${2:-}" in
+    /home/ai|/var/run/docker.sock|/mnt/c|/mnt/d) [[ "$2" == "${TEST_ACCESSIBLE_PATH:-}" ]] ;;
+    *) builtin test "$@" ;;
+  esac
+}
+grep() {
+  if [[ "${*: -1}" == /proc/sys/fs/binfmt_misc/WSLInterop ]]; then
+    [[ "${TEST_WINDOWS_INTEROP:-}" == enabled ]]
+  else
+    command grep "$@"
+  fi
+}
+export -f test grep
+if TEST_ACCESSIBLE_PATH=/home/ai bash "$installer" --user ci-test o/a custom > "$tmp/sign-in-home" 2>&1; then exit 1; fi
+grep -Fq 'can access the sign-in home' "$tmp/sign-in-home"
+if TEST_ACCESSIBLE_PATH=/mnt/c bash "$installer" --user ci-test o/a custom > "$tmp/windows-drive" 2>&1; then exit 1; fi
+grep -Fq 'requires isolation from Windows drives and Windows process launch' "$tmp/windows-drive"
+if TEST_WINDOWS_INTEROP=enabled bash "$installer" --user ci-test o/a custom > "$tmp/interop" 2>&1; then exit 1; fi
 grep -Fq 'requires isolation from Windows drives and Windows process launch' "$tmp/interop"
 if bash "$installer" --user ci-test o/a custom </dev/null > "$tmp/no-token" 2>&1; then exit 1; fi
 grep -Fq 'registration token to ci-test on standard input' "$tmp/no-token"

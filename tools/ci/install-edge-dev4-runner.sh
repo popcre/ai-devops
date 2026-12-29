@@ -43,11 +43,11 @@ if [[ "$runner_user" == ci-test ]]; then
     echo 'ci-test must use its own home and have no privileged groups.' >&2
     exit 1
   fi
-  if [[ -r /home/ai || -x /home/ai || -r /var/run/docker.sock || -w /var/run/docker.sock ]]; then
+  if test -r /home/ai || test -x /home/ai || test -r /var/run/docker.sock || test -w /var/run/docker.sock; then
     echo 'ci-test can access the sign-in home or the system Docker socket.' >&2
     exit 1
   fi
-  if [[ -x /mnt/c || -x /mnt/d ]] || grep -qx enabled /proc/sys/fs/binfmt_misc/WSLInterop 2>/dev/null; then
+  if test -x /mnt/c || test -x /mnt/d || grep -qx enabled /proc/sys/fs/binfmt_misc/WSLInterop 2>/dev/null; then
     echo 'ci-test requires isolation from Windows drives and Windows process launch.' >&2
     exit 1
   fi
