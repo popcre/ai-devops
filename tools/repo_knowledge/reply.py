@@ -37,6 +37,8 @@ OUTSIDE = r"\b(?:buyers?|vendors?|factor(?:y|ies)|customers?|retailers?|coldlion
 SUBJECT = "".join(f"(?<!{word} )" for word in ("for", "of", "in", "on", "with", "to", "from", "about")) + IT
 PLACE = (r"(?:`?(?:[A-Za-z]:[\\/]|~?/|\\\\|\.{1,2}[\\/])\S*|`[^`\n]+`"
          r"|\b(?:folders?|director(?:y|ies)|desktop|downloads|dropbox)\b)")
+# "It is now saved on the item in DesignFlow" speaks of a record, not of a file.
+IN_APP = r"[^.!?;]{0,40}?\b(?:in|on|to)\s+(?:the\s+)?(?:DesignFlow|PopDAM|PopCRM|Master\s+Data|GitHub)\b"
 START = r"(?:^\W*|[:,—–-]\s+|\b(?:please|then|and|now|just)\s+)"
 
 # The chat says that it delivered something. Only a receipt can support that.
@@ -53,7 +55,8 @@ GO = tuple(re.compile(pattern, re.I) for pattern in (
 ))
 # The reader is shown a file. A reply that says the file still waits for approval may do this.
 SHOWN = tuple(re.compile(pattern, re.I) for pattern in (
-    rf"(?:{FILE}|{SUBJECT})\s+{WORD}{{0,3}}?{BE}\s+{ADVERB}{WORD}{{0,2}}?{MADE}\b",
+    rf"{FILE}\s+{WORD}{{0,3}}?{BE}\s+{ADVERB}{WORD}{{0,2}}?{MADE}\b",
+    rf"{SUBJECT}\s+{WORD}{{0,3}}?{BE}\s+{ADVERB}{WORD}{{0,2}}?{MADE}\b(?!{IN_APP})",
     rf"\b(?:i|we)(?:'ve|\s+have)?\s+{ADVERB}{MAKE}\s+{WORD}{{0,3}}?(?:{FILE}|{IT})",
     rf"\b(?:attached|here)\s+(?:is|are)\b[^.!?]*{FILE}|\bhere\s+(?:it|they)\s+(?:is|are)\b",
     rf"{START}(?:see|open|look|use|find|get|take|grab|download)\b[^.!?]{{0,60}}(?:{FILE}|{PLACE})",
@@ -170,7 +173,7 @@ def refusal(message: str, cwd: str, guard) -> str:
     """Why this reply is held, or nothing when it may stand."""
     if not message.strip():
         return "it is empty, and this turn made or changed an import file"
-    if before_tool.actionable(message):
+    if before_tool.actionable(message, chat=True):
         return "it holds a merchandise request or a row that could not be checked"
     made = claim(message)
     if not made:

@@ -121,12 +121,12 @@ def acts(text: str) -> bool:
     return False
 
 
-def worded(text: str) -> bool:
-    return any(worded_request(plain(part)) for part in pieces(text))
+def worded(text: str, chat: bool = False) -> bool:
+    return any(worded_request(plain(part), chat) for part in pieces(text))
 
 
-def actionable(text: str) -> bool:
-    return acts(text) or worded(text)
+def actionable(text: str, chat: bool = False) -> bool:
+    return acts(text) or worded(text, chat)
 
 
 def tag(element) -> str:

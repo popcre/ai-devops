@@ -59,6 +59,29 @@ class TestWordedRequest(unittest.TestCase):
         for text in ORDINARY:
             self.assertFalse(worded_request(text), text)
 
+    def test_a_long_chat_reply_may_report_on_this_work(self):
+        """A report passes in chat. A request in it, or a short reply that is one, is still held."""
+        padding = "This part only says what was looked at today, and that the numbers agree with the list. " * 3
+        reports = (
+            "- **Framed canvas to Floating:** 10 of 123 were set to None instead of the finish requested: Foil.\n"
+            "- **Not in your file:** themes were changed on 26 EH001 items.",
+            "- 10 of 123 floating-frame canvases show None instead of their finish.\n"
+            "- AAA0001 in SP001 seems deleted, not switched off.",
+            "Two requests came in, both for Spruce: Metal for perpetual calendars and Fabric for deskmats.",
+            "- You — Should the 82 SP001 blocks move to CW001, or stay in Workspace?",
+            "- Waiting on — Sam: open the garden group for Spruce Generic.",
+        )
+        for text in reports:
+            self.assertFalse(before_tool.worded(f"{padding}\n\n{text}", chat=True), text)
+        self.assertTrue(before_tool.worded(f"{padding}\n\n{reports[0]}"))  # A file or a message keeps the full rule.
+        for text in ASKING:
+            self.assertTrue(before_tool.worded(text.format(d="Spruce Generic", p="garden"), chat=True), text)
+        for text in ("Please add a garden group to Spruce Generic.", "Could you open clocks under POP?",
+                     "remove storage from EH001", "Why not add clocks to POP?", "We need clocks set up in POP.",
+                     "Don't forget to add clocks to POP.", "For Spruce Licensed:\n- storage\n- please add it",
+                     "Clocks should be moved to Spruce Generic."):
+            self.assertTrue(before_tool.worded(f"{padding}\n\n{text}", chat=True), text)
+
     def test_hidden_characters_and_markup(self):
         for text in ("Please add clocks to Spr\u200buce Generic", "<p>Please add <b>clocks</b> to</p><p>Spruce Generic</p>",
                      "Please add clocks to &#83;pruce Generic"):

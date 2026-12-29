@@ -12,6 +12,11 @@ Names come from popcre/shared-db main, docs/business-rules/:
 - standard-terms.md, "Products and descriptions".
 
 A match grants and refuses nothing by itself: it says the text needs a check.
+
+A chat reply on the user's own screen mostly reports on this very work. In one of more
+than WHOLE words, only a sentence that tells the reader to act counts (`chat=True`): "set
+to None instead of the finish requested" is a report. Files, sends and the receiver
+always use the full rule.
 """
 
 from __future__ import annotations
@@ -127,6 +132,20 @@ BULLET = re.compile(r"(?i)^[\s>#|]*(?:[-*+•▪◦–—]\s+|\(?\d{1,2}[.)]\s+|
 SHORTENED = re.compile(r"(?i)\b(gen|lic|licd|stor|stg|div|grp|cat|mdse|spr|dept|acc|org|cov|flr|prod)\.(?!\w)")
 POINTS = re.compile(r"(?i)\b(?:it|them|this|that|these|those|one|ones|both|there)\b")
 ORDER_CELL = re.compile(rf"(?i)(?:please\s+)?(?:{VERB}|make|move|change|set[\s-]?up|put)(?:\s+new)?")
+# An order, a polite request or a wish that something be done. Nouns such as "request 4" and "open items" are not.
+THING = r"(?:\s+(?:up|out|off|over|in))?\s+(?:the|an?|one|our|all|this|these|those|it|them|another|any|both|new|more)\b"
+TELLS = tuple(re.compile(pattern, re.I) for pattern in (
+    rf"{CLAUSE}{SOFT}(?:let's\s+|lets\s+)?(?:{VERB}(?<!request)\s+(?!(?:is|are|was|were|has|have|of|by)\b)[\w\"'(]|{LOOSE}{THING}|{ORDER})",
+    rf"\b(?:please|pls|plz|kindly)\b(?!\s+(?:hold|wait|ignore|don't|do\s+not))",
+    rf"\b(?:can|could|would|will)\s+{WHO}\s+{SOFT}(?:{VERB}|{LOOSE})\b",
+    rf"\b(?:want|need|like|ask|tell|remember|forget)\s+(?:{WHO}\s+)?to\s+{SOFT}(?:{VERB}|{LOOSE})\b",
+    rf"\b(?:should|must|needs?\s+to|ha(?:s|ve)\s+to)\s+(?:\w+\s+)?be\s+{DONE}\b",
+    rf"\b(?:we|i|you|they)(?:'d)?\s+(?:need|want|like)\s+(?:[\w'/&-]+\s+){{1,6}}?{DONE}\b",
+    rf"\b(?:why\s+not|(?:don't|do\s+not)\s+forget\s+to|possible\s+to)\s+(?:{VERB}|{LOOSE})\b",
+))
+# In a longer reply, a decision put to the owner and an item somebody else holds are status lines.
+STATUS_LINE = re.compile(r"(?i)^[\s>*-]*(?:You\s*[—–-]\s.*\?|Waiting\s+on\s*[—–-]\s.*)[\s*]*$")
+WHOLE = 40  # A reply of up to this many words can be nothing but the request, so the full rule reads it.
 RUN, LIST = 4, 12  # lines one sentence may cover, and lines a heading speaks for
 
 
@@ -154,6 +173,12 @@ def asks(text: str) -> bool:
     # A terse request may hold no verb: "Spruce Licensed: one more storage type".
     return any(re.search(rf"(?i)\b{NEW}\b", " ".join(text[:found.start()].split()[-3:]))
                for names in (PRODUCT, PLAIN_TYPE) for found in names.finditer(text))
+
+
+@lru_cache(4096)
+def tells(text: str) -> bool:
+    """Does this sentence tell or ask the reader to do it, whatever else it reports?"""
+    return any(not NEGATED.search(text[:found.start()]) for pattern in TELLS for found in pattern.finditer(text))
 
 
 def row_asks(cells: list[str]) -> bool:
@@ -189,7 +214,11 @@ def sentences(parts: list[tuple[str, bool]]):
             head = index
 
 
-def worded_request(text: str) -> bool:
+def worded_request(text: str, chat: bool = False) -> bool:
+    chat = chat and len(text.split()) > WHOLE
+    asking = tells if chat else asks
+    if chat:
+        text = "\n".join(line for line in text.splitlines() if not STATUS_LINE.match(line))
     if not DIVISION.search(text):
         return False
     text = LINK.sub(" ", text.replace("\u2019", "'").replace("\u2018", "'"))
@@ -208,9 +237,9 @@ def worded_request(text: str) -> bool:
         return False
     keep = sorted({place for index in near for place in range(max(0, index - LIST), min(len(parts), index + LIST + 1))})
     parts = [parts[place] for place in keep]
-    if any(names_both(sentence) and asks(sentence) for sentence in sentences(parts)):
+    if any(names_both(sentence) and asking(sentence) for sentence in sentences(parts)):
         return True
     # "This is for Spruce Licensed. Please add a clock type." and "POP has no clocks group. Please add one."
     return any(names_both(f"{one} ; {two}") and any(
-                   asks(part) and any(names.search(part) for names in (POINTS, DIVISION, PRODUCT, PLAIN_TYPE))
+                   asking(part) and any(names.search(part) for names in (POINTS, DIVISION, PRODUCT, PLAIN_TYPE))
                    for part in (one, two)) for (one, _), (two, _) in zip(parts, parts[1:]))

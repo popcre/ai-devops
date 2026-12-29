@@ -288,6 +288,9 @@ A turn that made only valid files ends quietly: Item Master's checker must accep
 merchandise file that changed, and the reply may ask for nothing and claim no delivery.
 Doubt about any file keeps the hold. This is no permission to deliver.
 
+In a chat reply of more than 40 words, a sentence counts as a request only when it tells or asks
+the reader to act, so a report about finished ColdLion work passes. Lines that start `Waiting on —`,
+and `You —` lines that end in a question, are status. Files, sends and the receiver keep the full rule.
 A request in everyday words, such as "please open a garden group for Spruce Generic", is
 a merchandise request in chat, before a tool and in the receiver.
 `tools/repo_knowledge/worded_request.py` is the one rule for all three. Add a name or a
