@@ -76,7 +76,9 @@ Windows can reclaim memory from Ubuntu on a different schedule.
   /var/lib/edge-wake-recovery owned by ai with mode 0755 so both controllers
   can read missed-event timestamps and only ai can publish them. Keep
   /var/lib/edge-wake owned by the webhook receiver and readable by both accounts.
-  The archived HiClaw project cannot receive hooks. Check its archive
+  The archived HiClaw project cannot receive hooks. GitHub accepted a
+  test-runner registration while it was archived
+  ([#4070](https://github.com/popcre/ai-devops/issues/4070)). Check its archive
   flag once per rotation and restore service if reopened or proof expires.
   Every 45 seconds the timer checks one project, recovering missed events
   for sleeping groups using the last 100 runs. A rotation takes about 20 minutes.
@@ -109,6 +111,12 @@ service after changing its configuration.
 Evidence: tools/ci/edge-dev4-heartbeat.sh
 
 <!-- kb-decision {"id":"ai-devops.edge-dev4-heartbeat-roster-edge-dev4-heartbeat-roster","kind":"rule","scope":"edge-dev4-heartbeat-roster","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#install-and-recover-the-on-demand-runners","terms":["edge-dev4 heartbeat","EDGE_DEV4_RUNNERS","wake roster"],"bindings":[],"includes":["Run the Edge-dev4 heartbeat from the installed toolkit and point EDGE_DEV4_RUNNERS at the deployed roster shared with the wake controller. Reload the ai user manager and start the heartbeat service after changing its configuration."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+All routed test runner groups on edge-dev4 use ci-test. The archived HiClaw registration stays in that inventory so the test account owns the runner if the repository reopens.
+
+Evidence: config/edge-dev4-runners.tsv
+
+<!-- kb-decision {"id":"ai-devops.edge-dev4-routed-test-runner-roster-edge-dev4-routed-test-runner-roster","kind":"incident","scope":"edge-dev4-routed-test-runner-roster","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#install-and-recover-the-on-demand-runners","terms":["edge-dev4","ci-test","HiClaw","wake roster"],"bindings":[],"includes":["All routed test runner groups on edge-dev4 use ci-test. The archived HiClaw registration stays in that inventory so the test account owns the runner if the repository reopens."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ### Runner sign-ins
 
