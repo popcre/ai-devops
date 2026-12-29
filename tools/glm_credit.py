@@ -220,6 +220,8 @@ def main(args=None):
         if not pathlib.Path(configured).is_absolute() and not (os.name == 'nt' and configured.startswith('/')):
             raise ValueError('relative-config')
         config = physical(configured, conversion_timeout=2)
+        if args == ['matches']:
+            return 0 if cached_key(config) == sys.stdin.read(4097) else 1
         if args == ['publish']:
             publish(config, sys.stdin.read(4097).rstrip('\r\n'))
             return 0
@@ -228,7 +230,7 @@ def main(args=None):
         result = observation(cached_key(config))
     except (OSError, ValueError, TypeError, subprocess.SubprocessError, Blocked):
         result = {'provider': 'glm', 'state': 'unknown', 'reason': 'unbound-cache'}
-        if args == ['publish']:
+        if args in (['publish'], ['matches']):
             return 1
     # Private fingerprint is retained only within the observation pipeline.
     print(json.dumps(result, separators=(',', ':')))

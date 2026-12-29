@@ -233,6 +233,10 @@ if [ -z "`${ZAI_API_KEY:-}" ]; then
 fi
 
 _credit_python="`$(command -v python3 || command -v python || true)"
+if [ "`${1:-}" = --check-credential ]; then
+  printf '%s' "`$ZAI_API_KEY" | env -u ZAI_API_KEY "`$_credit_python" "$creditHelperBash" matches
+  exit 0
+fi
 if [ -z "`$_credit_python" ] || ! printf '%s' "`$ZAI_API_KEY" | env -u ZAI_API_KEY "`$_credit_python" "$creditHelperBash" publish; then
   echo 'WARNING: GLM credit cache unavailable; existing GLM server remains enabled.' >&2
 fi
@@ -255,9 +259,6 @@ export OPENCODE_DISABLE_CLAUDE_CODE=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1
 exec "$binaryBash" serve --hostname 127.0.0.1 --port "`${AI_GLM_PORT:-$Port}"
 "@
 $launcherChanged = -not (Test-GlmScriptContent $LaunchSh $launchContent)
-if ($launcherChanged) {
-  Set-Content -NoNewline -Encoding ASCII -LiteralPath $LaunchSh -Value $launchContent
-}
 
 # ---------------------------------------------------------------------------
 # 5. Scheduled Task (systemd's stand-in on Windows)
@@ -487,6 +488,16 @@ function Test-GlmServerHealthy {
   return [bool]$result.healthy
 }
 
+function Test-GlmCredentialCurrent {
+  # Resolve through the same launcher, without publishing over the running key.
+  $check = Start-Process -FilePath $GitBash -ArgumentList @("`"$launchBashPre`"", '--check-credential') -PassThru -WindowStyle Hidden
+  if (-not $check.WaitForExit(60000)) {
+    & taskkill.exe /PID $check.Id /T /F 2>&1 | Out-Null
+    throw 'Timed out checking the GLM credential.'
+  }
+  return $check.ExitCode -eq 0
+}
+
 function Update-GlmServiceScript($Path, $Content, $TaskName, $LauncherChanged) {
   $serviceChanged = -not (Test-GlmScriptContent $Path $Content)
   $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
@@ -494,11 +505,16 @@ function Update-GlmServiceScript($Path, $Content, $TaskName, $LauncherChanged) {
   if ($wasRunning -and -not ($serviceChanged -or $LauncherChanged)) {
     $healthy = $false
     try { $healthy = Test-GlmServerHealthy } catch { }
-    if ($healthy) { return $false }
+    if ($healthy -and (Test-GlmCredentialCurrent)) { return $false }
   }
 
   $staged = "$Path.$([guid]::NewGuid()).tmp"
+  $candidate = "$LaunchSh.$([guid]::NewGuid()).tmp"
+  $backup = "$candidate.bak"
   try {
+    if ($LauncherChanged) {
+      [IO.File]::WriteAllText($candidate, $launchContent, [Text.Encoding]::ASCII)
+    }
     if ($serviceChanged) {
       [IO.File]::WriteAllText($staged, $Content, [Text.Encoding]::ASCII)
     }
@@ -509,6 +525,13 @@ function Update-GlmServiceScript($Path, $Content, $TaskName, $LauncherChanged) {
         if (-not (Wait-PortFree $Port 15)) {
           throw "The GLM scheduled task did not release port $Port after stopping."
         }
+      }
+    }
+    if ($LauncherChanged) {
+      if (Test-Path -LiteralPath $LaunchSh) {
+        [IO.File]::Replace($candidate, $LaunchSh, $backup)
+      } else {
+        [IO.File]::Move($candidate, $LaunchSh)
       }
     }
     Invoke-GlmLauncherSmokeTest
@@ -529,11 +552,16 @@ function Update-GlmServiceScript($Path, $Content, $TaskName, $LauncherChanged) {
       }
     }
   } catch {
+    if (Test-Path -LiteralPath $backup) {
+      [IO.File]::Replace($backup, $LaunchSh, [NullString]::Value)
+    }
     if ($wasRunning) { Start-ScheduledTask -TaskName $TaskName -ErrorAction Continue }
     throw
   } finally {
+    if ($LauncherChanged) { Remove-Item -LiteralPath $candidate -ErrorAction SilentlyContinue }
     if ($serviceChanged) { Remove-Item -LiteralPath $staged -ErrorAction SilentlyContinue }
   }
+  if ($LauncherChanged) { Remove-Item -LiteralPath $backup -ErrorAction SilentlyContinue }
   return $true
 }
 

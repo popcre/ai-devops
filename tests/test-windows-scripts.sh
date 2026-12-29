@@ -161,6 +161,21 @@ if ! "$PYTHON" -c 'import sys' >/dev/null 2>&1; then PYTHON=python; fi
 if rendered="$("$PYTHON" tests/render-windows-launcher.py 2>&1)"; then
   if printf '%s' "$rendered" | bash -n 2>/dev/null; then ok "rendered launcher is valid bash"
   else bad "rendered launcher is not valid bash"; fi
+  if [ "$(uname -s)" = Linux ]; then
+    if (
+      fixture="$(mktemp -d)" || exit 1
+      trap 'rm -rf "$fixture"' EXIT
+      export AI_DEVOPS_CONFIG_DIR="$fixture"
+      printf '%s\n' 'ZAI_API_KEY=op://fixture/glm/key' >"$fixture/mcp.env"
+      printf '%s' fixture-old | "$PYTHON" tools/glm_credit.py publish || exit 1
+      launcher="${rendered//\/C\/Users\/u\/repos\/ai-devops/$REPO_ROOT}"
+      printf '%s\n' "${launcher//\/C\/Users\/u/$fixture}" >"$fixture/launch"
+      ZAI_API_KEY=fixture-old bash "$fixture/launch" --check-credential || exit 1
+      if ZAI_API_KEY=fixture-new bash "$fixture/launch" --check-credential; then exit 1; fi
+      ZAI_API_KEY=fixture-old bash "$fixture/launch" --check-credential
+    ); then ok "launcher detects a changed credential without overwriting the cached key"
+    else bad "launcher credential comparison failed"; fi
+  fi
   # op.exe is a native Windows process and cannot exec an extension-less shell script.
   if printf '%s' "$rendered" | grep -q 'exec op run .* -- "C:/Program Files/Git/bin/bash.exe" "$0"'; then
     ok "op run re-execs through bash.exe by absolute path"

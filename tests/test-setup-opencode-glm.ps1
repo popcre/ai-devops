@@ -14,11 +14,16 @@ foreach ($name in 'Test-GlmScriptContent', 'Update-GlmServiceScript') {
 function Assert($Condition, $Message) { if (-not $Condition) { throw "FAIL: $Message" } }
 function Get-ScheduledTask { [pscustomobject]@{ State = 'Running' } }
 function Stop-ScheduledTask { $script:events.Add('stop') }
-function Start-ScheduledTask { $script:events.Add('start') }
+function Start-ScheduledTask {
+  $script:events.Add('start')
+  $script:restartedLauncher = [IO.File]::ReadAllText($LaunchSh)
+}
 function Wait-PortFree { return $true }
 function Test-GlmServerHealthy { return $true }
+function Test-GlmCredentialCurrent { return $script:credentialCurrent }
 function Invoke-GlmLauncherSmokeTest {
   $script:events.Add('smoke')
+  $script:testedLauncher = [IO.File]::ReadAllText($LaunchSh)
   if ($script:failSmoke) { throw 'fixture smoke failure' }
 }
 function Start-Sleep {
@@ -30,12 +35,16 @@ function Start-Sleep {
 $temp = Join-Path ([IO.Path]::GetTempPath()) ('glm-service-test-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $temp | Out-Null
 $wrapper = Join-Path $temp 'opencode-glm-service'
+$LaunchSh = Join-Path $temp 'opencode-glm-launch'
+$launchContent = 'old launcher'
+$credentialCurrent = $true
 $events = [Collections.Generic.List[string]]::new()
 $failSmoke = $false
 $Port = 4096
 $taskName = 'AiDevOps-OpenCodeGlm'
 $lock = $null
 try {
+  [IO.File]::WriteAllText($LaunchSh, $launchContent)
   [IO.File]::WriteAllText($wrapper, 'old script')
   $lock = [IO.File]::Open($wrapper, 'Open', 'Read', 'Read')
   $needsStart = Update-GlmServiceScript $wrapper 'old script' $taskName $false
@@ -46,21 +55,40 @@ try {
 
   $needsStart = Update-GlmServiceScript $wrapper 'new script' $taskName $false
   Assert $needsStart 'a changed wrapper did not request a restart after registration'
-  Assert (($events -join ',') -eq 'stop,smoke,retry') 'refresh did not stop before checking and retry a lingering handle'
+  # Unix permits replacement of an open file. Windows requires the retry.
+  $expected = if ($env:OS -eq 'Windows_NT') { 'stop,smoke,retry' } else { 'stop,smoke' }
+  Assert (($events -join ',') -eq $expected) 'refresh did not stop before checking and retry a lingering handle'
   Assert ([IO.File]::ReadAllText($wrapper) -ceq 'new script') 'changed wrapper was not installed'
   Write-Host 'PASS: a changed wrapper is installed after the running task and its lingering handle are released'
 
   $events.Clear()
+  $credentialCurrent = $false
+  $needsStart = Update-GlmServiceScript $wrapper 'new script' $taskName $false
+  Assert ($needsStart -and ($events -join ',') -eq 'stop,smoke') 'changed credential left the healthy server running'
+  Write-Host 'PASS: a credential change alone refreshes a healthy server'
+
+  $events.Clear()
+  $credentialCurrent = $true
+  $launchContent = 'bad launcher'
   $failSmoke = $true
   $failed = $false
-  try { Update-GlmServiceScript $wrapper 'bad script' $taskName $false } catch {
+  try { Update-GlmServiceScript $wrapper 'bad script' $taskName $true } catch {
     $failed = $_.Exception.Message -eq 'fixture smoke failure'
   }
   Assert $failed 'failed smoke test was not reported'
+  Assert ($testedLauncher -ceq 'bad launcher') 'the new launcher was not tested'
+  Assert ($restartedLauncher -ceq 'old launcher') 'the old launcher was not restored before restart'
   Assert (($events -join ',') -eq 'stop,smoke,start') 'failed refresh did not restart the previous task'
   Assert ([IO.File]::ReadAllText($wrapper) -ceq 'new script') 'failed refresh replaced the previous wrapper'
   Assert (@(Get-ChildItem -LiteralPath $temp -Filter '*.tmp').Count -eq 0) 'refresh left a staged file behind'
-  Write-Host 'PASS: a failed refresh keeps the previous wrapper and restarts its task'
+  Write-Host 'PASS: a failed refresh restores the launcher and keeps the previous wrapper before restart'
+
+  $failSmoke = $false
+  $launchContent = 'new launcher'
+  $needsStart = Update-GlmServiceScript $wrapper 'new script' $taskName $true
+  Assert ($needsStart -and [IO.File]::ReadAllText($LaunchSh) -ceq 'new launcher') 'launcher update did not persist'
+  Assert (@(Get-ChildItem -LiteralPath $temp).Count -eq 2) 'refresh left a backup behind'
+  Write-Host 'PASS: a successful launcher refresh removes the backup'
 } finally {
   if ($lock) { $lock.Dispose() }
   Remove-Item -LiteralPath $temp -Recurse -Force
