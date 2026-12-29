@@ -15,6 +15,7 @@ Read [references/portal-map.md](references/portal-map.md) before portal access. 
 
 - Enter at `https://sega.dsidrm.com/signin`; DSI SSO redirects to id4 login.
 - Read credentials only from 1Password vault `vibe_coding`, item `Sega licensor style guide website for scrape`.
+- Before any `op` command, load the one-vault key as the `secrets-to-1password` skill shows; never use a personal sign-in.
 - Pass credentials through `op run`. Never print, persist, or commit them.
 - Treat the portal as read-only. Never change records, associations, rights, or settings.
 - Capture metadata only unless Albert explicitly authorizes file downloads in the current conversation.

@@ -170,6 +170,14 @@ cmd_token(){
 
 cmd_install(){
   command -v op >/dev/null || { say "1Password CLI (op) is required"; exit 1; }
+  # Only the one-vault service-account key may open 1Password; without it stop,
+  # never fall through to a personal 1Password sign-in (owner ruling 2026-12-29).
+  local token_file="${AI_DEVOPS_CONFIG_DIR:-$HOME/.config/ai-devops}/op-service-account"
+  if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
+    [ -s "$token_file" ] || { say "missing 1Password service-account key: $token_file"; exit 1; }
+    OP_SERVICE_ACCOUNT_TOKEN="$(tr -d '\r\n' < "$token_file")"
+  fi
+  export OP_SERVICE_ACCOUNT_TOKEN
   mkdir -p "$DIR"; chmod 700 "$DIR"
   # The key moves op -> protected file directly; it is never printed.
   timeout 60 op read "op://vibe_coding/$OP_ITEM/private_key" < /dev/null > "$KEY.tmp" ||

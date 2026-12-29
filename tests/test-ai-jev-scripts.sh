@@ -43,6 +43,7 @@ printf '%s\n' '{"last_assistant_message":"All done.","session_id":"t","prompt_id
 #      exit with the child's status instead of continuing unkeyed.
 mkdir -p "$T/opbin" "$T/cfgdir"
 printf 'TYPESAFE_API_KEY=op://vault/item/field\n' > "$T/cfgdir/mcp.env"
+echo fixture-key > "$T/cfgdir/op-service-account"
 cat > "$T/opbin/op" <<EOS
 #!/bin/sh
 printf '%s\n' "\$*" >> "$T/op-calls"

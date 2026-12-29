@@ -75,6 +75,24 @@ created to replace an earlier one*, and was needlessly rotated a second time.
 Both exposures had the identical cause: the value sat in a command-line argument,
 and a parse error echoed the whole command back.
 
+**Load the one-vault key first (owner ruling 2026-12-29).** AI sessions and
+helpers open 1Password only with the service-account key, which reaches only
+`vibe_coding`. Prefer the 1Password MCP; it loads the key itself. Before any
+direct `op` command, including one inside another repository's script or skill:
+
+```bash
+export OP_SERVICE_ACCOUNT_TOKEN="$(tr -d '\r\n' < ~/.config/ai-devops/op-service-account)"
+```
+
+```powershell
+$env:OP_SERVICE_ACCOUNT_TOKEN = (Get-Content -Raw "$HOME/.config/ai-devops/op-service-account").Trim()
+```
+
+Never use Albert's personal 1Password sign-in, never ask Albert to turn "Integrate
+with 1Password CLI" back on, and never run `op signin` or `op account add`. "No
+accounts configured" means the key was not loaded: load it. A script that calls
+`op` must load the key itself and stop with a clear message when it is missing.
+
 **Allowed transports**
 
 ```bash

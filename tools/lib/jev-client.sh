@@ -152,7 +152,9 @@ jev_bootstrap() {
   printf '%s\n' "$ref_line" > "$ref_file"
 
   token_file="$JEV_TOKEN_FILE"
-  if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ] && [ -s "$token_file" ]; then
+  if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
+    # Never fall through to a personal 1Password sign-in.
+    [ -s "$token_file" ] || { jev_fail_loud "missing 1Password service-account key: $token_file"; return 1; }
     OP_SERVICE_ACCOUNT_TOKEN="$(cat "$token_file")"
     export OP_SERVICE_ACCOUNT_TOKEN
   fi

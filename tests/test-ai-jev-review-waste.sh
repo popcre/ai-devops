@@ -109,6 +109,7 @@ grep -q 'TYPESAFE_API_KEY=' "$ROOT/bin/ai-jev-review-waste" && bad "thin caller 
 #    exits with the child's status instead of running the pipeline again (#1620).
 mkdir -p "$T/opbin" "$T/cfgdir"
 printf 'TYPESAFE_API_KEY=op://vault/item/field\n' > "$T/cfgdir/mcp.env"
+echo fixture-key > "$T/cfgdir/op-service-account"
 cat > "$T/opbin/op" <<'EOS'
 #!/bin/sh
 printf '%s\n' "$*" >> "$T/op-calls"
@@ -158,6 +159,13 @@ out="$(env -u TYPESAFE_API_KEY -u AI_JEV_REEXEC PATH="$T/opfail:$PATH" AI_DEVOPS
 out="$(env -u TYPESAFE_API_KEY -u AI_JEV_REEXEC PATH="$T/opfail:$PATH" AI_DEVOPS_CONFIG_DIR="$T/cfgdir" \
   "$ROOT/bin/ai-jev-probe" </dev/null 2>&1)"; rc=$?
 [ $rc -eq 1 ] && [[ "$out" == *'FAIL: bootstrap failed'* ]] && ok || bad "op launch failure lost probe FAIL: rc=$rc $out"
+# No service-account key: stop and never call op (a personal 1Password sign-in).
+mkdir -p "$T/nokey"; cp "$T/cfgdir/mcp.env" "$T/nokey/"; rm -f "$T/op-calls"
+out="$(env -u OP_SERVICE_ACCOUNT_TOKEN -u TYPESAFE_API_KEY -u AI_JEV_REEXEC PATH="$T/opbin:$PATH" AI_DEVOPS_CONFIG_DIR="$T/nokey" \
+  "$ROOT/bin/ai-jev-review-waste" chunk-filter --items "$items" 2>&1)"; rc=$?
+[ $rc -ne 0 ] && [[ "$out" == *'missing 1Password service-account key'* ]] && [ ! -e "$T/op-calls" ] && ok || bad "missing key not refused: rc=$rc $out"
+pyout="$(cd "$T" && env -u OP_SERVICE_ACCOUNT_TOKEN -u TYPESAFE_API_KEY -u AI_JEV_REEXEC AI_DEVOPS_CONFIG_DIR="$(npath "$T/nokey")" python3 -I -c "import sys; sys.path.insert(0, '$PYROOT/tools'); import jev_review_waste_http as h; h.shutil.which = lambda _: 'op'; h.resolve_key()" 2>&1)"; rc=$?
+[ $rc -ne 0 ] && [[ "$pyout" == *'missing 1Password service-account key'* ]] && ok || bad "python missing key not refused: rc=$rc $pyout"
 # A started child that fails (empty key) prints its own record once; parent adds nothing.
 printf '#!/bin/sh\nwhile [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done; shift\nTYPESAFE_API_KEY= exec "$@"\n' > "$T/opfail/op"
 out="$(env -u TYPESAFE_API_KEY -u AI_JEV_REEXEC PATH="$T/opfail:$PATH" AI_DEVOPS_CONFIG_DIR="$T/cfgdir" \

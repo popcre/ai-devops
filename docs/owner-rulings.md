@@ -1001,6 +1001,16 @@ Evidence: docs/owner-rulings.md
 
 <!-- kb-decision {"id":"ai-devops.verify-immediately-verify-immediately-no-unnecessary-multi-day-waits-or-scheduled-checks","kind":"rule","scope":"verify-immediately","authority":"owner","date":"2026-12-28","status":"settled","source":"docs/owner-rulings.md#2026-12-28--verify-immediately-no-unnecessary-multi-day-waits-or-scheduled-checks","terms":["verify immediately","multi-day soak","scheduled checks","manual run"],"bindings":["templates/system/CLAUDE-global.md","templates/system/AGENTS-global-codex.md","templates/system/implementation-plan-standard.md","skills/shared/implementation-plan-writer/SKILL.md"],"includes":["Verify changes immediately with automated tests, sandbox proof, and a direct or manual live run/check, then close the issue the same day. Only exception: watch live traffic for 1-2 working days max when enforcing a new restriction or access-refusal list could lock live users out on unmapped paths, unless Albert explicitly asks for longer."],"excludes":["Multi-day soak windows, multi-night rehearsals, and future-dated scheduled follow-up checks when a direct check can prove the fix."],"exception_to":[],"supersedes":[]} -->
 
+## 2026-12-29 — 1Password: AI access is the vibe_coding vault only
+
+Verbatim (Albert Hazan, 2026-12-07): "i want everything using 1password MCP, not 1password CLI. so that i can scope your access to just 1 vault"
+
+Verbatim (Albert Hazan, 2026-12-29, answering Q189, switching off the 1Password app setting that lets the command-line tool use his personal sign-in): "A. are you able to restrict access to my personal login? if no, spin up a nested opus 5.6 low subsession to walk me though fixing the 1password app setting that also allows my personal sign-in. are you sure this will not stop anything from working? if what you're proposing scopes everything's access to just vibe-coding vault, then ok to proceed."
+
+Current rule: AI sessions and helper programs open 1Password only with the service-account key, which reaches only `vibe_coding`. Prefer the 1Password MCP. The 1Password app setting "Integrate with 1Password CLI" is to be off on every computer; never ask for it back on, and never use the personal sign-in. A helper that calls `op` loads the key itself and stops with a clear message when it is missing. An item needed from another vault is a question for Albert, never a copy. The 1Password SSH agent, browser extension and Git signing are separate settings and stay as they are.
+
+How to load the key: `skills/shared/secrets-to-1password/SKILL.md`.
+
 ## 2026-12-29 — D: drive is for storage, never for speed
 
 Verbatim (Albert Hazan, 2026-12-29): "i think we should use the D drive only on computers with a space-constrained C:\ drive for things that will affect us the least with regards to drive speed."
