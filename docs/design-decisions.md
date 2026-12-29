@@ -16,7 +16,7 @@ the behaviors listed in the `AGENTS.md` "Intentional quirks" table, or when a
 behavior looks like a bug and you want to know whether it is deliberate.
 
 Moved out of `AGENTS.md` on 2026-08-12 by step 5 of
-[`plan_context-engineering-consolidation.md`](../plan_context-engineering-consolidation.md).
+[`plan_context-engineering-consolidation.md`](archive/plan_context-engineering-consolidation.md).
 Nothing was reworded in the move.
 
 

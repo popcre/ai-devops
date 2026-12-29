@@ -88,7 +88,7 @@ templates, skills, machine setup scripts, and cross-machine memory.
   suites named in `docs/development.md`.
 - **Branch policy: `main` only.** Short-lived worktrees are acceptable for a
   piece of work and must be merged back and removed.
-- The canonical router is [`AGENTS.md`](AGENTS.md). Read it before anything else.
+- The canonical router is [`AGENTS.md`](../../AGENTS.md). Read it before anything else.
 - Installed commands are symlinked from `bin/` to `/usr/local/bin/ai-*` by
   `install.sh` (see its pruning/symlink loop around `install.sh:91-114`), and
   reconciled across machines through the catalog `config/machine-tools.tsv`.

@@ -9,7 +9,7 @@ read-when: checking why only four reviewers and shared-db review remained
 
 Owner issue: [popcre/ai-devops#1714](https://github.com/popcre/ai-devops/issues/1714)
 Handoff: retired 2026-10-15 (work complete; live proof recorded on issue #1714)
-Evidence: [`docs/review-waste-recommendation-2026-10-13.md`](docs/review-waste-recommendation-2026-10-13.md), [`docs/review-waste-analysis-2026-10-13.md`](docs/review-waste-analysis-2026-10-13.md)
+Evidence: [`docs/review-waste-recommendation-2026-10-13.md`](../review-waste-recommendation-2026-10-13.md), [`docs/review-waste-analysis-2026-10-13.md`](../review-waste-analysis-2026-10-13.md)
 Written 2026-10-13 by Claude chat `81cdf50d-ed3a-40d2-a846-988d73f7ae7e` on edge-dev3.
 
 ## STATUS (read first)
@@ -60,7 +60,7 @@ is owned by `popcre/shared-db` file `scripts/lib/lanes/reviewer-roster.mjs`
 `ACTIVE_REVIEWERS`). `config/reviewer-registry.json` in ai-devops mirrors it,
 and `bin/ai-reviewer-membership-drift` (workflow
 `.github/workflows/reviewer-membership-drift.yml`) fails on any mismatch.
-Rules: [`docs/reviewer-rotation-rules.md`](docs/reviewer-rotation-rules.md).
+Rules: [`docs/reviewer-rotation-rules.md`](../reviewer-rotation-rules.md).
 
 ### 3. What triggered this
 

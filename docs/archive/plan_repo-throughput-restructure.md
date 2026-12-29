@@ -14,7 +14,7 @@ read-when: "tracing how repo delivery speed work (#159, #337, #398) was structur
 2026-09-15: the programme is complete. #271, #398, and #337 closed with reduced
 reviewer acceptance; #166's exact-head repair and queue canary merged as
 `d49100a26ff622c9015b73fca67d881c9fe1b92c`. [Final ruleset, timing, queue,
-recovery, and origin/main evidence](tests/verification/repo-throughput/issue-166-final-cutover.md)
+recovery, and origin/main evidence](../../tests/verification/repo-throughput/issue-166-final-cutover.md)
 all passed without a ruleset mutation or new injected failure.
 
 **Replacement authored:** 2026-08-28 by Codex on `edge-dev`
@@ -28,7 +28,7 @@ This replaces the earlier plan and consolidates every still-relevant obligation 
 
 ## STATUS — read this first
 
-> **Superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](plan_shared-db-coordination-deletion.md):** parent/child issue trees are deleted as process. Track remaining work as a checklist on the existing issue (#159); do not open child issues. Mentions of parent/child trees in this file are historical.
+> **Superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](../../plan_shared-db-coordination-deletion.md):** parent/child issue trees are deleted as process. Track remaining work as a checklist on the existing issue (#159); do not open child issues. Mentions of parent/child trees in this file are historical.
 
 **2026-09-15 completion:** every registered delivery row is complete. #398
 accounted its frozen 198 entries plus bounded successor intervals; #337 closed
@@ -49,24 +49,24 @@ classified; the round remains active with all 198 candidates, 36 incident and
 
 | Order | Issue | Deliverable | State | Evidence |
 |---|---:|---|---|---|
-| 1 | [#165](https://github.com/popcre/ai-devops/issues/165) | Session waiting and repository growth rules | done | Merge `15991e63e53dbded3d52c218ff7f62430ef05bca`; [`tests/verification/repo-throughput/issue-165-session-conduct.md`](tests/verification/repo-throughput/issue-165-session-conduct.md) |
+| 1 | [#165](https://github.com/popcre/ai-devops/issues/165) | Session waiting and repository growth rules | done | Merge `15991e63e53dbded3d52c218ff7f62430ef05bca`; [`tests/verification/repo-throughput/issue-165-session-conduct.md`](../../tests/verification/repo-throughput/issue-165-session-conduct.md) |
 | 2 | [#337](https://github.com/popcre/ai-devops/issues/337) | Reviewer correctness, reliability, evidence, and measured efficiency programme; includes completed #160 | done | #271 reduced live acceptance; #398 completed rounds `0c62f3d`, `49d3ae7`, and `a19ce41`; all nested issues closed 2026-09-15 |
-| 3 | [#209](https://github.com/popcre/ai-devops/issues/209) | Independent Windows runner pool | done | Closeout merge `baa3ac1`; engineering and live failover evidence remain in [`docs/independent-windows-runner-setup.md`](docs/independent-windows-runner-setup.md) |
-| 4 | [#161](https://github.com/popcre/ai-devops/issues/161) | Fast change-aware CI | done | Merge `9d3dd8af9b9cacbc56cd06b75fcf584e1e64ec50`; [`tests/verification/repo-throughput/issue-161-focused.md`](tests/verification/repo-throughput/issue-161-focused.md) |
-| 5 | [#162](https://github.com/popcre/ai-devops/issues/162) | Remove duplicate Windows and post-merge verification | done | [`tests/verification/repo-throughput/issue-162-duplicate-windows.md`](tests/verification/repo-throughput/issue-162-duplicate-windows.md) |
-| 6 | [#163](https://github.com/popcre/ai-devops/issues/163) | Targeted local test selection | done | Merge `9682ec00062619261a545c25188da50195b1a807`; [`tests/verification/repo-throughput/issue-163-local-selection.md`](tests/verification/repo-throughput/issue-163-local-selection.md) |
-| 7 | [#260](https://github.com/popcre/ai-devops/issues/260) | Remove duplicate hosted Codex/Grok runs with fail-closed fallback | done | [`tests/verification/repo-throughput/issue-260-reviewer-overlap.md`](tests/verification/repo-throughput/issue-260-reviewer-overlap.md) |
-| 8 | [#210](https://github.com/popcre/ai-devops/issues/210) | Bounded parallel Windows verification | done | [`tests/verification/repo-throughput/issue-210-windows-sections.md`](tests/verification/repo-throughput/issue-210-windows-sections.md) |
-| 9 | [#164](https://github.com/popcre/ai-devops/issues/164) | Merge-queue convergence | done | [`tests/verification/repo-throughput/issue-164-merge-queue-convergence.md`](tests/verification/repo-throughput/issue-164-merge-queue-convergence.md) |
-| 10 | [#167](https://github.com/popcre/ai-devops/issues/167) | Shared offline test harness | done | [`tests/verification/repo-throughput/issue-167-shared-harness.md`](tests/verification/repo-throughput/issue-167-shared-harness.md) |
-| 11 | [#169](https://github.com/popcre/ai-devops/issues/169) | Shared provider-wrapper infrastructure, now a #337 child | installed acceptance complete | Merge `26e893db03754b6668238c266142f8e61abb01bc`; [installed hash, fixture adapter and both migrated providers verified](tests/verification/reviewer-reliability/issue-169-installed-primitives.md). Allocation/disposition remains #396; recovery remains #397. |
-| 12 | [#168](https://github.com/popcre/ai-devops/issues/168) | Root plan backlog consolidation | done | [`tests/verification/repo-throughput/issue-168-plan-backlog.md`](tests/verification/repo-throughput/issue-168-plan-backlog.md) |
+| 3 | [#209](https://github.com/popcre/ai-devops/issues/209) | Independent Windows runner pool | done | Closeout merge `baa3ac1`; engineering and live failover evidence remain in [`docs/independent-windows-runner-setup.md`](../independent-windows-runner-setup.md) |
+| 4 | [#161](https://github.com/popcre/ai-devops/issues/161) | Fast change-aware CI | done | Merge `9d3dd8af9b9cacbc56cd06b75fcf584e1e64ec50`; [`tests/verification/repo-throughput/issue-161-focused.md`](../../tests/verification/repo-throughput/issue-161-focused.md) |
+| 5 | [#162](https://github.com/popcre/ai-devops/issues/162) | Remove duplicate Windows and post-merge verification | done | [`tests/verification/repo-throughput/issue-162-duplicate-windows.md`](../../tests/verification/repo-throughput/issue-162-duplicate-windows.md) |
+| 6 | [#163](https://github.com/popcre/ai-devops/issues/163) | Targeted local test selection | done | Merge `9682ec00062619261a545c25188da50195b1a807`; [`tests/verification/repo-throughput/issue-163-local-selection.md`](../../tests/verification/repo-throughput/issue-163-local-selection.md) |
+| 7 | [#260](https://github.com/popcre/ai-devops/issues/260) | Remove duplicate hosted Codex/Grok runs with fail-closed fallback | done | [`tests/verification/repo-throughput/issue-260-reviewer-overlap.md`](../../tests/verification/repo-throughput/issue-260-reviewer-overlap.md) |
+| 8 | [#210](https://github.com/popcre/ai-devops/issues/210) | Bounded parallel Windows verification | done | [`tests/verification/repo-throughput/issue-210-windows-sections.md`](../../tests/verification/repo-throughput/issue-210-windows-sections.md) |
+| 9 | [#164](https://github.com/popcre/ai-devops/issues/164) | Merge-queue convergence | done | [`tests/verification/repo-throughput/issue-164-merge-queue-convergence.md`](../../tests/verification/repo-throughput/issue-164-merge-queue-convergence.md) |
+| 10 | [#167](https://github.com/popcre/ai-devops/issues/167) | Shared offline test harness | done | [`tests/verification/repo-throughput/issue-167-shared-harness.md`](../../tests/verification/repo-throughput/issue-167-shared-harness.md) |
+| 11 | [#169](https://github.com/popcre/ai-devops/issues/169) | Shared provider-wrapper infrastructure, now a #337 child | installed acceptance complete | Merge `26e893db03754b6668238c266142f8e61abb01bc`; [installed hash, fixture adapter and both migrated providers verified](../../tests/verification/reviewer-reliability/issue-169-installed-primitives.md). Allocation/disposition remains #396; recovery remains #397. |
+| 12 | [#168](https://github.com/popcre/ai-devops/issues/168) | Root plan backlog consolidation | done | [`tests/verification/repo-throughput/issue-168-plan-backlog.md`](../../tests/verification/repo-throughput/issue-168-plan-backlog.md) |
 | 13 | [#212](https://github.com/popcre/ai-devops/issues/212) | Truthful reviewer incident evidence, now historical groundwork under #395 | done | Repair `113839d39f0179b66bda86f79ef5761ee8eb70ca` is on `origin/main`; focused recorder regression passed 2026-09-10; affected private incident has an append-only resolution. |
-| 14 | [#166](https://github.com/popcre/ai-devops/issues/166) | Required-check cutover and final throughput proof | done | [Final ruleset, timing, waiter, PR-head, queue, and landing evidence](tests/verification/repo-throughput/issue-166-final-cutover.md); merge `d49100a2` |
+| 14 | [#166](https://github.com/popcre/ai-devops/issues/166) | Required-check cutover and final throughput proof | done | [Final ruleset, timing, waiter, PR-head, queue, and landing evidence](../../tests/verification/repo-throughput/issue-166-final-cutover.md); merge `d49100a2` |
 
 **#333 implementation evidence, 2026-09-11:** the existing wrappers now have a
 tested accounting implementation with pinned OpenCode semantics and private
-synthetic same-session continuity measurements. [Evidence and remaining gates](tests/verification/reviewer-reliability/issue-333-truthful-usage.md)
+synthetic same-session continuity measurements. [Evidence and remaining gates](../../tests/verification/reviewer-reliability/issue-333-truthful-usage.md)
 distinguish adapter estimates from billed cost and unknown counters from zero.
 No context or compaction optimization was applied. Exact review, CI, installation
 and live accounting verification remain open; this does not complete #337/#159.
@@ -440,7 +440,7 @@ in parallel, while a hosted watchdog releases a `windows-2025` fallback if the
 self-hosted job is skipped, fails, misses a 10-minute start deadline, or misses
 its 42-minute completion deadline. Scheduled, manual, qualification, and direct
 no-argument runs remain complete. Timing and injected-failure evidence is in
-[`tests/verification/repo-throughput/issue-260-reviewer-overlap.md`](tests/verification/repo-throughput/issue-260-reviewer-overlap.md).
+[`tests/verification/repo-throughput/issue-260-reviewer-overlap.md`](../../tests/verification/repo-throughput/issue-260-reviewer-overlap.md).
 
 #### B4. #163 — local selection
 
@@ -480,7 +480,7 @@ in a policy test: a section runs only if the declared sections reconstitute the
 lane exactly, and a bad mapping exits 2. Scheduled, manual, qualification and
 no-argument runs pass no section and remain the complete backstop, and #260's
 fail-closed reviewer coverage is untouched. Timings, the section mapping and
-injected-failure evidence are in [`tests/verification/repo-throughput/issue-210-windows-sections.md`](tests/verification/repo-throughput/issue-210-windows-sections.md).
+injected-failure evidence are in [`tests/verification/repo-throughput/issue-210-windows-sections.md`](../../tests/verification/repo-throughput/issue-210-windows-sections.md).
 #166 remains last and can require `windows-offline` without knowing how many
 sections exist.
 

@@ -18,7 +18,7 @@ read-when: Only for history of early model comparisons
 > directory; relocating only wrapper state did not relocate Kimi state; and a
 > foreground wrapper could disappear before saving a later result. When Kimi actually
 > ran, its review quality remained strong. Track the permanent fix in
-> [`plan_kimi-windows-execution-reliability.md`](../../plan_kimi-windows-execution-reliability.md)
+> [`plan_kimi-windows-execution-reliability.md`](../../docs/archive/plan_kimi-windows-execution-reliability.md)
 > and [issue #31](https://github.com/u2giants/ai-devops/issues/31). Until that plan is
 > complete, treat **Kimi work quality** and **Kimi Windows availability** as separate
 > ratings, and run credentialed Kimi calls from the Full Access main task.

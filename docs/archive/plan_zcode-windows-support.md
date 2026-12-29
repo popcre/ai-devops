@@ -86,7 +86,7 @@ checkout `C:\repos\ai-devops`) is Albert Hazan's public, restore-from-zero toolk
 multi-model AI coding workflow. It contains Bash and PowerShell commands under `bin/`,
 tests under `tests/`, machine setup scripts, skills under `skills/`, templates, and
 operating documentation. It is not a hosted application; **installation is its deployment
-mechanism** (see [`docs/deployment.md`](docs/deployment.md)).
+mechanism** (see [`docs/deployment.md`](../deployment.md)).
 
 It manages two Windows development machines (and Ubuntu servers, out of scope here):
 
@@ -827,7 +827,7 @@ planned or permitted — the reviewer step was removed permanently (§7.9).
   existing convention. 1Password references by **location only** (vault + item + field),
   never values.
 - Installation changes may write outside the repository — read
-  [`docs/deployment.md`](docs/deployment.md) before touching install behavior.
+  [`docs/deployment.md`](../deployment.md) before touching install behavior.
 - "Reuse before adding": this plan adds exactly one plan, one wrapper family, one
   config writer, one template, one skill tree — each justified by issue #558 and each
   with a retirement path (they follow the same consolidation targets as the Kimi/Grok

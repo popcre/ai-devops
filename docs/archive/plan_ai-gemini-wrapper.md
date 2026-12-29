@@ -9,7 +9,7 @@ read-when: Only for the original ai-gemini design history
 
 Tracking issue: [u2giants/ai-devops#38](https://github.com/u2giants/ai-devops/issues/38)
 
-Measured investigation: [`docs/ai-gemini-wrapper-investigation.md`](docs/ai-gemini-wrapper-investigation.md)
+Measured investigation: [`docs/ai-gemini-wrapper-investigation.md`](../ai-gemini-wrapper-investigation.md)
 
 Current status: [`plan_gemini_reviewer_safety_repair.md`](plan_gemini_reviewer_safety_repair.md).
 This file is retained as the dated investigation and original design plan; its
@@ -52,14 +52,14 @@ The business outcome is one more economical, fast reviewer in the stable without
 
 Relevant existing components on `main`:
 
-- [`bin/ai-grok-review`](bin/ai-grok-review) drives xAI Grok through named, resumable, read-only review sessions.
-- [`bin/ai-kimi`](bin/ai-kimi) drives Kimi through named review and implementation sessions. Only its review-side patterns apply here.
-- [`bin/ai-glm`](bin/ai-glm) drives GLM through a loopback OpenCode server. Gemini must not copy that server architecture because Antigravity already supplies an official local command.
-- [`bin/ai-review-sandbox`](bin/ai-review-sandbox) turns a linked Git worktree into one self-contained review directory. A reviewer accepts one directory only.
-- [`bin/ai-review-packet`](bin/ai-review-packet) adds a verified `.ai-review/` evidence packet containing the exact diff and facts a shell-less reviewer cannot derive safely.
-- [`bin/ai-review-preflight`](bin/ai-review-preflight) detects unavailable/quarantined providers before a long review begins.
-- [`bin/ai-review-scoreboard`](bin/ai-review-scoreboard) records results without automatically selecting a provider.
-- [`config/machine-tools.tsv`](config/machine-tools.tsv) is the source of truth for machine-installed reviewer commands.
+- [`bin/ai-grok-review`](https://github.com/popcre/ai-devops/blob/ae490d6df2ced2a509b254fdb3219cc75a9bc2fd/bin/ai-grok-review) drives xAI Grok through named, resumable, read-only review sessions.
+- [`bin/ai-kimi`](https://github.com/popcre/ai-devops/blob/ccdb11a0ff2f0cff5257817b47cc88493f2c75f3/bin/ai-kimi) drives Kimi through named review and implementation sessions. Only its review-side patterns apply here.
+- [`bin/ai-glm`](../../bin/ai-glm) drives GLM through a loopback OpenCode server. Gemini must not copy that server architecture because Antigravity already supplies an official local command.
+- [`bin/ai-review-sandbox`](../../bin/ai-review-sandbox) turns a linked Git worktree into one self-contained review directory. A reviewer accepts one directory only.
+- [`bin/ai-review-packet`](../../bin/ai-review-packet) adds a verified `.ai-review/` evidence packet containing the exact diff and facts a shell-less reviewer cannot derive safely.
+- [`bin/ai-review-preflight`](../../bin/ai-review-preflight) detects unavailable/quarantined providers before a long review begins.
+- [`bin/ai-review-scoreboard`](../../bin/ai-review-scoreboard) records results without automatically selecting a provider.
+- [`config/machine-tools.tsv`](../../config/machine-tools.tsv) is the source of truth for machine-installed reviewer commands.
 
 Repository: `https://github.com/u2giants/ai-devops`. Branch policy: `main` only, no feature branch. Ubuntu installs live at `/worksp/ai-devops` with command links under `/usr/local/bin`; Windows setup installs launchers under `%USERPROFILE%\.local\bin`. There is no CI/CD or hosted deployment. “Deployment” means installing the toolkit on Albert’s machines and verifying the installed command.
 
@@ -81,7 +81,7 @@ Albert installed Antigravity CLI 1.1.14 on Windows machine `edge-dev` and authen
 8. A native file-write instruction succeeded in Antigravity’s private scratch directory even though the real test workspace remained unchanged. The test artifact was verified and deleted. Therefore `--mode plan` is not a security boundary.
 9. Google documents that project workspaces are auto-allowed for both reading and writing unless explicit permission rules override that default, and that Antigravity terminal sandboxing is still unavailable on Windows.
 
-The durable spike record is [`docs/ai-gemini-wrapper-investigation.md`](docs/ai-gemini-wrapper-investigation.md). Reproduce its commands on each target operating system; do not substitute recollection from this plan for a current measurement.
+The durable spike record is [`docs/ai-gemini-wrapper-investigation.md`](../ai-gemini-wrapper-investigation.md). Reproduce its commands on each target operating system; do not substitute recollection from this plan for a current measurement.
 
 ## 4. Scope — in and out
 
@@ -99,7 +99,7 @@ The durable spike record is [`docs/ai-gemini-wrapper-investigation.md`](docs/ai-
 
 - Gemini implementation/editing mode. `ai-gemini` is review-only for its first release.
 - Automatic provider selection or replacement of Grok, Kimi, GLM, Codex, or Opus.
-- Changes to the completed reviewer-system repair decisions in [`plan_reviewer-system-repair.md`](plan_reviewer-system-repair.md), including its dropped six-turn limit.
+- Changes to the completed reviewer-system repair decisions in [`plan_reviewer-system-repair.md`](../../plan_reviewer-system-repair.md), including its dropped six-turn limit.
 - A GLM-style local server, a third-party Antigravity proxy, browser automation, API-key billing, Vertex AI, or Google Cloud project provisioning.
 - Copying OAuth files, tokens, or login state into the repository, a disposable review directory, 1Password, or another OS account.
 - Weakening permissions, enabling `--dangerously-skip-permissions`, granting general terminal commands, or accepting a post-run diff check as the only safety control.
@@ -110,11 +110,11 @@ The durable spike record is [`docs/ai-gemini-wrapper-investigation.md`](docs/ai-
 
 ### Already present and working
 
-- Model selection is configurable in the existing direct wrappers through `AI_GROK_MODEL` and `AI_KIMI_MODEL` at [`bin/ai-grok-review:66`](bin/ai-grok-review#L66) and [`bin/ai-kimi:80`](bin/ai-kimi#L80). Gemini should follow the configurable pattern, not hard-code a model throughout the script.
-- Both direct wrappers create a safe review boundary and additive evidence packet in `review_boundary()` / `prepare_review()` at [`bin/ai-grok-review:136`](bin/ai-grok-review#L136) and [`bin/ai-kimi:179`](bin/ai-kimi#L179).
-- Machine-installed commands are enumerated in [`config/machine-tools.tsv`](config/machine-tools.tsv); Ubuntu’s [`install.sh`](install.sh) links every owned `bin/*` command.
-- Provider preflight currently documents `grok|kimi|glm` only at [`bin/ai-review-preflight:140`](bin/ai-review-preflight#L140). Gemini is not integrated.
-- The completed reviewer repair keeps full repository read/search, adds the evidence packet, preserves exact-head checking, and records provider outcomes without automatic selection. Its current decisions are in the STATUS and newest drift blocks of [`plan_reviewer-system-repair.md`](plan_reviewer-system-repair.md).
+- Model selection is configurable in the existing direct wrappers through `AI_GROK_MODEL` and `AI_KIMI_MODEL` at [`bin/ai-grok-review:66`](https://github.com/popcre/ai-devops/blob/ae490d6df2ced2a509b254fdb3219cc75a9bc2fd/bin/ai-grok-review#L66) and [`bin/ai-kimi:80`](https://github.com/popcre/ai-devops/blob/ccdb11a0ff2f0cff5257817b47cc88493f2c75f3/bin/ai-kimi#L80). Gemini should follow the configurable pattern, not hard-code a model throughout the script.
+- Both direct wrappers create a safe review boundary and additive evidence packet in `review_boundary()` / `prepare_review()` at [`bin/ai-grok-review:136`](https://github.com/popcre/ai-devops/blob/ae490d6df2ced2a509b254fdb3219cc75a9bc2fd/bin/ai-grok-review#L136) and [`bin/ai-kimi:179`](https://github.com/popcre/ai-devops/blob/ccdb11a0ff2f0cff5257817b47cc88493f2c75f3/bin/ai-kimi#L179).
+- Machine-installed commands are enumerated in [`config/machine-tools.tsv`](../../config/machine-tools.tsv); Ubuntu’s [`install.sh`](../../install.sh) links every owned `bin/*` command.
+- Provider preflight currently documents `grok|kimi|glm` only at [`bin/ai-review-preflight:140`](../../bin/ai-review-preflight#L140). Gemini is not integrated.
+- The completed reviewer repair keeps full repository read/search, adds the evidence packet, preserves exact-head checking, and records provider outcomes without automatic selection. Its current decisions are in the STATUS and newest drift blocks of [`plan_reviewer-system-repair.md`](../../plan_reviewer-system-repair.md).
 
 ### Present only on the test machine, not in this repository
 
@@ -138,8 +138,8 @@ quarantined pending the live gates in
   official documentation expose permissions through the shared settings file or
   persistent interactive project settings, but expose no command-line selector for
   an isolated reviewer policy. Evidence and offline contract fixtures are in
-  [`docs/verification/ai-gemini/antigravity-contract-2026-08-18-windows.md`](docs/verification/ai-gemini/antigravity-contract-2026-08-18-windows.md)
-  and [`tests/test-ai-gemini.sh`](tests/test-ai-gemini.sh). Per the locked safety
+  [`docs/verification/ai-gemini/antigravity-contract-2026-08-18-windows.md`](../verification/ai-gemini/antigravity-contract-2026-08-18-windows.md)
+  and [`tests/test-ai-gemini.sh`](https://github.com/popcre/ai-devops/blob/ccdb11a0ff2f0cff5257817b47cc88493f2c75f3/tests/test-ai-gemini.sh). Per the locked safety
   decision, no wrapper may inherit Albert's ordinary workspace-write permissions.
 - No hostile read/write canary has passed on either Windows or Ubuntu.
 - No live repository review has been qualified.
@@ -279,7 +279,7 @@ This plan is planning/documentation only. No wrapper behavior or installed machi
 
 **Change:**
 
-- Add `ai-gemini` to [`config/machine-tools.tsv`](config/machine-tools.tsv) with the correct Windows launcher form, Ubuntu link behavior, provider prerequisite (`agy`), and Windows installer owner.
+- Add `ai-gemini` to [`config/machine-tools.tsv`](../../config/machine-tools.tsv) with the correct Windows launcher form, Ubuntu link behavior, provider prerequisite (`agy`), and Windows installer owner.
 - Update `bin/install-machine-tools.ps1`, `bin/install-machine-tools.sh`, `bin/ai-machine-tools-doctor`, `bin/setup-machine.ps1`, `bin/verify-windows-dev.ps1`, `.config/configuration.winget` if an official package exists, and their tests only as required by the catalog-driven behavior.
 - On Windows, resolve `%LOCALAPPDATA%\agy\bin\agy.exe` directly when the current process has stale PATH, but do not hard-code that as the sole path; prefer command discovery plus the documented install location. On Ubuntu, use the official Google installer/package path and verify architecture/checksum behavior already supplied by Google.
 - `ai-gemini doctor` must report wrapper version, resolved `agy` path/version, auth/model availability via a real non-secret call, exact configured model, dedicated permission profile, safety capability by platform, state/report paths, and current allowance. It must not print OAuth data or claim health from `--version` alone.

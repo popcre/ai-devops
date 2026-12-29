@@ -17,10 +17,10 @@ read-when: checking reviewer log checkpoint or maintenance round history
 | 4. Join discovered failures to the incident ledger | Complete | 2026-09-08 | Exact joins, explicit classification and carry-forward tested; original evidence preserved |
 | 5. Add tests for normal, concurrent, rotated, truncated, and failed rounds | Complete | 2026-09-08 | All three CI suites passed in run `34173126280`; exact merge queue passed in `34178027688` |
 | 6. Update operating instructions and install the finished tool | Complete | 2026-09-08 | Canonical EDGE-DEV installation and both shared skill copies verified; configuration preserved |
-| 7. Independently review, merge, install, and prove the first live round | Complete | 2026-09-08 | PR #314 merged as `f1facf60189670b43e07b95399a769eedb493cf1`; exact-head APPROVE and [redacted installed proof](tests/verification/reviewer-reliability/issue-308-checkpoints.md) |
+| 7. Independently review, merge, install, and prove the first live round | Complete | 2026-09-08 | PR #314 merged as `f1facf60189670b43e07b95399a769eedb493cf1`; exact-head APPROVE and [redacted installed proof](../../tests/verification/reviewer-reliability/issue-308-checkpoints.md) |
 
 **Fresh-session start:** This checkpoint implementation and EDGE-DEV rollout are
-complete. Read the [verification record](tests/verification/reviewer-reliability/issue-308-checkpoints.md)
+complete. Read the [verification record](../../tests/verification/reviewer-reliability/issue-308-checkpoints.md)
 for exact source, tests, review, installation and controlled two-round evidence.
 The real backlog was not cleared; its first maintenance round still requires a
 private legacy audit. The separate default Qwen fast-check limitation is tracked

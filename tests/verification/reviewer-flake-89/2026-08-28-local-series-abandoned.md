@@ -61,6 +61,6 @@ progress-sensitive wait in `fe7c0606` is proven only by its own unit suite,
 failed and that a genuinely stalled one still is.
 
 That is a proof of the mechanism, not a measurement of the flake rate. Step 1.2
-of [`plan_repo-throughput-restructure.md`](../../../plan_repo-throughput-restructure.md)
+of [`plan_repo-throughput-restructure.md`](../../../docs/archive/plan_repo-throughput-restructure.md)
 stays **not satisfied** until ten consecutive green runs exist on an otherwise
 idle machine.

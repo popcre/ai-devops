@@ -27,7 +27,7 @@ read-when: Context size budgets and instruction slimming history
 
 **Fresh-session start:** this plan is closed; there is no continuation step.
 The latest 2026-08-21 measurements and routing decisions are in
-[`docs/context-spec.md`](docs/context-spec.md). Machine sections
+[`docs/context-spec.md`](../context-spec.md). Machine sections
 must still be preserved through `bin/ai-adopt-globals`, never re-appended by
 hand.
 
@@ -354,7 +354,7 @@ sweep is an incomplete phase.
 **Newest handoff: none — this workstream has no open handoff.** All ten steps
 closed on 2026-08-14 and every step handoff was retired with its work; git
 history keeps the text. The durable record is this plan's STATUS table plus
-"Results (step 10)" in [`docs/context-engineering.md`](docs/context-engineering.md).
+"Results (step 10)" in [`docs/context-engineering.md`](../context-engineering.md).
 (When you delete a handoff, fix every link that names it — this line was itself
 a broken pointer for exactly that reason.)
 

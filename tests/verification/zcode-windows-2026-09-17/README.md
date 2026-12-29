@@ -4,7 +4,7 @@ Live machine: `edge-dev`, user `ahazan`. Every claim below carries the exact
 command that reproduces it. Probes were run from Git Bash on 2026-09-17
 (evening local time) against the installed ZCode build. This file freezes the
 baseline that [Step 1 of the ZCode Windows support
-plan](../../../plan_zcode-windows-support.md) requires; it is evidence, not a
+plan](../../../docs/archive/plan_zcode-windows-support.md) requires; it is evidence, not a
 test — nothing here runs in CI.
 
 ## 1. Versions (two version numbers — always record both)

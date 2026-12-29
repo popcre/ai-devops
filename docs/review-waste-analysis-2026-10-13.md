@@ -10,7 +10,8 @@ read-when: Reviewing evidence on wasted AI review spend
 **Status:** evidence complete. No review policy has been changed by this work.  
 **Primary artifact:** [`tests/verification/jev/review-waste-report-20261013T162000Z.md`](../tests/verification/jev/review-waste-report-20261013T162000Z.md)  
 **Per-reviewer detail:** [`tests/verification/jev/review-waste-reviewer-detail-20261013.md`](../tests/verification/jev/review-waste-reviewer-detail-20261013.md)  
-**Method plan:** [`plan_jev-review-waste-mining.md`](../plan_jev-review-waste-mining.md)  
+**Method plan:** [`plan_jev-review-waste-mining.md`](archive/plan_jev-review-waste-mining.md)
+
 **Model:** TypeSafe Jev `jev-1.13.0` (typed Score only; no free text)
 
 ---

@@ -148,8 +148,8 @@ for never_ask in \
   "$REPO_ROOT/skills/shared/designflow-human-qa/references/safety-and-evidence.md" \
   "$REPO_ROOT/skills/shared/shared-db-change/SKILL.md" \
   "$REPO_ROOT/skills/shared/secrets-to-1password/SKILL.md" \
-  "$REPO_ROOT"/plan_muse-opencode-harness.md "$REPO_ROOT"/plan_kimi-windows-execution-reliability.md \
-  "$REPO_ROOT"/plan_kimi-review-failure-recovery.md "$REPO_ROOT"/templates/repo-docs/AGENTS.addon.md \
+  "$REPO_ROOT"/plan_muse-opencode-harness.md "$REPO_ROOT"/docs/archive/plan_kimi-windows-execution-reliability.md \
+  "$REPO_ROOT"/docs/archive/plan_kimi-review-failure-recovery.md "$REPO_ROOT"/templates/repo-docs/AGENTS.addon.md \
   "$REPO_ROOT"/plan_ai-devops-work-claims.md "$REPO_ROOT"/plan_grok_integration-review-access.md \
   "$REPO_ROOT"/docs/transcript-leak-audit-2026-07-19.md "$REPO_ROOT"/skills/shared/sync-dotfiles/SKILL.md \
   "$REPO_ROOT"/templates/repo-docs/docs-ai-branching.md "$REPO_ROOT"/plan_cross_repo_routing_and_gate_enforcement.md \
@@ -157,7 +157,7 @@ for never_ask in \
   "$REPO_ROOT"/skills/shared/handoff-writer/SKILL.md "$REPO_ROOT"/templates/system/handoff-standard.md \
   "$REPO_ROOT"/docs/shared-db-structural-safety/README.md \
   "$REPO_ROOT"/plan_ast-grep-multi-machine-management.md "$REPO_ROOT"/plan_shared-db-finish-first-delivery.md \
-  "$REPO_ROOT"/plan_shared-db-complete-throughput-repair.md "$REPO_ROOT"/plan_ai-muse-native-engine-parity.md \
+  "$REPO_ROOT"/plan_shared-db-complete-throughput-repair.md "$REPO_ROOT"/docs/archive/plan_ai-muse-native-engine-parity.md \
   "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL" "$AGENTS_MD"; do
   ! asks_for_approval "$never_ask" \
     || fail "$(basename "$never_ask") returned to asking Albert for access or approval"

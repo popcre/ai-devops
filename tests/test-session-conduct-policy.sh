@@ -27,9 +27,9 @@ check 'router routes harness consolidation to issue 167' "grep -Fq 'Harness cons
 check 'router routes provider sharing to issue 169' "grep -Fq 'provider-wrapper sharing to #169' '$router'"
 check 'router routes backlog consolidation to issue 168' "grep -Fq 'plan-backlog consolidation to #168' '$router'"
 check 'active throughput plan requires branch, pull request, and merge queue' \
-  "grep -Fq 'work lands through a branch, pull request, and merge' '$ROOT/plan_repo-throughput-restructure.md'"
+  "grep -Fq 'work lands through a branch, pull request, and merge' '$ROOT/docs/archive/plan_repo-throughput-restructure.md'"
 check 'active throughput plan does not direct sessions to work directly on main' \
-  "! grep -Eqi 'work (directly )?on .*main([[:space:][:punct:]]|$)|lands directly on .*main([[:space:][:punct:]]|$)' '$ROOT/plan_repo-throughput-restructure.md'"
+  "! grep -Eqi 'work (directly )?on .*main([[:space:][:punct:]]|$)|lands directly on .*main([[:space:][:punct:]]|$)' '$ROOT/docs/archive/plan_repo-throughput-restructure.md'"
 
 for file in "$codex" "$claude"; do
   check "$(basename "$file") requires immediate failure and ejection reporting" \

@@ -141,7 +141,7 @@ Discovery November2,2026,5:00PM EST and stop November12,2026,5:58AM EST remain.
 
 Albert authorized: “let's test Entire controlling testing and merging, with
 GitHub retaining the official code.” The
-[controlling plan amendment](../plan_entire-reversible-trial.md#october-31-controlling-amendment--entire-testing-and-merge-trial)
+[controlling plan amendment](archive/plan_entire-reversible-trial.md#october-31-controlling-amendment--entire-testing-and-merge-trial)
 and [fresh execution handoff](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-10-31T2353Z-edge-dev3-codex-entire-control-trial.md)
 govern this bounded test. Older browser-only/shadow-only instructions below
 describe the previous operating scope, not a veto on this authorization.
@@ -162,7 +162,7 @@ See the handoff for source-bound repair evidence and preservation requirements.
 Albert's October 30 clarification adds Codex, Claude, MiMo and ZCode across
 edge-dev, edge-dev3, al8960ofc and 916, plus the whole CI process, to the
 requested implementation outcome. Read the existing
-[plan STATUS and fleet specification](../plan_entire-reversible-trial.md#status--fleet-and-ci-implementation-read-first)
+[plan STATUS and fleet specification](archive/plan_entire-reversible-trial.md#status--fleet-and-ci-implementation-read-first)
 and its [handoff](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-10-30T1847Z-edge-dev3-codex-entire-fleet-plan.md).
 All 16 client-machine live cells and CI execution integration remain open.
 The mirror and repository workflow below are delivered narrower capabilities;

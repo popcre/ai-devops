@@ -9,7 +9,7 @@ read-when: Checking the progress-wait misuse guard history
 
 **Created:** 2026-08-28 · **Branch:** `claude/reviewer-flake-89-progress-waits`
 **Handoff:** closed — this plan is complete.
-**Related:** [`fix_test_ai.md`](fix_test_ai.md) · [`plan_repo-throughput-restructure.md`](plan_repo-throughput-restructure.md) · issue
+**Related:** [`fix_test_ai.md`](../../fix_test_ai.md) · [`plan_repo-throughput-restructure.md`](plan_repo-throughput-restructure.md) · issue
 [#89](https://github.com/popcre/ai-devops/issues/89) · PR
 [#142](https://github.com/popcre/ai-devops/pull/142)
 
@@ -65,7 +65,7 @@ Codex across Albert's machines, and the test suites that guard all of it.
 - **Where CI runs:** `linux-offline` on GitHub's `ubuntu-24.04`;
   `windows-offline` and `windows-reviewer-safety` on **two self-hosted Windows
   runners on the `edge-dev` machine** — see
-  [`docs/self-hosted-windows-runner.md`](docs/self-hosted-windows-runner.md).
+  [`docs/self-hosted-windows-runner.md`](../self-hosted-windows-runner.md).
 - There is no deployed web application here. "Done" means merged to `main` with
   CI green, not a deploy.
 
@@ -136,18 +136,18 @@ Its three normal (non-queue) checks passed before that.
 
 Already committed and working:
 
-- [`tests/lib-test-timing.sh:125`](tests/lib-test-timing.sh) —
+- [`tests/lib-test-timing.sh:125`](../../tests/lib-test-timing.sh) —
   `ai_test_fingerprint PATH...` returns a cheap stable string: entry count for a
   directory, byte size for a file, `-` for an absent path.
-- [`tests/lib-test-timing.sh:153`](tests/lib-test-timing.sh) —
+- [`tests/lib-test-timing.sh:153`](../../tests/lib-test-timing.sh) —
   `poll_until_progress STALL WHAT PROGRESS CONDITION...`. Loops one second at a
   time. Each iteration where the progress string is unchanged increments `idle`;
   any change resets it to 0. At `idle >= stall` it prints a "stalled" line and
   returns 1. An absolute ceiling of `stall * 10` is a runaway backstop.
-- [`tests/test-lib-test-timing.sh`](tests/test-lib-test-timing.sh) — 10 checks,
+- [`tests/test-lib-test-timing.sh`](../../tests/test-lib-test-timing.sh) — 10 checks,
   **10 passing** as of `4f8482a3` (re-verified after the merge of `main`).
 - Three converted waits in
-  [`tests/test-ai-grok-review.sh`](tests/test-ai-grok-review.sh) at lines
+  [`tests/test-ai-grok-review.sh`](https://github.com/popcre/ai-devops/blob/dd6916295e29f0bf01c9cd25cefb5976f500894c/tests/test-ai-grok-review.sh) at lines
   **374**, **731**, and **752**. All three call
   `poll_until_progress "$(budget 15 30)"`.
 
@@ -167,7 +167,7 @@ downstream of converted waits, and the rest of the suite passed. A timing flake
 does not cluster like that.
 
 **Finding B — the suspected mechanism.** At
-[`tests/test-ai-grok-review.sh:752`](tests/test-ai-grok-review.sh) the wait that
+[`tests/test-ai-grok-review.sh:752`](https://github.com/popcre/ai-devops/blob/dd6916295e29f0bf01c9cd25cefb5976f500894c/tests/test-ai-grok-review.sh) the wait that
 `main` had written as:
 
 ```
@@ -229,7 +229,7 @@ Windows jobs earlier the same day were killed at exactly their `timeout-minutes`
 socket aborts at that moment, which look like network failure but are the
 *consequence* of the worker being torn down. Do not diagnose a "cancelled" job as
 a network problem without checking the duration against `timeout-minutes` in
-[`.github/workflows/verify.yml`](.github/workflows/verify.yml) first.
+[`.github/workflows/verify.yml`](../../.github/workflows/verify.yml) first.
 
 **Finding E — those timeouts were caused by contention**, not by slow code. When
 the machine was idle the same jobs took 13 minutes (30-minute budget) and 54
@@ -348,7 +348,7 @@ echo "TMPDIR=$TMPDIR  len=${#TMPDIR}"
 - **If the three §3 failures reproduce** → Finding B stands. Continue.
 - **If they do not reproduce**, add a temporary `set -x` or an echo of the
   fingerprint value inside the loop at
-  [`tests/lib-test-timing.sh:153`](tests/lib-test-timing.sh) and re-run, to see
+  [`tests/lib-test-timing.sh:153`](../../tests/lib-test-timing.sh) and re-run, to see
   whether the fingerprint string ever changes during those waits.
 - **If the fingerprint does change and the waits succeed**, then Finding B is
   wrong, the failure is environment-specific to CI, and **this plan must be
@@ -361,7 +361,7 @@ changes during the wait.
 
 ## Step 1 — Make the tool name a never-moving progress signal
 
-**File:** [`tests/lib-test-timing.sh:153`](tests/lib-test-timing.sh),
+**File:** [`tests/lib-test-timing.sh:153`](../../tests/lib-test-timing.sh),
 function `poll_until_progress`.
 
 Track whether the progress string *ever* changed. Currently the function keeps
@@ -387,7 +387,7 @@ meaningful.
 
 ## Step 2 — Unit-test the distinction
 
-**File:** [`tests/test-lib-test-timing.sh`](tests/test-lib-test-timing.sh).
+**File:** [`tests/test-lib-test-timing.sh`](../../tests/test-lib-test-timing.sh).
 
 Add at least these two checks, in the style of the existing ones:
 
@@ -410,7 +410,7 @@ Use a small stall window (1–3 seconds) so the suite stays fast.
 
 ## Step 3 — Write the rule into the helper header
 
-**File:** [`tests/lib-test-timing.sh`](tests/lib-test-timing.sh), the comment
+**File:** [`tests/lib-test-timing.sh`](../../tests/lib-test-timing.sh), the comment
 block immediately above `poll_until_progress`.
 
 Add a short, blunt paragraph stating the rule: *a stall window is only valid if
@@ -419,7 +419,7 @@ waiting; if you cannot name something that moves during the wait, use
 `poll_until` instead.* Reference the 2026-08-28 merge-queue failure
 (run `33144576111`) as the concrete instance.
 
-Also add one line to [`fix_test_ai.md`](fix_test_ai.md) recording that the first
+Also add one line to [`fix_test_ai.md`](../../fix_test_ai.md) recording that the first
 conversion attempt regressed three checks this way, so the sweep named there is
 not attempted blind.
 
@@ -428,7 +428,7 @@ rule text above the function, and `fix_test_ai.md` mentions the regression.
 
 ## Step 4 — Repair the three grok waits
 
-**File:** [`tests/test-ai-grok-review.sh`](tests/test-ai-grok-review.sh), lines
+**File:** [`tests/test-ai-grok-review.sh`](https://github.com/popcre/ai-devops/blob/dd6916295e29f0bf01c9cd25cefb5976f500894c/tests/test-ai-grok-review.sh), lines
 **374**, **731**, **752**.
 
 With Step 1 in place, re-run the suite. The new message will say, per wait,

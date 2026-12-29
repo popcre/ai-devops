@@ -14,12 +14,12 @@ Owner issue: https://github.com/popcre/ai-devops/issues/1001.
 
 | Step | State | Evidence |
 |---|---|---|
-| 0 Prove the collision | ✅ done (2026-09-28) | [manifest-collision-2026-09.md](tests/verification/repo-throughput/manifest-collision-2026-09.md): #721 and #849 both hand-resolved textual manifest conflicts during main refreshes; gate met |
+| 0 Prove the collision | ✅ done (2026-09-28) | [manifest-collision-2026-09.md](../../tests/verification/repo-throughput/manifest-collision-2026-09.md): #721 and #849 both hand-resolved textual manifest conflicts during main refreshes; gate met |
 | 1 Loader | ✅ done (2026-09-28) | `tools/ci-suites/load-manifest` + `tests/test-ci-suite-loader.sh` (17 passed); loader output `jq -S` == monolith `jq -S` byte for byte |
 | 2 Migrate data | ✅ done (2026-09-28) | `config/ci-suites/*.json` (132 files) generated 1:1; Step 1 equality re-verified after migration and after suite registration |
 | 3 Switch readers | ✅ done (2026-09-28) | commit 89887ae7: test-all.sh/test-workflow-policy.sh/test-all.ps1 + trigger globs; sections 1-6 membership diff vs pre-split main is empty; selection suites green (27/48/17) |
 | 4 Remove the monolith | ✅ done (2026-09-28) | commit 123a85af: global file slim (schema_version 3); test-workflow-policy rejects reintroduced per-suite arrays and proves it on a mutated copy; all suites green |
-| 5 Live proof | ✅ done (2026-09-30) | [#1023 closed](https://github.com/popcre/ai-devops/issues/1023): [manifest-split-2026-09.md](tests/verification/repo-throughput/manifest-split-2026-09.md) — #1175 and #1176 merged in one queue batch (merge-group runs 36727672299/36727675394, both `RemovedFromMergeQueueEvent` reason `merged` at 14:23:58Z), one commit per branch, no main-refresh on either; suites retired by the evidence PR |
+| 5 Live proof | ✅ done (2026-09-30) | [#1023 closed](https://github.com/popcre/ai-devops/issues/1023): [manifest-split-2026-09.md](../../tests/verification/repo-throughput/manifest-split-2026-09.md) — #1175 and #1176 merged in one queue batch (merge-group runs 36727672299/36727675394, both `RemovedFromMergeQueueEvent` reason `merged` at 14:23:58Z), one commit per branch, no main-refresh on either; suites retired by the evidence PR |
 
 All steps 0-5 are done; the plan is complete.
 

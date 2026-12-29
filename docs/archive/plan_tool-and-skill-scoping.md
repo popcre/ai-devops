@@ -16,7 +16,7 @@ Session record: `HANDOFF.d/2026-09-23T1803Z-edge-dev-claude-tool-skill-scoping-p
 
 ## STATUS (read this first — do not re-derive or re-plan)
 
-> **Superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](plan_shared-db-coordination-deletion.md):** (1) steps that require a leftover-proof issue instead leave a proof-gap checklist item on the **same** issue (e.g. `- [ ] live proof`) — do **not** open a leftover-proof issue; (2) parent/child issue trees are deleted as process — track remaining work as a checklist on the existing issue, not as child issues. Mentions of leftover-proof issues and parent/child trees in this file are historical.
+> **Superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](../../plan_shared-db-coordination-deletion.md):** (1) steps that require a leftover-proof issue instead leave a proof-gap checklist item on the **same** issue (e.g. `- [ ] live proof`) — do **not** open a leftover-proof issue; (2) parent/child issue trees are deleted as process — track remaining work as a checklist on the existing issue, not as child issues. Mentions of leftover-proof issues and parent/child trees in this file are historical.
 
 | Step | State | Date | Evidence |
 |---|---|---|---|
@@ -39,7 +39,7 @@ Session record: `HANDOFF.d/2026-09-23T1803Z-edge-dev-claude-tool-skill-scoping-p
 outcome and continue while actual dependencies, ownership and safety gates
 allow. Before each phase, re-read later phases and fix anything the previous
 phase made untrue. Automatic one-child stopping was revoked 2026-10-07 EDT.
-*(Superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](plan_shared-db-coordination-deletion.md): parent/child issue trees are deleted as process. Track remaining phases as a checklist on the existing issue; do not open child issues. Historical text retained above.)*
+*(Superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](../../plan_shared-db-coordination-deletion.md): parent/child issue trees are deleted as process. Track remaining phases as a checklist on the existing issue; do not open child issues. Historical text retained above.)*
 
 ---
 
@@ -195,7 +195,7 @@ Locked (do not relitigate):
 - Protected skills stay global and auto-invocable.
 - Measure before and after every change with the same method.
 - Verify each authorized phase and continue when actual gates allow; each phase ends with live proof or a
-  `- [ ] live proof` checklist item on that same issue (leftover-proof issues superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](plan_shared-db-coordination-deletion.md)).
+  `- [ ] live proof` checklist item on that same issue (leftover-proof issues superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](../../plan_shared-db-coordination-deletion.md)).
 
 Open (implementer's judgment, with criteria):
 - Owner repository of each scraper and DesignFlow skill: read the skill's own

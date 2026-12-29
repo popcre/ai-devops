@@ -13,7 +13,7 @@ this is an open pilot plan, not an installed or mandatory review workflow.
 
 This is the compact, current specification for Claude/Codex context in
 `ai-devops`. The completed historical work and decisions remain in the STATUS
-table of [`../plan_context-engineering-consolidation.md`](../plan_context-engineering-consolidation.md).
+table of [`../plan_context-engineering-consolidation.md`](archive/plan_context-engineering-consolidation.md).
 
 - Always-loaded globals contain only universal behavior and safety rules.
 - `AGENTS.md` holds repository invariants and the category router;

@@ -214,7 +214,7 @@ No gate or workflow changes until the owner approves.
 
 Entire trial: ended November 4, 2026 by owner decision, not adopted
 ([#2022](https://github.com/popcre/ai-devops/issues/2022) closed). GitHub only;
-do not consult or install Entire. [`plan_entire-reversible-trial.md`](plan_entire-reversible-trial.md)
+do not consult or install Entire. [`plan_entire-reversible-trial.md`](docs/archive/plan_entire-reversible-trial.md)
 and [`docs/entire-trial.md`](docs/entire-trial.md) are historical records.
 
 **Every `HANDOFF.d/` file in this repo MUST open with the three-line contract block

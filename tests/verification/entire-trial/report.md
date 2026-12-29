@@ -448,7 +448,7 @@ remain explicit unmet prerequisites, not substituted passes.
 
 The owner now authorizes testing Entire controlling testing and merging, with
 GitHub retaining official code. Read the
-[controlling amendment](../../../plan_entire-reversible-trial.md#october-31-controlling-amendment--entire-testing-and-merge-trial)
+[controlling amendment](../../../docs/archive/plan_entire-reversible-trial.md#october-31-controlling-amendment--entire-testing-and-merge-trial)
 and [full continuity handoff](https://github.com/popcre/ai-devops/blob/0f4c4226/HANDOFF.d/2026-10-31T2353Z-edge-dev3-codex-entire-control-trial.md).
 This is a change in test authority, not a replacement result. The
 [feasibility receipt](https://github.com/popcre/ai-devops/issues/2022#issuecomment-6550148920)

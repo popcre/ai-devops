@@ -133,7 +133,7 @@ No Muse code, configuration, credential, service, or test has been added yet. Th
 ### Open work nearby that must not be silently absorbed
 
 - [`plan_reviewer-system-repair.md`](plan_reviewer-system-repair.md) still owns broader reviewer-system work. Its current STATUS and DRIFT blocks must be read before changing review packets, preflight, or scoreboard.
-- [`plan_ai-gemini-wrapper.md`](plan_ai-gemini-wrapper.md) owns the separate Gemini reviewer. Muse must integrate with shared helpers without taking over that plan or its Google-specific decisions.
+- [`plan_ai-gemini-wrapper.md`](docs/archive/plan_ai-gemini-wrapper.md) owns the separate Gemini reviewer. Muse must integrate with shared helpers without taking over that plan or its Google-specific decisions.
 - Existing files under `HANDOFF.d/` belong to other workstreams. Their presence is not permission to edit them.
 
 ### Not present

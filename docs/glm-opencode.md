@@ -405,7 +405,7 @@ server; users invoke the installed `ai-glm` command from PowerShell or Codex/Cla
 ## 5. Hard-won constraints - do not "fix" these
 
 > Permission hardening implementation record:
-> [`../plan_ai-glm-permission-deadlock.md`](../plan_ai-glm-permission-deadlock.md).
+> [`../plan_ai-glm-permission-deadlock.md`](archive/plan_ai-glm-permission-deadlock.md).
 
 Every item here was established by something breaking. Each says what to keep and what
 happens if you change it. If you are about to simplify one of these, read the reason

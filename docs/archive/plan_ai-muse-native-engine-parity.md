@@ -92,7 +92,7 @@ lines (`scripts/run-governed-review.mjs`, `reviewerExecutionPreflight` in
 `scripts/manage-migration-author-lanes.mjs`). Runs on Windows machines
 (e.g. `edge-dev`) under Git Bash. No UI, no database.
 
-Architecture doc: [`docs/muse-opencode.md`](docs/muse-opencode.md) — the
+Architecture doc: [`docs/muse-opencode.md`](../muse-opencode.md) — the
 section "Muse Code engine (trial)" is this plan's starting state.
 
 ### 3. What triggered this work
@@ -545,7 +545,7 @@ Existing suites that must stay green on every phase PR (Git Bash, Windows):
   credential-lock tests once 0A lands)
 - `tests/test-ai-muse-code.sh` (pre-existing cases untouched)
 - `tests/test-muse-opencode-contract.sh` (OpenCode contract — must not move)
-- The repo's full offline suite per [`docs/development.md`](docs/development.md),
+- The repo's full offline suite per [`docs/development.md`](../development.md),
   after `bin/ai-test-local --check-collision` proves no overlap with a remote
   job on the same host.
 
@@ -654,7 +654,7 @@ a follow-up plan can pin cache keys — do not stuff it into this one).
 
 - Tracking issue: [#542](https://github.com/popcre/ai-devops/issues/542).
 - Handoff: `HANDOFF.d/2026-09-17T1416Z-edge-dev-claude-muse-native-parity-plan.md` (retired in #749 after Phases D1-D4 landed).
-- Router row added to [`docs/task-router.md`](docs/task-router.md) (same PR as this plan).
+- Router row added to [`docs/task-router.md`](../task-router.md) (same PR as this plan).
 - Operational memory belongs in the **private** hub (`u2giants/ai-devops-memory`),
   never this public tree — a fact pointing here may be unioned there by its own
   qualified process; nothing to commit in this repo.
