@@ -4,23 +4,25 @@
 # Registers one edge-dev4 GitHub Actions runner for a repository and runs it as
 # a systemd user service (owner request 2026-11-03: every repository's CI runs
 # on edge-dev4 first). Idempotent: an already-configured folder is left alone.
-# Usage: install-edge-dev4-runner.sh [--user account] [--rootless-docker] <owner/repo> [labels]
+# Usage: install-edge-dev4-runner.sh [--user account] [--instance number] [--rootless-docker] <owner/repo> [labels]
 # Run as the selected account. For a new ci-test registration, supply a clean
 # runner template and pipe in a short-lived GitHub runner registration token.
 # Then add the repository to config/edge-dev4-runners.tsv.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 usage() {
-  echo 'Usage: install-edge-dev4-runner.sh [--user account] [--rootless-docker] <owner/repo> [labels]' >&2
+  echo 'Usage: install-edge-dev4-runner.sh [--user account] [--instance number] [--rootless-docker] <owner/repo> [labels]' >&2
   exit 2
 }
 
 current_user="$(id -un)"
 runner_user="${EDGE_DEV4_RUNNER_USER:-$current_user}"
+instance=
 rootless_docker=false
 while [[ "${1:-}" == --* ]]; do
   case "$1" in
     --user) [[ -n "${2:-}" && "$2" != --* ]] || usage; runner_user="$2"; shift ;;
+    --instance) [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || usage; instance="$2"; shift ;;
     --rootless-docker) rootless_docker=true ;;
     *) usage ;;
   esac
@@ -33,6 +35,10 @@ if [[ "$runner_user" != "$current_user" || "$(id -u)" == 0 ]]; then
 fi
 if $rootless_docker && [[ "$runner_user" != ci-test ]]; then
   echo 'The rootless Docker option requires the ci-test account.' >&2
+  exit 1
+fi
+if [[ -n "$instance" && "$runner_user" != ci-test ]]; then
+  echo 'The instance option requires the ci-test account.' >&2
   exit 1
 fi
 if [[ "$runner_user" == ci-test ]]; then
@@ -57,6 +63,11 @@ fi
 repo="$1"
 labels="${2:-ai-devops-linux}"
 name="$(printf '%s' "$repo" | tr / -)"
+runner_name=edge-dev4-linux
+if [[ -n "$instance" ]]; then
+  name="$name-$instance"
+  runner_name="edge-dev4-citest-$name"
+fi
 root="$HOME/actions-runners"
 dir="$root/actions-runner-$name"
 legacy="$HOME/actions-runner-$name"
@@ -92,7 +103,7 @@ if [ ! -f "$dir/.runner" ]; then
     --exclude='./.credentials*' --exclude=./.env --exclude=./.path \
     --exclude='./bin.*' --exclude='./externals.*' -cf - . | tar -C "$dir" -xf -
   (cd "$dir" && ACTIONS_RUNNER_INPUT_TOKEN="$token" ./config.sh --unattended --url "https://github.com/$repo" \
-    --name edge-dev4-linux --labels "$labels" --work _work "${register_options[@]}" >/dev/null)
+    --name "$runner_name" --labels "$labels" --work _work "${register_options[@]}" >/dev/null)
   unset token
 fi
 mkdir -p "$HOME/.config/systemd/user"
@@ -104,7 +115,7 @@ if $rootless_docker; then
 fi
 cat > "$HOME/.config/systemd/user/$unit" <<EOF
 [Unit]
-Description=GitHub Actions Runner ($repo edge-dev4-linux)
+Description=GitHub Actions Runner ($repo $runner_name)
 After=network-online.target$docker_unit
 [Service]
 WorkingDirectory=$dir

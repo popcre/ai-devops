@@ -141,6 +141,12 @@ Evidence: .github/workflows/ai-review.yml
 
 <!-- kb-decision {"id":"ai-devops.edge-dev4-sign-in-runner-label-runner-sign-in-label","kind":"incident","scope":"edge-dev4-sign-in-runner-label","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#runner-sign-ins","terms":["ai-devops-ai","ai-devops-linux","review-fixer","runner sign-ins"],"bindings":[],"includes":["The ai-review and review-fixer workflows default to ai-devops-ai for sign-in jobs. The toolkit Linux test router continues to use ai-devops-linux."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+Use --instance with a positive number when registering multiple ci-test runners for one repository. Each instance has a distinct GitHub runner name, directory and systemd user service. Omitting --instance keeps the existing registration identity.
+
+Evidence: tests/test-ci-edge-dev4-host.sh
+
+<!-- kb-decision {"id":"ai-devops.edge-dev4-test-runner-instances-edge-dev4-test-runner-instances","kind":"rule","scope":"edge-dev4-test-runner-instances","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#runner-sign-ins","terms":["edge-dev4","ci-test","runner instance"],"bindings":[],"includes":["Use --instance with a positive number when registering multiple ci-test runners for one repository. Each instance has a distinct GitHub runner name, directory and systemd user service. Omitting --instance keeps the existing registration identity."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Isolate the test runner from Windows on edge-dev4
 
 On Ubuntu-24.04 WSL2, keep `/home/ai` at mode `0700`. Preserve the existing
