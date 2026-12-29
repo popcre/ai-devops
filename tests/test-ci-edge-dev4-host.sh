@@ -7,8 +7,9 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" CALLS="$tmp/calls" NOW=1800000000 EXTRA_BUSY=
 export EDGE_DEV4_RUNNERS="$tmp/runners" EDGE_DEV4_STATE_DIR="$tmp/state"
-mkdir -p "$tmp/tools/ci" "$tmp/bin" "$HOME"
+mkdir -p "$tmp/tools/ci" "$tmp/tools/lib" "$tmp/bin" "$HOME"
 cp "$ROOT"/tools/ci/{edge-dev4-heartbeat,install-edge-dev4-runner}.sh "$tmp/tools/ci/"
+cp "$ROOT/tools/lib/path-identity.sh" "$tmp/tools/lib/"
 export PATH="$tmp/bin:$PATH"
 cat > "$tmp/bin/ai-gh" <<'EOF'
 #!/usr/bin/env bash
@@ -75,7 +76,10 @@ touch "$EDGE_DEV4_RUNNER_TEMPLATE"/{.credentials,.credentials_rsaparams,.credent
 cat > "$EDGE_DEV4_RUNNER_TEMPLATE/config.sh" <<'EOF'
 #!/usr/bin/env bash
 set -eu
-[[ "$*" == '--unattended --url https://github.com/o/a --token fixture-token --name edge-dev4-linux --labels custom --work _work --replace' ]]
+[[ "$ACTIONS_RUNNER_INPUT_TOKEN" == fixture-token ]]
+expected='--unattended --url https://github.com/o/a --name edge-dev4-linux --labels custom --work _work'
+[[ "${TEST_RUNNER_USER:-ai}" == ci-test ]] || expected+=' --replace'
+[[ "$*" == "$expected" ]]
 touch .runner
 EOF
 chmod +x "$EDGE_DEV4_RUNNER_TEMPLATE/config.sh"
@@ -91,4 +95,66 @@ unit="$HOME/.config/systemd/user/actions-runner-o-a.service"
 grep -Fxq "WorkingDirectory=$dir" "$unit"
 grep -Fxq "ExecStart=$dir/run.sh" "$unit"
 grep -Fxq -- '--user enable --now actions-runner-o-a.service' "$CALLS.systemctl"
+if grep -Fq DOCKER_HOST "$unit"; then exit 1; fi
+
+if bash "$installer" --user missing o/a custom > "$tmp/wrong-user" 2>&1; then exit 1; fi
+grep -Fq 'selected non-root account (missing)' "$tmp/wrong-user"
+if bash "$installer" --rootless-docker o/a custom > "$tmp/wrong-docker-user" 2>&1; then exit 1; fi
+grep -Fq 'requires the ci-test account' "$tmp/wrong-docker-user"
+
+cat > "$tmp/bin/id" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  -un) echo "$TEST_RUNNER_USER" ;;
+  -u) echo 1800 ;;
+  -Gn) echo "${TEST_RUNNER_GROUPS:-ci-test}" ;;
+  *) exit 1 ;;
+esac
+EOF
+cat > "$tmp/bin/getent" <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == 'passwd ci-test' ]] || exit 1
+printf 'ci-test:x:1800:1800::%s:/bin/bash\n' "$TEST_RUNNER_HOME"
+EOF
+chmod +x "$tmp/bin/id" "$tmp/bin/getent"
+export TEST_RUNNER_USER=ci-test TEST_RUNNER_HOME="$tmp/ci-home"
+mkdir "$TEST_RUNNER_HOME"
+: > "$CALLS"
+if bash "$installer" --user ci-test o/a custom > "$tmp/wrong-home" 2>&1; then exit 1; fi
+grep -Fq 'must use its own home' "$tmp/wrong-home"
+export HOME="$TEST_RUNNER_HOME"
+if TEST_RUNNER_GROUPS='ci-test docker' bash "$installer" --user ci-test o/a custom > "$tmp/wrong-group" 2>&1; then exit 1; fi
+grep -Fq 'no privileged groups' "$tmp/wrong-group"
+# The fixture's identity is mocked, so its access checks must not depend on
+# the real CI user's permissions or the presence of WSL mounts on the host.
+test() {
+  case "${2:-}" in
+    /home/ai|/var/run/docker.sock|/mnt/c|/mnt/d) [[ "$2" == "${TEST_ACCESSIBLE_PATH:-}" ]] ;;
+    *) builtin test "$@" ;;
+  esac
+}
+grep() {
+  if [[ "${*: -1}" == /proc/sys/fs/binfmt_misc/WSLInterop ]]; then
+    [[ "${TEST_WINDOWS_INTEROP:-}" == enabled ]]
+  else
+    command grep "$@"
+  fi
+}
+export -f test grep
+if TEST_ACCESSIBLE_PATH=/home/ai bash "$installer" --user ci-test o/a custom > "$tmp/sign-in-home" 2>&1; then exit 1; fi
+grep -Fq 'can access the sign-in home' "$tmp/sign-in-home"
+if TEST_ACCESSIBLE_PATH=/mnt/c bash "$installer" --user ci-test o/a custom > "$tmp/windows-drive" 2>&1; then exit 1; fi
+grep -Fq 'requires isolation from Windows drives and Windows process launch' "$tmp/windows-drive"
+if TEST_WINDOWS_INTEROP=enabled bash "$installer" --user ci-test o/a custom > "$tmp/interop" 2>&1; then exit 1; fi
+grep -Fq 'requires isolation from Windows drives and Windows process launch' "$tmp/interop"
+if bash "$installer" --user ci-test o/a custom </dev/null > "$tmp/no-token" 2>&1; then exit 1; fi
+grep -Fq 'registration token to ci-test on standard input' "$tmp/no-token"
+bash "$installer" --user ci-test --rootless-docker o/a custom <<< fixture-token
+unit="$HOME/.config/systemd/user/actions-runner-o-a.service"
+grep -Fxq 'Environment=DOCKER_HOST=unix://%t/docker.sock' "$unit"
+grep -Fxq 'Requires=docker.service' "$unit"
+grep -Fxq "WorkingDirectory=$HOME/actions-runners/actions-runner-o-a" "$unit"
+EDGE_DEV4_RUNNER_USER=ci-test bash "$installer" o/a custom </dev/null
+if grep -Fq DOCKER_HOST "$unit"; then exit 1; fi
+[[ ! -s "$CALLS" ]]
 echo 'PASS test-ci-edge-dev4-host'

@@ -114,6 +114,80 @@ Evidence: tools/ci/codex-auth-keepfresh.py
 
 <!-- kb-decision {"id":"ai-devops.runner-codex-signin-runner-codex-sign-in","kind":"incident","scope":"runner-codex-signin","authority":"application","date":"2026-12-22","status":"settled","source":"docs/deployment.md#runner-sign-ins","terms":["codex sign-in","refresh token was already used","auth.json","runner"],"bindings":[],"includes":["Linux runner Codex sign-ins must be their own codex login, never a copied auth.json: refresh tokens are single-use, so a copy fails once the original refreshes."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+The edge-dev4 installer uses the invoking account by default. Choose the
+non-root account with `--user` or `EDGE_DEV4_RUNNER_USER`.
+New `ci-test` registrations use a clean, unpacked runner bundle set through
+`EDGE_DEV4_RUNNER_TEMPLATE` and accept a short-lived registration token on
+standard input. Use `--rootless-docker` for a runner that needs the account's
+Docker user service. Keep the `ci-test` runner inactive until both Linux
+permissions and isolation from Windows drives and process launch are verified.
+
+Evidence: tools/ci/install-edge-dev4-runner.sh
+
+<!-- kb-decision {"id":"ai-devops.edge-dev4-test-runner-account-edge-dev4-test-runner-account","kind":"rule","scope":"edge-dev4-test-runner-account","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#runner-sign-ins","terms":["edge-dev4","ci-test","rootless Docker","runner account","WSL isolation"],"bindings":[],"includes":["The edge-dev4 installer runs as the selected non-root account. New ci-test registrations use a clean runner bundle and accept a short-lived registration token on standard input. The explicit rootless Docker option connects the user service to its own Docker socket. Keep the ci-test runner inactive until both Linux permissions and isolation from Windows drives and process launch are verified."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+### Isolate the test runner from Windows on edge-dev4
+
+On Ubuntu-24.04 WSL2, keep `/home/ai` at mode `0700`. Preserve the existing
+systemd, default-user and network settings in `/etc/wsl.conf` and set these
+Windows drive and process options:
+
+```ini
+[automount]
+enabled=true
+options="metadata,uid=1000,gid=1000,umask=077"
+[interop]
+enabled=false
+appendWindowsPath=false
+```
+
+On edge-dev4 the mounted `/mnt/c` and `/mnt/d` are mode `0700`, owned
+by `ai:ai`. This preserves access to the Windows backup and Dropbox paths
+for `ai`. The guard does not change permissions on `/mnt` or WSLg.
+
+WSL 3.0.5 still exposed an enabled `WSLInterop` handler after both a
+distribution restart and a WSL shutdown. On this host, which has only one
+registered distribution, install the following root-owned unit at
+`/etc/systemd/system/edge-dev4-ci-disable-wsl-interop.service`. Enable it as
+root with `systemctl enable --now edge-dev4-ci-disable-wsl-interop.service`.
+It disables the Windows executable handlers before the `ci-test` user
+manager (UID 1001) starts. Binfmt registrations can be shared across WSL
+distributions. Check the host's distribution inventory before reusing this
+unit elsewhere.
+
+```ini
+[Unit]
+Description=Disable Windows executable handlers for the edge-dev4 test runner
+After=systemd-binfmt.service
+RequiresMountsFor=/proc/sys/fs/binfmt_misc
+Before=user@1001.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -ec 'for entry in /proc/sys/fs/binfmt_misc/WSLInterop*; do if test -e "$$entry"; then echo 0 > "$$entry"; fi; done'
+
+[Install]
+RequiredBy=user@1001.service
+```
+
+Before restarting, check for active `Runner.Worker` jobs. After the restart,
+check the guard, runner services, heartbeat timers and backup paths. Verify
+as `ci-test` that neither Windows drive can be traversed, all `WSLInterop*`
+handlers are disabled or absent, and rootless Docker can run Alpine. A
+read-only container bind mount of either protected root must deny traversal.
+The [live results for #4070](https://github.com/popcre/ai-devops/issues/4070)
+include the installer guard check. For rollback, keep test runners inactive,
+remove the guard from the test account's user manager with
+`systemctl disable --now edge-dev4-ci-disable-wsl-interop.service`, restore
+`/etc/wsl.conf.bak-4070` and restart Ubuntu after its active jobs finish.
+
+On edge-dev4 Ubuntu-24.04, private DrvFs mount permissions and a boot service required by the ci-test user manager block Windows drive access and disable WSLInterop handlers before test runners start. The sign-in account keeps access to the Windows backup paths, and ci-test keeps rootless Docker.
+
+Evidence: tools/ci/install-edge-dev4-runner.sh
+
+<!-- kb-decision {"id":"ai-devops.edge-dev4-wsl-windows-isolation-edge-dev4-wsl-windows-isolation","kind":"rule","scope":"edge-dev4-wsl-windows-isolation","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#isolate-the-test-runner-from-windows-on-edge-dev4","terms":["edge-dev4","WSLInterop","ci-test","DrvFs","rootless Docker"],"bindings":[],"includes":["On edge-dev4 Ubuntu-24.04, private DrvFs mount permissions and a boot service required by the ci-test user manager block Windows drive access and disable WSLInterop handlers before test runners start. The sign-in account keeps access to the Windows backup paths, and ci-test keeps rootless Docker."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Verify a runner wake-up
 
 1. Confirm the receiver, tunnel, user controller and recovery timer are
