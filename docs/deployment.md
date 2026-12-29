@@ -100,6 +100,16 @@ Evidence: tests/test_edge_wake.py
 
 <!-- kb-decision {"id":"ai-devops.edge-dev4-account-runner-wake-edge-dev4-per-account-runner-wake","kind":"rule","scope":"edge-dev4-account-runner-wake","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#install-and-recover-the-on-demand-runners","terms":["ci-test","edge-dev4 wake controller","runner heartbeat"],"bindings":[],"includes":["Separate user controllers manage only installed runner units assigned to their account. Routed ci-test status is read from its runner processes. Only ai publishes the shared heartbeat and missed-event timestamps."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+Set the edge-dev4 heartbeat unit's `ExecStart` to
+`/worksp/ai-devops/tools/ci/edge-dev4-heartbeat.sh` and `EDGE_DEV4_RUNNERS` to
+`/opt/edge-wake/edge-dev4-runners.tsv` so the heartbeat reads the live roster
+used by the wake controller. Reload ai's user manager and start the heartbeat
+service after changing its configuration.
+
+Evidence: tools/ci/edge-dev4-heartbeat.sh
+
+<!-- kb-decision {"id":"ai-devops.edge-dev4-heartbeat-roster-edge-dev4-heartbeat-roster","kind":"rule","scope":"edge-dev4-heartbeat-roster","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#install-and-recover-the-on-demand-runners","terms":["edge-dev4 heartbeat","EDGE_DEV4_RUNNERS","wake roster"],"bindings":[],"includes":["Run the Edge-dev4 heartbeat from the installed toolkit and point EDGE_DEV4_RUNNERS at the deployed roster shared with the wake controller. Reload the ai user manager and start the heartbeat service after changing its configuration."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Runner sign-ins
 
 On edge-dev4, register AI review and fixer runners under user `ai` with
