@@ -28,12 +28,21 @@ finding until they agreed, and asked for this plan. See plan sections 1 and 3.
 
 Planning is finished. No tool, rule or skill has been changed. All nine steps are open.
 
+Codex signed the plan after a full review, and GLM signed it after a later full review
+([#4214](https://github.com/popcre/ai-devops/pull/4214)). An automatic fixer then made
+step 3 item 3 stricter ([#4217](https://github.com/popcre/ai-devops/pull/4217)): `uv run
+pytest` and `npx vitest` are not added as proof. Neither model has seen that edit; it only
+narrows what the reminder accepts, so follow it.
+
 ## 4. Everything we tried that did not work
 
 - Simulated forced handoffs at 200,000 tokens: about break-even or worse.
 - An early claim that long chats waste up to 12% ignored handoff costs and was withdrawn.
 - The first Codex debate turn refused to start because a read-only helper could
   not save a task declaration. That became part of step 4.
+- Requiring "yet" after "still running" in the reminder: it would have stopped 26 honest
+  replies out of 637 replayed.
+- Matching each check to the changed files: too much machinery for that step.
 - Other rejected ideas: plan section 7.
 
 ## 5. Root causes and key findings
@@ -45,9 +54,19 @@ destructive commands was never added to the Windows installer.
 
 Start at plan step 2a (build order is under STATUS in the plan). The prompt to paste is at the end of the plan.
 
+Small points from the last automatic review, to settle while building:
+
+- Step 3: section 10 still has a masked `npx vitest` case. It stays correct, because
+  neither command counts as proof. The text "existing lint, type-check and build commands"
+  is loose: `is_check` accepts none today, and none is to be added.
+- Step 9: a group whose pull requests were all closed without merging is abandoned, not
+  finished, and a group with neither an issue nor a pull request has no finish evidence.
+  List both as unfinished.
+
 ## 7. Constraints and gotchas
 
-Plan section 11.
+Plan section 11. An automatic fixer may edit the plan after each merge, so fetch `main`
+and read the plan again before every step.
 
 ## 8. Access and environment
 
