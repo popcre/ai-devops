@@ -136,6 +136,12 @@ Evidence: tests/test-doc-health-keeper.sh
 
 <!-- kb-decision {"id":"ai-devops.doc-health-keeper-weekly-index-repair","kind":"rule","scope":"doc-health-keeper","authority":"application","date":"2026-12-28","status":"settled","source":"docs/doc-health.md#weekly-index-repair","terms":["weekly documentation keeper","index-stale"],"bindings":["tools/ci/doc-health-keeper.sh"],"includes":["Keep reporting a stale index when the repair pull request is more than one day old."],"excludes":["Clearing unrelated documentation faults when the keeper opens a pull request."],"exception_to":[],"supersedes":[]} -->
 
+The weekly documentation keeper reports a scan that exits 1 without faults as a scan error and keeps the rolling Documentation health issue open. The keeper's pinned checker must retain decision documents when regenerating the index.
+
+Evidence: tests/test-doc-health-keeper.sh
+
+<!-- kb-decision {"id":"ai-devops.doc-health-keeper-scan-errors-weekly-documentation-keeper-scan-errors","kind":"rule","scope":"doc-health-keeper-scan-errors","authority":"application","date":"2026-12-28","status":"settled","source":"docs/doc-health.md#weekly-index-repair","terms":["weekly documentation keeper","scan-error","decision documents"],"bindings":["tools/ci/doc-health-keeper.sh",".github/workflows/doc-health.yml"],"includes":["Report exit 1 with empty fault output as a scan error.","Keep decision entries in a repaired index."],"excludes":["Treating a failed scan with no output as clean."],"exception_to":[],"supersedes":[]} -->
+
 ## Weekly backlog counts
 
 The keeper prints four backlog counts on scheduled and manual runs. Each count
