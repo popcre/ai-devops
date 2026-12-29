@@ -493,6 +493,18 @@ def preparation_checkpoint(head, receipt):
     return None, None, prior
 
 
+def reserved_release_head(repo, reference, head, pins):
+    mark = read_ref(reference)
+    prior = (mark or {}).get("object", {}).get("sha", "")
+    require(isinstance(prior, str) and SHA.fullmatch(prior), "missing release reservation commit")
+    check_marker(mark, prior, reference)
+    if prior != head:
+        require(git(repo, "merge-base", prior, head).decode().strip() == prior,
+                "reservation is outside the current main history")
+        source_bytes(repo, prior, pins)
+    return prior
+
+
 def run_replacement(repo, manifest, profile, main, sources, execute, context):
     verify_context(manifest, profile, **context)
     mode, head = manifest["mode"], context["head"]
@@ -518,6 +530,8 @@ def run_replacement(repo, manifest, profile, main, sources, execute, context):
     if retained is not None:
         require(mode not in STAGED_MODES, "the completed proof is immutable and this release admits activation only")
         identity["head"] = retained["proof_head"]
+    elif mode not in STAGED_MODES:
+        identity["head"] = reserved_release_head(repo, STAGED_JOB_USED, head, profile["blobs"])
     receipt = hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if mode == "replacement-job-cleanup":
         check_marker(read_ref(STAGED_JOB_USED), head, STAGED_JOB_USED)
@@ -568,15 +582,14 @@ def run_replacement(repo, manifest, profile, main, sources, execute, context):
                 publish_completed_proof(head, record, receipt)
         return
     if retained is None:
-        check_marker(read_ref(STAGED_JOB_USED), head, STAGED_JOB_USED)
-        record = read_completed_proof(head, receipt)
+        record = read_completed_proof(identity["head"], receipt)
     else:
         require(receipt == retained["receipt"], "retained proof does not match the exact historical release receipt")
         check_marker(read_ref(STAGED_JOB_USED), retained["proof_head"], STAGED_JOB_USED)
         record = read_completed_proof(retained["proof_head"], receipt, expected_tag=retained["proof_tag"])
     if mode.startswith("replacement-continue-"):
-        check_marker(read_ref(ACTIVATION_USED), head, ACTIVATION_USED)
-        check_marker(read_ref(ACTIVATION_FAILED), head, ACTIVATION_FAILED)
+        activation_head = reserved_release_head(repo, ACTIVATION_USED, head, profile["blobs"])
+        check_marker(read_ref(ACTIVATION_FAILED), activation_head, ACTIVATION_FAILED)
         reference = CONTINUATION_USED
     else:
         reference = ACTIVATION_USED
