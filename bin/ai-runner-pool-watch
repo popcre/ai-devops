@@ -59,7 +59,10 @@ CLAIM="${AI_LOCAL_WATCH_BIN:-$TOOL_ROOT/bin/ai-local-watch}"
 LABEL='ai-devops-windows-qualified'
 REPO="${AI_RUNNER_POOL_WATCH_REPO:-popcre/ai-devops}"
 
-cfg(){ jq -er "$1" "$CONFIG" || die "config $CONFIG has no $1"; }
+# Native Windows jq emits CRLF. Normalize each output line before Bash reads it.
+jq_lf(){ jq "$@" | sed $'s/\r$//'; }
+
+cfg(){ jq_lf -er "$1" "$CONFIG" || die "config $CONFIG has no $1"; }
 
 # Host-local secrets (chmod 600) so the scheduled tick can see the token
 # without putting it in the public repo or crontab. See docs/watchdog-duty-pool.md §7.
@@ -86,7 +89,7 @@ cmd_check(){
     sed -n '1,4p' "$HOME_DIR/roster.err" >&2 || true
     return 1
   fi
-  online="$(printf '%s' "$roster" | jq --arg l "$LABEL" '[.runners[]
+  online="$(printf '%s' "$roster" | jq_lf --arg l "$LABEL" '[.runners[]
     | select(.status == "online")
     | select(.labels | map(.name) | index($l))]
     | length')"
@@ -112,7 +115,7 @@ SECTION_CUTOFF_SEC=1800
 CANARY_WORKFLOW='windows-host-canary.yml'
 CANARY_COOLDOWN_SEC="${AI_RUNNER_POOL_WATCH_CANARY_COOLDOWN:-21600}"
 ROUTING="${AI_RUNNER_POOL_WATCH_ROUTING:-$TOOL_ROOT/config/ci-runner-routing.json}"
-routing(){ jq -er "$1" "$ROUTING" 2>/dev/null; }
+routing(){ jq_lf -er "$1" "$ROUTING" 2>/dev/null; }
 PAUSED_LABEL="$(routing .paused_label || echo 'ai-devops-windows-paused')"
 CANARY_PREFIX="$(routing .canary_label_prefix || echo 'canary-')"
 WORK_LABELS="$(routing '[.qualified_label, .section_label] | map(select(. != null))' || echo '["ai-devops-windows-qualified","ai-devops-windows-section"]')"
@@ -129,7 +132,7 @@ health_roster(){
 # One TSV line per self-hosted job with a health signal:
 #   runner_name <TAB> never-started|section-timeout <TAB> job name <TAB> run id <TAB> end time
 health_job_signals(){
-  jq -r --arg id "$1" --argjson cutoff "$SECTION_CUTOFF_SEC" '
+  jq_lf -r --arg id "$1" --argjson cutoff "$SECTION_CUTOFF_SEC" '
       .jobs[]
       | select(.runner_id != null and .runner_name != null)
       | if (.started_at == null and ((.conclusion // "") == "timed_out" or (.conclusion // "") == "cancelled" or (.conclusion // "") == "failure")) then
@@ -149,7 +152,7 @@ health_signals(){
   cache_dir="$HOME_DIR/verify-signals-v1/$REPO"
   mkdir -p "$cache_dir" 2>/dev/null || true
   runs="$("$GH" api "repos/$REPO/actions/workflows/verify.yml/runs?per_page=$HEALTH_RUNS" 2>/dev/null \
-    | jq -r '.workflow_runs[] | [.id, (.run_attempt // 1), (.status // "unknown")] | @tsv')" || return 1
+    | jq_lf -r '.workflow_runs[] | [.id, (.run_attempt // 1), (.status // "unknown")] | @tsv')" || return 1
   while IFS=$'\t' read -r id attempt status; do
     [[ "$id" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ ]] || continue
     name="$id-$attempt.tsv"
@@ -189,27 +192,27 @@ health_signals(){
 
 # Custom labels of one host (read-only labels are managed by GitHub).
 health_custom_labels(){
-  printf '%s' "$1" | jq -c --arg n "$2" '
+  printf '%s' "$1" | jq_lf -c --arg n "$2" '
     [.runners[]? | select(.name == $n) | .labels[]?
      | select((.type // "custom") != "read-only") | .name]'
 }
 
 health_work_label(){
   # $1 = custom labels JSON array; prints the work label it carries, or nothing.
-  jq -rn --argjson cur "$1" --argjson work "$WORK_LABELS" '
+  jq_lf -rn --argjson cur "$1" --argjson work "$WORK_LABELS" '
     [$cur[] | select(. as $c | $work | index($c))] | first // empty' 2>/dev/null
 }
 
 health_pause_labels(){
   # $1 custom labels, $2 work label, $3 host name -> JSON array
-  jq -cn --argjson cur "$1" --arg work "$2" --arg host "$3" --arg paused "$PAUSED_LABEL" --arg prefix "$CANARY_PREFIX" '
+  jq_lf -cn --argjson cur "$1" --arg work "$2" --arg host "$3" --arg paused "$PAUSED_LABEL" --arg prefix "$CANARY_PREFIX" '
     ($cur | map(select(. != $work and . != $paused and (startswith("was-") | not) and (startswith($prefix) | not))))
     + [$paused, "was-" + $work, $prefix + ($host | ascii_downcase)]'
 }
 
 health_restore_labels(){
   # Publish the cutoff with the work label in one roster update, across duty hosts.
-  jq -cn --argjson cur "$1" --arg work "$2" --arg paused "$PAUSED_LABEL" --arg prefix "$CANARY_PREFIX" '
+  jq_lf -cn --argjson cur "$1" --arg work "$2" --arg paused "$PAUSED_LABEL" --arg prefix "$CANARY_PREFIX" '
     ($cur | map(select(. != $paused and (startswith("was-") | not) and (startswith($prefix) | not)
                        and (test("^ai-devops-restored-[0-9]+$") | not))))
     + [$work, "ai-devops-restored-\(now | floor)"]'
@@ -232,7 +235,7 @@ health_canary_state(){ printf '%s/canary-%s.json' "$HOME_DIR" "$(printf '%s' "$1
 health_fresh_signals(){
   local host kind job id ended since
   while IFS=$'\t' read -r host kind job id ended; do
-    since="$(health_custom_labels "$1" "$host" | jq -r '
+    since="$(health_custom_labels "$1" "$host" | jq_lf -r '
       [.[] | capture("^ai-devops-restored-(?<epoch>[0-9]+)$") | .epoch | tonumber]
       | max | select(. != null) | todateiso8601')"
     # Until the first shared restore, honor cutoffs written by the old watch.
@@ -256,7 +259,7 @@ health_canary_dispatch(){
   local response
   response="$("$GH" api -X POST "repos/$REPO/actions/workflows/$CANARY_WORKFLOW/dispatches" \
     -f ref=main -f "inputs[host_label]=$2" -F return_run_details=true)" || return 1
-  run_id="$(jq -er '.workflow_run_id | select(type == "number" and . > 0)' <<< "$response")" || return 1
+  run_id="$(jq_lf -er '.workflow_run_id | select(type == "number" and . > 0)' <<< "$response")" || return 1
   [ -n "$run_id" ] || return 1
   now="$(date -u +%s)"
   printf '{"dispatch_bound": true, "run_id": "%s", "dispatched_at": %s}\n' "$run_id" "$now" > "$(health_canary_state "$1")"
@@ -285,7 +288,7 @@ cmd_health(){
       for (h in st) if (st[h] >= 2 && !(h in ns)) print h
     }')"
   for host in $candidates; do
-    rid="$(printf '%s' "$roster" | jq -r --arg n "$host" '[.runners[]? | select(.name == $n) | .id] | first // empty')"
+    rid="$(printf '%s' "$roster" | jq_lf -r --arg n "$host" '[.runners[]? | select(.name == $n) | .id] | first // empty')"
     [ -n "$rid" ] || continue
     custom="$(health_custom_labels "$roster" "$host")"
     work="$(health_work_label "$custom")"
@@ -307,13 +310,13 @@ cmd_health(){
   done
   # Paused hosts: dispatch or observe the canary; restore only on a pass.
   local paused_names state run_id outcome dispatched canary_label restored_work
-  paused_names="$(printf '%s' "$roster" | jq -r --arg p "$PAUSED_LABEL" '
+  paused_names="$(printf '%s' "$roster" | jq_lf -r --arg p "$PAUSED_LABEL" '
     [.runners[]? | select(.labels // [] | map(.name) | index($p)) | .name] | .[]')"
   for host in $paused_names; do
-    rid="$(printf '%s' "$roster" | jq -r --arg n "$host" '[.runners[]? | select(.name == $n) | .id] | first // empty')"
+    rid="$(printf '%s' "$roster" | jq_lf -r --arg n "$host" '[.runners[]? | select(.name == $n) | .id] | first // empty')"
     [ -n "$rid" ] || continue
     custom="$(health_custom_labels "$roster" "$host")"
-    restored_work="$(printf '%s' "$custom" | jq -r '[.[] | select(startswith("was-")) | ltrimstr("was-")] | first // empty')"
+    restored_work="$(printf '%s' "$custom" | jq_lf -r '[.[] | select(startswith("was-")) | ltrimstr("was-")] | first // empty')"
     canary_label="$CANARY_PREFIX$(printf '%s' "$host" | lower)"
     if ! jq -e --arg label "$canary_label" --arg work "$restored_work" --argjson allowed "$WORK_LABELS" \
       '(index($label) != null) and ($allowed | index($work) != null)' <<< "$custom" >/dev/null; then
@@ -322,12 +325,12 @@ cmd_health(){
     fi
     state="$(health_canary_state "$host")"
     if [ -f "$state" ] && jq -e '.dispatch_bound == true' "$state" >/dev/null; then
-      run_id="$(jq -r '.run_id // empty' "$state" 2>/dev/null)"
-      dispatched="$(jq -r '.dispatched_at // 0' "$state" 2>/dev/null)"
+      run_id="$(jq_lf -r '.run_id // empty' "$state" 2>/dev/null)"
+      dispatched="$(jq_lf -r '.dispatched_at // 0' "$state" 2>/dev/null)"
       outcome=""
       if [ -n "$run_id" ]; then
         outcome="$("$GH" run view "$run_id" --repo "$REPO" --json status,conclusion 2>/dev/null \
-          | jq -r '(.status // "") + "|" + (.conclusion // "")' 2>/dev/null || true)"
+          | jq_lf -r '(.status // "") + "|" + (.conclusion // "")' 2>/dev/null || true)"
       fi
       case "$outcome" in
         completed\|success)
@@ -352,7 +355,7 @@ cmd_health(){
           ;;
       esac
     else
-      if [ "$(printf '%s' "$roster" | jq -r --arg n "$host" '[.runners[]? | select(.name == $n) | .status] | first // ""')" != "online" ]; then
+      if [ "$(printf '%s' "$roster" | jq_lf -r --arg n "$host" '[.runners[]? | select(.name == $n) | .status] | first // ""')" != "online" ]; then
         printf '%s health: %s is paused and offline; no canary until it returns\n' "$(stamp)" "$host" >> "$LOG"
         continue
       fi
