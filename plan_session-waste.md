@@ -365,10 +365,9 @@ that 5 and 6 share one.
      turn changed nothing but handoff files, they are the deliverable: still require
      a check, and accept `ai-doc-safety` as that check. Do not accept `ai-kb audit`:
      it prints a report and succeeds whatever it finds (`bin/ai-kb:235`).
-  3. Accept `uv run pytest` and `npx vitest`: other spellings of test commands
-     accepted today. Accept no new lint, type-check or build command: a passing
-     frontend build would excuse an untested backend edit, and matching each check to
-     the changed files is more machinery than this step is worth. Accept
+  3. Keep the existing test, lint, type-check and build commands unchanged.
+     Do not add `uv run pytest` or `npx vitest` as proof. The reminder cannot
+     tell whether a passing test covered the changed component (section 8). Accept
      `ai-doc-safety` for documentation only: add one word, `doc` or `code`, to each
      change and check in the turn log. A `.md` file is `doc`, except files under
      `templates/system/` or `skills/` and any `AGENTS.md` or `CLAUDE.md`: those steer
@@ -642,6 +641,8 @@ cases go in the existing suites.
 | Closing reply | disclosure early, claim at the end | stop | `early disclosure does not excuse claim` |
 | Check command | `npx vitest; true` or `uv run pytest \| tail` | not proof | `masked result is not proof` |
 | Turn log | code edit followed only by a documentation check | stop | `unrelated check is not proof` |
+| Turn log | backend edit followed only by a passing frontend `npx vitest` | stop | `frontend tests cannot prove backend edit` |
+| Turn log | frontend edit followed only by a passing backend `uv run pytest` | stop | `backend tests cannot prove frontend edit` |
 | Turn log | backend edit followed only by a passing frontend `npm run build` | stop | `build is not proof` |
 | Turn log | a `SKILL.md` or global rule edited, then only `ai-doc-safety` | stop | `rule file needs code check` |
 | Turn log | test passes, then a `HANDOFF.d/` file edited | no stop | `bookkeeping keeps proof` |
