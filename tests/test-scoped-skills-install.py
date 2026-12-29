@@ -227,11 +227,25 @@ class ScopedInstall(unittest.TestCase):
 
     def test_full_receipt_and_launchers_are_unchanged(self):
         targets = [Path('/etc/ai-devops/install-manifest.tsv'), Path('/usr/local/bin/ai-task-gates')]
-        before = {str(path): (path.read_bytes(), str(path.resolve())) for path in targets if path.is_file()}
+
+        def snapshot():
+            files = {}
+            for path in targets:
+                if not path.is_file():
+                    continue
+                resolved = str(path.resolve())
+                if os.access(path, os.R_OK):
+                    files[str(path)] = (path.read_bytes(), resolved)
+                else:
+                    # The test account may only be able to stat another user's file.
+                    st = path.stat()
+                    files[str(path)] = (st.st_ino, st.st_size, st.st_mtime_ns, resolved)
+            return files
+
+        before = snapshot()
         self.declare()
         self.install()
-        after = {str(path): (path.read_bytes(), str(path.resolve())) for path in targets if path.is_file()}
-        self.assertEqual(after, before)
+        self.assertEqual(snapshot(), before)
 
     def test_repeated_names_deduplicate(self):
         self.declare()
