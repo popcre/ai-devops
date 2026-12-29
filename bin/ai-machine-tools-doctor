@@ -35,8 +35,6 @@ while IFS=$'\t' read -r name source form ubuntu provider owner; do
       bash+cmd)
         [[ -f "$target_dir/$name" ]] || { echo "ERROR missing $name extensionless launcher" >&2; failed=1; }
         [[ -f "$target_dir/$name.cmd" ]] || { echo "ERROR missing $name .cmd launcher" >&2; failed=1; } ;;
-      cmd-only-external)
-        [[ -f "$target_dir/$name.cmd" ]] || { echo "ERROR missing $name .cmd launcher; owner: $owner" >&2; failed=1; } ;;
       *) echo "ERROR unsupported Windows form $form for $name" >&2; failed=1 ;;
     esac
   elif [[ "$ubuntu" == yes ]]; then
