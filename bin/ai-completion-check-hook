@@ -503,6 +503,16 @@ def is_check(ws):
         return True
     return False
 
+def is_doc_check(ws):
+    ws = strip_prefix(ws)
+    if not ws:
+        return False
+    w0, args = ws[0], ws[1:]
+    n0 = name(w0)
+    if n0 == 'ai-doc-safety' and not any(a in ('-h', '--help') for a in args):
+        return True
+    return False
+
 def verdict(cmd):
     toks = tokenize(cmd)
     links, cur = [], [[]]
@@ -513,32 +523,178 @@ def verdict(cmd):
             elif v == '|':
                 cur.append([])
             else:
-                return False
+                return ''
         else:
             cur[-1].append(text(v))
     links.append(cur)
-    pipefail, found = False, False
+    pipefail, found_code, found_doc = False, False, False
     for link in links:
         if any(not part for part in link):
-            return False
+            return ''
         first = link[0]
         if first[0] in ('!', 'if', 'while', 'until', 'for', 'case', '{', 'select'):
-            return False
+            return ''
         if first[0] == 'set' and 'pipefail' in first:
             pipefail = True
         if len(link) > 1 and not pipefail:
-            return False
+            return ''
         if any(is_check(part) for part in link):
-            found = True
-    return found
+            found_code = True
+        if any(is_doc_check(part) for part in link):
+            found_doc = True
+    if found_code:
+        return 'code'
+    if found_doc:
+        return 'doc'
+    return ''
 
 try:
     raw_cmd = os.environ.get('AI_SENSOR_CMD', '')
     cls = cmd_class(raw_cmd)
-    chk = 'verification' if verdict(raw_cmd) else 'inspection'
-    sys.stdout.buffer.write(f'{cls} {chk}\n'.encode('utf-8'))
+    v = verdict(raw_cmd)
+    chk = 'verification' if v else 'inspection'
+    chk_scope = v if v else 'code'
+    sys.stdout.buffer.write(f'{cls} {chk} {chk_scope}\n'.encode('utf-8'))
 except Exception:
-    sys.stdout.buffer.write(b'inspection inspection\n')
+    sys.stdout.buffer.write(b'inspection inspection code\n')
+PY
+}
+
+# Classify a closing reply under --sensors (step 3 of #4192):
+#   "claim <phrase>" — a completion claim (including un-negated "all done")
+#   "pass"           — future commitment, question, or valid current disclosure
+#   "block"          — unverified closing with no valid current disclosure
+# Fails open ("pass") only if Python is missing; internal matcher ambiguity stops ("block").
+eval_sensors_closing() {
+  local text="$1"
+  [[ -n "$sensor_python" ]] || { printf 'pass\n'; return 0; }
+  PYTHONUTF8=1 AI_SENSOR_CLOSING="$text" "$sensor_python" - <<'PY' 2>/dev/null || printf 'block\n'
+import os, re, sys
+
+closing = os.environ.get('AI_SENSOR_CLOSING', '')
+
+COMPLETION_CLAIMS = (
+    'nothing is needed', 'nothing needed from you', 'nothing further is needed',
+    'nothing is pending', 'no action needed', 'no action is needed',
+    'no further action', "you're all set", 'you are all set', 'all set',
+    'everything is done', 'everything is complete', 'fully complete',
+    'work is complete', 'task is complete', 'nothing right now',
+    'nothing is waiting', 'nothing waiting on you', 'nothing else is waiting',
+    'nothing from you',
+)
+
+FUTURE_COMMITMENTS = (
+    "i'm proceeding", 'proceeding now', 'i will proceed', "i'm running",
+    'i am running', 'running now', "i'm monitoring", 'i am monitoring',
+    'monitoring now', "i'm continuing", 'i am continuing', 'continuing now',
+    "i'll update you", 'i will update you', "i'll proceed", "i'll start",
+    "i'm going to", 'i am going to', 'starting now', "next i'll",
+    'next i will', "i'll come back with", 'kicking off', 'let me now',
+)
+
+EXISTING_DISCLOSURES = (
+    'unverified', 'not verified', 'not tested', 'untested',
+    'still open', 'not done', 'pending', 'not checked',
+)
+
+WL = r"(?<![a-z0-9'])"
+WR = r"(?![a-z0-9'])"
+NEG_RE = re.compile(rf"{WL}(?:no|not|nothing|never|none|0|zero|without){WR}|[a-z]+n't{WR}")
+PAST_RE = re.compile(rf"{WL}(?:was|were|previously|earlier|formerly){WR}")
+RES_RE = re.compile(rf"{WL}(?:merged it|now fixed|all pass|all passed){WR}")
+BECAUSE_RE = re.compile(rf"{WL}because{WR}")
+ALL_DONE_RE = re.compile(rf"{WL}all done{WR}")
+NEG_BEFORE_ALL_DONE_RE = re.compile(rf"(?:{WL}not|[a-z]+n't)\s+$")
+
+ENDS_IN_RE = re.compile(
+    rf"{WL}("
+    r"not merged|not live|not deployed|not finished|isn't finished|"
+    r"still running|checks are running|still failing|not all done|"
+    r"(?:isn't|aren't|nothing is)\s+(?:merged|live|deployed)|"
+    r"(?<![.,-])[1-9][0-9]*\s+failed"
+    rf")(?:\s+yet)?{WR}[\s*_`\"'\])]*$"
+)
+
+BEGINS_WITH_RE = re.compile(
+    r"^\s*(?:(?:[-*+]|\d+[.)])\s+)?"
+    r"(?:[*_]{1,3})?"
+    r"(waiting on|blocked on|blocked until|blocked\s+—)"
+    r"(?:[*_]{1,3})?"
+    r"(?:\s+|(?=[—]))(.*)$"
+)
+
+BECAUSE_DEPLOY_RE = re.compile(
+    rf"{WL}because deployment is blocked (?:on|until)\s+(.+?)\s*$"
+)
+
+def norm(s):
+    s = s.lower().replace('\u2019', "'").replace('\u2018', "'")
+    return re.sub(r'[ \t]+', ' ', s)
+
+def after_last_because(s):
+    last = None
+    for m in BECAUSE_RE.finditer(s):
+        last = m
+    return s[last.end():] if last else s
+
+flat = re.sub(r'\s+', ' ', norm(closing))
+for claim in COMPLETION_CLAIMS:
+    if re.search(rf"{WL}{re.escape(claim)}{WR}", flat):
+        sys.stdout.write(f'claim {claim}\n')
+        raise SystemExit(0)
+for m in ALL_DONE_RE.finditer(flat):
+    if not NEG_BEFORE_ALL_DONE_RE.search(flat[:m.start()]):
+        sys.stdout.write('claim all done\n')
+        raise SystemExit(0)
+
+for fut in FUTURE_COMMITMENTS:
+    if re.search(rf"{WL}{re.escape(fut)}{WR}", flat):
+        sys.stdout.write('pass\n')
+        raise SystemExit(0)
+
+if closing.rstrip().endswith('?'):
+    sys.stdout.write('pass\n')
+    raise SystemExit(0)
+
+segs = [re.sub(r'\s+', ' ', s).strip() for s in re.split(r'[,.;:?!\r\n]+', norm(closing)) if s.strip()]
+
+def seg_discloses(seg):
+    for phrase in EXISTING_DISCLOSURES:
+        for m in re.finditer(rf"{WL}{re.escape(phrase)}{WR}", seg):
+            pre = seg[:m.start()]
+            if PAST_RE.search(pre):
+                continue
+            if NEG_RE.search(after_last_because(pre)):
+                continue
+            return True
+    m = ENDS_IN_RE.search(seg)
+    if m:
+        pre = seg[:m.start()]
+        if not PAST_RE.search(pre) and not NEG_RE.search(after_last_because(pre)):
+            return True
+    m = BEGINS_WITH_RE.match(seg)
+    if m:
+        head, rest = m.group(1), m.group(2).strip()
+        rest_clean = re.sub(r"^[*_`\"'\s]+|[*_`\"'\s]+$", '', rest)
+        if re.search(r'[a-z0-9]', rest_clean):
+            if head == 'waiting on' and re.match(r"^(?:—\s*)?anyone(?![a-z0-9'])", rest_clean):
+                pass
+            elif not NEG_RE.search(rest_clean):
+                return True
+    m = BECAUSE_DEPLOY_RE.search(seg)
+    if m:
+        rest = re.sub(r"^[*_`\"'\s]+|[*_`\"'\s]+$", '', m.group(1).strip())
+        if re.search(r'[a-z0-9]', rest) and not NEG_RE.search(rest):
+            return True
+    return False
+
+for i, seg in enumerate(segs):
+    if seg_discloses(seg):
+        if not any(RES_RE.search(later) for later in segs[i + 1:]):
+            sys.stdout.write('pass\n')
+            raise SystemExit(0)
+
+sys.stdout.write('block\n')
 PY
 }
 
@@ -647,6 +803,9 @@ case "$event" in
       status=ok; [[ "$event" == PostToolUseFailure ]] && status=fail
       s_tool="$(printf '%s' "$payload" | jq -r '.tool_name // empty' 2>/dev/null || true)"
       s_class=inspection
+      s_scope=code
+      s_check=""
+      s_check_scope=code
       case "$s_tool" in
         Write|Edit|MultiEdit|NotebookEdit)
           s_path="$(printf '%s' "$payload" | jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' 2>/dev/null || true)"
@@ -659,12 +818,24 @@ case "$event" in
           [[ -n "$tmpdir" ]] || tmpdir="/nonexistent-tmpdir"
           case "$s_path_norm" in
             /tmp/*|"$tmpdir"/*|*/.claude/projects/*|*/.claude/plans/*) s_class=inspection ;;  # temp-hygiene: allow (matching paths, not writing)
+            HANDOFF.d/*|*/HANDOFF.d/*) s_scope=handoff ;;
+            *.[mM][dD])
+              s_base="${s_path_norm##*/}"
+              case "$s_path_norm" in
+                templates/system/*|*/templates/system/*|skills/*|*/skills/*) s_scope=code ;;
+                *)
+                  case "$s_base" in
+                    AGENTS.md|CLAUDE.md) s_scope=code ;;
+                    *) s_scope=doc ;;
+                  esac ;;
+              esac ;;
           esac ;;
         Bash)
           s_cmd="$(printf '%s' "$payload" | jq -r '.tool_input.command // .tool_input.cmd // empty' 2>/dev/null || true)"
-          read -r s_class s_check < <(classify_bash "$s_cmd" | tr -d '\r')
+          read -r s_class s_check s_check_scope < <(classify_bash "$s_cmd" | tr -d '\r')
           s_class="${s_class:-inspection}"
           s_check="${s_check:-inspection}"
+          s_check_scope="${s_check_scope:-code}"
           ;;
       esac
       mkdir -p "${turn_log%/*}" 2>/dev/null || true
@@ -672,9 +843,9 @@ case "$event" in
       [[ "$seq" =~ ^[0-9]+$ ]] || seq="$(date +%s%6N 2>/dev/null || date +%s)"
       # One short printf per line: an O_APPEND write of this size is atomic, so
       # parallel tool completions never lose or interleave an event.
-      [[ "$s_class" != inspection ]] && printf '%s %s %s\n' "$seq" "$s_class" "$status" >>"$turn_log" 2>/dev/null
+      [[ "$s_class" != inspection ]] && printf '%s %s %s %s\n' "$seq" "$s_class" "$status" "$s_scope" >>"$turn_log" 2>/dev/null
       case "${s_check:-}" in
-        verification|unavailable) printf '%s %s %s\n' "$((seq + 1))" "$s_check" "$status" >>"$turn_log" 2>/dev/null ;;
+        verification|unavailable) printf '%s %s %s %s\n' "$((seq + 1))" "$s_check" "$status" "$s_check_scope" >>"$turn_log" 2>/dev/null ;;
       esac
       [[ "$event" == PostToolUseFailure ]] && exit 0
     fi
@@ -889,16 +1060,46 @@ done
 match_kind="completion"
 
 # Proof-of-done (--sensors only). changed = any mutation or publish this prompt;
-# verified = a passing check came after the last content change.
+# verified = a matching passing check came after the last content change.
+# HANDOFF.d/ edits are bookkeeping and do not cancel an earlier passing check,
+# unless the turn changed only handoff files (which then require a check).
 if (( sensors )) && [[ -n "$sensor_python" ]]; then
   changed=0; verified=0
   if [[ -s "$turn_log" ]]; then
     read -r changed verified < <(awk '
-      $2 == "mutation" || $2 == "publish" { ch = 1 }
-      $2 == "mutation" && $1 + 0 > lm { lm = $1 + 0 }
-      $2 == "verification" && $3 == "ok" && $1 + 0 > lv { lv = $1 + 0; seen = 1 }
+      { scope = (NF >= 4 ? $4 : "code") }
+      $2 == "mutation" && scope == "code" { has_code = 1; if ($1 + 0 > lcm) lcm = $1 + 0 }
+      $2 == "mutation" && scope == "doc" { has_doc = 1; if ($1 + 0 > ldm) ldm = $1 + 0 }
+      $2 == "mutation" && scope == "handoff" { has_handoff = 1; if ($1 + 0 > lhm) lhm = $1 + 0 }
+      $2 == "publish" { has_pub = 1 }
+      $2 == "verification" && $3 == "ok" && scope == "code" {
+        if ($1 + 0 > lcv) lcv = $1 + 0
+        if ($1 + 0 > ldv) ldv = $1 + 0
+      }
+      $2 == "verification" && $3 == "ok" && scope == "doc" {
+        if ($1 + 0 > ldv) ldv = $1 + 0
+      }
       $2 == "unavailable" { unavailable = 1 }
-      END { print ((ch && !unavailable) ? 1 : 0), ((seen && lv > lm) ? 1 : 0) }' "$turn_log" 2>/dev/null || echo "0 0")
+      END {
+        ch = ((has_code || has_doc || has_handoff || has_pub) && !unavailable) ? 1 : 0
+        ver = 0
+        if (ch) {
+          if (has_code) {
+            ver = (lcv > lcm && (!has_doc || ldv > ldm)) ? 1 : 0
+          } else if (has_doc) {
+            ver = (ldv > ldm) ? 1 : 0
+          } else if (has_handoff) {
+            ver = (ldv > lhm) ? 1 : 0
+          } else if (has_pub) {
+            ver = (lcv > 0) ? 1 : 0
+          }
+        }
+        print ch, ver
+      }' "$turn_log" 2>/dev/null || echo "0 0")
+  fi
+  closing_verdict="$(eval_sensors_closing "$closing" | tr -d '\r')"
+  if [[ "$closing_verdict" == claim\ * ]] && [[ -z "$matched" ]]; then
+    matched="${closing_verdict#claim }"
   fi
   if (( verified )) && [[ -n "$matched" ]]; then
     exit 0
@@ -906,19 +1107,10 @@ if (( sensors )) && [[ -n "$sensor_python" ]]; then
   if (( changed )) && (( ! verified )); then
     if [[ -n "$matched" ]]; then
       match_kind="unverified"
-    else
-      future_hit=""
-      for commitment in "${FUTURE_COMMITMENTS[@]}"; do
-        if [[ "$lower" == *"$commitment"* ]]; then future_hit=1; break; fi
-      done
-      escaped=""
-      for word in "unverified" "not verified" "not tested" "untested" "still open" "not done" "pending" "not checked"; do
-        if [[ "$lower" == *"$word"* ]]; then escaped=1; break; fi
-      done
-      printf '%s\n' "$closing" | grep -Eq '\?[[:space:]]*$' && escaped=1
-      if [[ -z "$future_hit" && -z "$escaped" ]]; then
-        match_kind="unverified"; matched="closing with no check"
-      fi
+    elif [[ "$closing_verdict" == claim\ * ]]; then
+      match_kind="unverified"; matched="${closing_verdict#claim }"
+    elif [[ "$closing_verdict" != "pass" ]]; then
+      match_kind="unverified"; matched="closing with no check"
     fi
   fi
 fi
