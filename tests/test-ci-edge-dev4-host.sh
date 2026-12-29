@@ -6,6 +6,7 @@ python3 -B "$ROOT/tests/test_edge_wake.py"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 export HOME="$tmp/home" CALLS="$tmp/calls" NOW=1800000000 EXTRA_BUSY=
+export CI_LISTENER=1 CI_WORKER=0
 export EDGE_DEV4_RUNNERS="$tmp/runners" EDGE_DEV4_STATE_DIR="$tmp/state"
 mkdir -p "$tmp/tools/ci" "$tmp/tools/lib" "$tmp/bin" "$HOME"
 cp "$ROOT"/tools/ci/{edge-dev4-heartbeat,install-edge-dev4-runner}.sh "$tmp/tools/ci/"
@@ -38,14 +39,25 @@ echo "$*" >> "$CALLS.systemctl"
 EOF
 cat > "$tmp/bin/pgrep" <<'EOF'
 #!/usr/bin/env bash
-[[ "$1" == -fc ]] && { echo 99; exit; }   # direct-targeted runners: must not count
-for d in busy $EXTRA_BUSY; do [[ "$2" == "^$HOME/$d/bin/Runner.Worker" ]] && exit 0; done; exit 1
+[[ "$1" == -u && "$3" == -f ]] || exit 2
+pattern='/bin([.][^/ ]+)?/Runner'
+if [[ "$2" == ci-test ]]; then
+  [[ "$4" == "^/home/ci-test/moved$pattern[.]Listener run( |$)" && "$CI_LISTENER" == 1 ]] ||
+    [[ "$4" == "^/home/ci-test/moved$pattern[.]Worker( |$)" && "$CI_WORKER" == 1 ]]
+  exit
+fi
+[[ "$2" == ai ]] || exit 2
+for d in busy $EXTRA_BUSY; do
+  [[ "$4" == "^${HOME//./[.]}/$d$pattern[.]Worker( |$)" ]] && exit 0
+done
+exit 1
 EOF
 printf '%s\n' '#!/bin/sh' 'echo "$NOW"' > "$tmp/bin/date"
 printf '%s\n' '#!/bin/sh' 'exit 99' > "$tmp/bin/gh"
 chmod +x "$tmp/bin/"*
 printf '%s\n' '# repo folder unit' > "$EDGE_DEV4_RUNNERS"
 printf '%s\t%s\t%s\n' o/a '~/idle' idle.service o/b '~/busy' busy.service o/c '~/off' offline.service o/d '~/spare' idle.service >> "$EDGE_DEV4_RUNNERS"
+printf '%s\t%s\t%s\n' o/e /home/ci-test/moved moved.service >> "$EDGE_DEV4_RUNNERS"
 heartbeat() { bash "$tmp/tools/ci/edge-dev4-heartbeat.sh"; }
 remote="$tmp/remote.git"; git init -q --bare "$remote"
 export EDGE_DEV4_STATUS_REMOTE="$remote"
@@ -58,8 +70,10 @@ o/a	online,idle,$NOW
 o/b	online,busy,$NOW
 o/c	offline,busy,$NOW
 o/d	online,idle,$NOW
+o/e	online,idle,$NOW
 EOF
 [[ ! -s "$CALLS" ]]   # no ai-gh call at all
+if grep -Fq moved.service "$CALLS.systemctl"; then exit 1; fi
 first="$(tip)"
 NOW=$((NOW + 119)); heartbeat
 [[ "$(tip)" == "$first" ]]   # unchanged state inside REFRESH: no push
@@ -80,6 +94,10 @@ NOW=$((NOW + 120)); heartbeat
 shown | grep -Fxq "o/d	online,busy,$NOW"
 [[ "$(git -C "$remote" rev-list --count "$REF")" -eq 1 ]]   # parentless note
 EXTRA_BUSY=
+CI_WORKER=1 heartbeat
+shown | grep -Fxq "o/e	online,busy,$NOW"
+CI_LISTENER=0 heartbeat
+shown | grep -Fxq "o/e	offline,busy,$NOW"
 
 export EDGE_DEV4_RUNNER_TEMPLATE="$tmp/template"
 mkdir -p "$EDGE_DEV4_RUNNER_TEMPLATE"

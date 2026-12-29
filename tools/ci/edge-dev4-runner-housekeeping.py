@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Report edge-dev4 runner folder and service drift without changing state."""
 
+import argparse
 import json
 import time
 from fnmatch import fnmatchcase
@@ -85,7 +86,13 @@ def findings(home, units):
 
 
 def main():
-    units = [*services(("--user",)), *services(())]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--user-only", action="store_true",
+                        help="scan the current account without inspecting system services")
+    args = parser.parse_args()
+    units = list(services(("--user",)))
+    if not args.user_only:
+        units.extend(services(()))
     issues = sorted(findings(Path.home(), units))
     print("\n".join(issues) if issues else "Runner folder and service inventory is clean.", flush=True)
     return int(bool(issues))

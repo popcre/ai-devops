@@ -13,5 +13,7 @@ printf '#!/usr/bin/env bash\nd="$(mktemp -d)"; trap '"'"'rm -rf "$d"'"'"' EXIT\n
 bash "$lint" --baseline /dev/null "$work/bad/literal" >/dev/null; check "bad /tmp/ literal fails the lint" '[ $? -ne 0 ]'
 bash "$lint" --baseline /dev/null "$work/bad/notrap.sh" >/dev/null; check "mktemp without trap fails the lint" '[ $? -ne 0 ]'
 bash "$lint" --baseline /dev/null "$work/good" >/dev/null; check "clean fixture passes" '[ $? -eq 0 ]'
+bash "$lint" --baseline /dev/null "$here/../tools/ci/edge-dev4-heartbeat.sh" >/dev/null
+check "runner heartbeat passes without baseline exceptions" '[ $? -eq 0 ]'
 bash "$lint" >/dev/null; check "repository bin/ and tools/ pass" '[ $? -eq 0 ]'
 printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]

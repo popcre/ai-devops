@@ -10,8 +10,9 @@
 # variable writes, so the heartbeat makes no GitHub API call and never waits
 # on the ai-gh throttle that the host's CI jobs share.
 #
-# State is read locally (runner service active, a Runner.Worker under that
-# runner's folder). It publishes on any state change, else every REFRESH
+# State is read locally. For ci-test, inspect runner processes without
+# opening its home or connecting to its user manager.
+# It publishes on any state change, else every REFRESH
 # seconds. The whole host reports busy once MAX_WORKERS routed jobs run at once, so
 # routed work spills to GitHub-hosted. A failed push backs off
 # min(60*2^(failures-1), 900) seconds. If the host dies the note goes stale and
@@ -45,11 +46,25 @@ read -r failures not_before 2>/dev/null < "$STATE_DIR/backoff" || true
 # that are targeted directly (ai-devops shards, shared-db, theoracle-docker)
 # never wait on this note, so their jobs must not hide idle routed runners.
 repos=(); states=(); busy=(); workers=0
+local_user="$(id -un)"
 while IFS=$'	' read -r repo dir unit; do
   case "$repo" in ''|'#'*) continue ;; esac
+  state=offline
+  user="$local_user"
   dir="${dir/#\~/$HOME}"
-  if systemctl --user is-active --quiet "$unit"; then state=online; else state=offline; fi
-  if pgrep -f "^$dir/bin/Runner.Worker" >/dev/null || pgrep -f "$dir/bin.*/Runner.Worker" >/dev/null; then own=1; workers=$((workers + 1)); else own=0; fi
+  pattern="${dir//./[.]}/bin([.][^/ ]+)?/Runner"
+  if [[ "$dir" == /home/ci-test/* ]]; then
+    user=ci-test
+    if pgrep -u "$user" -f "^$pattern[.]Listener run( |$)" >/dev/null; then state=online; fi
+  elif systemctl --user is-active --quiet "$unit"; then
+    state=online
+  fi
+  if pgrep -u "$user" -f "^$pattern[.]Worker( |$)" >/dev/null; then
+    own=1
+    workers=$((workers + 1))
+  else
+    own=0
+  fi
   repos+=("$repo"); states+=("$state"); busy+=("$own")
 done < "$LIST"
 note=''; sig=''
