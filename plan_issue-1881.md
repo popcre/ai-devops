@@ -23,8 +23,8 @@ audit found in 7 of 41 sessions, and the closure procedure for #1881.
 
 | Step | State | Evidence |
 |---|---|---|
-| 1 Extend the poll-guard hook to `gh run view/watch` loops | ⬜ open (2026-11-04) | — |
-| 2 Hook block message names the current wait form (shared with #1998 step 1) | ⬜ open | — |
+| 1 Extend the poll-guard hook to `gh run view/watch` loops | ✅ done (2026-12-29, #4192 step 2b) | narrowed to allow one-shot `for id in ...; do gh run view "$id"; done` without sleep/`seq` |
+| 2 Hook block message names the current wait form (shared with #1998 step 1) | ✅ done (2026-12-29, #4192 step 2b) | names `bin/ai-pr-wait <pr>` in the background and `bin/ai-gh-wait` |
 | 3 Reinstall globals on edge-dev3, edge-dev, al8960ofc; `--check` CLEAN | ⬜ open (edge-dev3 CLEAN 2026-11-04) | — |
 | 4 Phase 6.1 re-audit passes all four criteria (#1998 steps 3–4) | ⬜ open | — |
 | 5 Mark 6.1 ✅ in the programme plan; tick the issue checklist; close #1881 | ⬜ open | — |
@@ -122,15 +122,18 @@ Open: whether bare `gh run watch` is blocked. Default: block it (reason
 
 ## 9. Steps
 
-**Step 1 — Hook patterns.** In `bin/ai-pr-poll-guard-hook` after the five
-existing `elif` branches, add:
-- `\bsleep\b.*\bg[h] run (view|list|watch)\b` → "sleep followed by a workflow-run read";
-- `\b(until|while|for)\b.*\bg[h] run (view|list|watch)\b` → "a loop over a workflow-run read";
-- `\bg[h] run watch\b` → "gh run watch is a polling loop" (per §8 default).
-Keep the `g[h]` spelling (it stops the hook matching itself). Gate: new cases
-in `tests/test-ai-pr-poll-guard-hook.sh`: `blocks sleep + gh run view`,
-`blocks while loop over gh run list`, `blocks gh run watch`, and negatives
-`allows single gh run view`, `allows gh run list -L 5`. All 33+ cases pass.
+**Step 1 — Hook patterns (narrowed by #4192 step 2b).** In
+`bin/ai-pr-poll-guard-hook`, refuse for both `gh` and `ai-gh`:
+- a `sleep` and a `run view`, `run list`, or `run watch` in the same loop, or a
+  `sleep` joined directly to one of them;
+- an `until` or `while` loop with one of them in its condition or body;
+- a `for` loop over `seq` with one of them in its body;
+- any other `for` loop whose body contains `run list`, or a `run view` that does
+  not use the loop's own variable (`$id`, `${id}`, `"$id"`, `"${id}"`);
+- a bare `run watch`.
+Allow a `run list` supplying `for`-loop values, a read after `done`, and a `for`
+loop without `sleep` or `seq` whose `run view` iterates over distinct loop-variable
+IDs. Keep the `g[h]` spelling (it stops the hook matching itself).
 
 **Step 2 — Message.** Replace line 72's text with: "Blocked: hand-written
 polling ($reason). It cannot see a merge-queue ejection and burns the GitHub
