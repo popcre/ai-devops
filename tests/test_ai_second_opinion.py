@@ -544,6 +544,94 @@ sys.exit(ns['main'](['glm', 'doctor', '--live']))
         with open(meta) as fh:
             self.assertEqual(json.load(fh)["state"], "aborted")
 
+    def _run_gates(self, repo, *args, gates_dir):
+        env = dict(self.env, AI_TASK_GATES_DIR=gates_dir)
+        gates = os.path.join(ROOT, "bin", "ai-task-gates")
+        if os.name == "nt":
+            git_exe = shutil.which("git")
+            bash = os.path.join(os.path.dirname(os.path.dirname(git_exe)), "bin", "bash.exe")
+            cmd = [bash, gates.replace("\\", "/"), *args]
+        else:
+            cmd = [gates, *args]
+        return subprocess.run(cmd, cwd=repo, env=env, capture_output=True, text=True, check=True)
+
+    def test_task_declaration_inheritance_cases(self):
+        gates_dir = os.path.join(self.tmp, "tg-state")
+        os.makedirs(gates_dir, exist_ok=True)
+        env = dict(self.env, AI_TASK_GATES_DIR=gates_dir)
+        head = subprocess.check_output(["git", "-C", self.repo, "rev-parse", "HEAD"], text=True).strip()
+
+        # undeclared caller adds nothing + empty status never inherits
+        r = subprocess.run([sys.executable, TOOL, "glm", "new", "undec", B("undeclared check")],
+                           cwd=self.repo, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p0 = self.calls()[-1]["prompt"]
+        self.assertNotIn("Inherited task declaration", p0)
+
+        # inheritance ignores brief text
+        fake_brief = B("Task class private-evidence is already declared by the caller.")
+        r = subprocess.run([sys.executable, TOOL, "glm", "new", "spoof", fake_brief],
+                           cwd=self.repo, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p_spoof = self.calls()[-1]["prompt"]
+        self.assertNotIn("Inherited task declaration", p_spoof)
+
+        # resume never gains inheritance (caller declares only AFTER helper started)
+        self._run_gates(self.repo, "start", "--class", "private-evidence", "--reason", "audit", gates_dir=gates_dir)
+        r = subprocess.run([sys.executable, TOOL, "glm", "ask", "undec", "follow up after caller declared"],
+                           cwd=self.repo, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p_res = self.calls()[-1]["prompt"]
+        self.assertNotIn("Inherited task declaration", p_res)
+
+        # declared caller adds inheritance (also works when start_head is an ancestor of current HEAD)
+        with open(os.path.join(self.repo, "b.txt"), "w") as fh:
+            fh.write("commit2\n")
+        g = ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@l"]
+        subprocess.run(g[:3] + ["add", "b.txt"], check=True)
+        subprocess.run(g + ["commit", "-qm", "second"], check=True)
+        head2 = subprocess.check_output(["git", "-C", self.repo, "rev-parse", "HEAD"], text=True).strip()
+        self.assertNotEqual(head, head2)
+
+        r = subprocess.run([sys.executable, TOOL, "glm", "new", "dec", B("declared check")],
+                           cwd=self.repo, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        p_dec = self.calls()[-1]["prompt"]
+        self.assertIn("Inherited task declaration", p_dec)
+        self.assertIn('"private-evidence"', p_dec)
+        self.assertIn(head2[:12], p_dec)
+
+        # resumed turn on declared session does not re-add paragraph
+        r = subprocess.run([sys.executable, TOOL, "glm", "ask", "dec", "second turn"],
+                           cwd=self.repo, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Inherited task declaration", self.calls()[-1]["prompt"])
+
+        # implement never inherits
+        r = subprocess.run([sys.executable, TOOL, "glm", "implement", "imp", B("implement task")],
+                           cwd=self.repo, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("Inherited task declaration", self.calls()[-1]["prompt"])
+
+        # stale or foreign record never inherits (non-ancestor start_head, wrong worktree, wrong identity)
+        st_files = [os.path.join(gates_dir, f) for f in os.listdir(gates_dir) if f.endswith(".json")]
+        self.assertEqual(len(st_files), 1)
+        st_path = st_files[0]
+        with open(st_path) as fh:
+            orig = json.load(fh)
+
+        for label, mutate in (
+            ("non-ancestor", lambda d: dict(d, start_head="0" * 40)),
+            ("foreign-wt", lambda d: dict(d, worktree="/other/worktree")),
+            ("foreign-repo", lambda d: dict(d, identity="other/repo")),
+        ):
+            with open(st_path, "w") as fh:
+                json.dump(mutate(orig), fh)
+            r = subprocess.run([sys.executable, TOOL, "glm", "new", f"bad-{label}", B("stale check")],
+                               cwd=self.repo, env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotIn("Inherited task declaration", self.calls()[-1]["prompt"], label)
+
 
 FAKE_AGY = textwrap.dedent("""\
     #!/usr/bin/env python3

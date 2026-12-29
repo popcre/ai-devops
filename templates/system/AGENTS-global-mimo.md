@@ -241,7 +241,10 @@ A passing check grants no send permission.
   redeclare and say so; never work around a refusal.
   Classes: code, prose, private-evidence (read-only analysis),
   private-tooling, reviewer-safety, installation, deployment, infrastructure,
-  production, shared-db, ui-live-workflow.
+  production, shared-db, ui-live-workflow. A read-only helper started by a
+  session that has declared the same repository and scope inherits that
+  declaration; the lead declares again before starting a helper if the task or
+  scope changed.
 - **Quote every time in EST (New York City):** every human-facing time names
   EST/EDT (America/New_York), e.g. `3:45 PM EST`. Machine keys may stay UTC.
   Compute it from the system clock (`TZ='EST5EDT,M3.2.0,M11.1.0' date`), never copy

@@ -1054,18 +1054,26 @@ small_owner_entry_summary(){
 # --------------------------------------------------------------------------
 # Commands
 # --------------------------------------------------------------------------
-knowledge_context(){
-  local task="$1" python="" pending_json=""
+usage_start(){
+  cat <<'EOF'
+usage: ai-task-gates start --class CLASS [--reason TEXT] [--base REF]
+Record the intended task class for this repository and worktree.
+EOF
+}
+
+usage_check(){
+  cat <<'EOF'
+usage: ai-task-gates check --before ACTION [--acknowledge TEXT] [--base REF] [--business-evidence FILE | --technical-only TEXT] [options]
+ACTION is one of: review code-only-review pr-wait ship deploy database database-read infrastructure production shared-db-promotion application-workflow oracle-answer-model-read
+EOF
+}
+
+knowledge_recovery(){
+  local python="" pending_json=""
   [ -f "$ROOT/bin/ai-kb" ] || return 0
   python="$(command -v python3 || command -v python || true)"
-  [ -n "$python" ] || { printf '%s\n' 'Knowledge unavailable. Read the linked authority.' >&2; return 0; }
+  [ -n "$python" ] || return 0
   [ -f "$TOPLEVEL/docs/knowledge-map.md" ] || "$python" "$ROOT/bin/ai-kb" supported 2>/dev/null || return 0
-  if [ -n "$task" ]; then
-    printf '%s' "$task" | "$python" "$ROOT/bin/ai-kb" brief --repo "$TOPLEVEL" >&2 ||
-      printf '%s\n' 'Knowledge incomplete. Inspect the governing section.' >&2
-  else
-    printf '%s\n' 'Read docs/knowledge-map.md and supply the current task to ai-kb brief.' >&2
-  fi
   if [ -n "${AI_KB_TASK:-}" ] && [ -n "${AI_KB_SCOPE:-}" ]; then
     "$python" "$ROOT/bin/ai-kb" resume --repo "$TOPLEVEL" --task "$AI_KB_TASK" --scope "$AI_KB_SCOPE" |
       jq -c '{status,problems,unresolved:(.pending|length)}' >&2 ||
@@ -1076,6 +1084,22 @@ knowledge_context(){
       printf '%s\n' 'Pending private recovery notes exist for this project; run ai-kb resume --task TASK --scope SCOPE.' >&2
     fi
   fi
+  return 0
+}
+
+knowledge_context(){
+  local task="$1" python=""
+  [ -f "$ROOT/bin/ai-kb" ] || return 0
+  python="$(command -v python3 || command -v python || true)"
+  [ -n "$python" ] || { printf '%s\n' 'Knowledge unavailable. Read the linked authority.' >&2; return 0; }
+  [ -f "$TOPLEVEL/docs/knowledge-map.md" ] || "$python" "$ROOT/bin/ai-kb" supported 2>/dev/null || return 0
+  if [ -n "$task" ]; then
+    printf '%s' "$task" | "$python" "$ROOT/bin/ai-kb" brief --repo "$TOPLEVEL" >&2 ||
+      printf '%s\n' 'Knowledge incomplete. Inspect the governing section.' >&2
+  else
+    printf '%s\n' 'Read docs/knowledge-map.md and supply the current task to ai-kb brief.' >&2
+  fi
+  knowledge_recovery
   return 0
 }
 # A command sandbox (Codex's, for one) keeps the state folder read-only. Ordinary
@@ -1103,26 +1127,43 @@ cmd_start(){
   local class="" reason="" base=""
   while [ $# -gt 0 ]; do
     case "$1" in
+      -h|--help) usage_start; return 0 ;;
       --class) need_value "$@"; class="$2"; shift 2 ;;
       --reason) need_value "$@"; reason="$2"; shift 2 ;;
       --base) need_value "$@"; base="$2"; shift 2 ;;
-      *) die "unknown option for start: $1" ;;
+      *) die "unknown option for start: $1. Usage: ai-task-gates start --class CLASS [--reason TEXT] [--base REF]" ;;
     esac
   done
-  [ -n "$class" ] || die 'start requires --class.'
+  [ -n "$class" ] || die 'start requires --class. Usage: ai-task-gates start --class CLASS [--reason TEXT] [--base REF]'
   require_jq; load_policy; resolve_repo
   valid_class "$class" || die "unknown change class: $class (valid: $(jqr '.change_classes|keys_unsorted|join(", ")' "$POLICY_FILE"))"
   resolve_base "$base"
+  local has_brief=false repeat=0 prior_file
+  [ -f "$TOPLEVEL/config/reviewer-platform-brief.txt" ] && has_brief=true
+  prior_file="$(state_path)"
+  if [ -f "$prior_file" ] && jq -e \
+      --arg wt "$TOPLEVEL" --arg cls "$class" --arg b "$BASE_REF" --arg r "$reason" \
+      --argjson hb "$has_brief" \
+      '(.worktree == $wt) and (.declared_class == $cls) and ((.base // "") == $b) and ((.reason // "") == $r) and (if $hb then (.platform_brief_shown != false) else true end)' \
+      "$prior_file" >/dev/null 2>&1; then
+    repeat=1
+  fi
   local state problem
   state="$(jq -nc \
     --arg v 1 --arg identity "$IDENTITY" --arg worktree "$TOPLEVEL" \
     --arg class "$class" --arg reason "$reason" --arg base "$BASE_REF" \
     --arg start_head "$(git -C "$TOPLEVEL" rev-parse HEAD)" \
     --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    '{schema_version:($v|tonumber),identity:$identity,worktree:$worktree,declared_class:$class,reason:$reason,base:$base,start_head:$start_head,started_at:$at,overrides:[]}')"
+    --argjson pbs "$has_brief" \
+    '{schema_version:($v|tonumber),identity:$identity,worktree:$worktree,declared_class:$class,reason:$reason,base:$base,start_head:$start_head,started_at:$at,platform_brief_shown:$pbs,overrides:[]}')"
   # state_write exits on an uncreatable directory, but start has to say what that
-  # means for the task.
+  # means for the task. Always write so overrides are reset on every start.
   if problem="$(export LC_ALL=C; state_write "$state" 2>&1)"; then
+    if [ "$repeat" -eq 1 ]; then
+      printf 'task class "%s" declared again, unchanged\n' "$class"
+      knowledge_recovery
+      return 0
+    fi
     printf 'task class "%s" recorded for %s (%s)\n' "$class" "$IDENTITY" "$TOPLEVEL"
   else
     start_not_recorded "$class" "$problem"
@@ -1132,7 +1173,7 @@ cmd_start(){
   case "$IDENTITY" in popcre/*|u2giants/*) printf "%s\n" "Source changes need --business-evidence FILE at ship/deploy (canonical topic, quote, test, include, exclude) or a recorded --technical-only reason. Use pop-business-rules before selecting records." ;; esac
   # A repository that ships reviewer tooling states its platform obligations
   # at task start, before any edit (#1783): fixes on one OS kept breaking the other.
-  if [ -f "$TOPLEVEL/config/reviewer-platform-brief.txt" ]; then
+  if [ "$has_brief" = true ]; then
     printf '\n'; cat "$TOPLEVEL/config/reviewer-platform-brief.txt"
   fi
   return 0
@@ -1600,10 +1641,11 @@ cmd_check(){
       --published-sandbox-refresh) published_refresh=1; shift ;;
       --model-only-develop) MODEL_ONLY_DEVELOP=1; shift ;;
       --item-master-hts-sandbox) ITEM_MASTER_HTS_SANDBOX=1; shift ;;
-      *) die "unknown option for check: $1" ;;
+      -h|--help) usage_check; return 0 ;;
+      *) die "unknown option for check: $1. Usage: ai-task-gates check --before ACTION [options]" ;;
     esac
   done
-  [ -n "$action" ] || die 'check requires --before ACTION.'
+  [ -n "$action" ] || die 'check requires --before ACTION. Usage: ai-task-gates check --before ACTION [options]'
   if [ "$ITEM_MASTER_HTS_SANDBOX" -eq 1 ]; then
     [ "$action" = deploy ] && [ -n "$application_release_target" ] \
       && [ "$published_refresh" -eq 0 ] && [ "$MODEL_ONLY_DEVELOP" -eq 0 ] \

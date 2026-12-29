@@ -2691,6 +2691,73 @@ got="$(start_without_write refused-bin code)"; start_rc=$?
 check 'an earlier record of another class stops a start that cannot replace it' \
   '[ "$start_rc" -eq 3 ] && grep -q "earlier \"prose\" record" <<<"$got"'
 
+# Step 4 (#4192): quieter repeat declarations, usage help, override reset, and recovery notice.
+newrepo "$TMP/repeat" popcre/ai-devops
+mkdir -p "$TMP/repeat/config" "$TMP/repeat/docs"
+printf 'PLATFORM CHECK repeat-fixture\n' > "$TMP/repeat/config/reviewer-platform-brief.txt"
+printf '# knowledge map\n' > "$TMP/repeat/docs/knowledge-map.md"
+git -C "$TMP/repeat" add -A; git -C "$TMP/repeat" commit -qm 'add brief'
+r_base1="$(git -C "$TMP/repeat" rev-parse HEAD~1)"
+r_base2="$(git -C "$TMP/repeat" rev-parse HEAD)"
+
+first_out="$( cd "$TMP/repeat" && "$GATES" start --class code --reason "fix bug" --base "$r_base1" 2>&1 )"
+check 'first start prints full notice and platform brief' \
+  'grep -q "recorded for popcre/ai-devops" <<<"$first_out" && grep -q "PLATFORM CHECK repeat-fixture" <<<"$first_out"'
+
+rep_out="$( cd "$TMP/repeat" && "$GATES" start --class code --reason "fix bug" --base "$r_base1" 2>&1 )"
+check 'unchanged start prints one line' \
+  '[ "$(printf "%s\n" "$rep_out" | grep -c .)" -eq 1 ] && grep -q "task class \"code\" declared again, unchanged" <<<"$rep_out" && ! grep -q "PLATFORM CHECK" <<<"$rep_out"'
+
+chg_cls="$( cd "$TMP/repeat" && "$GATES" start --class prose --reason "fix bug" --base "$r_base1" 2>&1 )"
+check 'changed class prints in full' \
+  'grep -q "recorded for popcre/ai-devops" <<<"$chg_cls" && grep -q "PLATFORM CHECK repeat-fixture" <<<"$chg_cls"'
+
+chg_base="$( cd "$TMP/repeat" && "$GATES" start --class prose --reason "fix bug" --base "$r_base2" 2>&1 )"
+check 'changed base is not a repeat' \
+  'grep -q "recorded for popcre/ai-devops" <<<"$chg_base" && grep -q "PLATFORM CHECK repeat-fixture" <<<"$chg_base"'
+
+rep_state="$(state_file_for "$TMP/repeat")"
+jq '.overrides=[{"action":"ship","at":"2026-12-29T00:00:00Z"}]' "$rep_state" > "$rep_state.tmp" && mv "$rep_state.tmp" "$rep_state"
+( cd "$TMP/repeat" && "$GATES" start --class prose --reason "fix bug" --base "$r_base2" >/dev/null 2>&1 )
+check 'repeat start clears overrides' \
+  'jq -e "(.overrides | length) == 0" "$rep_state" >/dev/null'
+
+# Recovery notice stays visible on repeat start (simulated pending notes via fake ai-kb).
+mkdir -p "$TMP/kb-root/bin" "$TMP/kb-root/tools/lib" "$TMP/kb-root/config"
+cp "$ROOT/bin/ai-task-gates" "$TMP/kb-root/bin/ai-task-gates"
+cp "$ROOT/tools/lib/task-gates.sh" "$TMP/kb-root/tools/lib/task-gates.sh"
+cp "$ROOT/config/task-gates.json" "$TMP/kb-root/config/task-gates.json"
+cat > "$TMP/kb-root/bin/ai-kb" <<'EOF'
+#!/usr/bin/env python3
+import sys
+cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+if cmd == "supported":
+    sys.exit(0)
+if cmd == "brief":
+    print("FAKE-KB-BRIEF")
+    sys.exit(0)
+if cmd == "pending":
+    print('{"pending": 2}')
+    sys.exit(0)
+if cmd == "resume":
+    print('{"status":"pending","problems":[],"pending":["n1","n2"]}')
+    sys.exit(0)
+EOF
+chmod +x "$TMP/kb-root/bin/ai-kb" "$TMP/kb-root/bin/ai-task-gates"
+( cd "$TMP/repeat" && "$TMP/kb-root/bin/ai-task-gates" start --class code --reason "kb-test" --base "$r_base2" >/dev/null 2>&1 )
+rec_out="$( cd "$TMP/repeat" && "$TMP/kb-root/bin/ai-task-gates" start --class code --reason "kb-test" --base "$r_base2" 2>&1 )"
+check 'repeat start keeps recovery notice' \
+  'grep -q "task class \"code\" declared again, unchanged" <<<"$rec_out" && grep -q "Pending private recovery notes" <<<"$rec_out" && ! grep -q "FAKE-KB-BRIEF" <<<"$rec_out" && ! grep -q "PLATFORM CHECK" <<<"$rec_out"'
+
+sh_out="$( "$GATES" start --help 2>&1 )"; sh_rc=$?
+check 'start --help works' '[ "$sh_rc" -eq 0 ] && grep -q "usage: ai-task-gates start --class" <<<"$sh_out"'
+ch_out="$( "$GATES" check --help 2>&1 )"; ch_rc=$?
+check 'check --help works' '[ "$ch_rc" -eq 0 ] && grep -q "usage: ai-task-gates check --before" <<<"$ch_out"'
+su_out="$( "$GATES" start --bogus 2>&1 )"; su_rc=$?
+check 'start unknown option prints command form' '[ "$su_rc" -eq 1 ] && grep -q "Usage: ai-task-gates start --class" <<<"$su_out"'
+cu_out="$( "$GATES" check 2>&1 )"; cu_rc=$?
+check 'check missing --before prints command form' '[ "$cu_rc" -eq 1 ] && grep -q "Usage: ai-task-gates check --before" <<<"$cu_out"'
+
 fi
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"; [ "$FAIL" -eq 0 ]

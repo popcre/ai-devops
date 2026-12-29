@@ -919,8 +919,124 @@ def record_usage(sdir, route, spec, stdout, outcome, started, billing_id):
         print("Usage receipt could not be recorded.", file=sys.stderr)
 
 
+def _norm_wt_path(path):
+    """Normalize a Git worktree path across Windows/MSYS and POSIX spellings."""
+    if not path:
+        return ""
+    p = str(path).strip().replace("\\", "/")
+    m = re.match(r"^/([A-Za-z])/(.*)$", p)
+    if os.name == "nt" and m:
+        p = f"{m.group(1)}:/{m.group(2)}"
+    try:
+        p = os.path.realpath(p).replace("\\", "/")
+    except OSError:
+        pass
+    p = p.rstrip("/")
+    return p.lower() if os.name == "nt" else p
+
+
+def _repo_identity_from_git(source_top):
+    """Match tools/lib/task-gates.sh tg_identity() for the source worktree."""
+    r = subprocess.run(["git", "-C", source_top, "remote", "get-url", "origin"],
+                       capture_output=True, text=True)
+    remote = r.stdout.strip() if r.returncode == 0 else ""
+    identity = ""
+    if remote.startswith(("http://", "https://", "ssh://", "git@")):
+        s = re.sub(r"^[a-z][a-z0-9+.-]*://([^/@]+(:[^/@]*)?@)?[^/]+/", "", remote)
+        s = re.sub(r"^[^@/]+@[^:/]+:", "", s)
+        s = re.sub(r"\.git$", "", s).strip("/")
+        identity = s
+    elif remote:
+        base = os.path.basename(re.sub(r"\.git$", "", remote.rstrip("/\\")))
+        if base:
+            identity = f"local/{base}"
+    if not identity:
+        identity = f"local/{os.path.basename(source_top.rstrip('/\\')) or 'unknown'}"
+    return identity
+
+
+def _find_git_bash():
+    if os.name != "nt":
+        return shutil.which("bash") or "/bin/bash"
+    git = shutil.which("git")
+    if git:
+        cand = os.path.join(os.path.dirname(os.path.dirname(git)), "bin", "bash.exe")
+        if os.path.isfile(cand):
+            return cand
+    return shutil.which("bash")
+
+
+def read_inherited_task_declaration(repo):
+    """Read and verify the caller's ai-task-gates record from the source worktree.
+
+    Returns a short generated paragraph only when all checks pass:
+    - `ai-task-gates status` outputs a valid JSON record;
+    - its repository identity and worktree match the source worktree being copied;
+    - its `start_head` is the source worktree's current HEAD or an ancestor of it.
+    Otherwise returns None (never trusting brief text).
+    """
+    try:
+        top_r = subprocess.run(["git", "-C", repo, "rev-parse", "--show-toplevel"],
+                               capture_output=True, text=True, timeout=10)
+        head_r = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"],
+                                capture_output=True, text=True, timeout=10)
+        if top_r.returncode != 0 or head_r.returncode != 0:
+            return None
+        source_top = top_r.stdout.strip()
+        head = head_r.stdout.strip()
+        if not source_top or not head:
+            return None
+        gates = os.environ.get("AI_TASK_GATES_BIN") or os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "ai-task-gates")
+        if not os.path.isfile(gates):
+            gates_which = shutil.which("ai-task-gates")
+            if not gates_which:
+                return None
+            gates = gates_which
+        if os.name == "nt":
+            bash = _find_git_bash()
+            if not bash:
+                return None
+            cmd = [bash, gates.replace("\\", "/"), "status"]
+        else:
+            cmd = [gates, "status"]
+        st = subprocess.run(cmd, cwd=source_top, capture_output=True, text=True, timeout=15)
+        if st.returncode != 0 or not st.stdout.strip():
+            return None
+        rec = json.loads(st.stdout)
+        if not isinstance(rec, dict):
+            return None
+        declared_class = rec.get("declared_class")
+        rec_identity = rec.get("identity")
+        rec_worktree = rec.get("worktree")
+        start_head = rec.get("start_head")
+        if not all(isinstance(v, str) and v.strip() for v in (declared_class, rec_identity, rec_worktree, start_head)):
+            return None
+        if _norm_wt_path(rec_worktree) != _norm_wt_path(source_top):
+            return None
+        expected_identity = _repo_identity_from_git(source_top)
+        if rec_identity.strip().lower() != expected_identity.strip().lower():
+            return None
+        anc = subprocess.run(["git", "-C", source_top, "merge-base", "--is-ancestor", start_head.strip(), head],
+                             capture_output=True, text=True, timeout=10)
+        if anc.returncode != 0:
+            return None
+        return (
+            f"Inherited task declaration (verified from the source worktree before copying): "
+            f'task class "{declared_class.strip()}" is already declared for {rec_identity.strip()} '
+            f"at revision {head[:12]} ({head}). You are a read-only helper working inside that "
+            f"declared task and do not need to declare it again with ai-task-gates start. "
+            f"New or wider work outside that scope still requires its own declaration."
+        )
+    except Exception:
+        return None
+
+
 def run_opencode(provider, sdir, meta, prompt, route=None):
     """One turn. Returns the answer text; exits 3 when the provider is unavailable."""
+    if (meta.get("turns", 0) == 0 and not meta.get("session")
+            and meta.get("mode") != "implement" and meta.get("inherited_declaration")):
+        prompt = meta["inherited_declaration"] + "\n\n" + prompt
     known = RR.routes()
     if route is None:
         route = "auto" if meta.get("auto_route") else meta_route(meta)
@@ -1144,6 +1260,7 @@ def start(provider, name, repo, writable, base=None, route=None, billing_id=None
     if provider == "deepseek" and writable:
         spec = ars.DEEPSEEK_IMPLEMENT
     os.makedirs(sdir)
+    inherited_declaration = None if writable else read_inherited_task_declaration(repo)
     work = None
     try:
         work = new_work_dir(sdir, spec, writable)
@@ -1171,6 +1288,8 @@ def start(provider, name, repo, writable, base=None, route=None, billing_id=None
     meta = {"name": name, "provider": provider, "repo": top, "work": work, "agent": agent,
             "mode": "implement" if writable else "read-only", "base": base,
             "created": time.time(), "turns": 0, "state": "idle"}
+    if inherited_declaration:
+        meta["inherited_declaration"] = inherited_declaration
     if route and route in RR.routes():
         meta["route"] = route
     if billing_id:
