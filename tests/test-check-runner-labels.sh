@@ -100,6 +100,81 @@ EXPECTED="$(printf 'DEAD-LABEL dead.yml: %s\n' blacksmith-4-core-windows workflo
 echo "== repository workflows are clean with the default directory and real config"
 node "$TOOL" --offline | grep -q "runner label scan clean"
 
+echo "== runner separation rejects a PR test job using the sign-in label"
+mkdir -p "$TMP/separation/.github/workflows"
+cat > "$TMP/separation/.github/workflows/pr-tests.yml" <<'YAML'
+on: [pull_request]
+jobs:
+  test:
+    runs-on:
+      - self-hosted
+      - AI-DEVOPS-AI
+    steps: [{run: npm test}]
+YAML
+check_separation_rejection() {
+  local expected="$1"
+  shift
+  local code=0 out
+  out="$(node "$TOOL" --separation --dir "$TMP/separation" "$@")" || code=$?
+  if [[ "$code" != 1 ]] || ! grep -Fq "$expected" <<< "$out"; then
+    printf 'FAIL: expected runner separation rejection (%s); exit %s\n%s\n' "$expected" "$code" "$out" >&2
+    return 1
+  fi
+}
+check_separation_rejection 'runs-on names the sign-in label ai-devops-ai'
+rm "$TMP/separation/.github/workflows/pr-tests.yml"
+
+echo "== runner separation rejects a sign-in job using a test label in its fallback"
+cat > "$TMP/separation/.github/workflows/ai-review.yml" <<'YAML'
+on: [pull_request]
+jobs:
+  review:
+    runs-on: >-
+      ${{ fromJSON(inputs.runner_labels || '["self-hosted", "ai-devops-linux"]') }}
+    steps: [{run: echo review}]
+YAML
+check_separation_rejection 'runs-on names the test label ai-devops-linux'
+cat >> "$TMP/separation/.github/workflows/ai-review.yml" <<'YAML'
+  extra-test:
+    runs-on: [self-hosted, ai-devops-ai]
+    steps: [{run: npm test}]
+YAML
+check_separation_rejection 'runs-on names the sign-in label ai-devops-ai'
+rm "$TMP/separation/.github/workflows/ai-review.yml"
+
+echo "== runner separation follows configured labels"
+cat > "$TMP/separation-config.json" <<'JSON'
+{
+  "sign_in_label": "custom-sign-in",
+  "linux_label": "custom-test",
+  "linux_self_hosted": ["self-hosted", "custom-test"]
+}
+JSON
+cat > "$TMP/separation/.github/workflows/review-fixer.yml" <<'YAML'
+on: [workflow_call]
+jobs:
+  fix:
+    runs-on: [self-hosted, custom-test, shared-db-linux]
+    steps: [{run: echo fix}]
+YAML
+check_separation_rejection 'runs-on names the test label custom-test' --config "$TMP/separation-config.json"
+check_separation_rejection 'runs-on names the test label shared-db-linux' --config "$TMP/separation-config.json"
+rm "$TMP/separation/.github/workflows/review-fixer.yml"
+cat > "$TMP/separation/.github/workflows/reusable-tests.yaml" <<'YAML'
+on: [workflow_call]
+jobs:
+  test:
+    strategy:
+      matrix:
+        runner: [custom-sign-in]
+    runs-on: ${{ matrix.runner }}
+    steps: [{run: npm test}]
+YAML
+check_separation_rejection 'strategy names the sign-in label custom-sign-in' --config "$TMP/separation-config.json"
+
+echo "== runner separation passes on the repository workflows"
+node "$TOOL" --separation
+
 echo "== drill is manual-only and pins its group and deliberately dead runner"
 DRILL="$(tr -d '\r' < "$ROOT/.github/workflows/ghost-drill.yml")"
 TRIGGERS="$(awk '

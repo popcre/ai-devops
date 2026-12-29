@@ -39,6 +39,10 @@ const ROUTING_SCALARS = [
   'linux_label', 'sign_in_label', 'hosted_windows', 'hosted_linux',
 ]
 const ROUTING_ARRAYS = ['qualified_windows', 'section_windows', 'linux_self_hosted']
+const SIGN_IN_JOBS = new Map([
+  ['ai-review', ['review']],
+  ['review-fixer', ['prepare', 'fix']],
+])
 
 function gh(args, { runnerInventory = false, missingAllowed = false } = {}) {
   const token = runnerInventory && process.env.RUNNER_POOL_READ_TOKEN
@@ -134,6 +138,69 @@ function scanLocalDir(dir, allowed) {
   return rows
 }
 
+function checkSeparation(dir, configPath) {
+  const config = JSON.parse(readFileSync(configPath, 'utf8'))
+  for (const key of ['sign_in_label', 'linux_label']) {
+    if (typeof config[key] !== 'string' || !config[key].trim()) {
+      throw new Error(`invalid ${key}`)
+    }
+  }
+  const signInLabels = ['ai-devops-ai', config.sign_in_label.toLowerCase()]
+  const testLabels = ['ai-devops-linux', 'shared-db-linux', config.linux_label.toLowerCase()]
+  const findings = []
+  for (const label of [config.linux_label, ...config.linux_self_hosted]) {
+    if (signInLabels.includes(label.toLowerCase())) {
+      findings.push(`Linux test routing names the sign-in label ${label}`)
+    }
+  }
+
+  const workflows = join(dir, '.github', 'workflows')
+  const names = readdirSync(workflows).filter((name) => /\.ya?ml$/.test(name))
+  if (!names.length) throw new Error('no workflow files found in the local scan')
+  for (const name of names) {
+    const signInJobs = SIGN_IN_JOBS.get(name.replace(/\.ya?ml$/, ''))
+    const lines = readFileSync(join(workflows, name), 'utf8').split(/\r?\n/)
+      .map((line) => line.replace(/(?:^|\s+)#.*$/, ''))
+    // Check literal labels in expressions and matrix entries as well as
+    // scalar, flow and block runs-on values and reusable workflow inputs.
+    let inJobs = false
+    let job
+    for (let i = 0; i < lines.length; i += 1) {
+      if (/^\S/.test(lines[i])) {
+        inJobs = /^jobs\s*:\s*$/.test(lines[i])
+        job = undefined
+      }
+      const jobHeader = inJobs && /^ {2}['"]?([\w-]+)['"]?\s*:\s*$/.exec(lines[i])
+      if (jobHeader) job = jobHeader[1]
+      const field = /^( *)['"]?(runs-on|strategy|runner_labels)['"]?\s*:\s*(.*)$/.exec(lines[i])
+      if (!field) continue
+      const [, indent, key, firstLine] = field
+      const fieldLines = [firstLine]
+      for (let j = i + 1; j < lines.length; j += 1) {
+        const line = lines[j]
+        if (!line.trim()) continue
+        const depth = line.length - line.trimStart().length
+        if (depth < indent.length || (depth === indent.length && !line.trimStart().startsWith('- '))) break
+        fieldLines.push(line)
+      }
+      const tokens = fieldLines.join(' ').toLowerCase().match(/[\w.-]+/g) ?? []
+      const signInAllowed = signInJobs?.includes(job) || (signInJobs && !inJobs && key === 'runner_labels')
+      const forbidden = [
+        ...(signInJobs ? testLabels : []),
+        ...(signInAllowed ? [] : signInLabels),
+      ]
+      for (const label of new Set(forbidden.filter((label) => tokens.includes(label)))) {
+        const kind = signInLabels.includes(label) ? 'sign-in' : 'test'
+        findings.push(`${name}:${i + 1}: ${key} names the ${kind} label ${label}`)
+      }
+    }
+  }
+  for (const finding of findings) console.log(`RUNNER-SEPARATION ${finding}`)
+  if (findings.length) return 1
+  console.log(`runner separation clean across ${names.length} workflow file(s)`)
+  return 0
+}
+
 function listRepos(unverified) {
   const repos = new Set()
   for (const owner of ['popcre', 'u2giants']) {
@@ -218,6 +285,9 @@ export function main(argv) {
   let rows = []
   try {
     const configPath = option('--config', join(ROOT, 'config', 'ci-runner-routing.json'))
+    if (argv.includes('--separation')) {
+      return checkSeparation(option('--dir', ROOT), configPath)
+    }
     const allowed = allowedLabelsFromConfig(configPath)
     if (offline) {
       rows = scanLocalDir(option('--dir', ROOT), allowed)

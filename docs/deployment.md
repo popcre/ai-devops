@@ -147,6 +147,16 @@ Evidence: tests/test-ci-edge-dev4-host.sh
 
 <!-- kb-decision {"id":"ai-devops.edge-dev4-test-runner-instances-edge-dev4-test-runner-instances","kind":"rule","scope":"edge-dev4-test-runner-instances","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#runner-sign-ins","terms":["edge-dev4","ci-test","runner instance"],"bindings":[],"includes":["Use --instance with a positive number when registering multiple ci-test runners for one repository. Each instance has a distinct GitHub runner name, directory and systemd user service. Omitting --instance keeps the existing registration identity."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
+Reserve the sign-in label for `ai-review` and `review-fixer`. The workflow
+policy check rejects literal sign-in labels in other workflows and Linux
+test routing, and rejects test labels in `ai-review` and `review-fixer`.
+It checks the configured labels alongside `ai-devops-ai`, `ai-devops-linux`
+and `shared-db-linux`.
+
+Evidence: tests/test-check-runner-labels.sh
+
+<!-- kb-decision {"id":"ai-devops.workflow-runner-label-separation-workflow-runner-label-separation","kind":"incident","scope":"workflow-runner-label-separation","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#runner-sign-ins","terms":["runner separation","sign-in label","test label","workflow policy"],"bindings":[],"includes":["Reserve the sign-in label for ai-review and review-fixer. The workflow policy check rejects literal sign-in labels in other workflows and Linux test routing, and rejects test labels in ai-review and review-fixer. It checks the configured labels alongside ai-devops-ai, ai-devops-linux and shared-db-linux."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Isolate the test runner from Windows on edge-dev4
 
 On Ubuntu-24.04 WSL2, keep `/home/ai` at mode `0700`. Preserve the existing
