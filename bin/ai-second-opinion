@@ -951,7 +951,8 @@ def _repo_identity_from_git(source_top):
         if base:
             identity = f"local/{base}"
     if not identity:
-        identity = f"local/{os.path.basename(source_top.rstrip('/\\')) or 'unknown'}"
+        base = os.path.basename(source_top.rstrip("/\\")) or "unknown"
+        identity = f"local/{base}"
     return identity
 
 
