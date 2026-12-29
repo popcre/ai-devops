@@ -133,7 +133,9 @@ SHORTENED = re.compile(r"(?i)\b(gen|lic|licd|stor|stg|div|grp|cat|mdse|spr|dept|
 POINTS = re.compile(r"(?i)\b(?:it|them|this|that|these|those|one|ones|both|there)\b")
 ORDER_CELL = re.compile(rf"(?i)(?:please\s+)?(?:{VERB}|make|move|change|set[\s-]?up|put)(?:\s+new)?")
 # An order, a polite request or a wish that something be done. Nouns such as "request 4" and "open items" are not.
-THING = r"(?:\s+(?:up|out|off|over|in))?\s+(?:the|an?|one|our|all|this|these|those|it|them|another|any|both|new|more)\b"
+OBJECT_START = r"(?:\s+(?:up|out|off|over|in))?\s+"
+THING = rf"{OBJECT_START}(?:the|an?|one|our|all|this|these|those|it|them|another|any|both|new|more)\b"
+BARE_ORDER = re.compile(rf"{CLAUSE}{SOFT}(?:let's\s+|lets\s+)?{LOOSE}{OBJECT_START}", re.I)
 TELLS = tuple(re.compile(pattern, re.I) for pattern in (
     rf"{CLAUSE}{SOFT}(?:let's\s+|lets\s+)?(?:{VERB}(?<!request)\s+(?!(?:is|are|was|were|has|have|of|by)\b)[\w\"'(]|{LOOSE}{THING}|{ORDER})",
     rf"\b(?:please|pls|plz|kindly)\b(?!\s+(?:hold|wait|ignore|don't|do\s+not))",
@@ -178,6 +180,12 @@ def asks(text: str) -> bool:
 @lru_cache(4096)
 def tells(text: str) -> bool:
     """Does this sentence tell or ask the reader to do it, whatever else it reports?"""
+    for found in BARE_ORDER.finditer(text):
+        # "Open storage under Spruce" gives an order. "Open storage requests" can be a heading.
+        product = PRODUCT.match(text, found.end()) or PLAIN_TYPE.match(text, found.end())
+        if product and not NEGATED.search(text[:found.start()]) and re.match(
+                r"(?i)\s+(?:to|into|under|in|for|from|out\s+of|on)\b", text[product.end():]):
+            return True
     return any(not NEGATED.search(text[:found.start()]) for pattern in TELLS for found in pattern.finditer(text))
 
 

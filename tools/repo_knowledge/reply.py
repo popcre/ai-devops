@@ -38,7 +38,7 @@ SUBJECT = "".join(f"(?<!{word} )" for word in ("for", "of", "in", "on", "with", 
 PLACE = (r"(?:`?(?:[A-Za-z]:[\\/]|~?/|\\\\|\.{1,2}[\\/])\S*|`[^`\n]+`"
          r"|\b(?:folders?|director(?:y|ies)|desktop|downloads|dropbox)\b)")
 # "It is now saved on the item in DesignFlow" speaks of a record, not of a file.
-IN_APP = r"[^.!?;]{0,40}?\b(?:in|on|to)\s+(?:the\s+)?(?:DesignFlow|PopDAM|PopCRM|Master\s+Data|GitHub)\b"
+IN_APP = r"saved\s+on\s+[^.!?;]{1,40}?\s+in\s+(?:the\s+)?(?:DesignFlow|PopDAM|PopCRM|Master\s+Data|GitHub)\b"
 START = r"(?:^\W*|[:,—–-]\s+|\b(?:please|then|and|now|just)\s+)"
 
 # The chat says that it delivered something. Only a receipt can support that.
@@ -56,7 +56,7 @@ GO = tuple(re.compile(pattern, re.I) for pattern in (
 # The reader is shown a file. A reply that says the file still waits for approval may do this.
 SHOWN = tuple(re.compile(pattern, re.I) for pattern in (
     rf"{FILE}\s+{WORD}{{0,3}}?{BE}\s+{ADVERB}{WORD}{{0,2}}?{MADE}\b",
-    rf"{SUBJECT}\s+{WORD}{{0,3}}?{BE}\s+{ADVERB}{WORD}{{0,2}}?{MADE}\b(?!{IN_APP})",
+    rf"{SUBJECT}\s+{WORD}{{0,3}}?{BE}\s+{ADVERB}{WORD}{{0,2}}?(?!{IN_APP}){MADE}\b",
     rf"\b(?:i|we)(?:'ve|\s+have)?\s+{ADVERB}{MAKE}\s+{WORD}{{0,3}}?(?:{FILE}|{IT})",
     rf"\b(?:attached|here)\s+(?:is|are)\b[^.!?]*{FILE}|\bhere\s+(?:it|they)\s+(?:is|are)\b",
     rf"{START}(?:see|open|look|use|find|get|take|grab|download)\b[^.!?]{{0,60}}(?:{FILE}|{PLACE})",
