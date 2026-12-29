@@ -168,9 +168,9 @@ skills,” run the full procedure below.
    or Ubuntu `<repo>/bin/install-machine-tools.sh`, then re-run the doctor. The
    Windows launcher installer validates the source gate before stamping a
    receipt; a protected update first needs the reviewed pinned route in
-   `docs/deployment.md`. If
-   only `ai-glm` is missing, use the existing GLM installer in step 2b because
-   it owns that command and service. Stop if the final doctor is nonzero. Say
+   `docs/deployment.md`. The
+   GLM installer in step 2b owns only the GLM server, not the `ai-glm` command.
+   Stop if the final doctor is nonzero. Say
    "Local AI commands already current" or name what was installed. On Windows,
    update this process PATH and run `hash -r` in Git Bash after repair. Never
    use the broad machine setup for this repair.
