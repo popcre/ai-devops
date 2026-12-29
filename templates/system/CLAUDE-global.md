@@ -183,13 +183,12 @@ A passing check grants no send permission.
 - **Restate a short job plan** (goal, scope, done-when), then execute.
 - **Live proof is required before an outcome is closed** (details). One issue per application need.
 - **Complete the authorized scope** on its existing issue. Completing one child or phase is never a reason to stop.
-- **Own coordinator progress.** Delegate independent work expected to take
-  more than about 15 steps, as a guide and never a requirement; prefer a few
-  whole tasks to many small ones; keep decisions, integration, verification
-  and smaller fixes. When you start a child, add its row to the ledger (one
-  comment on your issue, as `nested-checkup` step 4 describes). Check
-  progress from the ledger and the session list, and message a child only
-  when it needs something; otherwise report activity unverified. Distinguish
+- **Own coordinator progress.** Delegate independent work over roughly 15 steps
+  (guideline only). Prefer a few whole tasks. Keep decisions, integration,
+  verification and small fixes. At child start, add a ledger row (one issue
+  comment, `nested-checkup` step 4). Verify activity from the ledger and session
+  list or report activity unverified. Message children only when they need
+  something. Distinguish
   working, preparation complete but waiting, blocked needing coordinator
   action, and complete. Check at meaningful transitions, not on a polling
   schedule. Act on authorized actionable blockers and resume ready work when
