@@ -13,7 +13,9 @@ Written December 28, 2026, on edge-dev4 by Claude, after a point-by-point debate
 with Codex (`gpt-6.3-astra`, low) that ended with both signing the same wording.
 Revised December 29, 2026, after GLM-5.4 reviewed the plan against the code: ten
 points, then three more on the corrections, all confirmed and applied (section 8,
-"Changed by the GLM review"). GLM did not re-check the last three fixes.
+"Changed by the GLM review"). Codex then
+checked the last three fixes: one stood, two were reworded, and both sides agreed
+the wording now in steps 1 and 3.
 
 ## STATUS
 
@@ -243,8 +245,9 @@ agreed: written rule, not refusal, for waits other than pull requests and runs.
   Also add one sentence to `CLAUDE-global.md` and `AGENTS-global-zcode.md`: the
   clock line given with each prompt is enough, so do not look the time up again in
   the same turn. Codex gets no such line: its hook runs `--delivery-only`, which
-  skips it (near line 548). Do not add the sentence for a client until its
-  `UserPromptSubmit` output is seen to contain the line.
+  skips it (near line 548). Add the sentence for each client only after a fresh
+  session confirms that the model receives the clock line in its prompt context.
+  If the line is absent, keep the existing time lookup.
 - **Intent:** a session always sees the right time and has no reason to recheck.
 - **Works when:** in Git Bash on Windows and in Linux, the hook's `UserPromptSubmit`
   output matches the real New York time, and the section 10 tests pass.
@@ -282,21 +285,30 @@ agreed: written rule, not refusal, for waits other than pull requests and runs.
 #### Step 3. Tune the proof-of-done reminder (change 5)
 
 - **Edit `bin/ai-completion-check-hook`:**
-  1. Recognize more honest closings: not merged, not live, not deployed, not
-     finished, isn't finished, still running, checks are running, waiting on,
-     blocked, failed, and their "yet" forms. Match whole phrases in the closing
-     only, as whole words, so "unblocked" is not "blocked" (today's test is a
-     substring test, line 910). The new words "blocked", "failed", "waiting on" and
-     every "running" phrase do not count when no, not, n't, nothing, never,
-     none, 0, zero or without negates that phrase. Evaluate each phrase separately.
-     In "0 passed, 3 failed", 0 modifies "passed" alone. In "No tests ran because
-     deployment is blocked", "No" applies only to "tests". "Not merged" and
-     similar phrases count unless a second negative negates the phrase
-     ("nothing is not merged"). Today one such word anywhere in the closing cancels the stop
-     (lines 909 to 915), so a loose match would let a false "done" through.
-     A reply that also claims completion in `COMPLETION_CLAIMS` is still stopped.
-     Add "all done" to that list; it is missing today. The same negative rule
-     applies to it: "Not all done yet" is honest and must not count as a claim.
+  1. Recognize more honest closings with this mechanical rule. Keep the existing
+     disclosures and completion claims. A completion claim anywhere in the closing
+     still wins. When the rule is unsure, stop: a needless reminder costs one
+     line, a missed one hides unproven work.
+     - **Prepare:** lowercase the closing, turn curly apostrophes into straight
+       ones, collapse spaces, and split it into segments at commas, periods,
+       semicolons, colons, question and exclamation marks and line breaks. Match
+       whole words only (today's test is a substring test, line 910).
+     - **Accept a segment that ends in** "not merged", "not live", "not
+       deployed", "not finished", "isn't finished", "still running", "checks are
+       running", "still failing", or a whole number above 0 followed by "failed".
+       A trailing "yet" is allowed.
+     - **Accept a segment that begins with** "waiting on", "blocked on", "blocked
+       until" or "blocked —", then at least one more word. A list marker and bold
+       are allowed before it. Also accept "because deployment is blocked on" or
+       "until" plus at least one more word.
+     - **Reject the match** if the text before it in its segment contains no, not,
+       n't, nothing, never, none, 0, zero or without; ignore text up to the last
+       "because". For the "begins with" forms, reject if the words after it
+       contain one of those.
+     - **"All done"** becomes a completion claim unless "not" or a word ending in
+       "n't" comes right before it. "Not all done yet" is a disclosure.
+     - Do not accept bare "failed", "is blocked" or "are blocked": "fixed the
+       failed test" and "unsafe pushes are blocked" describe finished work.
   2. Treat two kinds of edit as bookkeeping that does not cancel an earlier
      passing check: files in `HANDOFF.d/`, and edits confined to data rows of
      the STATUS table in a `plan_*.md` file. Verify the location of every change
@@ -514,8 +526,10 @@ cases go in the existing suites.
 | Closing reply | "Nothing is blocked; all three changes are in.", "It isn't blocked anymore", "unblocked" with no check | stop | `negated blocked is not disclosure` |
 | Closing reply | "No checks are running" with no check | stop | `negated running is not disclosure` |
 | Closing reply | "0 passed, 3 failed" | no stop | `zero passes does not negate failures` |
-| Closing reply | "No tests ran because deployment is blocked." | no stop | `no tests does not negate blocker` |
+| Closing reply | "No tests ran because deployment is blocked on a permission." | no stop | `no tests does not negate blocker` |
 | Closing reply | "Not all done yet; the PR is not merged" | no stop | `negated claim is not a claim` |
+| Closing reply | "Fixed the failed test and merged it.", "It was blocked on a permission, now fixed." | stop | `past failure is not disclosure` |
+| Closing reply | "Unsafe pushes are blocked.", "Unsafe pushes are blocked until approval." | stop | `blocking as the result is not disclosure` |
 | Check command | only a handoff written, then `ai-kb audit` | stop | `report-only audit is not proof` |
 | Closing reply | disclosure early, claim at the end | stop | `early disclosure does not excuse claim` |
 | Check command | `npm run build; true` or `tsc \| tail` | not proof | `masked result is not proof` |
