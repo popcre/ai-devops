@@ -549,8 +549,14 @@ case "$event" in
       # Claude is told the date but never the clock time, so sessions guessed
       # (2026-10-30: "10pm" at 2:55 PM EDT). Plain stdout on this event becomes
       # turn context, so every prompt carries the real New York time.
-      now_ny="$(TZ=America/New_York date '+%A %Y-%m-%d %-I:%M %p %Z' 2>/dev/null || true)"
-      [[ -n "$now_ny" ]] && printf 'Current time in New York (from the system clock): %s. Use this; never guess the time.\n' "$now_ny"
+      clock_args=()
+      if [[ "${AI_CLOCK_EPOCH:-}" =~ ^-?[0-9]+$ ]]; then
+        clock_args=(-d "@$AI_CLOCK_EPOCH")
+      fi
+      now_ny="$(TZ='EST5EDT,M3.2.0,M11.1.0' date "${clock_args[@]}" '+%A %Y-%m-%d %-I:%M %p %Z' 2>/dev/null)" || now_ny=""
+      if [[ "$now_ny" == *" EST" || "$now_ny" == *" EDT" ]]; then
+        printf 'Current time in New York (from the system clock): %s. Use this; never guess the time.\n' "$now_ny"
+      fi
       rm -f "$action_marker" 2>/dev/null || true
     fi
     rm -f "$delivery_marker" "$delivery_marker".* 2>/dev/null || true

@@ -19,7 +19,7 @@ look at the transcripts. GLM signed the final text; Codex signed the one before 
 |---|---|---|---|
 | 1 | New York clock (change 6) | ⬜ open (2026-12-28) | none yet |
 | 2a | Install the existing guard on Windows (change 7) | ✅ done (2026-12-29) | [PR #4219](https://github.com/popcre/ai-devops/pull/4219) (`1d1aec33`); `ai-install-pr-poll-guard-hook --check` OK on edge-dev after normal Windows installer |
-| 2b | Guard also covers workflow runs (change 7) | ⬜ open (2026-12-28) | none yet |
+| 2b | Guard also covers workflow runs (change 7) | ✅ done (2026-12-29) | [PR #4222](https://github.com/popcre/ai-devops/pull/4222) (`546bf263`), [PR #4227](https://github.com/popcre/ai-devops/pull/4227) (`0e9ea5b1`) |
 | 3 | Proof-of-done reminder (change 5) | ⬜ open (2026-12-28) | none yet |
 | 4 | Task declarations (change 4) | ⬜ open (2026-12-28) | none yet |
 | 5 | Global rules text (changes 1, 2, 8) | ✅ done (2026-12-29) | [PR #4220](https://github.com/popcre/ai-devops/pull/4220) (`72ca269f`) |

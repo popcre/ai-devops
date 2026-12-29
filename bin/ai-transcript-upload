@@ -254,7 +254,7 @@ upload_antigravity() { # HOSTFOLDER BRAINDIR
 
 write_log() { # HOSTFOLDER
   local line dir="$root/$1"
-  line="$(TZ=America/New_York date '+%Y-%m-%d %H:%M:%S %Z') host=$1 scanned=$scanned copied=$copied skipped_hot=$hot errors=$errors$self_update"
+  line="$(TZ='EST5EDT,M3.2.0,M11.1.0' date '+%Y-%m-%d %H:%M:%S %Z') host=$1 scanned=$scanned copied=$copied skipped_hot=$hot errors=$errors$self_update"
   mkdir -p "$state_dir" "$dir" && printf '%s\n' "$line" >> "$state_dir/transcript-upload.log"
   printf '%s\n' "$line" > "$dir/.upload-last.txt.tmp.$$" && mv -f "$dir/.upload-last.txt.tmp.$$" "$dir/.upload-last.txt"
   printf '%s\n' "$line"

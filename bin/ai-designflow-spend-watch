@@ -149,11 +149,11 @@ if ! open="$("$GH" issue list -R "$ISSUE_REPO" --state open --search "\"$TITLE\"
   exit 2
 fi
 if [ "${#findings[@]}" -gt 0 ]; then
-  body="$(printf '%s\nKept by ai-designflow-spend-watch on the watchdog duty pool; replaced on every alarm. Last alarm: %s.\n\n' "$MARKER" "$(TZ=America/New_York date -d "@$NOW" '+%B %-d, %Y %-I:%M %p %Z')"; for f in "${findings[@]}"; do printf -- '- %s\n' "$f"; done; printf '\nWhat to do: if edge-dev4 is off, turn it back on (checks fall back to GitHub machines meanwhile). If paid minutes rose with edge-dev4 up, find the workflow that left the self-hosted runner. Background: popcre/designflow-backend#590. This issue closes itself after a clean check.\n')"
+  body="$(printf '%s\nKept by ai-designflow-spend-watch on the watchdog duty pool; replaced on every alarm. Last alarm: %s.\n\n' "$MARKER" "$(TZ='EST5EDT,M3.2.0,M11.1.0' date -d "@$NOW" '+%B %-d, %Y %-I:%M %p %Z')"; for f in "${findings[@]}"; do printf -- '- %s\n' "$f"; done; printf '\nWhat to do: if edge-dev4 is off, turn it back on (checks fall back to GitHub machines meanwhile). If paid minutes rose with edge-dev4 up, find the workflow that left the self-hosted runner. Background: popcre/designflow-backend#590. This issue closes itself after a clean check.\n')"
   if [ -n "$open" ]; then "$GH" issue edit "$open" -R "$ISSUE_REPO" --body "$body" >/dev/null 2>&1
   else "$GH" issue create -R "$ISSUE_REPO" --title "$TITLE" --body "$body" >/dev/null 2>&1; fi
   [ "$read_error" -eq 1 ] && exit 2
   exit 1
 fi
-[ -n "$open" ] && "$GH" issue close "$open" -R "$ISSUE_REPO" --comment "Clean check at $(TZ=America/New_York date -d "@$NOW" '+%-I:%M %p %Z'): no stuck DesignFlow checks, yesterday's paid minutes under \$$LIMIT_USD." >/dev/null 2>&1
+[ -n "$open" ] && "$GH" issue close "$open" -R "$ISSUE_REPO" --comment "Clean check at $(TZ='EST5EDT,M3.2.0,M11.1.0' date -d "@$NOW" '+%-I:%M %p %Z'): no stuck DesignFlow checks, yesterday's paid minutes under \$$LIMIT_USD." >/dev/null 2>&1
 exit 0

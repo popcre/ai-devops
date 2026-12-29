@@ -227,8 +227,9 @@ A passing check grants no send permission.
   ui-live-workflow.
 - **Quote every time in EST (New York City):** every human-facing time names
   EST/EDT (America/New_York), e.g. `3:45 PM EST`. Machine keys may stay UTC.
-  Compute it from the system clock (`TZ=America/New_York date`), never copy
+  Compute it from the system clock (`TZ='EST5EDT,M3.2.0,M11.1.0' date`), never copy
   from a UTC log line, and never quote a time later than now.
+  The clock line given with each prompt is enough, so do not look the time up again in the same turn unless the turn ran long or the chat was compacted.
 - **Secrets** live in 1Password `vibe_coding`, never in chat, arguments,
   output, logs, or commits; serialize 1Password access and load
   `secrets-to-1password`. **1Password is for credentials only (owner ruling
