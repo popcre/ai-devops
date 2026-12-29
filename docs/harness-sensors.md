@@ -22,12 +22,44 @@ block a merge, and never wait on anything.
    It now happens, once per request.
 2. **Proof-of-done.** When a session changed files or pushed code in this
    request and then closes as if finished, it must have run a check that could
-   fail (a test, a `--check`, `ai-pr-wait`, `curl --fail` on the live page)
-   after its last change. If not, it is stopped **once per request** and told
-   to run a check or say plainly what is unverified. A closing that already
-   says "not tested", "pending", "still open", or ends in a question is left
-   alone. A session that did check is never nudged, which is quieter than
-   before.
+   fail (a test, a `--check`, `ai-pr-wait`, `curl --fail` on the live page, or
+   `ai-doc-safety` for documentation-only changes) after its last change. If
+   not, it is stopped **once per request** and told to run a check or say
+   plainly what is unverified. A session that did check is never nudged, which
+   is quieter than before.
+
+   **Honest disclosures and bookkeeping (#4192 step 3):**
+   - Alongside the original disclosures (`unverified`, `not verified`,
+     `not tested`, `untested`, `still open`, `not done`, `pending`,
+     `not checked`, or ending in `?`), the closing matcher accepts current,
+     un-negated disclosures matched as whole words per segment:
+     - segment ends in `not merged`, `not live`, `not deployed`, `not finished`,
+       `isn't finished`, `still running`, `checks are running`, `still failing`,
+       `not all done` (with `yet`), `<N> failed` (`N > 0`), or
+       `isn't`/`aren't`/`nothing is` + `merged`/`live`/`deployed` (optional
+       trailing `yet`);
+     - segment begins with `waiting on`, `blocked on`, `blocked until`, or
+       `blocked —` plus at least one word (`waiting on anyone` never counts), or
+       contains `because deployment is blocked on/until <words>`.
+   - Negated phrases (`no`, `not`, `n't`, `nothing`, `never`, `none`, `0`,
+     `zero`, `without`, ignoring text up to the last `because`), past markers
+     (`was`, `were`, `previously`, `earlier`, `formerly`), and disclosures
+     followed in a later segment by `merged it`, `now fixed`, `all pass`, or
+     `all passed` are rejected. `"All done"` is treated as a completion claim
+     unless immediately preceded by `not` or `*n't`, and a completion claim
+     anywhere in the closing always wins.
+   - Edits under `HANDOFF.d/` are bookkeeping and do not cancel an earlier
+     passing check; when a turn changes only `HANDOFF.d/` files, they still
+     require a check (`ai-doc-safety` counts). Documentation checks
+     (`ai-doc-safety`) prove only documentation `.md` files outside
+     `templates/system/`, `skills/`, `AGENTS.md`, and `CLAUDE.md`; rule files
+     and mixed changes still require a code check.
+   - **Measured value (December 23–28, 2026 audit, 637 firings, ~1.5% of
+     spend):** in 335 of 632 compared firings (53%), the first reply mentioned
+     no gap and the corrected reply disclosed unfinished, unmerged, or
+     unchecked work. Replaying the tuned rule on 646 stopped closings in that
+     window newly accepted 144 honest disclosures and kept 502 stopped (0 false
+     passes on manual review).
 3. **Dangerous-command guard.** Before a shell command runs, it refuses:
    - `git reset --hard`, `git checkout .`, `git checkout -- <files>`,
      `git checkout -f`, and `git restore <files>` when the folder has unsaved

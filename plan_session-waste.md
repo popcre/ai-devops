@@ -24,7 +24,7 @@ look at the transcripts. GLM signed the final text; Codex signed the one before 
 | 4 | Task declarations (change 4) | ✅ done (2026-12-29) | [PR #4229](https://github.com/popcre/ai-devops/pull/4229) (`e1e13691`) |
 | 5 | Global rules text (changes 1, 2, 8) | ✅ done (2026-12-29) | [PR #4220](https://github.com/popcre/ai-devops/pull/4220) (`72ca269f`) |
 | 6 | Coordinator and handoff skills (changes 1, 2) | ✅ done (2026-12-29) | [PR #4220](https://github.com/popcre/ai-devops/pull/4220) (`72ca269f`) |
-| 7 | Wrap-up quick check (change 3) | ⬜ open (2026-12-28) | none yet |
+| 7 | Wrap-up quick check (change 3) | ✅ done (2026-12-29) | [PR #4233](https://github.com/popcre/ai-devops/pull/4233) (`e88599fb`) |
 | 8 | Install everywhere, live proof | ⬜ open (2026-12-28) | none yet |
 | 9 | Repeatable cost measurement | ✅ done (2026-12-29) | [PR #4231](https://github.com/popcre/ai-devops/pull/4231) (`cf540b16`); Dec 23–29 audit reproduced 71,892 calls, 53 coordinators (42.51% spend) |
 

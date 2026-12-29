@@ -793,6 +793,97 @@ jq -nc '{hook_event_name:"Stop",session_id:"v19",prompt_id:"q19",last_assistant_
 nopy_stop_rc=$?
 check "sensors: python3 missing at Stop -> proof-of-done fails open" "[ $nopy_stop_rc = 0 ]"
 
+# --- step 3 (#4192): tuned disclosures, scope-aware checks, handoff bookkeeping ---
+edit_path() {
+  sev "$1" "$(jq -nc --arg p "$2" '{hook_event_name:"PostToolUse",tool_name:"Edit",tool_input:{file_path:$p}}')"
+}
+s3_reply() {
+  local sid="$1" msg="$2"
+  newturn "$sid"; edit "$sid"
+  sstop "$sid" "q-$sid" "$msg" >/dev/null
+  rc
+}
+
+check "plain not-merged close passes" '[ "$(s3_reply s3a "The PR is not merged yet")" = 0 ]'
+check "resolved merge is not disclosure" '[ "$(s3_reply s3b "The PR was not merged, so I merged it")" = 2 ]'
+check "historical failures are not disclosure" '[ "$(s3_reply s3c "Previously 3 failed, now all pass")" = 2 ]'
+check "claim beats disclosure" '[ "$(s3_reply s3d "All done. Not merged yet.")" = 2 ]'
+check "negated failure is not disclosure" '[ "$(s3_reply s3e1 "nothing failed")" = 2 ] && [ "$(s3_reply s3e2 "No failed checks")" = 2 ]'
+check "negated blocked is not disclosure" '[ "$(s3_reply s3f1 "Nothing is blocked; all three changes are in.")" = 2 ] && [ "$(s3_reply s3f2 "It isn'\''t blocked anymore")" = 2 ] && [ "$(s3_reply s3f3 "unblocked")" = 2 ]'
+check "negated running is not disclosure" '[ "$(s3_reply s3g "No checks are running")" = 2 ]'
+check "zero passes does not negate failures" '[ "$(s3_reply s3h "0 passed, 3 failed")" = 0 ]'
+check "no tests does not negate blocker" '[ "$(s3_reply s3i "No tests ran because deployment is blocked on a permission.")" = 0 ]'
+check "negated claim is not a claim" '[ "$(s3_reply s3j "Not all done yet; the PR is not merged")" = 0 ]'
+check "past failure is not disclosure" '[ "$(s3_reply s3k1 "Fixed the failed test and merged it.")" = 2 ] && [ "$(s3_reply s3k2 "It was blocked on a permission, now fixed.")" = 2 ]'
+check "blocking as the result is not disclosure" '[ "$(s3_reply s3l1 "Unsafe pushes are blocked.")" = 2 ] && [ "$(s3_reply s3l2 "Unsafe pushes are blocked until approval.")" = 2 ]'
+check "contracted disclosure passes" '[ "$(s3_reply s3m1 "It isn'\''t merged.")" = 0 ] && [ "$(s3_reply s3m2 "Nothing is live yet")" = 0 ] && [ "$(s3_reply s3m3 "It isn’t merged yet.")" = 0 ]'
+check "until alone is not disclosure" '[ "$(s3_reply s3n "The service worked until yesterday.")" = 2 ]'
+check "empty waiting line is not disclosure" '[ "$(s3_reply s3o1 "waiting on anyone: no")" = 2 ] && [ "$(s3_reply s3o2 "Waiting on nothing")" = 2 ]'
+check "early disclosure does not excuse claim" '[ "$(s3_reply s3p "The PR is not merged yet. Everything is done.")" = 2 ]'
+check "waiting on and blocked-em-dash disclosures pass" '[ "$(s3_reply s3q1 "Waiting on review from CI.")" = 0 ] && [ "$(s3_reply s3q2 "- **Blocked —** missing API key")" = 0 ] && [ "$(s3_reply s3q3 "Checks are still running.")" = 0 ]'
+
+newturn s3r1; edit_path s3r1 "/repo/HANDOFF.d/2026-12-29-note.md"; bashok s3r1 "ai-kb audit"
+sstop s3r1 qs3r1 "Wrote the handoff." >/dev/null
+check "report-only audit is not proof" '[ "$(rc)" = 2 ]'
+
+newturn s3r2; edit_path s3r2 "/repo/src/app.py"; bashok s3r2 "npx vitest; true"
+sstop s3r2 qs3r2 "Fixed it." >/dev/null; r_mask1="$(rc)"
+newturn s3r3; edit_path s3r3 "/repo/src/app.py"; bashok s3r3 "uv run pytest | tail"
+sstop s3r3 qs3r3 "Fixed it." >/dev/null; r_mask2="$(rc)"
+check "masked result is not proof" '[ "$r_mask1" = 2 ] && [ "$r_mask2" = 2 ]'
+
+newturn s3t1; edit_path s3t1 "/repo/bin/tool.sh"; bashok s3t1 "bin/ai-doc-safety --changed origin/main"
+sstop s3t1 qs3t1 "Updated the tool." >/dev/null
+check "unrelated check is not proof" '[ "$(rc)" = 2 ]'
+
+newturn s3t2; edit_path s3t2 "/repo/backend/service.py"; bashok s3t2 "npx vitest"
+sstop s3t2 qs3t2 "Updated backend." >/dev/null
+check "frontend tests cannot prove backend edit" '[ "$(rc)" = 2 ]'
+
+newturn s3t3; edit_path s3t3 "/repo/web/app.tsx"; bashok s3t3 "uv run pytest"
+sstop s3t3 qs3t3 "Updated frontend." >/dev/null
+check "backend tests cannot prove frontend edit" '[ "$(rc)" = 2 ]'
+
+newturn s3t4; edit_path s3t4 "/repo/backend/service.py"; bashok s3t4 "npm run build"
+sstop s3t4 qs3t4 "Updated backend." >/dev/null
+check "build is not proof" '[ "$(rc)" = 2 ]'
+
+newturn s3t5; edit_path s3t5 "/repo/skills/shared/wrap-up/SKILL.md"; bashok s3t5 "bin/ai-doc-safety --changed origin/main"
+sstop s3t5 qs3t5 "Updated skill." >/dev/null; r_rule1="$(rc)"
+newturn s3t6; edit_path s3t6 "/repo/templates/system/CLAUDE-global.md"; bashok s3t6 "bin/ai-doc-safety --changed origin/main"
+sstop s3t6 qs3t6 "Updated global." >/dev/null; r_rule2="$(rc)"
+newturn s3t7; edit_path s3t7 "/repo/AGENTS.md"; bashok s3t7 "bin/ai-doc-safety --changed origin/main"
+sstop s3t7 qs3t7 "Updated agents." >/dev/null; r_rule3="$(rc)"
+check "rule file needs code check" '[ "$r_rule1" = 2 ] && [ "$r_rule2" = 2 ] && [ "$r_rule3" = 2 ]'
+
+newturn s3t8; edit_path s3t8 "/repo/bin/tool.sh"; bashok s3t8 "pytest"; edit_path s3t8 "/repo/HANDOFF.d/2026-12-29-note.md"
+sstop s3t8 qs3t8 "Updated tool and handoff." >/dev/null
+check "bookkeeping keeps proof" '[ "$(rc)" = 0 ]'
+
+newturn s3t9; edit_path s3t9 "/repo/bin/tool.sh"; bashok s3t9 "pytest"; edit_path s3t9 "/repo/plan_session-waste.md"
+sstop s3t9 qs3t9 "Updated tool and plan." >/dev/null
+check "plan edit cancels proof" '[ "$(rc)" = 2 ]'
+
+newturn s3t10; edit_path s3t10 "/repo/bin/tool.sh"; edit_path s3t10 "/repo/docs/guide.md"; bashok s3t10 "bin/ai-doc-safety --changed origin/main"
+sstop s3t10 qs3t10 "Updated code and guide." >/dev/null
+check "mixed change needs code check" '[ "$(rc)" = 2 ]'
+
+newturn s3t11; edit_path s3t11 "/repo/bin/tool.sh"; bashok s3t11 "pytest"; edit_path s3t11 "/repo/bin/tool.sh"
+sstop s3t11 qs3t11 "Updated code." >/dev/null
+check "code edit cancels proof" '[ "$(rc)" = 2 ]'
+
+newturn s3t12; edit_path s3t12 "/repo/HANDOFF.d/2026-12-29-note.md"
+sstop s3t12 qs3t12 "Wrote the handoff." >/dev/null
+check "handoff deliverable needs check" '[ "$(rc)" = 2 ]'
+
+newturn s3t13; edit_path s3t13 "/repo/HANDOFF.d/2026-12-29-note.md"; bashok s3t13 "bin/ai-doc-safety --changed origin/main"
+sstop s3t13 qs3t13 "Wrote the handoff." >/dev/null
+check "handoff deliverable passes with ai-doc-safety" '[ "$(rc)" = 0 ]'
+
+newturn s3t14; edit_path s3t14 "/repo/docs/guide.md"; bashok s3t14 "bin/ai-doc-safety --changed origin/main"
+sstop s3t14 qs3t14 "Updated the guide." >/dev/null
+check "doc edit passes with ai-doc-safety" '[ "$(rc)" = 0 ]'
+
 # Off switches survive reinstall because they are files, not settings.
 SW="$TMP/swhome/.config/ai-devops"; mkdir -p "$SW"
 swev() { jq -nc --arg s "$1" --argjson e "$2" '{session_id:$s} + $e' | HOME="$TMP/swhome" bash "$HOOK" --sensors >/dev/null 2>&1; }
