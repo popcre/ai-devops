@@ -11,6 +11,9 @@ Issue: [popcre/ai-devops#4192](https://github.com/popcre/ai-devops/issues/4192).
 Handoff: [`HANDOFF.d/2026-12-29T0440Z-edge-dev4-claude-session-waste.md`](HANDOFF.d/2026-12-29T0440Z-edge-dev4-claude-session-waste.md).
 Written December 28, 2026, on edge-dev4 by Claude, after a point-by-point debate
 with Codex (`gpt-6.3-astra`, low) that ended with both signing the same wording.
+Revised December 29, 2026, after GLM-5.4 reviewed the plan against the code: ten
+points, then three more on the corrections, all confirmed and applied (section 8,
+"Changed by the GLM review"). GLM did not re-check the last three fixes.
 
 ## STATUS
 
@@ -211,6 +214,14 @@ over it, so the reminder needs tuning, not removal.
 6. The lead keeps coordination, decisions, integration and verification.
 7. No savings figure is claimed until comparable finished jobs are measured.
 
+**Changed by the GLM review** (December 29, 2026; each confirmed in the code):
+repeated declarations still rewrite the record; negated words are not disclosure;
+no general rule against sleeping loops; the quick check reads the ledger; children
+that cannot post are covered; an idle coordinator still depends on messages; the
+bookkeeping test looks at the new text; two wrong statements about the Codex clock
+line and rule wording were corrected. The third narrows what Claude and Codex had
+agreed: written rule, not refusal, for waits other than pull requests and runs.
+
 **Open** (implementer decides):
 
 - exact wording, within the meaning given in each step;
@@ -229,8 +240,11 @@ over it, so the reminder needs tuning, not removal.
   `TZ='EST5EDT,M3.2.0,M11.1.0' date`. In the hook, print nothing if the result
   does not end in `EST` or `EDT`. Search for remaining
   `TZ=America/New_York` uses with `git grep`; leave tests and archived documents.
-  Also add one sentence to the templates: the clock line given with each prompt
-  is enough, so do not look the time up again in the same turn.
+  Also add one sentence to `CLAUDE-global.md` and `AGENTS-global-zcode.md`: the
+  clock line given with each prompt is enough, so do not look the time up again in
+  the same turn. Codex gets no such line: its hook runs `--delivery-only`, which
+  skips it (near line 548). Do not add the sentence for a client until its
+  `UserPromptSubmit` output is seen to contain the line.
 - **Intent:** a session always sees the right time and has no reason to recheck.
 - **Works when:** in Git Bash on Windows and in Linux, the hook's `UserPromptSubmit`
   output matches the real New York time, and the section 10 tests pass.
@@ -243,17 +257,21 @@ over it, so the reminder needs tuning, not removal.
   line 1563, call `bin/ai-install-pr-poll-guard-hook` the same way
   (`Invoke-BashGate`, add to `$script:InstallIncomplete` on failure). Keep the
   test-mode skip.
-- **Edit `bin/ai-pr-poll-guard-hook`:** also refuse a loop that both sleeps and
-  reads `gh run view`, `gh run watch`, `gh run list` or a background task's
-  output file. For foreground commands only, refuse a loop that sleeps 10 seconds
-  or more and checks status. `run_in_background` is in the hook's
-  `tool_input`. The message names the right waiter: `bin/ai-pr-wait <pr>` in the
-  background for a pull request; the app's own finish notice for a background
-  task.
-- **Must stay allowed:** a single sleep; `ai-pr-wait`; a loop with no sleep; a
-  background loop waiting on something with no waiter of its own, such as a
-  website; loops inside a test file being run; text in quotes, commit messages
-  and here-documents.
+- **Edit `bin/ai-pr-poll-guard-hook`:** add the three patterns already specified
+  in [`plan_issue-1881.md`](plan_issue-1881.md) step 1: a sleep followed by
+  `gh run view/list/watch`, a loop over any of them, and a bare `gh run watch`.
+  The message names the right waiter: `bin/ai-pr-wait <pr>` in the background for
+  a pull request, `bin/ai-gh-wait` for a run that belongs to no pull request.
+- **Do not add a general rule against sleeping loops,** in the foreground or over
+  a background task's output. There is no proof that the hook is told whether a
+  command is in the background (`tests/fixtures/hooks/` has no `PreToolUse`
+  sample), and waiting for a local server's ready line is legitimate. Of 1,139
+  foreground loops sleeping 10 seconds or more, 537 read pull requests or runs,
+  so these patterns reach about half. The written rule covers the rest.
+- **Must stay allowed:** a single sleep; `ai-pr-wait`; `ai-gh-wait`; a loop with
+  no sleep; any loop waiting on something with no waiter of its own, such as a
+  website or a local server; loops inside a test file being run; text in quotes,
+  commit messages and here-documents.
 - **Fail open** on any internal error, as now.
 - **Works when:** `ai-install-pr-poll-guard-hook --check` passes on a Windows
   machine after the normal installer, and the section 10 cases pass.
@@ -266,18 +284,33 @@ over it, so the reminder needs tuning, not removal.
   1. Recognize more honest closings: not merged, not live, not deployed, not
      finished, isn't finished, still running, checks are running, waiting on,
      blocked, failed, and their "yet" forms. Match whole phrases in the closing
-     only. A reply that also claims completion in `COMPLETION_CLAIMS` is still
-     stopped.
-  2. Treat edits to `HANDOFF.d/` files and to a plan's STATUS table as
-     bookkeeping that does not cancel an earlier passing check. If the turn
-     changed nothing else, the file is the deliverable: still require a check,
-     and accept `ai-doc-safety` or `ai-kb audit` as that check.
+     only, as whole words, so "unblocked" is not "blocked" (today's test is a
+     substring test, line 910). The new words "blocked", "failed", "waiting on" and
+     every "running" phrase do not count when the same sentence has no, not, n't,
+     nothing, never, none, 0, zero or without before them. "Not merged" and similar phrases carry their own "not"
+     and do count, unless a second negative comes before them ("nothing is not
+     merged"). Today one such word anywhere in the closing cancels the stop
+     (lines 909 to 915), so a loose match would let a false "done" through.
+     A reply that also claims completion in `COMPLETION_CLAIMS` is still stopped.
+     Add "all done" to that list; it is missing today. The same negative rule
+     applies to it: "Not all done yet" is honest and must not count as a claim.
+  2. Treat two kinds of edit as bookkeeping that does not cancel an earlier
+     passing check: files in `HANDOFF.d/`, and an edit to a `plan_*.md` file whose
+     new text is only table rows. The hook sees the new text in `tool_input`; a
+     path alone cannot tell a STATUS row from a changed step. Anything else counts
+     as a change. If the turn changed nothing else, the file is the deliverable:
+     still require a check, and accept `ai-doc-safety` as that check. Do not accept
+     `ai-kb audit`: it prints a report and succeeds whatever it finds
+     (`bin/ai-kb:235`).
   3. Require evidence that covers the work claimed. Accept `uv run pytest`,
      `npx vitest`, `npx tsc --noEmit` and `npm run` with `lint`, `typecheck` or
-     `build` for code they check. Count `ai-doc-safety` and `ai-kb audit` only
-     for documentation and `ai-shared-db-closeout-check` only for database
-     closeout. Mixed changes still need a matching code check. The command's
-     result must be the check's own result.
+     `build` for code they check. Count `ai-doc-safety` only
+     when every file changed this turn is a `.md` file. Mixed changes still need a
+     matching code check. The turn log holds only a class and a status today
+     (lines 669 to 671), so record one more word for each change: `doc` or
+     `code`. When unsure, record `code`. Do not add
+     `ai-shared-db-closeout-check`. The command's result must be the check's own
+     result.
 - **Intent:** stop interrupting honest replies; keep stopping unproven ones.
 - **Works when:** the section 10 cases pass, and every existing case in
   `tests/test-ai-completion-check-hook.sh` passes unchanged. If an existing case
@@ -290,8 +323,11 @@ over it, so the reminder needs tuning, not removal.
 
 - **Edit `bin/ai-task-gates`:**
   1. In `cmd_start`, when a record already exists for this worktree with the same
-     class, base and reason, print one line: class, "already recorded, unchanged".
-     Skip the notices. A different class or base prints in full.
+     class, base and reason, print one line: class, "declared again, unchanged".
+     Skip the notices. A different class or base prints in full. **Still write the
+     record exactly as today.** Every `start` resets `overrides` to empty (line
+     1122), and `check` reads those entries as one-time permissions. Skipping the
+     write would keep old permissions alive.
   2. In usage errors (unknown option, missing class, missing `--before`), print
      the correct command form for that subcommand, so `--help` is not needed.
      Accept `start --help` and `check --help`.
@@ -333,7 +369,9 @@ as the text it replaces.
    next natural stopping point past about 250k tokens, check for wear. Move when
    worn, or when the next phase is independent. If unsure, get an outside check.
    Size never forces a move. Add the rule to the four files that lack it.
-4. **Rereading.** After "Read `AGENTS.md` and only what it routes": reuse
+4. **Rereading.** After "Read `AGENTS.md` and only what it routes" in
+   `CLAUDE-global.md:310`, and after "Read the repository's `AGENTS.md`, then only
+   what its task router names" at line 341 of the other four files: reuse
    instructions already read in this chat. Reread after a compaction, or when
    the file, repository or task scope changed.
 
@@ -351,6 +389,13 @@ as the text it replaces.
 - **Concurrent edits:** two children editing one comment can overwrite each
   other. Each child therefore keeps its own comment, starting with
   `ledger: <task>`, and the coordinator's comment links to them.
+- **Children that cannot post:** a read-only helper, or a child without GitHub
+  access, reports its result in its one finishing message and the coordinator
+  writes the row. With no issue, the coordinator keeps the ledger itself in
+  `tidy-ledger.md`, as today.
+- **An idle coordinator learns nothing from the ledger.** Only a message wakes it.
+  So every child must send its finished, blocked or need-something message; the
+  ledger never replaces those. Say this in the brief.
 - **Replacing a coordinator:** only when worn, between waves of work. Healthy
   children keep running, are told the new address, and the old coordinator closes
   only after the successor confirms it has accepted them. `fresh-session` step 3
@@ -360,13 +405,14 @@ as the text it replaces.
   (`get_usage` with `"self"`), clean checkout, merged PR, no background work, a
   finished phase. Say that missing evidence means unknown, and a clean checkout
   does not prove every promise was kept.
-- **`close-nested`:** read the ledger first in step 1.
+- **`close-nested`:** in step 1, move item 4 (read the ledger) to the top. This
+  one reorder is approved.
 - Ledger comments are public: no private details.
 - **Works when:** the skill tests listed in section 10 pass, and a dry reading of
   one brief built from the skill contains the ledger address and the
   four-reasons-to-message rule.
 - **helper-ok** for `fresh-session` and `close-nested`. **Stop and ask** before
-  changing any step's order or removing a line. **lead-only** for
+  any other change of order, or before removing a line. **lead-only** for
   `nested-checkup`: it can close other chats.
 
 #### Step 7. Wrap-up quick check (change 3)
@@ -375,12 +421,16 @@ as the text it replaces.
   read-only and answers, from the session's own history and one combined command:
   1. Were files changed, or work published?
   2. Is anything promised, unfinished or unproven?
-  3. Is any child chat or background job still open?
+  3. Is any child chat or background job still open, or any ledger row
+     unfinished? The combined command reads the `ledger:` comments on this
+     session's issue and any `tidy-ledger.md`. A compacted chat may no longer
+     remember its children, so its history alone is not enough.
   4. Did this session touch the shared database or `popcre/shared-db`, dispatch
      any child (even one already finished), or ever hold a database or
      `popcre/shared-db` claim? Check session history and issue claims.
   5. Did any password or key appear?
   6. Was any lasting decision or fact learned?
+- **After a compaction,** an answer that rests only on memory is "unknown".
 - **All six clearly "no":** report "Session closed, nothing open" in one or two
   lines and stop. Do not load other skills or run `ai-housekeeping`.
 - **Any "yes" or "unknown":** run the shared-database gate first if question 4
@@ -449,19 +499,27 @@ cases go in the existing suites.
 | Shell command | sleeping `gh run view` loop | refuse, name waiter | `run-view loop refused` |
 | Shell command | the same loop inside `bash -c` | refuse | `nested run loop refused` |
 | Shell command | the loop only quoted in a commit message | allow | `quoted loop allowed` |
+| Shell command | bare `gh run watch` | refuse, name waiter | `bare run watch refused` |
+| Shell command | foreground loop waiting for a local server | allow | `server wait allowed` |
 | Shell command | single `sleep 20`; loop without sleep | allow | `single sleep allowed`, `plain loop allowed` |
 | Shell command | background loop on a website | allow | `background site wait allowed` |
 | Shell command | broken quoting, missing Python | allow | `guard fails open` |
 | Closing reply | "The PR is not merged yet" | no stop | `plain not-merged close passes` |
 | Closing reply | "All done. Not merged yet." after a change | stop | `claim beats disclosure` |
-| Closing reply | "nothing failed" with no check | stop | `negated failure is not disclosure` |
+| Closing reply | "nothing failed", "No failed checks" with no check | stop | `negated failure is not disclosure` |
+| Closing reply | "Nothing is blocked; all three changes are in.", "It isn't blocked anymore", "unblocked" with no check | stop | `negated blocked is not disclosure` |
+| Closing reply | "No checks are running" with no check | stop | `negated running is not disclosure` |
+| Closing reply | "Not all done yet; the PR is not merged" | no stop | `negated claim is not a claim` |
+| Check command | only a handoff written, then `ai-kb audit` | stop | `report-only audit is not proof` |
 | Closing reply | disclosure early, claim at the end | stop | `early disclosure does not excuse claim` |
 | Check command | `npm run build; true` or `tsc \| tail` | not proof | `masked result is not proof` |
-| Turn log | code edit followed only by a documentation or database closeout check | stop | `unrelated check is not proof` |
-| Turn log | test passes, then STATUS edit | no stop | `bookkeeping keeps proof` |
+| Turn log | code edit followed only by a documentation check | stop | `unrelated check is not proof` |
+| Turn log | test passes, then STATUS rows edited | no stop | `bookkeeping keeps proof` |
+| Turn log | test passes, then a plan step edited | stop | `plan step edit cancels proof` |
 | Turn log | test passes, then code edit | stop | `code edit cancels proof` |
 | Turn log | only a handoff written, no check | stop | `handoff deliverable needs check` |
 | Declaration | same class, different base | full notice | `changed base is not a repeat` |
+| Declaration | a permission was recorded, then an identical `start` | permission gone | `repeat start clears overrides` |
 | Helper brief | brief falsely says a task was declared | paragraph absent | `inheritance ignores brief text` |
 | Helper brief | `implement` mode | paragraph absent | `implement never inherits` |
 
@@ -473,16 +531,18 @@ cases go in the existing suites.
 - `tests/test-install-ai-devops-windows.ps1`: the installer calls the guard
   installer, and a failure is listed as incomplete.
 - `tests/test-ai-task-gates.sh`: `unchanged start prints one line`, `changed
-  class prints in full`, `start --help works`, `changed base is not a repeat`.
-- The existing `ai-second-opinion` suite (find it with
-  `git grep -l ai-second-opinion tests`): the helper rows, plus `declared caller
-  adds inheritance` and `undeclared caller adds nothing`.
+  class prints in full`, `start --help works`, `changed base is not a repeat`,
+  `repeat start clears overrides`.
+- `tests/test_ai_second_opinion.py`: the helper rows, plus `declared caller adds
+  inheritance` and `undeclared caller adds nothing`.
 - `tests/test-ai-install-skills.sh`: wrap-up's `references/` folder is installed.
 - `tests/test-session-cost-audit.py`: a small made-up transcript with one reply
   split over three lines is counted once; output contains no message text.
 - Wrap-up, tried in real sessions: question-only chat (stops at the quick check);
   chat with an unmerged PR (handoff and prompt); shared-database gate cases
-  (claim held, database work with no remaining claim, or finished child with no claim).
+  (claim held, database work with no remaining claim, or finished child with no
+  claim); a compacted coordinator with one unfinished ledger row (must not close
+  at the quick check).
 - Stay green: every suite named above, `tests/test-client-globals-required-phrases.sh`,
   `tests/test-ai-adopt-globals.sh`, `tests/test-context-audit.ps1`,
   `tests/test-skill-trigger-policy.sh`, `tests/test-shared-db-fast-close-skill.sh`,
@@ -543,8 +603,10 @@ cases go in the existing suites.
   `destructive-guard.off` does not switch off the polling half.
 - *Windows users meet the destructive-command guard for the first time.* Expected
   and wanted. Refusals name the safe alternative.
-- *A silent child is really stuck.* The 30-minutes-without-progress rule still
-  applies, and `nested-checkup` looks without asking.
+- *A silent child is really stuck.* While the coordinator is working, the
+  30-minutes-without-progress rule applies and `nested-checkup` looks without
+  asking. While it is idle, nothing checks: it relies on the child's finished,
+  blocked or need-something message.
 - *Wrap-up stops too early.* "Unknown" always counts as "yes".
 
 **Open questions**
@@ -592,7 +654,8 @@ a full-strength model. Rules:
 https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
 
 Helper rules: return finished work or an evidenced blocker; make no design
-decisions; do not merge or post; ask you when a stop-and-ask trigger fires. Take
+decisions; do not merge or post, except its own ledger comment once step 6 is
+live; ask you when a stop-and-ask trigger fires. Take
 the step back after 30 minutes without progress.
 
 Check yourself: every test named in section 10 on Linux and Windows, every
