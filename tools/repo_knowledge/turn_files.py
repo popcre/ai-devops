@@ -332,7 +332,7 @@ def quiet(event: dict, start: float) -> int:
 
 def unsafe(message: str, acts: bool) -> bool:
     """The reply asks for something itself, or says that something was delivered."""
-    if (acts or before_tool.actionable(message)) and not receiver.shown_rows_pass(message):
+    if (acts or before_tool.actionable(message, chat=True)) and not receiver.shown_rows_pass(message):
         return True
     return any(not UNDELIVERED.search(message[:found.start()]) for found in DELIVERED.finditer(message))
 
@@ -443,6 +443,6 @@ def main(stamp: str, mode: str) -> int:
     # The end of a turn. A program that said nothing is looked for even when the reply is a
     # request or a row, because an accepted row says nothing about a file.
     message = event.get("last_assistant_message")
-    asked = isinstance(message, str) and before_tool.worded(message)
+    asked = isinstance(message, str) and before_tool.worded(message, chat=True)
     files = quiet(event, start) if mode == "stop" else NOTHING
     return REQUEST if asked and files != FOUND else files
