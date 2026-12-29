@@ -59,6 +59,41 @@ blocks "a for loop inside bash -c (#1901)" "bash -c \"for i in 1 2 3; do gh pr c
 allows "sleep alone" 'sleep 5'
 allows "an unrelated loop" 'for f in *.md; do wc -w "$f"; done'
 
+# --- workflow-run polling rules (#4192 step 2b, #1881) -------------------------
+blocks_run() {
+  CASE="$2"; CASES+=("$2")
+  check "blocks run: $1" "[ \"\$(fire \"\$CASE\")\" = 2 ] && grep -q 'bin/ai-pr-wait <pr>' \"$TMP/err\" && grep -q 'bin/ai-gh-wait' \"$TMP/err\""
+}
+blocks_run "run-view loop refused" 'while true; do sleep 15; gh run view 11; done'
+blocks_run "sleep joined directly to run view" 'sleep 60; gh run view 11'
+blocks_run "nested run loop refused" "bash -c 'while true; do sleep 5; gh run view 11; done'"
+allows "quoted loop allowed" "git commit -m 'while true; do sleep 10; gh run view 11; done'"
+blocks_run "bare run watch refused" 'gh run watch 11'
+blocks_run "bare ai-gh run watch refused" 'ai-gh run watch 11'
+allows "server wait allowed" 'until curl -sf http://localhost:3000/health; do sleep 2; done'
+allows "single sleep allowed" 'sleep 20'
+allows "plain loop allowed" 'for f in *.md; do wc -l "$f"; done'
+blocks_run "same run reread refused (while)" 'while true; do gh run view 11; done'
+blocks_run "same run reread refused (for fixed)" 'for i in 1 2 3; do gh run view 11; done'
+blocks_run "for loop over run list refused" 'for i in 1 2 3; do gh run list -L 5; done'
+allows "distinct runs allowed (bare var)" 'for id in 11 12 13; do gh run view $id; done'
+allows "distinct runs allowed (double-quoted var)" 'for id in 11 12 13; do gh run view "$id"; done'
+allows "distinct runs allowed (braced var)" 'for id in 11 12 13; do gh run view "${id}"; done'
+blocks_run "quoted fixed run refused" 'for id in 11 12 13; do gh run view "11"; done'
+blocks_run "single-quoted literal var refused" "for id in 11 12 13; do gh run view '\$id'; done"
+blocks_run "seq run loop refused" 'for i in $(seq 1 5); do gh run view $i; done'
+blocks_run "for loop with sleep over distinct runs refused" 'for id in 11 12 13; do gh run view "$id"; sleep 5; done'
+blocks_run "loop condition read refused" 'until gh run view 11; do sleep 5; done'
+allows "read after loop allowed" 'until curl -sf localhost:3000; do sleep 2; done; gh run view 11'
+allows "run list as loop input allowed" 'for id in $(gh run list -L 3 --json databaseId -q ".[].databaseId"); do gh run view "$id"; done'
+blocks_run "ai-gh run loop refused" 'while true; do sleep 10; ai-gh run view 11; done'
+allows "background site wait allowed" '(while ! curl -sf https://example.com; do sleep 5; done) &'
+allows "single gh run view allowed" 'gh run view 11'
+allows "single gh run list allowed" 'gh run list -L 5'
+allows "ai-gh-wait allowed" 'bin/ai-gh-wait 11 --timeout-minutes 10'
+allows "guard fails open (broken quoting)" 'gh run watch "unterminated'
+check "destructive-guard.off does not disable run polling guard" "mkdir -p \"$TMP/offhome/.config/ai-devops\" && : >\"$TMP/offhome/.config/ai-devops/destructive-guard.off\" && [ \"\$(jq -nc '{tool_name:\"Bash\",tool_input:{command:\"gh run watch 11\"}}' | HOME=\"$TMP/offhome\" bash \"$HOOK\" 2>/dev/null; echo \$?)\" = 2 ]"
+
 # --- robustness: the hook must never break a turn ------------------------------
 check "empty stdin exits 0" "echo '' | bash \"$HOOK\"; [ \$? -eq 0 ]"
 check "malformed JSON exits 0" "echo 'not json' | bash \"$HOOK\"; [ \$? -eq 0 ]"
@@ -170,6 +205,8 @@ for t in jq awk grep sed tr cat; do
 done
 jq -nc --arg d "$D" '{tool_name:"Bash",cwd:$d,tool_input:{command:"git reset --hard"}}' | PATH="$GNOPY" "$fixture_bash" "$HOOK" >/dev/null 2>&1
 check "guard python3 missing allowed" "[ \$? -eq 0 ]"
+jq -nc '{tool_name:"Bash",tool_input:{command:"gh run watch 11"}}' | PATH="$GNOPY" "$fixture_bash" "$HOOK" >/dev/null 2>&1
+check "guard fails open (missing Python on run watch)" "[ \$? -eq 0 ]"
 GWA="$TMP/gwa/WindowsApps"; mkdir -p "$GWA"; printf '#!/bin/sh\necho Blocked: alias ran\n' >"$GWA/python3"; chmod +x "$GWA/python3"
 jq -nc --arg d "$D" '{tool_name:"Bash",cwd:$d,tool_input:{command:"git reset --hard"}}' | PATH="$GWA:$GNOPY" "$fixture_bash" "$HOOK" >/dev/null 2>&1
 check "guard never runs a WindowsApps python3 alias" "[ \$? -eq 0 ]"
