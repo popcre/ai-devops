@@ -263,24 +263,8 @@ $launcherChanged = -not (Test-GlmScriptContent $LaunchSh $launchContent)
 # ---------------------------------------------------------------------------
 # 5. Scheduled Task (systemd's stand-in on Windows)
 # ---------------------------------------------------------------------------
-Step "Installing the ai-glm command for PowerShell"
-# `ai-glm` is one bash script shared with Ubuntu. This .cmd shim lets Claude for
-# Windows, Codex for Windows, PowerShell and cmd call `ai-glm ...` exactly the way
-# they would on the Ubuntu host - nobody has to know Git Bash exists.
-$aiGlmBash = "/" + (((Join-Path $RepoPath "bin\ai-glm")) -replace '\\','/' -replace '^([A-Za-z]):','$1')
-# Invoke bash with the script as its first argument, NOT via `-lc "... %*"`.
-# The -lc form re-parses everything as one string, so a prompt containing spaces or
-# quotes would be mangled. This form hands cmd's argv straight through untouched.
-@"
-@echo off
-rem Managed by ai-devops setup-opencode-glm.ps1. Runs the shared bash ai-glm client.
-rem HOME is pinned to the Windows profile: Git Bash `$HOME can be a roaming network
-rem drive, and then ai-glm would look for its config and sessions in the wrong place.
-set "HOME=$HomeDir"
-set "AI_DEVOPS_CONFIG_DIR=$CfgDir"
-"$GitBash" "$aiGlmBash" %*
-"@ | Set-Content -Encoding ASCII -Path (Join-Path $BinDir "ai-glm.cmd")
-
+Step "Putting the AI command folder on PATH"
+# install-machine-tools.ps1 owns both ai-glm launchers (Git Bash and .cmd).
 # Put it on the user PATH so plain `ai-glm` resolves in any new shell.
 $userPath = [Environment]::GetEnvironmentVariable("PATH","User")
 if (($userPath -split ';') -notcontains $BinDir) {
@@ -288,7 +272,7 @@ if (($userPath -split ';') -notcontains $BinDir) {
   Ok "Added $BinDir to your PATH (new windows will see it)"
 }
 $env:Path = $BinDir + ';' + $env:Path
-Ok "ai-glm is now callable from PowerShell"
+Ok "$BinDir is on PATH"
 
 # Only ever stop the process that actually holds our port.
 #

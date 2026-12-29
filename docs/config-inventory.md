@@ -24,8 +24,7 @@ defined inline.
 `bin/ai-machine-tools-doctor` checks that list without calling a model or reading
 credentials. `bin/install-machine-tools.ps1` repairs the Windows Bash and cmd
 launchers in `%USERPROFILE%\.local\bin`; `bin/install-machine-tools.sh` repairs
-catalog links on Ubuntu. Windows `ai-glm.cmd` remains owned by
-`setup-opencode-glm.ps1`. A missing optional provider program is reported as
+catalog links on Ubuntu. A missing optional provider program is reported as
 information, not as a broken repo launcher. `ai-install-skills`
 also runs a fail-closed bootstrap check so a sync using an older loaded skill
 cannot quietly claim complete after pulling a newer command catalog.

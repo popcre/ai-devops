@@ -112,7 +112,7 @@ elevated; everything lands in the user profile.
 
 It then installs the pinned OpenCode build, copies the canonical config and agents,
 generates a loopback-only server password restricted to that user account, writes the
-launcher, installs an `ai-glm` command on the user PATH, and registers the
+launcher, and registers the
 `AiDevOps-OpenCodeGlm` scheduled task that starts the server at logon.
 
 After that the command is the same as on Ubuntu, from a new PowerShell window inside
@@ -123,7 +123,8 @@ ai-glm doctor
 ai-glm new my-review --prompt-file brief.md
 ```
 
-`ai-glm` on Windows is a `.cmd` shim that runs the same bash script through Git Bash.
+`install-machine-tools.ps1` installs `ai-glm` like every other tool: one launcher for
+Git Bash and one `.cmd` that runs the same bash script through Git Bash.
 It passes arguments straight through rather than re-parsing them as one string, so
 prompts containing spaces or quotes survive. Nobody needs to open Git Bash.
 
