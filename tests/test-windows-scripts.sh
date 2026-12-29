@@ -136,7 +136,7 @@ else bad "Windows setup still consumes public SSH topology"; fi
 echo "== Windows paths must not trust Git Bash \$HOME =="
 if grep -q 'export HOME=' bin/setup-opencode-glm.ps1; then ok "GLM launcher pins HOME to the Windows profile"
 else bad "GLM launcher relies on Git Bash \$HOME"; fi
-if grep -q 'set "HOME=' bin/setup-opencode-glm.ps1; then ok "ai-glm shim pins HOME"
+if grep -Fq 'set "HOME=$UserProfilePath"' bin/install-machine-tools.ps1; then ok "ai-glm shim pins HOME"
 else bad "ai-glm shim does not pin HOME"; fi
 
 echo "== MCP remote bridge version must be pinned =="

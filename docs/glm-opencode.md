@@ -104,9 +104,10 @@ extra step. To install or repair GLM on its own:
 cd C:\repos\ai-devops
 git pull
 .\bin\setup-opencode-glm.ps1
+.\bin\install-machine-tools.ps1
 ```
 
-It installs its own prerequisites via winget (Git for Windows, Node.js LTS, the
+`setup-opencode-glm.ps1` installs its own prerequisites via winget (Git for Windows, Node.js LTS, the
 1Password CLI, jq) rather than asking anyone to install them by hand. Do **not** run it
 elevated; everything lands in the user profile.
 
