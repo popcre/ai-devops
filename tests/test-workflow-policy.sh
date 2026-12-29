@@ -21,6 +21,8 @@ check() {
   if eval "$command"; then printf '  ok   %s\n' "$label"
   else printf '  FAIL %s\n' "$label" >&2; failures=$((failures + 1)); fi
 }
+check 'sign-in and test runner labels stay separate' 'node "$ROOT/tools/ci/check-runner-labels.mjs" --separation'
+
 classify() {
   local result
   result="$(printf '%s\n' "$2" | tg_legacy_classify "$1")" || return
