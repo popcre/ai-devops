@@ -305,6 +305,11 @@ agreed: written rule, not refusal, for waits other than pull requests and runs.
        n't, nothing, never, none, 0, zero or without; ignore text up to the last
        "because". For the "begins with" forms, reject if the words after it
        contain one of those.
+     - **Count only current disclosures.** Reject a match with a past marker
+       ("was", "were", "previously", "earlier" or "formerly") before it in
+       the same segment. Also reject it if a later segment reports resolution
+       ("merged it", "now fixed", "all pass" or "all passed"). Check the
+       remaining segments for a current disclosure. If unsure, stop.
      - **"All done"** becomes a completion claim unless "not" or a word ending in
        "n't" comes right before it. "Not all done yet" is a disclosure.
      - Do not accept bare "failed", "is blocked" or "are blocked": "fixed the
@@ -521,6 +526,8 @@ cases go in the existing suites.
 | Shell command | background loop on a website | allow | `background site wait allowed` |
 | Shell command | broken quoting, missing Python | allow | `guard fails open` |
 | Closing reply | "The PR is not merged yet" | no stop | `plain not-merged close passes` |
+| Closing reply | "The PR was not merged, so I merged it" with no check | stop | `resolved merge is not disclosure` |
+| Closing reply | "Previously 3 failed, now all pass" with no check | stop | `historical failures are not disclosure` |
 | Closing reply | "All done. Not merged yet." after a change | stop | `claim beats disclosure` |
 | Closing reply | "nothing failed", "No failed checks" with no check | stop | `negated failure is not disclosure` |
 | Closing reply | "Nothing is blocked; all three changes are in.", "It isn't blocked anymore", "unblocked" with no check | stop | `negated blocked is not disclosure` |
