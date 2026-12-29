@@ -180,6 +180,8 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
             **(markers or {}),
         }
         identity = {key: value for key, value in self.manifest.items() if key != "mode"}
+        if mode.startswith(("replacement-activate-", "replacement-continue-")):
+            identity["head"] = anchors.get(release.STAGED_JOB_USED, self.head)
         identity.update(replacement_scope=self.profile["failed_activation_recovery_from"],
                         item_enable_recovery_scope=self.profile["failed_item_enable_recovery_from"],
                         first_slot_recovery_scope=self.profile["failed_slot_one_from"])
@@ -217,7 +219,8 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
             if mode.endswith("-execute"):
                 return activation_result
 
-        def read_proof(*args):
+        def read_proof(head, receipt):
+            self.assertEqual((head, receipt), (identity["head"], expected_receipt))
             if proof is None:
                 raise Refused("no completed replacement proof record is published")
             return proof
@@ -336,6 +339,15 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
         refused = self.run_replacement_gate("replacement-continue-execute", markers=markers, proof=proof)
         self.assertEqual([event[0] for event in refused], ["refuse"])
 
+    def test_activation_after_unrelated_main_change_keeps_proof_receipt(self):
+        prior = "b" * 40
+        with patch.object(release, "git", return_value=prior.encode()), \
+             patch.object(release, "source_bytes") as sources:
+            events = self.run_replacement_gate("replacement-activate-execute",
+                                               markers={release.STAGED_JOB_USED: prior}, proof={})
+            sources.assert_called_once_with(".", prior, self.profile["blobs"])
+            self.assertIn(("reserve", release.ACTIVATION_USED), events)
+
     def test_activation_reuses_original_job_marker_and_tag_but_reserves_only_new_head(self):
         profile = {**self.profile, "retained_activation": self.retained}
         manifest = {**self.manifest, "mode": "replacement-activate-execute"}
@@ -370,6 +382,31 @@ class DesignFlowRuntimeIdentityReleaseTests(unittest.TestCase):
                 release.run_replacement(".", manifest, changed, main, {}, True, context)
             launch.assert_not_called()
             reserve.assert_not_called()
+
+            manifest["mode"] = "replacement-continue-execute"
+            prior = "b" * 40
+            for ref in (release.ACTIVATION_USED, release.ACTIVATION_FAILED):
+                refs[ref] = {"ref": ref, "object": {"type": "commit", "sha": prior}}
+            with patch.object(release, "git", return_value=prior.encode()) as git, \
+                 patch.object(release, "source_bytes") as sources:
+                release.run_replacement(".", manifest, profile, main, {}, True, context)
+                git.assert_called_once_with(".", "merge-base", prior, self.head)
+                sources.assert_called_once_with(".", prior, profile["blobs"])
+                reserve.assert_called_once_with(".", self.head, main, release.CONTINUATION_USED)
+                launch.reset_mock()
+                reserve.reset_mock()
+                refs[release.ACTIVATION_FAILED]["object"]["sha"] = self.head
+                with self.assertRaisesRegex(Refused, "reservation does not match"):
+                    release.run_replacement(".", manifest, profile, main, {}, True, context)
+                refs[release.ACTIVATION_FAILED]["object"]["sha"] = prior
+                sources.side_effect = Refused("release source differs")
+                with self.assertRaisesRegex(Refused, "release source differs"):
+                    release.run_replacement(".", manifest, profile, main, {}, True, context)
+                git.return_value = b"c" * 40
+                with self.assertRaisesRegex(Refused, "outside the current main history"):
+                    release.run_replacement(".", manifest, profile, main, {}, True, context)
+                launch.assert_not_called()
+                reserve.assert_not_called()
 
     def test_completed_replacement_proof_ref_is_bound_to_exact_source_scope_and_deletion(self):
         receipt = "b" * 64
