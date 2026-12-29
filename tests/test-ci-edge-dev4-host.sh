@@ -73,7 +73,7 @@ o/d	online,idle,$NOW
 o/e	online,idle,$NOW
 EOF
 [[ ! -s "$CALLS" ]]   # no ai-gh call at all
-! grep -Fq moved.service "$CALLS.systemctl"
+if grep -Fq moved.service "$CALLS.systemctl"; then exit 1; fi
 first="$(tip)"
 NOW=$((NOW + 119)); heartbeat
 [[ "$(tip)" == "$first" ]]   # unchanged state inside REFRESH: no push
