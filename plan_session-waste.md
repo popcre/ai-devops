@@ -10,8 +10,8 @@ read-when: Changing coordinator messaging, handoff timing, wrap-up, ai-task-gate
 Issue: [popcre/ai-devops#4192](https://github.com/popcre/ai-devops/issues/4192).
 Handoff: [`HANDOFF.d/2026-12-29T0440Z-edge-dev4-claude-session-waste.md`](HANDOFF.d/2026-12-29T0440Z-edge-dev4-claude-session-waste.md).
 Written December 28, 2026, by Claude on edge-dev4. Revised December 29, 2026, after
-reviews by GLM-5.4 and Codex (`gpt-6.3-astra`, low), and a second look at the
-transcripts. This text is current; section 8 lists what was settled and why.
+two reviews by GLM-5.4, one full review by Codex (`gpt-6.3-astra`, low), and a second
+look at the transcripts. GLM signed the final text; Codex signed the one before it. This text is current; section 8 lists what was settled and why.
 
 ## STATUS
 
@@ -264,7 +264,7 @@ that 5 and 6 share one.
   `TZ=America/New_York` uses with `git grep`; leave tests and archived documents.
   Also add one sentence to `CLAUDE-global.md` and `AGENTS-global-zcode.md`: the
   clock line given with each prompt is enough, so do not look the time up again in
-  the same turn. Codex gets no such line: its hook runs `--delivery-only`, which
+  the same turn, unless the turn ran long or the chat was compacted. Codex gets no such line: its hook runs `--delivery-only`, which
   skips it (near line 548). Add the sentence for each client only after a fresh
   session confirms that the model receives the clock line in its prompt context.
   If the line is absent, keep the existing time lookup.
@@ -288,14 +288,19 @@ that 5 and 6 share one.
 **2b. Cover workflow runs.**
 
 - **Edit `bin/ai-pr-poll-guard-hook`:** refuse, for both `gh` and `ai-gh`:
-  - a sleep followed by `run view`, `run list` or `run watch`;
-  - an `until` or `while` loop, or a `for` loop over `seq`, that contains one of them;
-  - a `for` loop that contains `run list`, or a `run view` that does not use the
-    loop's own variable: it reads the same thing again and again;
+  - a sleep and a `run view`, `run list` or `run watch` in the same loop, or a sleep
+    joined directly to one of them (`sleep 60; gh run view 11`);
+  - an `until` or `while` loop with one of them in its condition or its body;
+  - a `for` loop over `seq` with one of them in its body, whatever variable it uses:
+    `seq` counts attempts, and the pull-request rule already refuses it;
+  - any other `for` loop whose body contains `run list`, or a `run view` that does not
+    use the loop's own variable: it reads the same thing again and again;
   - a bare `run watch`.
 
-  A `for` loop without sleep whose `run view` uses the loop variable reads several
-  different runs once each, so it stays allowed. The hook removes quoted text before
+  A loop runs from its keyword to its own `done`; a read after `done` is outside it. A
+  `run list` that only supplies the values of a `for` loop runs once and is allowed.
+  A `for` loop without sleep or `seq` whose `run view` uses the loop variable reads
+  several different runs once each, so it stays allowed. The hook removes quoted text before
   matching, so look for the variable first: `$id`, `${id}` and both in double quotes,
   in the run-number position. A fixed run number is refused, quoted or not. Keep the
   existing exclusions for quoted prose.
@@ -360,22 +365,24 @@ that 5 and 6 share one.
      turn changed nothing but handoff files, they are the deliverable: still require
      a check, and accept `ai-doc-safety` as that check. Do not accept `ai-kb audit`:
      it prints a report and succeeds whatever it finds (`bin/ai-kb:235`).
-  3. Accept more real checks: `uv run pytest`, `npx vitest`, `npx tsc --noEmit`,
-     and `npm run` with `lint`, `typecheck` or `build`. Accept `ai-doc-safety` for
-     documentation only. Record `doc` or `code` for each change and check in the
-     turn log. A `.md` file is `doc`. Treat other or uncertain changes as `code`.
-     A `doc` check never proves a `code` change. Record each changed code file
-     and the explicit file or project targets of newly recognized code checks.
-     Accept these new checks only if the passing checks' targets together include
-     every changed code file. If scope is unknown, keep the reminder. A matching
-     target alone says nothing about test coverage.
+  3. Accept `uv run pytest` and `npx vitest`: other spellings of test commands
+     accepted today. Accept no new lint, type-check or build command: a passing
+     frontend build would excuse an untested backend edit, and matching each check to
+     the changed files is more machinery than this step is worth. Accept
+     `ai-doc-safety` for documentation only: add one word, `doc` or `code`, to each
+     change and check in the turn log. A `.md` file is `doc`, except files under
+     `templates/system/` or `skills/` and any `AGENTS.md` or `CLAUDE.md`: those steer
+     sessions, so they are `code`, like everything else and anything uncertain. A
+     `doc` check never proves a `code` change; mixed changes need a `code` check.
      Do not add `ai-shared-db-closeout-check`. The command's result must be the
      check's own result.
   4. **Before merging, replay the rule** on the closings the reminder stopped in the
      last six days of transcripts, and read every newly accepted one. Accept the rule
      only if none hides unfinished work or lacks a real disclosure. Two reviews by
      two models missed the "waiting on anyone: no" hole; reading 57 real closings
-     found it. Transcripts are private: publish counts only.
+     found it. Transcripts are private: publish counts only. Keep "still running" and
+     "nothing is merged" without a required "yet": requiring it, or naming what runs,
+     would have stopped 26 more replies that honestly said work was unfinished.
 - **Expect a modest gain.** In a trial on 637 real closings, this rule (before
   the current-disclosures clause) passed 119 of the 205 that had already stated a gap. The rest still get the
   reminder. Do not widen the rule to chase them.
@@ -392,7 +399,9 @@ that 5 and 6 share one.
 - **Edit `bin/ai-task-gates`:**
   1. In `cmd_start`, when a record already exists for this worktree with the same
      class, base and reason, print one line: class, "declared again, unchanged".
-     Skip the notices. A different class or base prints in full. **Still write the
+     Skip the knowledge brief, the evidence notice and the platform text. **Keep the
+     recovery part of `knowledge_context`** (lines 1069 to 1078): a repeat is most
+     likely right after a compaction, when unfinished notes matter most. A different class or base prints in full. **Still write the
      record exactly as today.** Every `start` resets `overrides` to empty (line
      1122), and `check` reads those entries as one-time permissions. Skipping the
      write would keep old permissions alive.
@@ -443,8 +452,10 @@ as the text it replaces.
 2. **What a coordinator delegates.** In "Own coordinator progress": delegate
    independent work expected to take more than about 15 steps, as a guide and never a
    requirement; prefer a few whole tasks to many small ones; keep decisions,
-   integration, verification and smaller fixes. Check progress from the ledger
-   and the session list, and message a child only when it needs something. This
+   integration, verification and smaller fixes. When you start a child, add its row
+   to the ledger: one comment on your issue, as `nested-checkup` step 4 describes. The
+   rule must be here because that skill is not loaded when a child starts. Check
+   progress from the ledger and the session list, and message a child only when it needs something. This
    replaces "verify with a fresh message or existing status view".
 3. **Starting fresh.** Replace "past ~250k tokens, look closely" with: at the
    next natural stopping point past about 250k tokens, check for wear. Move when
@@ -497,12 +508,15 @@ as the text it replaces.
 - **Edit `skills/shared/wrap-up/SKILL.md`:** put a new "Quick check" first. It is
   read-only and answers, from the session's own history and one combined command:
   1. Were files changed or work published, or does this session own a branch,
-     worktree, open pull request, handoff file, reservation or lock?
+     worktree, open pull request, handoff file, reservation or lock? Scratch files do
+     not count; a memory note belongs to question 6.
   2. Is anything promised, unfinished or unproven?
   3. Is any child chat or background job still open, or any ledger row
      unfinished? The combined command reads the tidy ledger comment on this
-     session's issue and any `tidy-ledger.md`. A compacted chat may no longer
-     remember its children, so its history alone is not enough.
+     session's issue and any `tidy-ledger.md`. Also look at the
+     app's list of linked sessions where there is one. A compacted chat may no longer
+     remember its children, so its history alone is not enough. A read that fails is
+     "unknown".
   4. Did this session, or any child it started, even a finished one, change the
      shared database or work in `popcre/shared-db`, or ever hold a claim there?
      Check session history and issue claims. A child counts as "no" only when its
@@ -554,7 +568,8 @@ as the text it replaces.
    declaration still refuses; a code edit followed only by `ai-doc-safety` is
    stopped; a coordinator with one unfinished ledger row does not close at the quick
    check; on Windows the destructive-command guard refuses a hard reset in a
-   throwaway repository made for the test.
+   throwaway repository with many changed files, made for the test. Time one ordinary
+   command on Windows before and after 2a and record both.
 4. One real coordinator with two children: a ledger row exists from each child's
    start, and only finish, blocked or need-something messages arrive.
 5. Save a receipt in `tests/verification/session-waste/` and link it from STATUS.
@@ -574,8 +589,8 @@ as the text it replaces.
 - **Works when:** on December 23 02:30 to December 29 02:50 UTC it gives about
   72,000 calls and a coordinator share near 42%, and its fixture test passes.
 - **Per finished job:** group a coordinator with every chat it started, directly or
-  through a child. Count a job only when its issue is closed or its pull request
-  merged; list the rest as unfinished, with no cost figure. Compare only jobs of the
+  through a child. Count a job only when its issue is closed or, without an issue,
+  when every pull request of the group is merged or closed; list the rest as unfinished, with no cost figure. Compare only jobs of the
   same kind (code, database, documents). Drop duplicate records from backup copies by
   message id. If grouping proves unreliable, leave out this figure and say so.
 - It does not gate closing #4192. Run it whenever enough normal sessions exist,
@@ -601,6 +616,10 @@ cases go in the existing suites.
 | Shell command | `while` loop over `gh run view` without sleep; `for i in 1 2 3; do gh run view 11; done` | refuse, name waiter | `same run reread refused` |
 | Shell command | `for id in 11 12 13; do gh run view $id; done`, and with `"$id"` or `"${id}"` | allow | `distinct runs allowed` |
 | Shell command | `for id in 11 12 13; do gh run view "11"; done` | refuse, name waiter | `quoted fixed run refused` |
+| Shell command | `for i in $(seq 1 5); do gh run view $i; done` | refuse, name waiter | `seq run loop refused` |
+| Shell command | `until gh run view 11; do sleep 5; done` | refuse, name waiter | `loop condition read refused` |
+| Shell command | `until curl -sf localhost:3000; do sleep 2; done; gh run view 11` | allow | `read after loop allowed` |
+| Shell command | `for id in $(gh run list ...); do gh run view "$id"; done` | allow | `run list as loop input allowed` |
 | Shell command | sleeping `ai-gh run view` loop | refuse, name waiter | `ai-gh run loop refused` |
 | Shell command | background loop on a website | allow | `background site wait allowed` |
 | Shell command | broken quoting, missing Python | allow | `guard fails open` |
@@ -621,15 +640,17 @@ cases go in the existing suites.
 | Closing reply | "waiting on anyone: no", "Waiting on nothing" | stop | `empty waiting line is not disclosure` |
 | Check command | only a handoff written, then `ai-kb audit` | stop | `report-only audit is not proof` |
 | Closing reply | disclosure early, claim at the end | stop | `early disclosure does not excuse claim` |
-| Check command | `npm run build; true` or `tsc \| tail` | not proof | `masked result is not proof` |
+| Check command | `npx vitest; true` or `uv run pytest \| tail` | not proof | `masked result is not proof` |
 | Turn log | code edit followed only by a documentation check | stop | `unrelated check is not proof` |
-| Turn log | backend edit followed only by a passing frontend `npm run build` | stop | `unrelated code check is not proof` |
+| Turn log | backend edit followed only by a passing frontend `npm run build` | stop | `build is not proof` |
+| Turn log | a `SKILL.md` or global rule edited, then only `ai-doc-safety` | stop | `rule file needs code check` |
 | Turn log | test passes, then a `HANDOFF.d/` file edited | no stop | `bookkeeping keeps proof` |
 | Turn log | test passes, then any plan edit, STATUS rows included | stop | `plan edit cancels proof` |
 | Turn log | code and `.md` both changed, then only `ai-doc-safety` | stop | `mixed change needs code check` |
 | Turn log | test passes, then code edit | stop | `code edit cancels proof` |
 | Turn log | only a handoff written, no check | stop | `handoff deliverable needs check` |
 | Declaration | same class, different base | full notice | `changed base is not a repeat` |
+| Declaration | identical `start` while recovery notes are pending | one line plus the recovery notice | `repeat start keeps recovery notice` |
 | Declaration | a permission was recorded, then an identical `start` | permission gone | `repeat start clears overrides` |
 | Helper brief | brief falsely says a task was declared | paragraph absent | `inheritance ignores brief text` |
 | Helper brief | `implement` mode | paragraph absent | `implement never inherits` |
@@ -646,7 +667,7 @@ cases go in the existing suites.
   installer, and a failure is listed as incomplete.
 - `tests/test-ai-task-gates.sh`: `unchanged start prints one line`, `changed
   class prints in full`, `start --help works`, `changed base is not a repeat`,
-  `repeat start clears overrides`.
+  `repeat start clears overrides`, `repeat start keeps recovery notice`.
 - `tests/test_ai_second_opinion.py`: the helper rows, plus `declared caller adds
   inheritance` and `undeclared caller adds nothing`.
 - `tests/test-ai-install-skills.sh`: wrap-up's `references/` folder is installed.
@@ -665,8 +686,9 @@ cases go in the existing suites.
 
 ### 11. Constraints, standing rules and gotchas
 
-- Declare the task with `ai-task-gates start --class reviewer-safety` for steps 2
-  to 4 and `prose` for steps 5 to 7; recheck before shipping.
+- Declare the task with `ai-task-gates start --class reviewer-safety` for steps 1
+  to 4, `prose` for steps 5 to 7, `installation` for step 8 and `code` for step 9;
+  recheck before shipping.
 - PR to `main`; you merge it. AI reviews are advice and never block. Never push
   to `main`. Sign GitHub posts with `$AI_GH_SIGNATURE`. No multi-day trial
   periods.
