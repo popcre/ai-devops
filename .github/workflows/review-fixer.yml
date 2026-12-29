@@ -45,7 +45,7 @@ on:
       runner_labels:
         description: JSON list of runner labels (a self-hosted runner where Codex is logged in)
         type: string
-        default: '["self-hosted", "ai-devops-linux"]'
+        default: '["self-hosted", "ai-devops-ai"]'
 
 permissions:
   contents: read
@@ -61,7 +61,7 @@ jobs:
         github.event.action == 'closed') &&
       ((github.event_name != 'pull_request_target' && github.event_name != 'pull_request') ||
         github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ${{ fromJSON(inputs.runner_labels || '["self-hosted", "ai-devops-linux"]') }}
+    runs-on: ${{ fromJSON(inputs.runner_labels || '["self-hosted", "ai-devops-ai"]') }}
     permissions:
       contents: read
       issues: read
@@ -124,7 +124,7 @@ jobs:
     concurrency:
       group: review-fixer-${{ github.repository }}-${{ matrix.key }}-${{ vars.LANE_EPOCH || '0' }}
       cancel-in-progress: false
-    runs-on: ${{ fromJSON(inputs.runner_labels || '["self-hosted", "ai-devops-linux"]') }}
+    runs-on: ${{ fromJSON(inputs.runner_labels || '["self-hosted", "ai-devops-ai"]') }}
     timeout-minutes: 30
     permissions:
       contents: read

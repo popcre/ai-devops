@@ -691,7 +691,7 @@ class StateTests(unittest.TestCase):
 
     def test_prepare_and_fix_share_the_existing_caller_runner_contract(self):
         workflow = (ROOT / ".github/workflows/review-fixer.yml").read_text()
-        expected = "${{ fromJSON(inputs.runner_labels || '[\"self-hosted\", \"ai-devops-linux\"]') }}"
+        expected = "${{ fromJSON(inputs.runner_labels || '[\"self-hosted\", \"ai-devops-ai\"]') }}"
         for job in ("prepare", "fix"):
             block = re.search(r"^  " + job + r":\n(.*?)(?=^  [A-Za-z][A-Za-z0-9_-]*:|\Z)", workflow, re.M | re.S)
             self.assertIsNotNone(block)
