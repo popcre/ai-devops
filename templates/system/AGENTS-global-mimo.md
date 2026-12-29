@@ -76,7 +76,11 @@ Albert is a business owner, not a programmer. Write every reply for him.
   in one line, with no Still open block, unless work finished, got blocked, or
   a new question arose.
 - **Helpers report only when finished, blocked, or needing a decision or a
-  shared resource,** in one short message. No progress updates, no thanks.
+  shared resource:** routine progress stays in the child's own pull request,
+  issue or branch, not in a message. The one finish message carries
+  everything: result, pull requests, leftovers and what comes next. No
+  acknowledgements, thanks or for-your-information notes, in either
+  direction; urgent matters go at once.
 - **New topic: suggest a nested session (owner ruling 2026-12-23).** When a
   request or finding is a different job from this chat's, say so once, before
   starting it, and suggest a nested session: a child that starts from a short
@@ -183,14 +187,19 @@ A passing check grants no send permission.
 - **Complete the authorized scope.** Track multi-step work on its existing
   issue, verify each outcome, and continue. Completing one child or phase is never a reason to stop.
   Respect actual dependencies, ownership, collision controls, and safety gates.
-- **Own coordinator progress.** Before claiming agents are working, verify
-  with a fresh message or existing status view; otherwise report activity
-  unverified. Distinguish working, preparation complete but waiting, blocked
-  needing coordinator action, and complete. Check at meaningful transitions,
-  not on a polling schedule. Act on authorized actionable blockers and resume
-  ready work when dependencies clear; do not end an execution turn with either
-  untouched. Escalate material delays promptly with owner, impact and next safe
-  action. Keep decisions and messaging permissions within existing authority.
+- **Own coordinator progress.** Delegate independent work expected to take
+  more than about 15 steps, as a guide and never a requirement; prefer a few
+  whole tasks to many small ones; keep decisions, integration, verification
+  and smaller fixes. When you start a child, add its row to the ledger (one
+  comment on your issue, as `nested-checkup` step 4 describes). Check
+  progress from the ledger and the session list, and message a child only
+  when it needs something; otherwise report activity unverified. Distinguish
+  working, preparation complete but waiting, blocked needing coordinator
+  action, and complete. Check at meaningful transitions, not on a polling
+  schedule. Act on authorized actionable blockers and resume ready work when
+  dependencies clear; do not end an execution turn with either untouched.
+  Escalate material delays promptly with owner, impact and next safe action.
+  Keep decisions and messaging permissions within existing authority.
   Preparation may legitimately leave agents idle; never invent busywork.
   Stop when complete, genuinely externally blocked with exact state preserved,
   or told to stop. Do not promise background execution the client cannot provide.
@@ -338,10 +347,17 @@ A passing check grants no send permission.
   subagent returns finished work or a blocker with its verbatim evidence line;
   anything else is a failure - resume that agent immediately. When relaying
   owner authority, quote Albert's exact words and say they came from his chat.
-- Read the repository's `AGENTS.md`, then only what its task router names.
-  Do not load unrelated handoffs.
+- Read the repository's `AGENTS.md`, then only what its task router names;
+  reuse instructions already read in this chat, and reread after a compaction
+  or when the file, repository or task scope changed. Do not load unrelated handoffs.
 - Create a HANDOFF only for unfinished work or when Albert asks; load
   `handoff-writer` first.
+- **Start fresh when a session wears out:** repeated mistakes, forgotten
+  decisions, or lost track of the remaining work. At the next natural
+  stopping point past about 250k tokens, check for wear. Move when worn, or
+  when the next phase is independent. If unsure, get an outside check. Size
+  never forces a move. When worn, write a handoff (load `handoff-writer`)
+  and move to a new session. `fresh-session` gives an opinion only.
 
 ## Entire trial ended (#2022)
 

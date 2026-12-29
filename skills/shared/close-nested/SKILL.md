@@ -40,19 +40,19 @@ Anything new becomes a task in the handoff, never work.
 
 ## Step 1 — inventory the tree
 
-1. List linked sessions: `mcp__ccd_session_mgmt__list_sessions` with
-   `{"linked": true}`. Recurse: for each child, ask it (step 2) to report its
-   own linked sessions too, so grandchildren are included.
-2. Also inventory subagents and background tasks this session launched that
-   have not reported back. A subagent is not a session: wait for its result or
-   stop it (`TaskStop`) and record its unfinished scope as a task.
-3. Build a working table (scratch file under `$TMPDIR`, not chat):
-   session id, title, state (working / idle / waiting on user / stopped /
-   cloud), branch, worktree, PR, issue.
-4. Read any tidy ledger on the coordinator's issue or in its scratch folder
+1. Read any tidy ledger on the coordinator's issue or in its scratch folder
    (`tidy-ledger.md`). Skip only confirmed archives. Keep open or unverified
    sessions in the inventory even if named `closed.`. Carry every entry's
    handoff links and leftovers into steps 4 and 5.
+2. List linked sessions: `mcp__ccd_session_mgmt__list_sessions` with
+   `{"linked": true}`. Recurse: for each child, ask it (step 2) to report its
+   own linked sessions too, so grandchildren are included.
+3. Also inventory subagents and background tasks this session launched that
+   have not reported back. A subagent is not a session: wait for its result or
+   stop it (`TaskStop`) and record its unfinished scope as a task.
+4. Build a working table (scratch file under `$TMPDIR`, not chat):
+   session id, title, state (working / idle / waiting on user / stopped /
+   cloud), branch, worktree, PR, issue.
 5. Cloud sessions never report back. Inspect their pushed branch/PR on GitHub
    directly; if nothing is visible, record the task as "state unknown — cloud
    session <link>" and carry it forward as open.

@@ -55,9 +55,22 @@ verdict. Look for signs of wear in the recent turns (`list_events` for a child):
 | **Filling** | One minor sign, or close to its auto-compact point with much work left |
 | **Worn** | Clear or repeated signs |
 
-Under about 250k tokens, a quick look is enough. Over it, look closely before
-answering. The number is an estimate, not a measured limit: setup alone can use
-about 80k. If a child's recent turns cannot be read, its condition is **unknown**.
+At the next natural stopping point past about 250k tokens, check for wear.
+Recommend moving when worn, or when the next phase is independent. If unsure,
+get an outside check. Size never forces a move. The number is an estimate,
+not a measured limit: setup alone can use about 80k. If a child's recent turns
+cannot be read, its condition is **unknown**.
+
+A chat can check these facts about itself:
+
+- Its size (`get_usage` with `"self"`).
+- Whether its checkout is clean.
+- Whether its PR is merged.
+- Whether it has no background work.
+- Whether it has finished a phase.
+
+Missing evidence means **unknown**. A clean checkout does not prove every
+promise was kept.
 
 Then sort each child by the work it has left, from its state, PR and issue, plus
 a short `list_events` read if that is unclear:
