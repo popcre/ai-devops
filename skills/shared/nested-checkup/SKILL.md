@@ -93,32 +93,50 @@ Send one short message with the answer, never a request for status.
   checks, then send the specific next step.
 - **A permission prompt:** never approve it on Albert's behalf. Report it.
 
-## Step 4: save each report
+## Step 4: keep the tidy ledger current
 
-Before starting a replacement, renaming or archiving, add the report to the
-coordinator's **tidy ledger**: one entry per subsession with its title, session
-link, result, PRs, handoff URL or none, leftovers, its own open subsessions,
-replacement session if any, and status (initially **open**).
+The coordinator is the **only writer** of the **tidy ledger**. Add a row **when
+you start each child** — never wait until tidy time — so every assignment
+survives compaction. Update the row whenever a child sends a finished, blocked,
+or need-something message, and before starting a replacement, renaming, or
+archiving.
+
+Each row records: **session** (title and session link), **owner**, **task**,
+**branch**, **PR**, **state** (initially **open**), **next action**, and
+**handoff** (URL or `none`), plus any result, leftovers, child's own open
+subsessions, and replacement session.
 
 - Keep the ledger as one comment on the coordinator's existing GitHub issue,
-  edited in place, so it survives compaction. Public repository: no private
-  details. With no issue, use `tidy-ledger.md` in the coordinator's scratch folder and
-  repeat its path in the report.
+  edited in place, so it survives compaction. The ledger comment is public:
+  no private details. With no issue, use `tidy-ledger.md` in the coordinator's
+  scratch folder and repeat its path in the report.
 - Leftovers are the coordinator's open work until a replacement takes them.
 - Never edit or copy the subsession's `HANDOFF.d/` file; link to it.
 - When the coordinator later runs `wrap-up` or `close-nested`, it merges every
   ledger entry into its own handoff.
 
-## Step 5: start the replacement (worn-out ones only)
+## Step 5: start a child or replacement
 
-One replacement per worn-out session, and only after its report arrived, its
+Start one replacement per worn-out session only after its report arrived, its
 handoff URL opens, its work is pushed and it is idle. Two sessions never write
 the same files at once.
 
-Start it as a nested subsession of this coordinator (Claude desktop:
-`mcp__ccd_session__start_session`, initiation `user_asked`, context `fresh`,
-its own worktree). If the app refuses the start, propose it as a card and
-report that it waits for a click. The brief contains:
+Start each child or replacement as a nested subsession of this coordinator
+(Claude desktop: `mcp__ccd_session__start_session`, initiation `user_asked`,
+context `fresh`, its own worktree). If the app refuses the start, propose it as
+a card and report that it waits for a click. Add its ledger row (step 4) as
+soon as it starts.
+
+**Every child's brief must include these messaging rules:**
+- Message the coordinator only when finished, blocked, or needing a decision
+  or a shared resource — these messages are required, because an idle
+  coordinator is woken by nothing else.
+- Put everything in the one finish message: result, pull requests, leftovers
+  and what comes next.
+- Keep routine progress in your own pull request or issue, never in a message;
+  send no acknowledgements, thanks or FYI notes.
+
+For a replacement, the brief also contains:
 
 - the handoff URL, to be read in full first, and the remaining goal, next
   action and done-when;
@@ -131,8 +149,14 @@ report that it waits for a click. The brief contains:
   it report to the new session from then on, and still check on it directly,
   because its finish notices keep going to the old one.
 
-Record the new session in the ledger entry. Close the old one only once the
-replacement is running and has read the handoff.
+Record the replacement session in the ledger entry. Close the old one only once
+the replacement is running and has read the handoff.
+
+**Replacing a worn coordinator:** do so only when worn, between waves of work.
+Keep healthy children running, tell each the successor's address, and close the
+old coordinator only after the successor confirms it has accepted them — see
+`fresh-session` step 3 ("Keeping children when the coordinator is replaced")
+for the exact handoff procedure.
 
 ## Step 6: check, rename, archive
 
