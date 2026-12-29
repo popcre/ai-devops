@@ -560,6 +560,36 @@ printf ready > "$(dirname "$0")/muse-store-called"
     }
     Assert-True $rejected "protected skill in skill-scope.json was not rejected"
 
+    # Claude hook registration (#4192 step 2a): test-mode skips hooks by default;
+    # when exercised against fixture stubs, the installer calls the PR-poll guard
+    # installer and reports a failure as incomplete.
+    $fixture = New-Fixture "pr-poll-guard-hook"
+    $fixtureBin = Join-Path $fixture "bin"
+    $markers = Split-Path -Parent $fixture
+    foreach ($hookTool in @("ai-install-knowledge-hook", "ai-install-completion-check-hook", "ai-install-pr-poll-guard-hook")) {
+        [IO.File]::WriteAllText((Join-Path $fixtureBin $hookTool), "#!/usr/bin/env bash`n[ -f `"`$(dirname `"`$0`")/../../fail-$hookTool`" ] && exit 7`ntouch `"`$(dirname `"`$0`")/../../ran-$hookTool`"`n")
+    }
+    git -C $fixture add bin
+    git -C $fixture -c "core.hooksPath=$NoHooks" commit -m "add hook installer stubs" | Out-Null
+    git -C $fixture push | Out-Null
+
+    $output = Invoke-Installer $fixture (Join-Path $TempRoot "pr-poll-guard-hook\claude") (Join-Path $TempRoot "pr-poll-guard-hook\codex")
+    Assert-True (-not (Test-Path (Join-Path $markers "ran-ai-install-pr-poll-guard-hook"))) "default test mode did not skip PR-poll guard hook installer"
+
+    $oldRunHooks = $env:AI_DEVOPS_TEST_RUN_HOOKS
+    try {
+        $env:AI_DEVOPS_TEST_RUN_HOOKS = '1'
+        $output = Invoke-Installer $fixture (Join-Path $TempRoot "pr-poll-guard-hook\claude") (Join-Path $TempRoot "pr-poll-guard-hook\codex")
+        Assert-True (Test-Path (Join-Path $markers "ran-ai-install-pr-poll-guard-hook")) "Windows installer did not call ai-install-pr-poll-guard-hook"
+        Assert-True (($output -match "AI DevOps repo:") -and -not ($output -match "Install incomplete")) "complete PR-poll guard hook install was reported incomplete"
+
+        Set-Content -LiteralPath (Join-Path $markers "fail-ai-install-pr-poll-guard-hook") -Value x
+        $output = Invoke-Installer $fixture (Join-Path $TempRoot "pr-poll-guard-hook\claude") (Join-Path $TempRoot "pr-poll-guard-hook\codex")
+        Assert-True ($LASTEXITCODE -ne 0 -and $output -match "Install incomplete" -and $output -match "Claude PR-poll guard hook: exit 7") "failed PR-poll guard hook install was not reported incomplete"
+    } finally {
+        if ($null -ne $oldRunHooks) { $env:AI_DEVOPS_TEST_RUN_HOOKS = $oldRunHooks } else { Remove-Item Env:\AI_DEVOPS_TEST_RUN_HOOKS -ErrorAction SilentlyContinue }
+    }
+
     Write-Host "PASS: install-ai-devops-windows"
 } finally {
     Remove-Item -LiteralPath $TempRoot -Recurse -Force -ErrorAction SilentlyContinue

@@ -1549,7 +1549,9 @@ Install-PostMergeHook -Root $RepoPath -Bash $installBash
 # Repository knowledge at task opening (#3625). Codex still asks its owner to
 # trust the hook once; nothing here writes that trust.
 Write-Step "Registering the repository knowledge and closeout hooks"
-if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
+$runHooksInTest = $env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1' -and $env:AI_DEVOPS_TEST_RUN_HOOKS -eq '1' -and
+    $env:AI_DEVOPS_TEST_EXPECTED_REMOTE -and (Get-CanonicalRemote $env:AI_DEVOPS_TEST_EXPECTED_REMOTE) -notmatch '^github[.]com/'
+if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1' -and -not $runHooksInTest) {
     Write-Note "Test mode: not touching this computer's Claude or Codex hooks."
 } elseif ($installBash) {
     $knowledgeTool = (Join-Path $RepoPath 'bin\ai-install-knowledge-hook') -replace '\\', '/'
@@ -1563,6 +1565,10 @@ if ($env:AI_DEVOPS_INSTALL_TEST_MODE -eq '1') {
     $closeoutTool = (Join-Path $RepoPath 'bin\ai-install-completion-check-hook') -replace '\\', '/'
     $closeoutExit = Invoke-BashGate -Bash $installBash -CommandText "'$closeoutTool' --client claude"
     if ($closeoutExit -ne 0) { $script:InstallIncomplete += "Claude closeout hook: exit $closeoutExit" }
+    # Claude's PreToolUse PR-poll and destructive-command guard (#4192).
+    $prPollGuardTool = (Join-Path $RepoPath 'bin\ai-install-pr-poll-guard-hook') -replace '\\', '/'
+    $prPollGuardExit = Invoke-BashGate -Bash $installBash -CommandText "'$prPollGuardTool'"
+    if ($prPollGuardExit -ne 0) { $script:InstallIncomplete += "Claude PR-poll guard hook: exit $prPollGuardExit" }
 } else {
     $script:InstallIncomplete += "Repository knowledge hook: Git Bash not found"
 }
