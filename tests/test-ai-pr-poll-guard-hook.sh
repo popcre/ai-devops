@@ -66,6 +66,13 @@ blocks_run() {
 }
 blocks_run "run-view loop refused" 'while true; do sleep 15; gh run view 11; done'
 blocks_run "sleep joined directly to run view" 'sleep 60; gh run view 11'
+allows "build separates sleep from run view" 'sleep 2; make build; gh run view 11'
+allows "echo separates sleep from run list" 'sleep 2 && echo ready && ai-gh run list'
+blocks_run "sleep joined to unquoted substitution" 'sleep 2; status=$(gh run view 11)'
+blocks_run "quoted run ID inside status substitution" 'while :; do status="$(gh run view "$id" --json status)"; done'
+allows "quoted substitution reads each run once" 'for id in 11 12; do status="$(gh run view "$id" --json status)"; done'
+blocks_run "while repeats inner for input" 'while :; do for id in $(gh run list); do echo "$id"; done; done'
+blocks_run "until repeats quoted for input" 'until ready; do for id in "$(ai-gh run list -R "$repo")"; do echo "$id"; done; done'
 blocks_run "nested run loop refused" "bash -c 'while true; do sleep 5; gh run view 11; done'"
 allows "quoted loop allowed" "git commit -m 'while true; do sleep 10; gh run view 11; done'"
 blocks_run "bare run watch refused" 'gh run watch 11'

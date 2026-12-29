@@ -501,8 +501,8 @@ GH_NAMES = ('g' + 'h', 'ai-g' + 'h')
 HEREDOC = re.compile(r'<<-?[ \t]*["\']?([A-Za-z_][A-Za-z0-9_]*)["\']?')
 SHELL_LINE = re.compile(r'(^|[;&|( \t])(/(usr/)?bin/)?(env[ \t]+)?(ba|da|z|k|a)?sh(\.exe)?([ \t]|<|$)', re.I)
 
-def tokenize(s):
-    toks, word, i, n = [], None, 0, len(s)
+def tokenize(s, i=0, substitution=False):
+    toks, word, n, level = [], None, len(s), 0
     def add(t, k):
         nonlocal word
         if word is None:
@@ -539,6 +539,12 @@ def tokenize(s):
                     buf += s[i + 1]; i += 2; continue
                 if d == '"':
                     i += 1; break
+                if s.startswith('$(', i):
+                    # The inner command has its own quotes and parentheses.
+                    add(buf, 'double'); buf = ''
+                    end = tokenize(s, i + 2, substitution=True)
+                    add(s[i:end], 'subst')
+                    i = end; continue
                 buf += d; i += 1
             add(buf, 'double'); continue
         if c == '\\':
@@ -548,12 +554,21 @@ def tokenize(s):
         if s.startswith('&&', i) or s.startswith('||', i) or s.startswith(';;', i):
             flush(); toks.append(('op', s[i:i + 2])); i += 2; continue
         if c in ';&|()':
+            if substitution:
+                if c == '(':
+                    level += 1
+                elif c == ')':
+                    if not level:
+                        return i + 1
+                    level -= 1
             if c == '&' and word and word[-1][1] == 'bare' and word[-1][0].endswith(('>', '<')):
                 add('&', 'bare'); i += 1; continue
             if c == '&' and s.startswith('&>', i):
                 add('&>', 'bare'); i += 2; continue
             flush(); toks.append(('op', c)); i += 1; continue
         add(c, 'bare'); i += 1
+    if substitution:
+        raise ValueError('unterminated substitution')
     flush()
     return toks
 
@@ -696,26 +711,7 @@ def word_is_loop_var(word, var):
     return s == ('$' + var) or s == ('${' + var + '}')
 
 def extract_double_substs(word):
-    out = []
-    for txt, kind in word:
-        if kind != 'double':
-            continue
-        i, n = 0, len(txt)
-        while i < n:
-            idx = txt.find('$(', i)
-            if idx < 0:
-                break
-            depth, j = 1, idx + 2
-            while j < n and depth > 0:
-                if txt[j] == '(':
-                    depth += 1
-                elif txt[j] == ')':
-                    depth -= 1
-                j += 1
-            if depth == 0:
-                out.append(txt[idx + 2:j - 1])
-            i = j
-    return out
+    return [txt[2:-1] for txt, kind in word if kind == 'subst']
 
 def block_msg(reason):
     return (
@@ -781,10 +777,10 @@ def analyse(cmd, depth=0, outer_stack=None, outer_sleep=False):
                                 return r
 
     stack = list(outer_stack) if outer_stack else []
-    saw_sleep = outer_sleep
+    pending_sleep = outer_sleep
     paren = 0
 
-    for kind, val in items:
+    for idx, (kind, val) in enumerate(items):
         if kind == 'op':
             if val == '(':
                 paren += 1
@@ -793,6 +789,11 @@ def analyse(cmd, depth=0, outer_stack=None, outer_sleep=False):
             continue
 
         words = list(val)
+        # Only the next command can be directly joined to a standalone sleep.
+        # An unquoted $(...) splits that command just before the opening '('.
+        saw_sleep = pending_sleep
+        pending_sleep = (saw_sleep and raw(words[-1]).endswith('$')
+                         and idx + 1 < len(items) and items[idx + 1] == ('op', '('))
         while words:
             w0 = raw(words[0])
             if w0 in ('for', 'while', 'until'):
@@ -886,7 +887,7 @@ def analyse(cmd, depth=0, outer_stack=None, outer_sleep=False):
                 for f in stack:
                     f['has_sleep'] = True
             else:
-                saw_sleep = True
+                pending_sleep = True
             continue
 
         gh_run = parse_gh_run(sw)
@@ -894,10 +895,7 @@ def analyse(cmd, depth=0, outer_stack=None, outer_sleep=False):
             sub, run_word = gh_run
             if sub == 'watch':
                 return block_msg('bare gh run watch is a polling loop')
-            # A `run list` in the header of a `for` loop supplies loop values once: allowed.
-            in_for_header = bool(stack and stack[-1]['kind'] == 'for' and stack[-1]['phase'] == 'header')
-            if in_for_header and sub == 'list':
-                continue
+            # A for header runs once per entry, but enclosing loops can repeat it.
             if stack:
                 for f in stack:
                     if f['kind'] in ('while', 'until'):
