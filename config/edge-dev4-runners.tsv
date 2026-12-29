@@ -1,27 +1,27 @@
 # repo	runner folder	systemd user unit  (read by tools/ci/edge-dev4-heartbeat.sh)
-# Use ~/ for an ai runner and /home/ci-test/ for a runner moved to ci-test.
-popcre/infrastructure	~/actions-runners/actions-runner-popcre-infrastructure	actions-runner-popcre-infrastructure.service
-popcre/demo-repository	~/actions-runners/actions-runner-popcre-demo-repository	actions-runner-popcre-demo-repository.service
-u2giants/poppim-web	~/actions-runners/actions-runner-u2giants-poppim-web	actions-runner-u2giants-poppim-web.service
+# Routed test runners use absolute /home/ci-test/ runner folders.
+popcre/infrastructure	/home/ci-test/actions-runners/actions-runner-popcre-infrastructure-1	actions-runner-popcre-infrastructure-1.service
+popcre/demo-repository	/home/ci-test/actions-runners/actions-runner-popcre-demo-repository-1	actions-runner-popcre-demo-repository-1.service
+u2giants/poppim-web	/home/ci-test/actions-runners/actions-runner-u2giants-poppim-web-1	actions-runner-u2giants-poppim-web-1.service
 u2giants/popdam3	/home/ci-test/actions-runners/actions-runner-u2giants-popdam3-1	actions-runner-u2giants-popdam3-1.service
-u2giants/popcrm-web	~/actions-runners/actions-runner-u2giants-popcrm-web	actions-runner-u2giants-popcrm-web.service
+u2giants/popcrm-web	/home/ci-test/actions-runners/actions-runner-u2giants-popcrm-web-1	actions-runner-u2giants-popcrm-web-1.service
 u2giants/theoracle	/home/ci-test/actions-runners/actions-runner-u2giants-theoracle-1	actions-runner-u2giants-theoracle-1.service
-u2giants/pop-mock	~/actions-runners/actions-runner-u2giants-pop-mock	actions-runner-u2giants-pop-mock.service
-u2giants/licensor-source-data	~/actions-runners/actions-runner-u2giants-licensor-source-data	actions-runner-u2giants-licensor-source-data.service
-u2giants/synology-monitor	~/actions-runners/actions-runner-u2giants-synology-monitor	actions-runner-u2giants-synology-monitor.service
-u2giants/ai-devops-transcripts	~/actions-runners/actions-runner-u2giants-ai-devops-transcripts	actions-runner-u2giants-ai-devops-transcripts.service
-u2giants/ansible	~/actions-runners/actions-runner-u2giants-ansible	actions-runner-u2giants-ansible.service
+u2giants/pop-mock	/home/ci-test/actions-runners/actions-runner-u2giants-pop-mock-1	actions-runner-u2giants-pop-mock-1.service
+u2giants/licensor-source-data	/home/ci-test/actions-runners/actions-runner-u2giants-licensor-source-data-1	actions-runner-u2giants-licensor-source-data-1.service
+u2giants/synology-monitor	/home/ci-test/actions-runners/actions-runner-u2giants-synology-monitor-1	actions-runner-u2giants-synology-monitor-1.service
+u2giants/ai-devops-transcripts	/home/ci-test/actions-runners/actions-runner-u2giants-ai-devops-transcripts-1	actions-runner-u2giants-ai-devops-transcripts-1.service
+u2giants/ansible	/home/ci-test/actions-runners/actions-runner-u2giants-ansible-1	actions-runner-u2giants-ansible-1.service
 u2giants/seafile	/home/ci-test/actions-runners/actions-runner-u2giants-seafile-1	actions-runner-u2giants-seafile-1.service
 u2giants/backrest-wiz	/home/ci-test/actions-runners/actions-runner-u2giants-backrest-wiz-1	actions-runner-u2giants-backrest-wiz-1.service
-u2giants/compshop	~/actions-runners/actions-runner-u2giants-compshop	actions-runner-u2giants-compshop.service
-u2giants/clickup-analytics	~/actions-runners/actions-runner-u2giants-clickup-analytics	actions-runner-u2giants-clickup-analytics.service
+u2giants/compshop	/home/ci-test/actions-runners/actions-runner-u2giants-compshop-1	actions-runner-u2giants-compshop-1.service
+u2giants/clickup-analytics	/home/ci-test/actions-runners/actions-runner-u2giants-clickup-analytics-1	actions-runner-u2giants-clickup-analytics-1.service
 u2giants/emailCleanup	/home/ci-test/actions-runners/actions-runner-u2giants-emailCleanup-1	actions-runner-u2giants-emailCleanup-1.service
-u2giants/devops-mcp	~/actions-runners/actions-runner-u2giants-devops-mcp	actions-runner-u2giants-devops-mcp.service
-u2giants/hiclaw	~/actions-runners/actions-runner-u2giants-hiclaw	actions-runner-u2giants-hiclaw.service
-u2giants/authentik	~/actions-runners/actions-runner-u2giants-authentik	actions-runner-u2giants-authentik.service
-u2giants/novnc-desktop	~/actions-runners/actions-runner-u2giants-novnc-desktop	actions-runner-u2giants-novnc-desktop.service
-u2giants/vibeflow	~/actions-runners/actions-runner-u2giants-vibeflow	actions-runner-u2giants-vibeflow.service
-u2giants/website_popwordpress	~/actions-runners/actions-runner-u2giants-website_popwordpress	actions-runner-u2giants-website_popwordpress.service
+u2giants/devops-mcp	/home/ci-test/actions-runners/actions-runner-u2giants-devops-mcp-1	actions-runner-u2giants-devops-mcp-1.service
+u2giants/hiclaw	/home/ci-test/actions-runners/actions-runner-u2giants-hiclaw-1	actions-runner-u2giants-hiclaw-1.service
+u2giants/authentik	/home/ci-test/actions-runners/actions-runner-u2giants-authentik-1	actions-runner-u2giants-authentik-1.service
+u2giants/novnc-desktop	/home/ci-test/actions-runners/actions-runner-u2giants-novnc-desktop-1	actions-runner-u2giants-novnc-desktop-1.service
+u2giants/vibeflow	/home/ci-test/actions-runners/actions-runner-u2giants-vibeflow-1	actions-runner-u2giants-vibeflow-1.service
+u2giants/website_popwordpress	/home/ci-test/actions-runners/actions-runner-u2giants-website_popwordpress-1	actions-runner-u2giants-website_popwordpress-1.service
 popcre/designflow-frontend	/home/ci-test/actions-runners/actions-runner-popcre-designflow-frontend-1	actions-runner-popcre-designflow-frontend-1.service
 popcre/designflow-backend	/home/ci-test/actions-runners/actions-runner-popcre-designflow-backend-1	actions-runner-popcre-designflow-backend-1.service
 popcre/designflow-tracking	/home/ci-test/actions-runners/actions-runner-popcre-designflow-tracking-1	actions-runner-popcre-designflow-tracking-1.service
