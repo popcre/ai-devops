@@ -20,6 +20,7 @@ cat > "$TMP/config.json" <<'JSON'
   "reserve_qualified_for_reviewer_events": ["workflow_dispatch"],
   "linux_unfit_suites": ["test-ai-lock-doctor.sh"],
   "hosted_linux": "ubuntu-24.04",
+  "sign_in_label": "ai-devops-ai",
   "linux_self_hosted": ["self-hosted", "Linux", "X64", "edge-dev3"]
 }
 JSON
@@ -36,6 +37,9 @@ jobs:
     steps: [{run: echo hi}]
   hosted-slim:
     runs-on: ubuntu-slim
+    steps: [{run: echo hi}]
+  sign-in:
+    runs-on: [self-hosted, AI-DEVOPS-AI]
     steps: [{run: echo hi}]
   qualified:
     runs-on: [self-hosted, wInDoWs, X64, AI-DEVOPS-WINDOWS-QUALIFIED] # case-insensitive

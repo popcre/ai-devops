@@ -84,10 +84,19 @@ Windows can reclaim memory from Ubuntu on a different schedule.
 
 ### Runner sign-ins
 
-The edge-dev4 Linux runners all run as user `ai`, so they share one home and one
-`~/.codex/auth.json`. That sign-in must be the runners' own: run `codex login`
-in WSL as `ai`. The same applies to the GLM (`zcode-cli login zai --no-browser`)
-and Antigravity (`agy`) sign-ins.
+On edge-dev4, register AI review and fixer runners under user `ai` with
+`ai-devops-ai`. Use `ai-devops-linux` for toolkit Linux test sections and
+`shared-db-linux` for Shared DB's Linux tests. Before changing a workflow,
+confirm that GitHub lists an online runner for its new label and that the
+existing workflows still have matching runners. Update callers that pass
+explicit labels. Keep matching test capacity available during the transition
+until the `ci-test` runners are ready. The operating-system account enforces
+isolation once the test runners move.
+
+The sign-in runners share the `ai` user's home and its `~/.codex/auth.json`.
+That sign-in must be the runners' own: run `codex login` in WSL as `ai`.
+The same applies to the GLM (`zcode-cli login zai --no-browser`) and
+Antigravity (`agy`) sign-ins.
 
 - **Never copy `auth.json` from another computer or from the Windows desktop.**
   Codex refresh tokens are single-use. A copy works until the original
@@ -125,6 +134,12 @@ permissions and isolation from Windows drives and process launch are verified.
 Evidence: tools/ci/install-edge-dev4-runner.sh
 
 <!-- kb-decision {"id":"ai-devops.edge-dev4-test-runner-account-edge-dev4-test-runner-account","kind":"rule","scope":"edge-dev4-test-runner-account","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#runner-sign-ins","terms":["edge-dev4","ci-test","rootless Docker","runner account","WSL isolation"],"bindings":[],"includes":["The edge-dev4 installer runs as the selected non-root account. New ci-test registrations use a clean runner bundle and accept a short-lived registration token on standard input. The explicit rootless Docker option connects the user service to its own Docker socket. Keep the ci-test runner inactive until both Linux permissions and isolation from Windows drives and process launch are verified."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
+The ai-review and review-fixer workflows default to ai-devops-ai for sign-in jobs. The toolkit Linux test router continues to use ai-devops-linux.
+
+Evidence: .github/workflows/ai-review.yml
+
+<!-- kb-decision {"id":"ai-devops.edge-dev4-sign-in-runner-label-runner-sign-in-label","kind":"incident","scope":"edge-dev4-sign-in-runner-label","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#runner-sign-ins","terms":["ai-devops-ai","ai-devops-linux","review-fixer","runner sign-ins"],"bindings":[],"includes":["The ai-review and review-fixer workflows default to ai-devops-ai for sign-in jobs. The toolkit Linux test router continues to use ai-devops-linux."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ### Isolate the test runner from Windows on edge-dev4
 

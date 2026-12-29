@@ -36,7 +36,7 @@ const GHOST_DRILL = 'ghost-drill.yml'
 const GHOST_DRILL_LABEL = 'ghost-drill-no-such-runner'
 const ROUTING_SCALARS = [
   'candidate_label', 'qualified_label', 'section_label', 'paused_label',
-  'linux_label', 'hosted_windows', 'hosted_linux',
+  'linux_label', 'sign_in_label', 'hosted_windows', 'hosted_linux',
 ]
 const ROUTING_ARRAYS = ['qualified_windows', 'section_windows', 'linux_self_hosted']
 

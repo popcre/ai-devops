@@ -22,7 +22,7 @@ on:
       runner_labels:
         description: JSON list of runner labels for the review job (a self-hosted runner holding the provider keys)
         type: string
-        default: '["self-hosted", "ai-devops-linux"]'
+        default: '["self-hosted", "ai-devops-ai"]'
       candidate_routes:
         description: opt-in candidate route plan (#2549/#2550); empty keeps the normal rotation
         type: string
@@ -45,7 +45,7 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       !github.event.pull_request.draft &&
       !startsWith(github.event.pull_request.head.ref, 'review-fix/')
-    runs-on: ${{ fromJSON(inputs.runner_labels || '["self-hosted", "ai-devops-linux"]') }}
+    runs-on: ${{ fromJSON(inputs.runner_labels || '["self-hosted", "ai-devops-ai"]') }}
     # The review plan itself stops at 25 minutes (PLAN_MINUTES in ai-review-simple).
     timeout-minutes: 30
     permissions:
