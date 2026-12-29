@@ -63,25 +63,27 @@ jobs:
           # Administration: Read-only (same shape runner-pool-watchdog needs).
           GH_TOKEN: ${{ secrets.RUNNER_POOL_READ_TOKEN || github.token }}
         run: |
+          tmp_dir="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/merge-queue-drift.XXXXXX")" || exit 1
+          trap 'rm -rf "$tmp_dir"' EXIT
           ruleset_id="$(jq -r .ruleset_id config/merge-queue-expected.json)"
           repo="$(jq -r .repository config/merge-queue-expected.json)"
-          if ! bin/ai-gh api "repos/$repo/rulesets/$ruleset_id" > /tmp/ruleset.json 2>/tmp/read.err; then
+          if ! bin/ai-gh api "repos/$repo/rulesets/$ruleset_id" > "$tmp_dir/ruleset.json" 2> "$tmp_dir/read.err"; then
             # GitHub answers 404 both for a deleted ruleset and for a token not
             # allowed to see it. Booking deletion needs TWO proofs (see #1026).
-            if grep -q 'HTTP 404' /tmp/read.err &&
+            if grep -q 'HTTP 404' "$tmp_dir/read.err" &&
                bin/ai-gh api "repos/$repo/actions/runners?per_page=1" > /dev/null 2>&1 &&
-               bin/ai-gh api --paginate "repos/$repo/rulesets?per_page=100" --jq '.[].id' > /tmp/ids.txt 2>/dev/null &&
-               ! grep -qx "$ruleset_id" /tmp/ids.txt; then
+               bin/ai-gh api --paginate "repos/$repo/rulesets?per_page=100" --jq '.[].id' > "$tmp_dir/ids.txt" 2>/dev/null &&
+               ! grep -qx "$ruleset_id" "$tmp_dir/ids.txt"; then
               echo "outcome=drift" >> "$GITHUB_OUTPUT"
               echo "the live ruleset $ruleset_id no longer exists" >&2
               exit 1
             fi
             echo "outcome=refused" >> "$GITHUB_OUTPUT"
             echo "::warning::live ruleset read was refused; offline checks stay in force"
-            sed -n '1,4p' /tmp/read.err || true
+            sed -n '1,4p' "$tmp_dir/read.err" || true
             exit 0
           fi
-          if bin/ai-merge-queue-drift --ruleset /tmp/ruleset.json; then
+          if bin/ai-merge-queue-drift --ruleset "$tmp_dir/ruleset.json"; then
             echo "outcome=ok" >> "$GITHUB_OUTPUT"
           else
             echo "outcome=drift" >> "$GITHUB_OUTPUT"
