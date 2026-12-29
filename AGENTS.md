@@ -14,6 +14,7 @@ Read this first. A new or moved document needs the four-key header; then run `ai
 - DeepSeek reviewer consolidation: [plan and STATUS](plan_deepseek-harness-openrouter.md).
 - Reviewer savings without quality loss: [plan and STATUS](plan_reviewer-quality-cost.md).
 - Harness sensors (hard-block fix, proof-of-done, destructive-command guard; #2835): [what they do, off switches and full undo](docs/harness-sensors.md); [plan and STATUS](plan_harness-sensors.md).
+- Rules, skills and hooks that make sessions repeat work (coordinator messages, wrap-up, proof reminder, polling guard on Windows; #4192): [plan and STATUS](plan_session-waste.md). Do not re-measure or re-plan.
 - Reviewer system: advisory; four active reviewers in fixed fallback order Codex, GLM, Antigravity, DeepSeek (owner rulings 2026-10-29, 2026-12-08; Muse mothballed 2026-12-12). Plan + STATUS: [plan_skinny-review.md](plan_skinny-review.md); checklist: [docs/reviewer-enforcement-inventory-2026-10-29.md](docs/reviewer-enforcement-inventory-2026-10-29.md).
 - Merge-blocking checks: only data-safety gates block a merge; everything else is advisory (owner ruling 2026-10-30). Plan + STATUS: [plan_lean-required-checks.md](plan_lean-required-checks.md).
 

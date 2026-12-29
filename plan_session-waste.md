@@ -1,0 +1,596 @@
+---
+summary: Plan for eight changes that stop our own rules, skills and hooks making AI sessions repeat work (#4192)
+kind: plan
+status: open
+read-when: Changing coordinator messaging, handoff timing, wrap-up, ai-task-gates output, the proof-of-done reminder, the New York clock or the polling guard; or asking why sessions waste tokens
+---
+
+# Implementation plan: stop our own rules making sessions repeat work
+
+Issue: [popcre/ai-devops#4192](https://github.com/popcre/ai-devops/issues/4192).
+Handoff: [`HANDOFF.d/2026-12-29T0440Z-edge-dev4-claude-session-waste.md`](HANDOFF.d/2026-12-29T0440Z-edge-dev4-claude-session-waste.md).
+Written December 28, 2026, on edge-dev4 by Claude, after a point-by-point debate
+with Codex (`gpt-6.3-astra`, low) that ended with both signing the same wording.
+
+## STATUS
+
+| Step | Change | State | Evidence |
+|---|---|---|---|
+| 1 | New York clock (change 6) | ⬜ open (2026-12-28) | none yet |
+| 2 | Polling guard on Windows, and wider (change 7) | ⬜ open (2026-12-28) | none yet |
+| 3 | Proof-of-done reminder (change 5) | ⬜ open (2026-12-28) | none yet |
+| 4 | Task declarations (change 4) | ⬜ open (2026-12-28) | none yet |
+| 5 | Global rules text (changes 1, 2, 8) | ⬜ open (2026-12-28) | none yet |
+| 6 | Coordinator and handoff skills (changes 1, 2) | ⬜ open (2026-12-28) | none yet |
+| 7 | Wrap-up quick check (change 3) | ⬜ open (2026-12-28) | none yet |
+| 8 | Install everywhere, live proof | ⬜ open (2026-12-28) | none yet |
+| 9 | Repeatable cost measurement | ⬜ open (2026-12-28) | none yet |
+
+A fresh session starts at step 1. Steps 1 to 4 are independent of 5 to 7.
+
+---
+
+## Part 1: Why
+
+### 1. The ultimate goal
+
+Albert owns POP Creations and is not a programmer. He runs many AI sessions a
+day. When this is done, those sessions stop redoing work that our own rules and
+tools make them redo, while every protection against false "done" claims, lost
+work and unsafe changes still works as well as before.
+
+**If a step conflicts with this goal, the goal wins: stop and flag it on #4192.**
+A saving that weakens a protection is a failure, not a trade-off.
+
+### 2. What this application is
+
+`popcre/ai-devops` is the toolkit installed on Albert's computers. It supplies:
+
+- the always-loaded rules, in `templates/system/` (`CLAUDE-global.md` and four
+  `AGENTS-global-*.md` files for Codex, ZCode, MiMo and Antigravity), copied to
+  each machine by `ai-adopt-globals`;
+- skills, in `skills/shared/<name>/SKILL.md`: written procedures a session loads
+  when needed;
+- hooks: small programs Claude Code runs at fixed moments, such as before a
+  shell command or when a reply ends. Source in `bin/`, installed copies in
+  `~/.config/ai-devops/`, registered in `~/.claude/settings.json`;
+- tools such as `ai-task-gates`, which records what kind of task a session is
+  doing and refuses risky actions that do not match.
+
+Linux installs with `install.sh` / `update.sh`; Windows with
+`bin/install-ai-devops-windows.ps1`. Branch: PR to `main`.
+
+Terms: a **coordinator** is a chat that starts and directs other chats, its
+**children** (also called nested subsessions). **Context** is everything a chat
+rereads at each step. **Compaction** is the app's automatic summarizing of a
+full context.
+
+### 3. What triggered this work
+
+On December 28, 2026, Albert asked whether our rules, memory and instruction
+files force sessions to waste tokens. The transcripts of the previous six days
+were measured: 71,905 model calls in 777 session files from edge-dev4,
+edge-dev, al8960ofc, 916-alien, hetz and albt16. He then asked for a plan to
+make all eight agreed changes.
+
+### 4. Scope
+
+**In:** the eight changes in the STATUS table, their tests, installation and
+live proof.
+
+**Not in this plan:**
+
+- shortening the global rules. They cost under 2% of spend;
+- memory files. Both reviewers found nothing worth changing;
+- removing connectors or skills to shrink startup. Large, but not caused by our
+  rules, and it would remove capability;
+- the delivery check (`--before-tool`, "could not be verified" replies). Its
+  false stops are handled in #3625, #4084 and related issues;
+- forced handoffs or changed compaction settings;
+- new hook clients. Proof-of-done stays Claude-only.
+
+## Part 2: What we already know
+
+### 5. Current state of the code
+
+Read on `main` at `e61e9e93`. Nothing in this plan is started.
+
+- **Clock:** `bin/ai-completion-check-hook:552` runs
+  `TZ=America/New_York date`. The same form is in the five global templates
+  (`CLAUDE-global.md:221`, the others `:238`), `bin/ai-transcript-upload:257`,
+  `bin/ai-github-backup:384`, `bin/ai-designflow-spend-watch` (`:152`, `:158`)
+  and `tools/ci/doc-health-keeper.sh`.
+- **Polling guard:** `bin/ai-pr-poll-guard-hook` exists and is tested. It has two
+  jobs: refuse hand-written pull-request polling (rules near lines 529 to 538)
+  and refuse destructive commands. `install.sh:678` installs it.
+  `bin/install-ai-devops-windows.ps1` never does: its hook block (near line
+  1563) installs only the knowledge and closeout hooks. On edge-dev4,
+  `ai-install-pr-poll-guard-hook --check` answers `ERROR PR-poll guard hook
+  script not installed`. **So Windows computers may lack both protections.**
+- **Overlap:** [`plan_issue-1881.md`](plan_issue-1881.md) steps 1 and 2 (cover
+  `gh run view/watch` loops; name the current wait form) are open. Step 2 here
+  does them; tick them there too.
+- **Proof-of-done:** `bin/ai-completion-check-hook --sensors`. `is_check`
+  recognizes checks, `cmd_class` sorts changes, and the closing test (near lines
+  880 to 915) lets a reply through when it contains one of eight phrases, such
+  as "pending" or "not verified". What it does and how to switch it off:
+  [`docs/harness-sensors.md`](docs/harness-sensors.md).
+- **Task declarations:** `bin/ai-task-gates`, `cmd_start` (line 1102) prints the
+  evidence notice, the knowledge notice and the whole
+  `config/reviewer-platform-brief.txt` every time. `start_not_recorded` (line
+  1087) refuses any class except `prose` and `code` when the record cannot be
+  saved.
+- **Read-only helpers:** `bin/ai-second-opinion`, `run_codex_turn` (line 656)
+  puts `AGY_READ_PREFIX` before the caller's brief.
+- **Skills:** `skills/shared/wrap-up`, `nested-checkup`, `close-nested`,
+  `fresh-session`. `nested-checkup` step 4 already defines a **tidy ledger**: one
+  comment on the coordinator's issue, edited in place.
+- **Rules:** `CLAUDE-global.md:78` already says helpers report only when
+  finished, blocked, or needing a decision or shared resource. Lines 313 to 317
+  say when to start fresh; that text is only in the Claude file.
+
+### 6. Key findings and root cause
+
+Costs are weighted: fresh input 1, cache write 2, cache read 0.1, output 5. The
+shares overlap and must not be added up.
+
+| Finding | Measured |
+|---|---|
+| Coordinators (started 3+ chats or got 20+ messages) | 53 of 606 main chats, 42% of spend; typical context 255,000 tokens |
+| Coordinator turns started by another chat's message | 23% of spend; 3,403 messages, 2,028 within 10 minutes of the one before |
+| Coordinators doing their own shell and database work | 63% of their tool-step spend |
+| Compaction | already happens near 363,000 tokens and drops to about 146,000 |
+| Wrap-up | 318 chats, 5 to 7% of spend; 64 (20%) had nothing to save or finish |
+| Task declarations | about 2.4% of spend; help opened 375 times; 85 of 1,440 check results were real stops |
+| Proof-of-done reminder | 637 firings, about 1.5% of spend |
+| Commands that sleep | 3 to 4% of spend; about 1,150 foreground and 1,070 background loops |
+| Commands that ask New York time | under 2%; 229 of 957 answers were in GMT |
+
+**Is the proof-of-done reminder worth keeping? Yes.** For 632 firings the reply
+before and after could be compared by wording (an automatic phrase match, so
+approximate):
+
+- **335 (53%)**: the first reply mentioned no gap, and the corrected one said
+  something was unfinished, unmerged or unchecked. This is what it is for.
+- **183 (29%)**: the first reply had already said so, in words the reminder does
+  not know, such as "not merged yet". These are needless.
+- **114 (18%)**: no gap was stated after the reminder.
+
+In 52 firings the session went on to change or publish something. In 20 a check
+returned an error code, but several of those were only checks still running.
+`docs/harness-sensors.md` sets 1 needless stop in 10 as the noise limit; 29% is
+over it, so the reminder needs tuning, not removal.
+
+**Root causes**
+
+- **Clock:** Git Bash on Windows has no time-zone database, so it silently
+  treats `America/New_York` as GMT. The rule form `EST5EDT,M3.2.0,M11.1.0` needs
+  no database and gave the right time on edge-dev4.
+- **Waiting loops:** the guard is missing from the Windows installer, and where
+  installed it only covers `gh pr` reads.
+- **Coordinators:** every message, even "for your information", makes the
+  coordinator reread its whole context, usually over several steps.
+- **Helpers:** on December 28 a read-only Codex review refused to work, because
+  our rules made it declare a `private-evidence` task and its sandbox could not
+  save the record, although the lead had already declared the same task.
+
+### 7. Approaches considered and rejected
+
+- **Force a handoff at 200,000 tokens.** Simulated on the real sessions: it
+  costs about as much as it saves, and more once rereading is counted. At that
+  size, 197 of 382 chats had recent database or release work and 76 were
+  mid-edit.
+- **Hand off at quiet moments to save money.** Worth under 1%, because
+  compaction already limits context. Timing is a quality choice.
+- **Coordinators do no work at all.** Rejected in the debate: a new chat costs
+  about 184,000 units to start, and saves 10,000 to 16,000 per step, so
+  delegating pays only after roughly 12 to 18 steps.
+- **Let a chat judge its own wear.** `nested-checkup` records that a worn chat
+  judges itself poorly. It may flag itself; doubt goes to an outside check.
+- **Combine messages after they reach the coordinator.** Too late: the reread
+  has already happened. The child must not send them.
+- **Remove or weaken the proof-of-done reminder.** See section 6.
+- **Drop the record requirement for `private-evidence`.** It is a real
+  protection. Only a read-only helper inside an already declared task is exempt.
+- **Skip wrap-up on simple chats.** Albert wants it on every chat, and it found
+  real loose ends. Only its length changes.
+- **Refuse every `sleep`.** #1962 records the harm. Short single pauses are
+  legitimate.
+
+### 8. Design decisions
+
+**Locked** (agreed December 28, 2026; do not reopen):
+
+1. Size alone never forces a new chat.
+2. Wrap-up runs on every chat, starting with a quick check.
+3. Every safety stop in `ai-task-gates` stays.
+4. The proof-of-done reminder stays, with its off switch and once-per-request
+   limit. An unrelated passing command must never be newly accepted as proof.
+5. Children report only when finished, blocked, or needing a decision or shared
+   resource. Urgent matters go at once.
+6. The lead keeps coordination, decisions, integration and verification.
+7. No savings figure is claimed until comparable finished jobs are measured.
+
+**Open** (implementer decides):
+
+- exact wording, within the meaning given in each step;
+- the 15-step guide figure, if step 9 shows a better one;
+- how step 3 matches phrases, if every named case passes.
+
+## Part 3: How to build it
+
+### 9. The plan
+
+**Phase A: tools.** Steps 1 to 4; one PR each; any order.
+
+#### Step 1. Correct New York time on Windows (change 6)
+
+- **Edit:** every place listed under "Clock" in section 5. Use
+  `TZ='EST5EDT,M3.2.0,M11.1.0' date`. In the hook, print nothing if the result
+  does not end in `EST` or `EDT`. Search for remaining
+  `TZ=America/New_York` uses with `git grep`; leave tests and archived documents.
+  Also add one sentence to the templates: the clock line given with each prompt
+  is enough, so do not look the time up again in the same turn.
+- **Intent:** a session always sees the right time and has no reason to recheck.
+- **Works when:** in Git Bash on Windows and in Linux, the hook's `UserPromptSubmit`
+  output matches the real New York time, and the section 10 tests pass.
+- **helper-ok:** exact files and replacement. **Stop and ask** if a use is not a
+  plain `date` call, or a client's rules test rejects the wording.
+
+#### Step 2. Install the polling guard on Windows, then widen it (change 7)
+
+- **Edit `bin/install-ai-devops-windows.ps1`:** after the closeout hook block near
+  line 1563, call `bin/ai-install-pr-poll-guard-hook` the same way
+  (`Invoke-BashGate`, add to `$script:InstallIncomplete` on failure). Keep the
+  test-mode skip.
+- **Edit `bin/ai-pr-poll-guard-hook`:** also refuse a loop that both sleeps and
+  reads `gh run view`, `gh run watch`, `gh run list` or a background task's
+  output file. For foreground commands only, refuse a loop that sleeps 10 seconds
+  or more and checks status. `run_in_background` is in the hook's
+  `tool_input`. The message names the right waiter: `bin/ai-pr-wait <pr>` in the
+  background for a pull request; the app's own finish notice for a background
+  task.
+- **Must stay allowed:** a single sleep; `ai-pr-wait`; a loop with no sleep; a
+  background loop waiting on something with no waiter of its own, such as a
+  website; loops inside a test file being run; text in quotes, commit messages
+  and here-documents.
+- **Fail open** on any internal error, as now.
+- **Works when:** `ai-install-pr-poll-guard-hook --check` passes on a Windows
+  machine after the normal installer, and the section 10 cases pass.
+- **lead-only:** a wrong refusal blocks real work, and the destructive-command
+  half shares this file.
+
+#### Step 3. Tune the proof-of-done reminder (change 5)
+
+- **Edit `bin/ai-completion-check-hook`:**
+  1. Recognize more honest closings: not merged, not live, not deployed, not
+     finished, isn't finished, still running, checks are running, waiting on,
+     blocked, failed, and their "yet" forms. Match whole phrases in the closing
+     only. A reply that also claims completion in `COMPLETION_CLAIMS` is still
+     stopped.
+  2. Treat edits to `HANDOFF.d/` files and to a plan's STATUS table as
+     bookkeeping that does not cancel an earlier passing check. If the turn
+     changed nothing else, the file is the deliverable: still require a check,
+     and accept `ai-doc-safety` or `ai-kb audit` as that check.
+  3. Accept as checks: `uv run pytest`, `npx vitest`, `npx tsc --noEmit`,
+     `npm run` with `lint`, `typecheck` or `build`, `ai-doc-safety`, and
+     `ai-shared-db-closeout-check`. The existing rule that the command's result
+     must be the check's own result still applies.
+- **Intent:** stop interrupting honest replies; keep stopping unproven ones.
+- **Works when:** the section 10 cases pass, and every existing case in
+  `tests/test-ai-completion-check-hook.sh` passes unchanged. If an existing case
+  must change, stop and explain why on #4192.
+- **Update** `docs/harness-sensors.md` with the new phrases and the finding in
+  section 6.
+- **lead-only:** it decides whether false "done" claims are caught.
+
+#### Step 4. Quieter task declarations, shared with read-only helpers (change 4)
+
+- **Edit `bin/ai-task-gates`:**
+  1. In `cmd_start`, when a record already exists for this worktree with the same
+     class, base and reason, print one line: class, "already recorded, unchanged".
+     Skip the notices. A different class or base prints in full.
+  2. In usage errors (unknown option, missing class, missing `--before`), print
+     the correct command form for that subcommand, so `--help` is not needed.
+     Accept `start --help` and `check --help`.
+  3. No change to `check`, its stops or its exit codes.
+- **Edit `bin/ai-second-opinion`:** for read-only sessions of any provider, read
+  the caller's own recorded declaration (`ai-task-gates status`) and, if there is
+  one, add a short generated paragraph before the brief: the class, repository
+  and revision; that the helper is read-only inside that task and need not
+  declare it again; that new or wider work does need its own declaration. With no
+  record, add nothing. Never copy this claim from the brief. Do not add it to
+  `implement`.
+- **Edit the global templates:** one sentence in the "Declare the task class"
+  rule: a read-only helper started by a session that has declared the same
+  repository, revision and scope inherits that declaration.
+- **Works when:** a second identical `start` prints one line; a read-only Codex
+  session started from a declared `private-evidence` task answers instead of
+  refusing; the same session started without a declaration still refuses.
+- **lead-only:** it touches a safety gate.
+
+**Cut point.** Re-read Phase B against what Phase A changed before starting it.
+
+**Phase B: written rules.** Steps 5 to 7; one PR together.
+
+#### Step 5. Global rules (changes 1, 2, 8)
+
+Edit all five files in `templates/system/`. Keep each edit about the same length
+as the text it replaces.
+
+1. **Coordinator messages.** Extend "Helpers report only when finished, blocked,
+   or needing a decision or a shared resource": routine results go in the
+   coordinator's ledger on the existing issue, not in a message; no
+   acknowledgements or for-your-information notes; urgent matters go at once.
+2. **What a coordinator delegates.** In "Own coordinator progress": delegate
+   independent work expected to take more than about 15 steps; keep decisions,
+   integration, verification and smaller fixes. Check progress from the ledger
+   and the session list, and message a child only when it needs something. This
+   replaces "verify with a fresh message or existing status view".
+3. **Starting fresh.** Replace "past ~250k tokens, look closely" with: at the
+   next natural stopping point past about 250k tokens, check for wear. Move when
+   worn, or when the next phase is independent. If unsure, get an outside check.
+   Size never forces a move. Add the rule to the four files that lack it.
+4. **Rereading.** After "Read `AGENTS.md` and only what it routes": reuse
+   instructions already read in this chat. Reread after a compaction, or when
+   the file, repository or task scope changed.
+
+- **Works when:** `bash tests/test-client-globals-required-phrases.sh`,
+  `bash tests/test-ai-adopt-globals.sh` and `tests/test-context-audit.ps1` pass.
+- **lead-only:** rules every session obeys.
+
+#### Step 6. Coordinator and handoff skills (changes 1, 2)
+
+- **`nested-checkup`:** the ledger starts when the first child starts, not at
+  tidy time. Each row: session, owner, task, branch, PR, state, next action,
+  handoff. Name the ledger's address in every child's brief. Children update
+  their own row; the coordinator reads it at its next turn. Keep "never ask a
+  subsession how it is doing".
+- **Concurrent edits:** two children editing one comment can overwrite each
+  other. Each child therefore keeps its own comment, starting with
+  `ledger: <task>`, and the coordinator's comment links to them.
+- **Replacing a coordinator:** only when worn, between waves of work. Healthy
+  children keep running, are told the new address, and the old coordinator closes
+  only after the successor confirms it has accepted them. `fresh-session` step 3
+  already says how; link to it rather than repeating it.
+- **`fresh-session`:** replace the "Under about 250k tokens" paragraph with the
+  rule from step 5.3. List what a chat can check about itself: its size
+  (`get_usage` with `"self"`), clean checkout, merged PR, no background work, a
+  finished phase. Say that missing evidence means unknown, and a clean checkout
+  does not prove every promise was kept.
+- **`close-nested`:** read the ledger first in step 1.
+- Ledger comments are public: no private details.
+- **Works when:** the skill tests listed in section 10 pass, and a dry reading of
+  one brief built from the skill contains the ledger address and the
+  four-reasons-to-message rule.
+- **helper-ok** for `fresh-session` and `close-nested`. **Stop and ask** before
+  changing any step's order or removing a line. **lead-only** for
+  `nested-checkup`: it can close other chats.
+
+#### Step 7. Wrap-up quick check (change 3)
+
+- **Edit `skills/shared/wrap-up/SKILL.md`:** put a new "Quick check" first. It is
+  read-only and answers, from the session's own history and one combined command:
+  1. Were files changed, or work published?
+  2. Is anything promised, unfinished or unproven?
+  3. Is any child chat or background job still open?
+  4. Is any database or `popcre/shared-db` claim held?
+  5. Did any password or key appear?
+  6. Was any lasting decision or fact learned?
+- **All six clearly "no":** report "Session closed, nothing open" in one or two
+  lines and stop. Do not load other skills or run `ai-housekeeping`.
+- **Any "yes" or "unknown":** run only the matching parts. Changes: docs, ship and
+  workspace steps. Unfinished: handoff and next-session prompt. Children:
+  `close-nested`. Claims: the shared-database gate. Credentials:
+  `secrets-to-1password`. Decision: docs step.
+- **Move, do not delete:** put the long shared-database ownership text and the
+  workspace and path rules in `skills/shared/wrap-up/references/`, loaded only by
+  the parts that need them. Every existing obligation must still be reachable
+  from the main file. Confirm that `ai-install-skills` copies the folder.
+- **Works when:** the main file is under 9,000 characters (now about 18,000), and
+  the three cases in section 10 behave as described.
+- **lead-only:** a dropped obligation would lose work silently.
+
+**Cut point.** Re-read Phase C before starting it.
+
+**Phase C: landing.**
+
+#### Step 8. Install and prove it live
+
+1. Install through each system's normal route on hetz, 916, al8960ofc, edge-dev
+   and edge-dev4. A linked worktree cannot install; use the installed copy
+   (`ai-devops root`).
+2. On each machine: `ai-install-pr-poll-guard-hook --check`,
+   `ai-install-completion-check-hook --check`, and the globals check.
+3. Live proof on one Windows and one Linux machine, in new sessions: the clock
+   line is right; a sleeping `gh run view` loop is refused; an edit that ends "not
+   merged yet" is not stopped; an edit that ends "all done" with no check is
+   stopped; a repeated declaration prints one line; a read-only Codex helper
+   answers inside a declared task; wrap-up on a question-only chat closes at the
+   quick check.
+4. One real coordinator with two children: routine results appear in the ledger
+   and only finish messages arrive.
+5. Save a receipt in `tests/verification/session-waste/` and link it from STATUS.
+
+- An unreachable machine is reported on #4192 as a remaining checklist item. It
+  does not hold the other machines.
+- **lead-only:** live-proof judgment.
+
+#### Step 9. A repeatable measurement
+
+- **Add `tools/session_cost_audit.py`** (standard library only). Input: transcript
+  folders and a start and end time. Output: counts and percentages only, never
+  transcript text. It reports each row of the section 6 table, plus total cost
+  per finished job for a coordinator and its children together.
+- Count each model reply once, by message id: one reply spans several transcript
+  lines. Read the time from the records, not the file date.
+- **Works when:** on December 23 02:30 to December 29 02:50 UTC it gives about
+  72,000 calls and a coordinator share near 42%, and its fixture test passes.
+- It does not gate closing #4192. Run it whenever enough normal sessions exist,
+  and only then state a saving.
+- **helper-ok:** inputs, outputs and expected numbers are given. **Stop and ask**
+  if totals differ by more than 5%.
+
+### Adversarial cases
+
+These hooks read text written by a model, so hostile or odd input is normal. New
+cases go in the existing suites.
+
+| Input | Hostile or odd case | Must do | Test name |
+|---|---|---|---|
+| Clock | no time-zone database | right time, or no line | `clock is New York without zoneinfo` |
+| Clock | July date; 11:30 PM EST on December 31 | EDT; previous day | `clock handles summer and midnight` |
+| Shell command | sleeping `gh run view` loop | refuse, name waiter | `run-view loop refused` |
+| Shell command | the same loop inside `bash -c` | refuse | `nested run loop refused` |
+| Shell command | the loop only quoted in a commit message | allow | `quoted loop allowed` |
+| Shell command | single `sleep 20`; loop without sleep | allow | `single sleep allowed`, `plain loop allowed` |
+| Shell command | background loop on a website | allow | `background site wait allowed` |
+| Shell command | broken quoting, missing Python | allow | `guard fails open` |
+| Closing reply | "The PR is not merged yet" | no stop | `plain not-merged close passes` |
+| Closing reply | "All done. Not merged yet." after a change | stop | `claim beats disclosure` |
+| Closing reply | "nothing failed" with no check | stop | `negated failure is not disclosure` |
+| Closing reply | disclosure early, claim at the end | stop | `early disclosure does not excuse claim` |
+| Check command | `npm run build; true` or `tsc \| tail` | not proof | `masked result is not proof` |
+| Turn log | test passes, then STATUS edit | no stop | `bookkeeping keeps proof` |
+| Turn log | test passes, then code edit | stop | `code edit cancels proof` |
+| Turn log | only a handoff written, no check | stop | `handoff deliverable needs check` |
+| Declaration | same class, different base | full notice | `changed base is not a repeat` |
+| Helper brief | brief falsely says a task was declared | paragraph absent | `inheritance ignores brief text` |
+| Helper brief | `implement` mode | paragraph absent | `implement never inherits` |
+
+### 10. Tests required
+
+- `tests/test-ai-completion-check-hook.sh`: clock, closing-reply, check-command
+  and turn-log rows.
+- `tests/test-ai-pr-poll-guard-hook.sh`: shell-command rows.
+- `tests/test-install-ai-devops-windows.ps1`: the installer calls the guard
+  installer, and a failure is listed as incomplete.
+- `tests/test-ai-task-gates.sh`: `unchanged start prints one line`, `changed
+  class prints in full`, `start --help works`, `changed base is not a repeat`.
+- The existing `ai-second-opinion` suite (find it with
+  `git grep -l ai-second-opinion tests`): the helper rows, plus `declared caller
+  adds inheritance` and `undeclared caller adds nothing`.
+- `tests/test-ai-install-skills.sh`: wrap-up's `references/` folder is installed.
+- `tests/test-session-cost-audit.py`: a small made-up transcript with one reply
+  split over three lines is counted once; output contains no message text.
+- Wrap-up, tried in real sessions: question-only chat (stops at the quick check);
+  chat with an unmerged PR (handoff and prompt); chat holding a claim
+  (shared-database gate).
+- Stay green: every suite named above, `tests/test-client-globals-required-phrases.sh`,
+  `tests/test-ai-adopt-globals.sh`, `tests/test-context-audit.ps1`,
+  `tests/test-skill-trigger-policy.sh`, `tests/test-shared-db-fast-close-skill.sh`,
+  `ai-doc-safety`, and `ai-doc-health --repo . --fix-index`.
+
+### 11. Constraints, standing rules and gotchas
+
+- Declare the task with `ai-task-gates start --class reviewer-safety` for steps 2
+  to 4 and `prose` for steps 5 to 7; recheck before shipping.
+- PR to `main`; you merge it. AI reviews are advice and never block. Never push
+  to `main`. Sign GitHub posts with `$AI_GH_SIGNATURE`. No multi-day trial
+  periods.
+- Both systems: Linux and Windows Git Bash. No GNU-only flags; LF line endings;
+  PowerShell 5.1 strips quotes from arguments.
+- Several global phrases are pinned by tests and must not be wrapped across
+  lines. The Response Style section must stay identical in all five files, and
+  the "Helpers report only" line is inside it.
+- Changing a hook in the repository changes nothing until it is installed.
+- `bin/ai-completion-check-hook` is also installed as `delivery-hook`. Do not
+  alter its delivery paths.
+- Transcripts are private. Publish counts and conclusions only.
+- Clear or change nothing owned by another session.
+
+### 12. Access and environment
+
+- `gh` is signed in as `u2giants`, which has access to `popcre`. No secret is
+  needed for steps 1 to 7.
+- Repository: `https://github.com/popcre/ai-devops`; local copy from
+  `ai-devops root`. Work in a new worktree from `origin/main`.
+- Other machines: SSH over Tailscale. Windows SSH sessions cannot read the `gh`
+  sign-in kept in the Windows keyring.
+- Transcripts for step 9: `~/.claude/projects/` on each machine, and
+  `Dropbox/ai/chat_transcripts/<machine>/claude/`. Scan folders with
+  `os.scandir` and threads; `find` over Dropbox timed out.
+- Codex helper check: `ai-codex doctor`.
+
+## Part 4: Landing it
+
+### 13. Definition of done, risks and open questions
+
+**Done when all are true:**
+
+- [ ] steps 1 to 7 merged with their tests, checks green;
+- [ ] installed on every reachable machine and `--check` passes there;
+- [ ] all live proofs in step 8 recorded in the receipt;
+- [ ] step 9 merged and its baseline reproduced;
+- [ ] `docs/harness-sensors.md`, `docs/config-inventory.md`, `plan_issue-1881.md`
+      and this STATUS table updated;
+- [ ] #4192 checklist ticked, issue closed, this session's handoff deleted under
+      the handoff rules.
+
+**Risks and how to undo them**
+
+- *The reminder misses a false "done".* The "claim beats disclosure" tests guard
+  this. Undo: revert the step 3 PR and reinstall.
+- *The guard refuses real work.* Revert the step 2 widening but keep the Windows
+  installation, because it also brings the destructive-command guard.
+  `destructive-guard.off` does not switch off the polling half.
+- *Windows users meet the destructive-command guard for the first time.* Expected
+  and wanted. Refusals name the safe alternative.
+- *A silent child is really stuck.* The 30-minutes-without-progress rule still
+  applies, and `nested-checkup` looks without asking.
+- *Wrap-up stops too early.* "Unknown" always counts as "yes".
+
+**Open questions**
+
+- Is 15 steps the right point to delegate? It is arithmetic from typical sizes,
+  not a trial. Adjust it from step 9 results.
+- Which Windows machines lack the guard? Only edge-dev4 was checked. Step 8
+  checks the rest.
+- The 53% and 29% figures come from phrase matching. If they matter for a
+  decision, read a sample of 30 first.
+
+## Self-audit (December 28, 2026)
+
+1. **Could a new session execute this without asking?** Yes. Terms and goal are in
+   sections 1 and 2, exact files and current behavior in 5, each step's edits,
+   gate and owner in 9, cases and suites in 9 and 10, access in 12.
+2. **Does it carry the background and the rejected ideas?** Yes. Measurements and
+   the verdict on the reminder are in 6, rejected ideas with reasons in 7, locked
+   and open decisions in 8, unproven figures in 13.
+3. **Can the implementer judge when a step is wrong?** Yes. Section 1 puts the
+   protections above savings, section 8 locks them, and lead-only steps say what a
+   mistake would cost.
+
+Gap found and fixed while auditing: children sharing one ledger comment could
+overwrite each other, so step 6 gives each child its own comment.
+
+## Lead launch prompt
+
+```text
+Carry out the plan at
+https://github.com/popcre/ai-devops/blob/main/plan_session-waste.md
+(issue https://github.com/popcre/ai-devops/issues/4192). Read the whole plan
+first, starting with STATUS, then AGENTS.md in that repository. Work in a new
+worktree from origin/main.
+
+Goal: AI sessions stop repeating work our own rules and tools cause, with every
+protection still working. If a step conflicts with that goal, the goal wins.
+
+You are the lead. Do steps 2, 3, 4, 5, 7 and 8 yourself, and the nested-checkup
+part of step 6. Give your helper, in this order: step 1, step 9, then the
+fresh-session and close-nested parts of step 6 after step 5 is merged.
+Your helper is your own tool's smaller model — Haiku (high effort) for Claude
+Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never
+a full-strength model. Rules:
+https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
+
+Helper rules: return finished work or an evidenced blocker; make no design
+decisions; do not merge or post; ask you when a stop-and-ask trigger fires. Take
+the step back after 30 minutes without progress.
+
+Check yourself: every test named in section 10 on Linux and Windows, every
+adversarial case, the installed --check on each machine, and the live proofs in
+step 8. Re-read the later phases at each cut point. Update STATUS with openable
+evidence as each step lands. Merge your own pull requests. Do not claim a saving
+until step 9 has measured comparable finished jobs.
+```
