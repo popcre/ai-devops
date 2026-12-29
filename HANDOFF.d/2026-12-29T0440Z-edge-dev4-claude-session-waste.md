@@ -43,7 +43,7 @@ destructive commands was never added to the Windows installer.
 
 ## 6. Exact next steps
 
-Start at plan step 1. The prompt to paste is at the end of the plan.
+Start at plan step 2a (build order is under STATUS in the plan). The prompt to paste is at the end of the plan.
 
 ## 7. Constraints and gotchas
 

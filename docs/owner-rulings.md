@@ -1010,3 +1010,29 @@ Verbatim (Albert Hazan, 2026-12-29, answering Q189, switching off the 1Password 
 Current rule: AI sessions and helper programs open 1Password only with the service-account key, which reaches only `vibe_coding`. Prefer the 1Password MCP. The 1Password app setting "Integrate with 1Password CLI" is to be off on every computer; never ask for it back on, and never use the personal sign-in. A helper that calls `op` loads the key itself and stops with a clear message when it is missing. An item needed from another vault is a question for Albert, never a copy. The 1Password SSH agent, browser extension and Git signing are separate settings and stay as they are.
 
 How to load the key: `skills/shared/secrets-to-1password/SKILL.md`.
+
+## 2026-12-29 — D: drive is for storage, never for speed
+
+Verbatim (Albert Hazan, 2026-12-29): "i think we should use the D drive only on computers with a space-constrained C:\ drive for things that will affect us the least with regards to drive speed."
+
+Verbatim (Albert Hazan, 2026-12-29, question 190): "so only edge-dev needs to use the D drive. if there's stuff that won't really affect performance (like the dropbox drive or Old AI chats, backups, logs, archives and downloaded installers or other storage) then put it on the D drive on all computers that have one (t16 does not)."
+
+Current rule: on every computer with a D: drive, put storage that does not
+affect speed there: Dropbox, old AI chats, backups, logs, archives, downloaded
+installers. Programs, code being worked on, and files the AI tools read all day
+stay on C:. This replaces the 2026-11-17 instruction, given on 916, to install
+every download on D:; what is already installed there stays.
+
+Limits that still apply: `~/.local/state/ai-devops` stays physically on the home
+drive (`docs/reviewer-rotation-rules.md` rule 7, popcre/ai-devops#919). A folder
+that a sync program watches (Dropbox, GoodSync, Google Drive, OneDrive) is moved
+only through that program's own setting, never by replacing it with a link,
+because the program can read the change as a deletion.
+
+## 2026-07-26 — Directus, Twenty and Plane are retired
+
+Verbatim (Albert Hazan, 2026-07-26, 3:42 PM EDT): "all legacy deprecated apps that should not be anywhere on the server or in our code"
+
+Current rule: Directus, Twenty and Plane are retired. Do not deploy, repair,
+extend or add code for them. Recorded here on 2026-12-29; whether anything of
+them is still on the server was not checked then.
