@@ -8,7 +8,7 @@ read-when: reviewing transcript-store ownership, decisions, or installed and pub
 # Plan — shared, topic-cut transcript store
 
 **Issue:** popcre/ai-devops#2050.
-**Design record:** [docs/transcript-store-decision-2026-10-29.md](docs/transcript-store-decision-2026-10-29.md).
+**Design record:** [docs/transcript-store-decision-2026-10-29.md](../transcript-store-decision-2026-10-29.md).
 **Original handoff:** [October 29 planning record](https://github.com/popcre/ai-devops/blob/b5060d1b3ebe29c02a788bda1e751f78e53e2dbe/HANDOFF.d/2026-10-29T2015Z-edge-dev3-claude-transcript-store-plan.md).
 
 ## STATUS (read first; do not re-plan)
@@ -25,7 +25,7 @@ read-when: reviewing transcript-store ownership, decisions, or installed and pub
 | 8 Reader helper and `transcript-query` skill | ✅ done | PR #2098; Windows proof https://github.com/popcre/ai-devops/issues/2062#issuecomment-6518699681 |
 | 9 Mining checks | ✅ done (6 checks pass ≥14/20) | PRs #2121, #2135; counts on #2063 |
 
-**Closed 2026-10-31:** all nine steps done; #2050 and #2059–#2063 closed. The [second daily refresh](https://github.com/popcre/ai-devops/issues/2061#issuecomment-6550440933) published a verified store with all 6,490 review labels and zero failed chunks. The [decision record](docs/transcript-store-decision-2026-10-29.md) preserves the planning rulings.
+**Closed 2026-10-31:** all nine steps done; #2050 and #2059–#2063 closed. The [second daily refresh](https://github.com/popcre/ai-devops/issues/2061#issuecomment-6550440933) published a verified store with all 6,490 review labels and zero failed chunks. The [decision record](../transcript-store-decision-2026-10-29.md) preserves the planning rulings.
 
 **Hetz follow-up closed 2026-11-04 (#2373):** the repo-owned Ubuntu
 `bin/ai-transcripts-to-dropbox-hetz` now runs through the existing nightly
@@ -38,7 +38,7 @@ date mismatches. The Dropbox restore test passed. Counts-only acceptance:
 The edge-dev3 pull remains supported; its additional source files do not increase
 the distinct conversation count. Source: PRs #2377, #2378 and #2381.
 Installation and recovery instructions are in the
-[hetz transcript skill](skills/shared/transcript-to-dropbox/SKILL.md).
+[hetz transcript skill](../../skills/shared/transcript-to-dropbox/SKILL.md).
 
 **Blank and copied sections (#4103):** the code, not the store, now decides the prompt version, so a new default prompt takes effect on the next daily run. The writer re-asks for a blank section or a title copied from a prompt example, and never stores either. A section whose title slot holds only a repo tag or topic slug is titled from its own opening words. `build.py --repair` relabels only the faulty chunks already stored and resumes after a stop; `build.py --stats` prints the defect counts under `quality`. Run it through the installed `ai-transcript-store-run --repair`, which holds the single-writer lock and publishes.
 

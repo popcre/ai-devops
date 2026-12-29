@@ -618,7 +618,7 @@ Implications: scripts needing Administrator SUCCEED over SSH — do not
 mistake this for a misconfigured boundary. Any negative privilege test must run
 from a proven non-elevated operator context (Medium Mandatory Level,
 Administrators deny-only), per the host adaptation in
-[`plan_windows-runner-maintenance-elevation.md`](../plan_windows-runner-maintenance-elevation.md)
+[`plan_windows-runner-maintenance-elevation.md`](archive/plan_windows-runner-maintenance-elevation.md)
 §10.
 
 Decision recorded in issue #1547: no host-side hardening. Do not set

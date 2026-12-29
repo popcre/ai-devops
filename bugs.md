@@ -1067,14 +1067,14 @@ current plan before acting; do not treat this list as the present work queue.
 
 ## Implementation plans
 
-- Shared evidence: [`plan_reviewer_shared_evidence_integrity.md`](plan_reviewer_shared_evidence_integrity.md)
-- Codex: [`plan_codex_reviewer_trust_repair.md`](plan_codex_reviewer_trust_repair.md)
+- Shared evidence: [`plan_reviewer_shared_evidence_integrity.md`](docs/archive/plan_reviewer_shared_evidence_integrity.md)
+- Codex: [`plan_codex_reviewer_trust_repair.md`](docs/archive/plan_codex_reviewer_trust_repair.md)
 - DeepSeek: [`plan_deepseek_reviewer_safety_repair.md`](plan_deepseek_reviewer_safety_repair.md)
-- Gemini: [`plan_gemini_reviewer_safety_repair.md`](plan_gemini_reviewer_safety_repair.md)
+- Gemini: [`plan_gemini_reviewer_safety_repair.md`](docs/archive/plan_gemini_reviewer_safety_repair.md)
 - Grok: [`plan_grok_reviewer_runtime_repair.md`](plan_grok_reviewer_runtime_repair.md)
-- Kimi: [`plan_kimi_reviewer_completion_repair.md`](plan_kimi_reviewer_completion_repair.md)
-- Muse: [`plan_muse_reviewer_availability_repair.md`](plan_muse_reviewer_availability_repair.md)
-- Qwen: [`plan_qwen_reviewer_evidence_repair.md`](plan_qwen_reviewer_evidence_repair.md)
+- Kimi: [`plan_kimi_reviewer_completion_repair.md`](docs/archive/plan_kimi_reviewer_completion_repair.md)
+- Muse: [`plan_muse_reviewer_availability_repair.md`](docs/archive/plan_muse_reviewer_availability_repair.md)
+- Qwen: [`plan_qwen_reviewer_evidence_repair.md`](docs/archive/plan_qwen_reviewer_evidence_repair.md)
 - GLM: [`plan_glm_reviewer_startup_repair.md`](plan_glm_reviewer_startup_repair.md)
 
 ## 2026-10-16

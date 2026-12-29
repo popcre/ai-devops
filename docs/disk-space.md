@@ -11,7 +11,7 @@ read-when: C - is nearly full or a tool cannot write
 someone asks where the free space went. This is the runbook
 ([issue #768](https://github.com/popcre/ai-devops/issues/768)). The incident
 narrative lives in [`critical-incidents.md`](critical-incidents.md) (2026-09-23).
-Prevention code is [`plan_agent-self-cleanup.md`](../plan_agent-self-cleanup.md)
+Prevention code is [`plan_agent-self-cleanup.md`](archive/plan_agent-self-cleanup.md)
 and [`scripts/ai-housekeeping/`](../scripts/ai-housekeeping/).
 
 Albert is not a programmer. Report in plain English. Every claim needs a
@@ -120,7 +120,7 @@ are closed. Do not kill processes just to free a rename.
 
 1. **Self-cleanup at create time** is the real fix — issue
    [#711](https://github.com/popcre/ai-devops/issues/711),
-   [`plan_agent-self-cleanup.md`](../plan_agent-self-cleanup.md). Reviews must
+   [`plan_agent-self-cleanup.md`](archive/plan_agent-self-cleanup.md). Reviews must
    not copy full Git history. The run that creates a snapshot deletes it before
    returning.
 2. **Daily sweep is backup only** — `scripts/ai-housekeeping/cleanup-ai-debris.ps1`.

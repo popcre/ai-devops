@@ -11,7 +11,7 @@ read-when: Finding where a machine-level config lives and what manages it
 config spread across Albert's machines, so no future session (human or AI) has to
 rediscover it the hard way. The completed consolidation reasoning and failed
 approaches are retained in [`config-consolidation-proposal.md`](config-consolidation-proposal.md)
-and [`../plan_phase3-config-consolidation.md`](../plan_phase3-config-consolidation.md).
+and [`../plan_phase3-config-consolidation.md`](archive/plan_phase3-config-consolidation.md).
 Read this to answer "where does X config live,
 what manages it, and is it synced?"
 
@@ -128,7 +128,7 @@ tools run via git-bash on Windows).
 | **Muse conversations** (`ai-muse`) | Named, persistent Muse Spark 1.3 Contributor reviews and debates in a disposable self-contained copy | ✅ repo-owned direct-session runner, exact session resume, pinned OpenCode, evidence packet, 1M-token context with caching-aware compaction, `AI_MUSE_CALLER=codex ai-muse doctor` | Explicit `ai-muse store-key` maintenance copies the Meta key from the `vibe_coding` 1Password item to a protected local store; review turns read only that store. Persistence uses the exact session ID and needs no long-running Muse service |
 | **DeepSeek debates** (`ai-deepseek-agent`) | Bounded text-and-file debates used by the shared `deepseek-second-opinion` skill | ✅ repo-owned wrapper and skill; each turn resends the stored conversation | The installer copies the key from the managed 1Password reference into an owner-only per-user store. Reviews read only that store; `ai-deepseek-agent store-key` explicitly refreshes it outside a review. |
 
-The completed reconciliation plan is [`plan_sync-machine-wrapper-reconciliation.md`](../plan_sync-machine-wrapper-reconciliation.md). The command catalog covers the reviewer launchers (Codex, GLM, Muse, Antigravity, DeepSeek); Grok, Kimi and Qwen launchers were removed with their retirement (owner ruling 2026-12-08).
+The completed reconciliation plan is [`plan_sync-machine-wrapper-reconciliation.md`](archive/plan_sync-machine-wrapper-reconciliation.md). The command catalog covers the reviewer launchers (Codex, GLM, Muse, Antigravity, DeepSeek); Grok, Kimi and Qwen launchers were removed with their retirement (owner ruling 2026-12-08).
 
 ## GLM: persistent sessions on a local OpenCode server
 
@@ -240,7 +240,7 @@ hidden. Run `ai-devops doctor` after any Codex install or upgrade, on every mach
   turn performed an implementation, test, or other execution action; read-only
   inspection remains insufficient, and the last stops a no-action turn that promises future action
   or any turn that claims completion before every deliverable is accounted for — see
-  [`../plan_completion-honesty-enforcement.md`](../plan_completion-honesty-enforcement.md).
+  [`../plan_completion-honesty-enforcement.md`](archive/plan_completion-honesty-enforcement.md).
   Each refuses to write if `settings.json` does not parse, and neither ever
   removes the other. Verify with `--check`.
   Harness sensors (#2835, [`harness-sensors.md`](harness-sensors.md)): the
@@ -424,7 +424,7 @@ secret is ever committed.
 
 ## See also
 - [`config-consolidation-proposal.md`](config-consolidation-proposal.md) — the phased migration plan.
-- [`../plan_phase3-config-consolidation.md`](../plan_phase3-config-consolidation.md) — completed implementation, decisions, and verification evidence.
+- [`../plan_phase3-config-consolidation.md`](archive/plan_phase3-config-consolidation.md) — completed implementation, decisions, and verification evidence.
 - [`../memory/README.md`](../memory/README.md) — memory sync mechanics.
 - `AGENTS.md` §"Credentials and environment" — the repo's existing secret rules.
 - `docs/skills-usage-guide.md`, `docs/codex-skills-usage-guide.md` — how skills install per machine.

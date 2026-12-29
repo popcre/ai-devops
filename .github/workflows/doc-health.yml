@@ -136,9 +136,14 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - name: Repair the index and keep one rolling issue
+      - name: Count the backlog, repair the index and keep one rolling issue
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           DOC_HEALTH_APP_TOKEN: ${{ steps.index-token.outputs.token }}
+          BACKLOG_CHECK_ENABLED: 'true'
+          BACKLOG_LIMIT_DIGESTS: ${{ vars.BACKLOG_LIMIT_DIGESTS }}
+          BACKLOG_LIMIT_OLD_PRS: ${{ vars.BACKLOG_LIMIT_OLD_PRS }}
+          BACKLOG_LIMIT_REVIEW_FINDINGS: ${{ vars.BACKLOG_LIMIT_REVIEW_FINDINGS }}
+          BACKLOG_LIMIT_ROOT_PLANS: ${{ vars.BACKLOG_LIMIT_ROOT_PLANS }}
         run: bash tools/ci/doc-health-keeper.sh report

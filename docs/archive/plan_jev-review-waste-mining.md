@@ -11,9 +11,9 @@ read-when: Reading the Jev review-waste analysis plan or findings
 Session handoff `2026-10-12T1444Z-edge-dev-mimo-jev-review-waste-mining.md` (retired 2026-10-13; implementation on `main` via #1620/#1647/#1656/#1668).
 
 **Related plans (do not duplicate their work):**
-[`plan_typesafe-jev-decision-layer.md`](plan_typesafe-jev-decision-layer.md),
-[`plan_typesafe-jev-advisory-integrations.md`](plan_typesafe-jev-advisory-integrations.md),
-[`plan_typesafe-jev-spend-reduction.md`](plan_typesafe-jev-spend-reduction.md),
+[`plan_typesafe-jev-decision-layer.md`](../../plan_typesafe-jev-decision-layer.md),
+[`plan_typesafe-jev-advisory-integrations.md`](../../plan_typesafe-jev-advisory-integrations.md),
+[`plan_typesafe-jev-spend-reduction.md`](../../plan_typesafe-jev-spend-reduction.md),
 [`plan_reviewer-spend-waste.md`](plan_reviewer-spend-waste.md)
 
 ## STATUS
@@ -21,13 +21,13 @@ Session handoff `2026-10-12T1444Z-edge-dev-mimo-jev-review-waste-mining.md` (ret
 | Step | State | Date | Evidence |
 |---|---|---|---|
 | 0. Session setup (worktree, gates) | done | 2026-10-12 | worktree C:/repos/ai-devops-wt-jev-review-waste branch mimo/jev-review-waste-mining; task class code |
-| 1. Inventory + read-all cost baseline | done | 2026-10-12 | [inventory and cost baseline](tests/verification/jev/review-waste-inventory-20261012T162801Z.md) |
+| 1. Inventory + read-all cost baseline | done | 2026-10-12 | [inventory and cost baseline](../../tests/verification/jev/review-waste-inventory-20261012T162801Z.md) |
 | 2. Shared Jev client + decision config | done | 2026-10-12 | `tools/lib/jev-client.sh`, config/jev-decisions.json; pin tests 37/0; contracts 24/0; scripts suite 6/0 |
-| 3. Chunk filter + calibration | done | 2026-10-12 | [chunk filter shadow run](tests/verification/jev/review-waste-chunk-shadow-20261012T180611Z.md); fixtures `tests/fixtures/jev/review-waste-chunk-labels.json` |
-| 4. Review-arc stitch + value Score | done | 2026-10-12 | [value score shadow run](tests/verification/jev/review-waste-value-shadow-20261012T180611Z.md); `tools/jev_review_waste_arc.py`; pipeline tests 17/0 |
-| 5. Aggregation + waste report | done | 2026-10-12 | [review waste report](tests/verification/jev/review-waste-report-20261012T180833Z.md) (bounded 12-file sample; slices n≥5 suppressed) |
-| 5b. Large sweep (250 files) | done | 2026-10-13 | [large review-waste sweep report](tests/verification/jev/review-waste-report-20261013T112939Z.md) |
-| 5c. Full sweep and owner analysis | done | 2026-10-13 | [full sweep report](tests/verification/jev/review-waste-report-20261013T162000Z.md); [per-reviewer detail](tests/verification/jev/review-waste-reviewer-detail-20261013.md); [Flash verification](tests/verification/jev/review-waste-flash-verify-20261013.md); [analysis](docs/review-waste-analysis-2026-10-13.md); [recommendation](docs/review-waste-recommendation-2026-10-13.md) |
+| 3. Chunk filter + calibration | done | 2026-10-12 | [chunk filter shadow run](../../tests/verification/jev/review-waste-chunk-shadow-20261012T180611Z.md); fixtures `tests/fixtures/jev/review-waste-chunk-labels.json` |
+| 4. Review-arc stitch + value Score | done | 2026-10-12 | [value score shadow run](../../tests/verification/jev/review-waste-value-shadow-20261012T180611Z.md); `tools/jev_review_waste_arc.py`; pipeline tests 17/0 |
+| 5. Aggregation + waste report | done | 2026-10-12 | [review waste report](../../tests/verification/jev/review-waste-report-20261012T180833Z.md) (bounded 12-file sample; slices n≥5 suppressed) |
+| 5b. Large sweep (250 files) | done | 2026-10-13 | [large review-waste sweep report](../../tests/verification/jev/review-waste-report-20261013T112939Z.md) |
+| 5c. Full sweep and owner analysis | done | 2026-10-13 | [full sweep report](../../tests/verification/jev/review-waste-report-20261013T162000Z.md); [per-reviewer detail](../../tests/verification/jev/review-waste-reviewer-detail-20261013.md); [Flash verification](../../tests/verification/jev/review-waste-flash-verify-20261013.md); [analysis](../review-waste-analysis-2026-10-13.md); [recommendation](../review-waste-recommendation-2026-10-13.md) |
 | 6. Decision brief for the owner | done | 2026-10-12 | Decision brief section of the waste report (options only; no policy change) |
 
 **Where a fresh session starts:** every step above is done — re-read this STATUS table for the evidence links before touching this lane, and do not re-derive or re-plan. The evidence cells name the artifacts a reader can open; a new change to this lane needs its own issue, not a reopened row.

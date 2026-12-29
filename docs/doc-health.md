@@ -109,8 +109,10 @@ history. Never put a decision only in a handoff: handoffs are deleted.
   two skills, `bin/ai-review-simple` and a test expect at the root; `fix_*.md`
   are older plans that tests and `config/repo-identities.tsv` reference by
   root path. Moving any of them needs a code change first.
-- **Archive:** superseded root prompts and analyses live in `docs/archive/`,
-  with headers, so the index still lists them.
+- **Archive:** finished plans and superseded root prompts and analyses live in
+  [`docs/archive/`](archive/). Preserve their four-key headers and update links
+  when moving a plan. The generated index includes these documents at their
+  archive paths.
 - The advisory workflow is `.github/workflows/doc-health.yml`; it is never a
   required check.
 
@@ -133,6 +135,31 @@ The weekly keeper retains index-stale when its pull request is more than one day
 Evidence: tests/test-doc-health-keeper.sh
 
 <!-- kb-decision {"id":"ai-devops.doc-health-keeper-weekly-index-repair","kind":"rule","scope":"doc-health-keeper","authority":"application","date":"2026-12-28","status":"settled","source":"docs/doc-health.md#weekly-index-repair","terms":["weekly documentation keeper","index-stale"],"bindings":["tools/ci/doc-health-keeper.sh"],"includes":["Keep reporting a stale index when the repair pull request is more than one day old."],"excludes":["Clearing unrelated documentation faults when the keeper opens a pull request."],"exception_to":[],"supersedes":[]} -->
+
+## Weekly backlog counts
+
+The keeper prints four backlog counts on scheduled and manual runs. Each count
+that exceeds its limit adds an advisory `backlog-limit <group> <count>/<limit>`
+line to the rolling `Documentation health` issue.
+
+| Group | What counts | Repository variable | Default limit |
+| --- | --- | --- | --- |
+| `digests` | Open issues with titles starting with `ai-blocker-watch digest` | `BACKLOG_LIMIT_DIGESTS` | 1 |
+| `old-prs` | Open pull requests created more than 14 days ago | `BACKLOG_LIMIT_OLD_PRS` | 15 |
+| `review-findings` | Open issues labelled `review-finding` or titled starting with `Review finding:`, each counted once | `BACKLOG_LIMIT_REVIEW_FINDINGS` | 50 |
+| `root-plans` | Tracked `plan_*.md` files at the repository root | `BACKLOG_LIMIT_ROOT_PLANS` | 100 |
+
+Repository variables accept nonnegative integers. An empty variable uses its
+default. The workflow opts in with `BACKLOG_CHECK_ENABLED=true` and uses the
+workflow token for paginated reads. If a count fails, the log marks that group
+unavailable and the rolling issue records an advisory. Available counts still
+run and the keeper continues.
+
+The weekly keeper prints the digest, old pull request, review finding and root plan counts. A count above its configured limit goes to the rolling Documentation health issue as an advisory.
+
+Evidence: tests/test-doc-health-keeper.sh
+
+<!-- kb-decision {"id":"ai-devops.doc-health-backlog-weekly-backlog-counts","kind":"rule","scope":"doc-health-backlog","authority":"application","date":"2026-12-28","status":"settled","source":"docs/doc-health.md#weekly-backlog-counts","terms":["weekly documentation keeper","backlog counts","backlog-limit"],"bindings":["tools/ci/doc-health-keeper.sh",".github/workflows/doc-health.yml"],"includes":["An enabled keeper reports all four groups on scheduled and manual runs.","A count above its limit appears in the rolling documentation issue."],"excludes":["A count equal to the limit is within the limit.","A failed count is unavailable and does not become zero or fail the keeper."],"exception_to":[],"supersedes":[]} -->
 
 ## Tests
 

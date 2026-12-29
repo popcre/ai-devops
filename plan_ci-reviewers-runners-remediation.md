@@ -18,7 +18,7 @@ Trigger document:
 [`docs/2026-10-02-transcript-root-cause-reviewers-ci-runners.md`](docs/2026-10-02-transcript-root-cause-reviewers-ci-runners.md)
 (origin/main `9fafcd2`, PR #1267). Baseline not re-solved here:
 [`docs/ci-failures-and-github-rate-limit-report-2026-09-29.md`](docs/ci-failures-and-github-rate-limit-report-2026-09-29.md)
-and complete [`plan_split-ci-suite-manifest.md`](plan_split-ci-suite-manifest.md).
+and complete [`plan_split-ci-suite-manifest.md`](docs/archive/plan_split-ci-suite-manifest.md).
 
 ## STATUS
 

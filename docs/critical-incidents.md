@@ -22,7 +22,7 @@ Related incident records with their own files:
 [`transcript-leak-audit-2026-07-19.md`](transcript-leak-audit-2026-07-19.md).
 
 Moved out of `AGENTS.md` on 2026-08-12 by step 5 of
-[`plan_context-engineering-consolidation.md`](../plan_context-engineering-consolidation.md).
+[`plan_context-engineering-consolidation.md`](archive/plan_context-engineering-consolidation.md).
 Nothing was reworded in the move, except that a paragraph duplicated twice in the
 source was reduced to one copy.
 
@@ -461,7 +461,7 @@ revision plus the patch under review (owner ruling, 2026-09-23).
    [`scripts/ai-housekeeping/`](../scripts/ai-housekeeping/) —
    [issue #714](https://github.com/popcre/ai-devops/issues/714), PR #715.
 4. Wrote the emergency runbook [`disk-space.md`](disk-space.md) and the
-   prevention plan [`plan_agent-self-cleanup.md`](../plan_agent-self-cleanup.md)
+   prevention plan [`plan_agent-self-cleanup.md`](archive/plan_agent-self-cleanup.md)
    ([issue #711](https://github.com/popcre/ai-devops/issues/711), PR #712).
 
 **Prevention:**

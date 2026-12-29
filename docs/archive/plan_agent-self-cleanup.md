@@ -7,7 +7,7 @@ read-when: Agent leftover process or temp file cleanup history
 
 # Implementation plan — AI agents clean up after themselves
 
-> **Superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](plan_shared-db-coordination-deletion.md):** steps below that require a leftover-proof issue instead leave a proof-gap checklist item on the **same** issue (e.g. `- [ ] live proof`). Do **not** open a leftover-proof issue. Mentions of leftover-proof issues in this file are historical.
+> **Superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](../../plan_shared-db-coordination-deletion.md):** steps below that require a leftover-proof issue instead leave a proof-gap checklist item on the **same** issue (e.g. `- [ ] live proof`). Do **not** open a leftover-proof issue. Mentions of leftover-proof issues in this file are historical.
 
 | Step | Status | Evidence |
 |------|--------|----------|
@@ -78,7 +78,7 @@ Also from the same thread (locked design input):
 3. Make the **parent wrapper sweep orphans** left by killed children.
 4. Keep the **daily Windows scheduled task** as backup only (`AI-Debris-Housekeeping`, already installed on this machine).
 5. Apply the same create/cleanup discipline to **Codex worktree groups** under `C:\Users\ahazan\.codex\worktrees` (now junctioned to `D:\ai-data\codex\worktrees`).
-6. One **live proof** with a real review; if live proof is deferred, leave a `- [ ] live proof` checklist item on the same issue (leftover-proof issues superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](plan_shared-db-coordination-deletion.md)).
+6. One **live proof** with a real review; if live proof is deferred, leave a `- [ ] live proof` checklist item on the same issue (leftover-proof issues superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](../../plan_shared-db-coordination-deletion.md)).
 
 ### NOT in this plan (explicit)
 - Moving more folders to D: (already done for the growth paths; see §5).
@@ -293,7 +293,7 @@ Each sandbox already writes:
 
 **Step 5.2 — Leftover-proof rule**
 
-- If code merges without live proof in the same session, leave a `- [ ] live proof` checklist item on the **same** GitHub issue before that session ends, assign an owner (`owner:` line), and link the PR. Never batch proofs for a later chat. Do **not** open a leftover-proof issue (superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](plan_shared-db-coordination-deletion.md)).
+- If code merges without live proof in the same session, leave a `- [ ] live proof` checklist item on the **same** GitHub issue before that session ends, assign an owner (`owner:` line), and link the PR. Never batch proofs for a later chat. Do **not** open a leftover-proof issue (superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](../../plan_shared-db-coordination-deletion.md)).
 
 **Context cut points:** end of Phase 1, end of Phase 2, end of Phase 5. Re-read §8–§9 before starting the next phase (drift check). Use `fresh-session` at each cut if the context is full.
 
@@ -341,7 +341,7 @@ Do not say "add tests" in a PR without these names or a written reason why one d
 - [ ] Phase 1–3 code merged to the repo's mainline via PR (or `develop` if that repo uses it).
 - [ ] Named tests in §10 pass in CI.
 - [ ] One live review (Phase 5) left **zero** sandboxes from that run; evidence linked in the PR.
-- [ ] If live proof deferred: a `- [ ] live proof` checklist item on the same issue, assigned, with `owner:` line (leftover-proof issues superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](plan_shared-db-coordination-deletion.md)).
+- [ ] If live proof deferred: a `- [ ] live proof` checklist item on the same issue, assigned, with `owner:` line (leftover-proof issues superseded 2026-09-29 by [`plan_shared-db-coordination-deletion.md`](../../plan_shared-db-coordination-deletion.md)).
 - [ ] Daily task still installed and logged success once after the change.
 - [ ] Plan STATUS table updated (done rows cite a commit SHA or test path — never a bare count).
 - [ ] `HANDOFF.d/` file created in `ai-devops` linking to this plan; this plan links back. Root `HANDOFF.md` untouched.

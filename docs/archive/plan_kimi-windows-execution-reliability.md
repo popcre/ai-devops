@@ -45,7 +45,7 @@ When Kimi actually runs, its current safety properties must remain: exact named 
 
 [`u2giants/ai-devops`](https://github.com/u2giants/ai-devops) is Albert Hazan's public toolkit for running and restoring a multi-model coding workflow. It contains Bash and PowerShell commands, tests, setup scripts, skills, and operating documentation. It is not a hosted application and has no database.
 
-The target command is [`bin/ai-kimi`](bin/ai-kimi), the only supported headless Kimi launcher. It currently provides:
+The target command is [`bin/ai-kimi`](https://github.com/popcre/ai-devops/blob/ccdb11a0ff2f0cff5257817b47cc88493f2c75f3/bin/ai-kimi), the only supported headless Kimi launcher. It currently provides:
 
 - named read-only review sessions through `new` and `ask`;
 - persistent exact-session continuation;
@@ -58,14 +58,14 @@ The affected machine is Windows 11 host `al8960ofc`. The installed Kimi CLI was 
 
 Primary files:
 
-- [`bin/ai-kimi`](bin/ai-kimi): wrapper, process lifecycle, state, completion, doctor, and CLI.
-- [`tests/test-ai-kimi.sh`](tests/test-ai-kimi.sh): offline and opt-in live wrapper tests.
-- [`tests/test-windows-ai-kimi-shim.ps1`](tests/test-windows-ai-kimi-shim.ps1): Windows installation/shim checks.
-- [`bin/setup-machine.ps1`](bin/setup-machine.ps1): Windows machine setup and doctor wiring.
-- [`config/kimi/readonly-review.md`](config/kimi/readonly-review.md): structurally read-only Kimi profile.
-- [`skills/shared/kimi-code-delegation/SKILL.md`](skills/shared/kimi-code-delegation/SKILL.md): instructions used by Claude and Codex.
-- [`2026-07-models-comparison-grok-kimi-glm.md`](docs/bake-offs/2026-07-models-comparison-grok-kimi-glm.md): observed model-quality and transport evidence.
-- [`AGENTS.md`](AGENTS.md): documentation router and hard-won constraints.
+- [`bin/ai-kimi`](https://github.com/popcre/ai-devops/blob/ccdb11a0ff2f0cff5257817b47cc88493f2c75f3/bin/ai-kimi): wrapper, process lifecycle, state, completion, doctor, and CLI.
+- [`tests/test-ai-kimi.sh`](https://github.com/popcre/ai-devops/blob/45bebcea026cfa6a1d24443e3397b593e67b8745/tests/test-ai-kimi.sh): offline and opt-in live wrapper tests.
+- [`tests/test-windows-ai-kimi-shim.ps1`](https://github.com/popcre/ai-devops/blob/6348235e19b5cc5e791778c15c2e43b68ed20c89/tests/test-windows-ai-kimi-shim.ps1): Windows installation/shim checks.
+- [`bin/setup-machine.ps1`](../../bin/setup-machine.ps1): Windows machine setup and doctor wiring.
+- [`config/kimi/readonly-review.md`](https://github.com/popcre/ai-devops/blob/402e867f53c65333b53d5df50e1d5c9e60cf5f7c/config/kimi/readonly-review.md): structurally read-only Kimi profile.
+- [`skills/shared/kimi-code-delegation/SKILL.md`](https://github.com/popcre/ai-devops/blob/86c203c6d953533bfd035ebbe2fec0fe0a5ff124/skills/shared/kimi-code-delegation/SKILL.md): instructions used by Claude and Codex.
+- [`2026-07-models-comparison-grok-kimi-glm.md`](../bake-offs/2026-07-models-comparison-grok-kimi-glm.md): observed model-quality and transport evidence.
+- [`AGENTS.md`](../../AGENTS.md): documentation router and hard-won constraints.
 
 Official Kimi references, checked 2026-08-17:
 

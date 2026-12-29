@@ -805,7 +805,7 @@ def run(args: argparse.Namespace) -> dict:
             {"sha256": digest, "sources": sorted(set(sources))}
             for digest, sources in sorted(duplicate_paragraphs.items()) if len(set(sources)) > 1
         ],
-        "brokenLinks": link_issues(root, markdown_paths + [root / "plan_context-engineering-consolidation.md", root / "HANDOFF.md"]),
+        "brokenLinks": link_issues(root, markdown_paths + [root / "docs/archive/plan_context-engineering-consolidation.md", root / "HANDOFF.md"]),
         "openHandoffs": open_handoffs(root),
         "installedDrift": installed_drift(root, skill_records, args.claude_home, args.codex_home),
         "effectiveInstalledGlobals": effective_globals,

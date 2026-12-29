@@ -24,7 +24,7 @@ read-when: Continuing config consolidation phase 3
 verification and decision record.
 
 **Written:** 2026-07-26 · **Repo:** `u2giants/ai-devops` (private) · **Branch:** `main` (main-only, no branches)
-**Companions — read alongside, not instead:** [`docs/config-consolidation-proposal.md`](docs/config-consolidation-proposal.md) (the 3-phase plan; Phase 3 table is §"Phase 3"), [`docs/config-inventory.md`](docs/config-inventory.md) (the scatter map), [`HANDOFF.md`](HANDOFF.md) (live machine state), [`AGENTS.md`](AGENTS.md) (canonical repo guide).
+**Companions — read alongside, not instead:** [`docs/config-consolidation-proposal.md`](../config-consolidation-proposal.md) (the 3-phase plan; Phase 3 table is §"Phase 3"), [`docs/config-inventory.md`](../config-inventory.md) (the scatter map), [`HANDOFF.md`](../../HANDOFF.md) (live machine state), [`AGENTS.md`](../../AGENTS.md) (canonical repo guide).
 
 > **You are the implementer and you have no prior context.** Everything you need is
 > in this file. You do **not** need to read the planning conversation, and you should
@@ -126,7 +126,7 @@ ever said "sync my dotfiles" will be told it is synced while it still has
 **plaintext service-account tokens inside its MCP config files** and the pre-fix
 **"storming" launcher** that re-resolved ~11 `op://` refs on every MCP start and
 got the shared 1Password service account rate-limit-locked (full story:
-[`docs/mcp-1password-rate-limit-hardening.md`](docs/mcp-1password-rate-limit-hardening.md)).
+[`docs/mcp-1password-rate-limit-hardening.md`](../mcp-1password-rate-limit-hardening.md)).
 Both skill files said *"SSH config / MCP tokens — **NOT here yet — Phase 2** —
 Dropbox scripts for now"* — true when written, false once Phase 2 shipped.
 
@@ -137,9 +137,9 @@ Dropbox scripts for now"* — true when written, false once Phase 2 shipped.
 > you are starting at step 5, treat §3 as history.
 
 **Reproduce the gap (read-only, takes a minute):** open
-[`skills/claude/sync-dotfiles/SKILL.md`](skills/claude/sync-dotfiles/SKILL.md) and
+[`skills/claude/sync-dotfiles/SKILL.md`](https://github.com/popcre/ai-devops/blob/5fe8dd8f02f4f99c6be96eb3b2630d90ef13a794/skills/claude/sync-dotfiles/SKILL.md) and
 compare its 7-step "Procedure" against the step list printed by
-[`bin/setup-machine.ps1`](bin/setup-machine.ps1). The skill never invokes
+[`bin/setup-machine.ps1`](../../bin/setup-machine.ps1). The skill never invokes
 `setup-machine.ps1` or `setup-secrets.sh`. On a machine that has only ever synced:
 `ls ~/.config/ai-devops/` shows no `mcp-launch.*`, and
 `grep -c 'ops_' ~/.claude/settings.json` returns a hit that is a real token
@@ -201,24 +201,24 @@ commits: `8033ddd` (2d closed + `al8960ofc` adoption recorded), `2349f4a` (memor
 
 | File | What it does | Notes for you |
 |---|---|---|
-| [`bin/setup-machine.ps1`](bin/setup-machine.ps1) (685 lines) | **The** Windows onboarding script: base tools, skills + globals, SA token file, `mcp.env`, both launchers, full MCP server set for Claude Code + Codex + Claude Desktop, 916-alien key, SSH aliases, Codex PATH, Kimi check, memory-sync scheduled task, Codex 1Password routing, GLM probe. | **Requires pwsh 7** and has no `#requires`, so under PowerShell 5.1 it dies with cryptic parse errors. **Blocks on `Read-Host`** for the SA token if the token file is missing — pass `-Token` or ensure the file exists. `-SkipDesktopMcp` skips the Claude Desktop rewrite. Verified end-to-end on `al8960ofc` 2026-07-26. |
-| [`bin/setup-secrets.sh`](bin/setup-secrets.sh) (521 lines) | Ubuntu half: token file, `mcp.env`, managed `shellrc` sourced from `.bashrc`/`.profile`, both launchers, full MCP set merged into `~/.claude/settings.json`, legacy raw-token cleanup in `.bashrc`, PASS/FAIL verification. Has `--dry-run`, `--no-legacy`. | Installs **no** SSH config, no skills, no gcloud. Prompts for the token unless `OP_SERVICE_ACCOUNT_TOKEN` is in the env. |
-| [`bin/mcp-secret-launch.ps1`](bin/mcp-secret-launch.ps1) | The shared Windows launcher: single-flight mutex + **15-minute DPAPI cache** at `~/.config/ai-devops/mcp-secrets.dpapi.json`; `Ensure-Cache` refuses to cache/start if any secret resolves EMPTY (`:34`). | **Do not regress:** never restore a per-launch `op run --env-file`; keep `CommandArgs` at `Position = 0`; keep the generated `.cmd` files passing `%*` with **no** `--` separator. |
-| [`install.sh`](install.sh) | Ubuntu one-command install. Already delegates skills to `bin/ai-install-skills` (`:116`) **and calls `bin/setup-secrets.sh`** (`:137`, warns rather than failing). | So Ubuntu one-command onboarding largely exists — it is the **docs** that don't say so. |
-| [`bin/bootstrap-windows-dev.ps1`](bin/bootstrap-windows-dev.ps1) | Newer Windows entrypoint; delegates to `setup-machine.ps1` (`:125`). Part of the separate minimum-touch workstream, not live-proven. | Don't make it a Phase 3 dependency. |
-| [`bin/ai-install-skills`](bin/ai-install-skills), [`bin/ai-sync-memory`](bin/ai-sync-memory), [`bin/ai-gcloud-dflow`](bin/ai-gcloud-dflow) | Phase 1 tools. Skills route by folder: `skills/claude/` → Claude only, `skills/codex/` → Codex only, `skills/shared/` → **both**. | `ai-install-skills` **never prunes**, and seeds global instructions **only if absent** (prints a diff hint instead of overwriting). |
-| [`config/mcp.env.example`](config/mcp.env.example) | The committed reference file — `op://` refs only. Updated 2026-07-26 to point `TRIGGER_ACCESS_TOKEN` at the **admin-level** PAT field. | |
-| [`config/ssh-config.template`](config/ssh-config.template) | Managed host aliases, installed as `~/.ssh/ai-devops.conf` and `Include`d first from `~/.ssh/config`. | Windows-only probe syntax — see §4 OUT. |
+| [`bin/setup-machine.ps1`](../../bin/setup-machine.ps1) (685 lines) | **The** Windows onboarding script: base tools, skills + globals, SA token file, `mcp.env`, both launchers, full MCP server set for Claude Code + Codex + Claude Desktop, 916-alien key, SSH aliases, Codex PATH, Kimi check, memory-sync scheduled task, Codex 1Password routing, GLM probe. | **Requires pwsh 7** and has no `#requires`, so under PowerShell 5.1 it dies with cryptic parse errors. **Blocks on `Read-Host`** for the SA token if the token file is missing — pass `-Token` or ensure the file exists. `-SkipDesktopMcp` skips the Claude Desktop rewrite. Verified end-to-end on `al8960ofc` 2026-07-26. |
+| [`bin/setup-secrets.sh`](../../bin/setup-secrets.sh) (521 lines) | Ubuntu half: token file, `mcp.env`, managed `shellrc` sourced from `.bashrc`/`.profile`, both launchers, full MCP set merged into `~/.claude/settings.json`, legacy raw-token cleanup in `.bashrc`, PASS/FAIL verification. Has `--dry-run`, `--no-legacy`. | Installs **no** SSH config, no skills, no gcloud. Prompts for the token unless `OP_SERVICE_ACCOUNT_TOKEN` is in the env. |
+| [`bin/mcp-secret-launch.ps1`](../../bin/mcp-secret-launch.ps1) | The shared Windows launcher: single-flight mutex + **15-minute DPAPI cache** at `~/.config/ai-devops/mcp-secrets.dpapi.json`; `Ensure-Cache` refuses to cache/start if any secret resolves EMPTY (`:34`). | **Do not regress:** never restore a per-launch `op run --env-file`; keep `CommandArgs` at `Position = 0`; keep the generated `.cmd` files passing `%*` with **no** `--` separator. |
+| [`install.sh`](../../install.sh) | Ubuntu one-command install. Already delegates skills to `bin/ai-install-skills` (`:116`) **and calls `bin/setup-secrets.sh`** (`:137`, warns rather than failing). | So Ubuntu one-command onboarding largely exists — it is the **docs** that don't say so. |
+| [`bin/bootstrap-windows-dev.ps1`](../../bin/bootstrap-windows-dev.ps1) | Newer Windows entrypoint; delegates to `setup-machine.ps1` (`:125`). Part of the separate minimum-touch workstream, not live-proven. | Don't make it a Phase 3 dependency. |
+| [`bin/ai-install-skills`](../../bin/ai-install-skills), [`bin/ai-sync-memory`](../../bin/ai-sync-memory), [`bin/ai-gcloud-dflow`](../../bin/ai-gcloud-dflow) | Phase 1 tools. Skills route by folder: `skills/claude/` → Claude only, `skills/codex/` → Codex only, `skills/shared/` → **both**. | `ai-install-skills` **never prunes**, and seeds global instructions **only if absent** (prints a diff hint instead of overwriting). |
+| [`config/mcp.env.example`](../../config/mcp.env.example) | The committed reference file — `op://` refs only. Updated 2026-07-26 to point `TRIGGER_ACCESS_TOKEN` at the **admin-level** PAT field. | |
+| [`config/ssh-config.template`](../../config/ssh-config.template) | Managed host aliases, installed as `~/.ssh/ai-devops.conf` and `Include`d first from `~/.ssh/config`. | Windows-only probe syntax — see §4 OUT. |
 
 ### Half-done / stale — the actual work surface
 
 | Thing | Exact state |
 |---|---|
-| [`skills/claude/sync-dotfiles/SKILL.md`](skills/claude/sync-dotfiles/SKILL.md) | ✅ **FIXED 2026-07-26 — do not redo steps 1–3.** Now a 9-step procedure whose **step 2** verifies the Phase 2 wiring (token file, both launchers, `mcp.env` vs repo, shape-based plaintext-token check, SSH include / shellrc), runs the per-OS installer when anything is missing, refuses to invoke it when the token file is absent, and must state the verdict. The old "Phase 1"/"Dropbox scripts for now" claims are gone. |
-| [`skills/codex/codex-sync-dotfiles/SKILL.md`](skills/codex/codex-sync-dotfiles/SKILL.md) | ✅ **FIXED 2026-07-26** in the same commit, kept behaviorally identical to the Claude twin (only tool-specific wording differs). |
-| [`docs/restore-from-zero.md`](docs/restore-from-zero.md) | Ubuntu-only, 8 steps, and **zero** mentions of `setup-secrets.sh`, MCP, 1Password, or Windows. Says "Secrets, tokens, SSH keys — none of these live in this repo", which is true but now incomplete: they are *restorable from 1Password by the installer*. |
-| [`templates/system/machine-atlas.md`](templates/system/machine-atlas.md) | Lines ~84–86 still teach the Dropbox path as authoritative. Heading at line 57 is `## 916 ("916-alien") and t16 and 4837 — Windows 11 dev machines` — and "4837" is `al8960ofc`, the same box, which reads as a fourth machine. |
-| [`AGENTS.md`](AGENTS.md) `## Pending work` (line 633) | ✅ **UPDATED 2026-07-26:** Phase 2 row = `done` with the outstanding-rollout caveat (`916`, Ubuntu beyond `hetz`); Phase 3 row now links this plan. `HANDOFF.md` header and `docs/config-consolidation-proposal.md` §Phase 3 also link it — so the plan is reachable without anyone remembering its path. |
+| [`skills/claude/sync-dotfiles/SKILL.md`](https://github.com/popcre/ai-devops/blob/5fe8dd8f02f4f99c6be96eb3b2630d90ef13a794/skills/claude/sync-dotfiles/SKILL.md) | ✅ **FIXED 2026-07-26 — do not redo steps 1–3.** Now a 9-step procedure whose **step 2** verifies the Phase 2 wiring (token file, both launchers, `mcp.env` vs repo, shape-based plaintext-token check, SSH include / shellrc), runs the per-OS installer when anything is missing, refuses to invoke it when the token file is absent, and must state the verdict. The old "Phase 1"/"Dropbox scripts for now" claims are gone. |
+| [`skills/codex/codex-sync-dotfiles/SKILL.md`](https://github.com/popcre/ai-devops/blob/5fe8dd8f02f4f99c6be96eb3b2630d90ef13a794/skills/codex/codex-sync-dotfiles/SKILL.md) | ✅ **FIXED 2026-07-26** in the same commit, kept behaviorally identical to the Claude twin (only tool-specific wording differs). |
+| [`docs/restore-from-zero.md`](../restore-from-zero.md) | Ubuntu-only, 8 steps, and **zero** mentions of `setup-secrets.sh`, MCP, 1Password, or Windows. Says "Secrets, tokens, SSH keys — none of these live in this repo", which is true but now incomplete: they are *restorable from 1Password by the installer*. |
+| [`templates/system/machine-atlas.md`](../../templates/system/machine-atlas.md) | Lines ~84–86 still teach the Dropbox path as authoritative. Heading at line 57 is `## 916 ("916-alien") and t16 and 4837 — Windows 11 dev machines` — and "4837" is `al8960ofc`, the same box, which reads as a fourth machine. |
+| [`AGENTS.md`](../../AGENTS.md) `## Pending work` (line 633) | ✅ **UPDATED 2026-07-26:** Phase 2 row = `done` with the outstanding-rollout caveat (`916`, Ubuntu beyond `hetz`); Phase 3 row now links this plan. `HANDOFF.md` header and `docs/config-consolidation-proposal.md` §Phase 3 also link it — so the plan is reachable without anyone remembering its path. |
 | Codex `~/.codex/config.toml` | Portable lines 1–9 on this machine: `model = "gpt-5.6-sol"`, `model_reasoning_effort = "low"`, `sandbox_mode = "workspace-write"`, `approval_policy = "never"`, `[windows] sandbox = "elevated"`. **Not portable:** `notify = [...]` (an absolute per-install path) and dozens of `[projects.'…'] trust_level` blocks (per-machine paths). No template tracks any of this. |
 | Dropbox folder | **Not yet stubbed. Contains live-shaped credentials — see §6.** |
 
@@ -342,7 +342,7 @@ this repo is **main-only**.
 
 ### Step 1 — Add drift detection + Phase 2 invocation to `skills/claude/sync-dotfiles/SKILL.md`
 
-**File:** [`skills/claude/sync-dotfiles/SKILL.md`](skills/claude/sync-dotfiles/SKILL.md)
+**File:** [`skills/claude/sync-dotfiles/SKILL.md`](https://github.com/popcre/ai-devops/blob/5fe8dd8f02f4f99c6be96eb3b2630d90ef13a794/skills/claude/sync-dotfiles/SKILL.md)
 
 **Changes:**
 
@@ -398,7 +398,7 @@ report the missing launcher and propose the script. **Restore the file afterward
 
 ### Step 2 — Mirror the same changes into the Codex twin
 
-**File:** [`skills/codex/codex-sync-dotfiles/SKILL.md`](skills/codex/codex-sync-dotfiles/SKILL.md)
+**File:** [`skills/codex/codex-sync-dotfiles/SKILL.md`](https://github.com/popcre/ai-devops/blob/5fe8dd8f02f4f99c6be96eb3b2630d90ef13a794/skills/codex/codex-sync-dotfiles/SKILL.md)
 (false claims at lines ~11–12, ~26, ~74).
 
 Same six changes as step 1, in Codex's voice and with Codex-appropriate command
@@ -495,7 +495,7 @@ and `HANDOFF.md` links to it.
 
 ### Step 7 — Rewrite `docs/restore-from-zero.md` as true one-command onboarding, both OSes
 
-**File:** [`docs/restore-from-zero.md`](docs/restore-from-zero.md) (currently
+**File:** [`docs/restore-from-zero.md`](../restore-from-zero.md) (currently
 Ubuntu-only and silent on secrets/MCP/Windows).
 
 Structure it as: **Ubuntu** (clone → `./install.sh` → interactive logins → verify),
@@ -554,21 +554,21 @@ run restores it while every `[projects.*]` block and `notify` line survives byte
 
 ### Step 9 — Update `machine-atlas.md`, `AGENTS.md`, the proposal, `HANDOFF.md`; commit + push
 
-- [`templates/system/machine-atlas.md`](templates/system/machine-atlas.md): replace
+- [`templates/system/machine-atlas.md`](../../templates/system/machine-atlas.md): replace
   the Dropbox instruction at ~84–86 with the repo path (`bin/setup-machine.ps1` owns
   Claude Desktop MCP wiring; the Store/MSIX config path
   `…\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude\claude_desktop_config.json`
   stays — it is still correct and non-obvious). Fix the line-57 heading so **`4837`
   is identified as `al8960ofc`, not a fourth machine.** Keep the never-hand-edit rule
   and the "Claude scripts must never touch Codex config" rule.
-- [`AGENTS.md`](AGENTS.md) `## Pending work` (line 633): flip Phase 2 to `done`
+- [`AGENTS.md`](../../AGENTS.md) `## Pending work` (line 633): flip Phase 2 to `done`
   (2026-07-26, machines t16 + al8960ofc; rollout to `916`/other Ubuntu outstanding)
   and set Phase 3's status from what you actually completed. Don't mark Phase 3 done
   if any step above is unfinished.
-- [`docs/config-consolidation-proposal.md`](docs/config-consolidation-proposal.md)
+- [`docs/config-consolidation-proposal.md`](../config-consolidation-proposal.md)
   `## Phase 3` section: mark each of the four original rows plus the S1 gap-closure,
   and record that Dropbox files were **stubbed and inventoried, not deleted**.
-- [`HANDOFF.md`](HANDOFF.md): update the Phase 2/3 status block and link the new
+- [`HANDOFF.md`](../../HANDOFF.md): update the Phase 2/3 status block and link the new
   inventory doc. **Do not delete `HANDOFF.md`** (§4 OUT).
 
 **You'll know it worked when:** `grep -rn "Dropbox" --include="*.md" .` (excluding

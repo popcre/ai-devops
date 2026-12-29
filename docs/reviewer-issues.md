@@ -205,7 +205,7 @@ The Python 3 helper is an internal part of `ai-reviewer-issue`, using the runtim
 already required by the toolkit installer; it is not a separate service.
 
 For richer exact-run failure diagnostics and non-generating quota checks, read
-the STATUS table in the [diagnostics and quota plan](../plan_reviewer-diagnostics-quota-preflight.md).
+the STATUS table in the [diagnostics and quota plan](archive/plan_reviewer-diagnostics-quota-preflight.md).
 Unknown capacity remains explicit; it is not proof of availability or permission
 to disable a reviewer.
 
@@ -226,7 +226,7 @@ because it has no qualified structured non-generating capacity
 contract. The measured matrix is in `tests/verification/reviewer-diagnostics-quota/`.
 
 The implementation plan for durable maintenance-round log checkpoints is
-[`plan_reviewer-log-repair-checkpoints.md`](../plan_reviewer-log-repair-checkpoints.md).
+[`plan_reviewer-log-repair-checkpoints.md`](archive/plan_reviewer-log-repair-checkpoints.md).
 Read its STATUS table before implementing or changing incremental repair scans.
 
 Use `ai-reviewer-issue` when a reviewer fails, returns no decision, reviews the

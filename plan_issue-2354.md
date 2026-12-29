@@ -161,7 +161,7 @@ Open (implementer judgment):
 **Step 1 — `docs/pending-work.md` programme pointer.** Replace the three-line
 "Reversible Entire trial alongside GitHub…" paragraph with:
 "Entire trial (#2022): **ended, not adopted** (owner decision 2026-11-04).
-GitHub only. Record: [trial plan](../plan_entire-reversible-trial.md) and
+GitHub only. Record: [trial plan](../docs/archive/plan_entire-reversible-trial.md) and
 [operating record](entire-trial.md), both historical." Keep the links so
 reachability is preserved. Gate: `grep -n "planning only, execution not started" docs/pending-work.md` prints nothing; `bin/ai-doc-reachability --base origin/main` passes.
 

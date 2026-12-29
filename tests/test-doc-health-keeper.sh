@@ -31,6 +31,27 @@ if [[ "$1 $2" == 'pr create' ]]; then
 fi
 [[ "$GH_TOKEN" == fixture-workflow ]]
 case "$1 $2" in
+  'api --paginate')
+    case "$3" in
+      'repos/org/repo/issues?state=open&per_page=100')
+        printf '%s\n' \
+          '[{"title":"ai-blocker-watch digest older","labels":[]},
+            {"title":"Review finding: both","labels":[{"name":"review-finding"}]},
+            {"title":"Review finding: pull request","labels":[{"name":"review-finding"}],"pull_request":{}},
+            {"title":"Unrelated ai-blocker-watch digest","labels":[]}]' \
+          '[{"title":"Review finding: title only","labels":[]},
+            {"title":"Label only","labels":[{"name":"review-finding"}]}]' | jq -r "$5"
+        # A failed later page must not turn a partial count into a result.
+        [[ "$CASE" != backlog-unavailable ]]
+        ;;
+      'repos/org/repo/pulls?state=open&per_page=100')
+        local_date() { date -u -d "@$(( $(date +%s) - $1 ))" +%FT%TZ; }
+        printf '[{"created_at":"%s"},{"created_at":"%s"}]\n[]\n' \
+          "$(local_date "$(( 14 * 86400 + 60 ))")" "$(local_date "$(( 14 * 86400 - 60 ))")" | jq -r "$5"
+        ;;
+      *) exit 1 ;;
+    esac
+    ;;
   'api --method')
     [[ " $* " == *' -f head=org:doc-health/regenerate-index '* ]]
     [[ "$CASE" != failed-lookup ]]
@@ -59,6 +80,7 @@ lacks_line() {
 
 run_case() (
   export CASE="$1" GH_TOKEN=fixture-workflow GITHUB_REPOSITORY=org/repo
+  export BACKLOG_CHECK_ENABLED=false
   export RUNNER_TEMP="$tmp/$CASE/temp"
   export GITHUB_OUTPUT="$RUNNER_TEMP/output"
   mkdir -p "$RUNNER_TEMP"
@@ -125,3 +147,51 @@ run_case old-pr
 run_case recent-pr
 run_case failed-lookup
 run_case missing-app ''
+
+run_backlog_case() (
+  export CASE="$1" GH_TOKEN=fixture-workflow GITHUB_REPOSITORY=org/repo
+  export RUNNER_TEMP="$tmp/$CASE" BACKLOG_CHECK_ENABLED=true
+  export BACKLOG_LIMIT_DIGESTS=1 BACKLOG_LIMIT_OLD_PRS=1
+  export BACKLOG_LIMIT_REVIEW_FINDINGS=3 BACKLOG_LIMIT_ROOT_PLANS=1
+  mkdir -p "$RUNNER_TEMP"
+  cd "$RUNNER_TEMP"
+  git init -q -b main
+  mkdir -p docs/archive
+  touch .doc-health.json plan_open.md docs/archive/plan_done.md faults.txt
+  git add -- plan_open.md docs/archive/plan_done.md
+  if [ "$CASE" = backlog-over ]; then
+    export BACKLOG_LIMIT_DIGESTS=0 BACKLOG_LIMIT_OLD_PRS=0
+    export BACKLOG_LIMIT_REVIEW_FINDINGS=2 BACKLOG_LIMIT_ROOT_PLANS=0
+  fi
+  bash "$ROOT/tools/ci/doc-health-keeper.sh" report > output
+  case "$CASE" in
+    backlog-within)
+      grep -Fxq 'Backlog counts: digests=1 old-prs=1 review-findings=3 root-plans=1' output
+      test ! -s faults.txt
+      grep -Fxq 'issue close' calls
+      ;;
+    backlog-over)
+      grep -Fxq 'Backlog counts: digests=1 old-prs=1 review-findings=3 root-plans=1' output
+      diff -u - faults.txt <<'FAULTS'
+backlog-limit digests 1/0
+backlog-limit old-prs 1/0
+backlog-limit review-findings 3/2
+backlog-limit root-plans 1/0
+FAULTS
+      grep -Fxq 'issue edit' calls
+      diff -u faults.txt <(grep '^backlog-limit ' body.md)
+      ;;
+    backlog-unavailable)
+      grep -Fxq 'Backlog counts: digests=unavailable old-prs=1 review-findings=unavailable root-plans=1' output
+      grep -Fxq 'issue edit' calls
+      grep -q '^backlog-unavailable digests ' body.md
+      grep -q '^backlog-unavailable review-findings ' body.md
+      lacks_line '^backlog-limit ' body.md
+      ;;
+  esac
+  echo "PASS $CASE"
+)
+
+run_backlog_case backlog-within
+run_backlog_case backlog-over
+run_backlog_case backlog-unavailable

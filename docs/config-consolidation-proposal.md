@@ -15,7 +15,7 @@ both-OS restore guidance and portable Codex defaults are tracked, and the
 machine atlas names the three Windows machines correctly.
 **Companion docs:** [`config-inventory.md`](config-inventory.md) (the current
 machine-config map) and
-[`../plan_phase3-config-consolidation.md`](../plan_phase3-config-consolidation.md)
+[`../plan_phase3-config-consolidation.md`](archive/plan_phase3-config-consolidation.md)
 (the completed implementation and verification record). Current unfinished work,
 if any, is represented only by the files present in [`../HANDOFF.d/`](../HANDOFF.d/).
 
@@ -194,7 +194,7 @@ reverting is "keep using Dropbox." Don't delete them until Phase 3.
 
 ## Phase 3 — retire Dropbox + document (low risk) — COMPLETE 2026-08-10
 
-> **Implementation plan: [`../plan_phase3-config-consolidation.md`](../plan_phase3-config-consolidation.md)**
+> **Implementation plan: [`../plan_phase3-config-consolidation.md`](archive/plan_phase3-config-consolidation.md)**
 > (written 2026-07-26, self-contained, 13 sections). It covers the four rows below
 > **plus** two things this table never anticipated: (a) the `sync-dotfiles` skill did
 > not run the Phase 2 plumbing — **fixed 2026-07-26**, both twins now check it every

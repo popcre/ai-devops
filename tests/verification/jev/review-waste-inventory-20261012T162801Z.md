@@ -1,6 +1,7 @@
 # Review-waste inventory + read-all cost baseline (2026-10-12T16:28:01Z)
 
-**Plan:** [`plan_jev-review-waste-mining.md`](../../../plan_jev-review-waste-mining.md) Phase 1 (Steps 1.1–1.3)  
+**Plan:** [`plan_jev-review-waste-mining.md`](../../../docs/archive/plan_jev-review-waste-mining.md) Phase 1 (Steps 1.1–1.3)
+
 **Host:** `edge-dev` (Windows)  
 **Task class:** `private-evidence` (raw transcript reads only; this artifact is aggregates only)  
 **Archive machine name only:** local Dropbox transcript archive (10 machine directories). No archive paths, no transcript text, no private identifiers.

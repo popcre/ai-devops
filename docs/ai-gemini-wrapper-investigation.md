@@ -14,7 +14,7 @@ Machine: `edge-dev`, Windows 11
 Antigravity CLI: 1.1.14
 
 Tracking: [u2giants/ai-devops#38](https://github.com/u2giants/ai-devops/issues/38)
-Implementation plan: [`../plan_ai-gemini-wrapper.md`](../plan_ai-gemini-wrapper.md)
+Implementation plan: [`../plan_ai-gemini-wrapper.md`](archive/plan_ai-gemini-wrapper.md)
 
 ## Purpose
 
@@ -66,4 +66,4 @@ Replace `<conversation-id>` with the ID from the marker response. Do not put the
 
 ## Conclusion
 
-Antigravity has the model, subscription allowance, structured output, usage, and conversation mechanics required for a reviewer. It is not safe to wrap yet. Implementation is gated on proving an isolated fine-grained permission profile that denies every write and external action without changing Albert’s normal Antigravity settings. The complete build and stop criteria are in [`../plan_ai-gemini-wrapper.md`](../plan_ai-gemini-wrapper.md).
+Antigravity has the model, subscription allowance, structured output, usage, and conversation mechanics required for a reviewer. It is not safe to wrap yet. Implementation is gated on proving an isolated fine-grained permission profile that denies every write and external action without changing Albert’s normal Antigravity settings. The complete build and stop criteria are in [`../plan_ai-gemini-wrapper.md`](archive/plan_ai-gemini-wrapper.md).

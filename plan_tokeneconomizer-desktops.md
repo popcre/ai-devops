@@ -108,7 +108,7 @@ Concrete existing evidence:
 
 - [docs/task-router.md:99–100](https://github.com/popcre/ai-devops/blob/7e591363634be65a6b99d7e60443afc6f1091716/docs/task-router.md#L99-L100) routes Windows client integration and records MiMo's missing hook surface.
 - [MiMo baseline:12–19](https://github.com/popcre/ai-devops/blob/7e591363634be65a6b99d7e60443afc6f1091716/tests/verification/mimo-windows-2026-09-23/README.md#L12-L19) records Desktop presence and historical standalone CLI absence; line 38 records no hooks. These September facts require current requalification.
-- [ZCode baseline:10–28](https://github.com/popcre/ai-devops/blob/7e591363634be65a6b99d7e60443afc6f1091716/tests/verification/zcode-windows-2026-09-17/README.md#L10-L28) distinguishes desktop and embedded core versions. Its [support plan](plan_zcode-windows-support.md) step 7 records configured hooks without proven headless firing.
+- [ZCode baseline:10–28](https://github.com/popcre/ai-devops/blob/7e591363634be65a6b99d7e60443afc6f1091716/tests/verification/zcode-windows-2026-09-17/README.md#L10-L28) distinguishes desktop and embedded core versions. Its [support plan](docs/archive/plan_zcode-windows-support.md) step 7 records configured hooks without proven headless firing.
 - [compression record:9–25](https://github.com/popcre/ai-devops/blob/7e591363634be65a6b99d7e60443afc6f1091716/docs/compression-and-process-fixes.md#L9-L25) names dominant waste and cache-aware evidence.
 
 Reconcile all facts against current upstream and installed versions before implementation. Do not convert these historical facts into current support claims.

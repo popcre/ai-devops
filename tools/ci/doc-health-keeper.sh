@@ -62,6 +62,44 @@ repair_index() {
       --body 'Opened by the weekly documentation keeper. This pull request rebuilds the index from the document headers.'
 }
 
+backlog_limit() {
+  local group=$1 count=$2 limit=$3
+  if [[ "$count" == unavailable ]]; then
+    printf 'backlog-unavailable %s count could not be read\n' "$group" >> "$faults"
+  elif [[ ! "$limit" =~ ^[0-9]+$ ]]; then
+    printf 'backlog-config %s expected a nonnegative integer limit\n' "$group" >> "$faults"
+  elif awk -v count="$count" -v limit="$limit" 'BEGIN { exit !(count > limit) }'; then
+    printf 'backlog-limit %s %s/%s\n' "$group" "$count" "$limit" >> "$faults"
+  fi
+}
+
+check_backlog() {
+  local issues pulls plans digests=unavailable old_prs=unavailable findings=unavailable root_plans=unavailable
+  # The issues endpoint includes pull requests. Count each eligible issue
+  # once per group, including findings that match both the label and title.
+  if issues="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq '
+    [.[] | select(has("pull_request") | not)] |
+    [([.[] | select(.title | startswith("ai-blocker-watch digest"))] | length),
+     ([.[] | select((.title | startswith("Review finding:")) or any(.labels[]; .name == "review-finding"))] | length)] |
+    @tsv' 2>/dev/null)"; then
+    read -r digests findings < <(awk '{ digests += $1; findings += $2 } END { print digests+0, findings+0 }' <<< "$issues")
+  fi
+  if pulls="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '
+    [.[] | select(now - (.created_at | fromdateiso8601) > 14 * 86400)] | length' 2>/dev/null)"; then
+    old_prs="$(awk '{ total += $1 } END { print total+0 }' <<< "$pulls")"
+  fi
+  if plans="$(git ls-files -- ':(top,glob)plan_*.md')"; then
+    root_plans="$(awk 'NF { total++ } END { print total+0 }' <<< "$plans")"
+  fi
+
+  printf 'Backlog counts: digests=%s old-prs=%s review-findings=%s root-plans=%s\n' \
+    "$digests" "$old_prs" "$findings" "$root_plans"
+  backlog_limit digests "$digests" "${BACKLOG_LIMIT_DIGESTS:-1}"
+  backlog_limit old-prs "$old_prs" "${BACKLOG_LIMIT_OLD_PRS:-15}"
+  backlog_limit review-findings "$findings" "${BACKLOG_LIMIT_REVIEW_FINDINGS:-50}"
+  backlog_limit root-plans "$root_plans" "${BACKLOG_LIMIT_ROOT_PLANS:-100}"
+}
+
 report() {
   local branch number when count issue_note=''
   branch="$(git branch --show-current)"
@@ -75,6 +113,10 @@ report() {
     fi
   fi
 
+  if [ "${BACKLOG_CHECK_ENABLED:-false}" = true ]; then
+    check_backlog
+  fi
+
   number="$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
   if [ -s "$faults" ]; then
     when="$(TZ=America/New_York date '+%A %B %-d, %Y %-I:%M %p %Z')"
@@ -82,8 +124,9 @@ report() {
     {
       printf 'Kept by the weekly documentation keeper; this text is replaced on every run. Last run: %s on `%s` — %s fault(s).\n\n' "$when" "$branch" "$count"
       if [ -n "$issue_note" ]; then printf '%s\n\n' "$issue_note"; fi
-      printf 'Each line is `<check> <path> <reason>`. Fix them in any session (`ai-doc-health --repo .` shows the same list); this issue closes itself when a run is clean.\n\n```\n'
-      head -n 300 "$faults"
+      printf 'Each line is `<check> <path or group> <reason>`. Recheck local document faults with `ai-doc-health --repo .`. This issue closes itself when a run is clean.\n\n```\n'
+      grep '^backlog-' "$faults" || true
+      { grep -v '^backlog-' "$faults" || true; } | sed -n '1,300p'
       printf '```\n'
     } > "$RUNNER_TEMP/body.md"
     if [ -n "$number" ]; then

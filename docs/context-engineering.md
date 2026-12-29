@@ -10,10 +10,10 @@ read-when: Reviewing context-size measurements and the consolidation rationale
 This document records the measured baseline and the context ownership map for
 reducing repeated Claude and Codex context safely. The active implementation and
 decisions remain in
-[`../plan_context-engineering-consolidation.md`](../plan_context-engineering-consolidation.md).
+[`../plan_context-engineering-consolidation.md`](archive/plan_context-engineering-consolidation.md).
 Per-session tool and skill scoping (MCP membership per project, repository-scoped
 skills, drift checks) is planned in
-[`../plan_tool-and-skill-scoping.md`](../plan_tool-and-skill-scoping.md).
+[`../plan_tool-and-skill-scoping.md`](archive/plan_tool-and-skill-scoping.md).
 
 ## Claude and Codex behavior correction on 2026-08-21
 
@@ -412,7 +412,7 @@ pointer (path plus trigger) or a short client adapter — never a second owner. 
 canonical owners for the same rule is the drift defect this map exists to
 prevent. Trimming or moving any rule is a later plan step; this map only names
 owners. The plan, phases, and gates live in
-[`../plan_context-engineering-consolidation.md`](../plan_context-engineering-consolidation.md).
+[`../plan_context-engineering-consolidation.md`](archive/plan_context-engineering-consolidation.md).
 
 The map uses the four loading classes measured by the baseline above:
 

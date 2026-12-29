@@ -64,7 +64,7 @@ recovery are proved at merged39aaa8b5 (PR2260): source/completion/manifest/stage
 hashes match, globals four CLEAN, coverage health0, doctor0. No private facts or
 limits changed. Windows fixture correction PR2263 has focused Linux/real-Windows
 proof; symlink-only Windows skips are explicit. See the
-[complete recovery receipt](tests/verification/entire-trial/report.md#november-1-xps-and-linux-recovery).
+[complete recovery receipt](../../tests/verification/entire-trial/report.md#november-1-xps-and-linux-recovery).
 Older XPS-access and Linux-installation blockers below are superseded only to
 this extent. **Canceled-destination service enforcement remains unfixed**; no
 supported strict setting is exposed, no client-side substitute or bypass used.
@@ -79,7 +79,7 @@ passed at exact5c83f059 on actualedge-alien. Its one-job agent disconnected,
 short-lived token was revoked and configuration archived; original GitHub service
 remained running/automatic. This supersedes the earlier Alien nonexecution limit,
 not build7's preserved refusal. T2 now proves Envy/Alien Windows and Linux focused
-execution; XPS SSH trust remains blocked. See the [new receipt](tests/verification/entire-trial/report.md#october-31-alien-execution-follow-up).
+execution; XPS SSH trust remains blocked. See the [new receipt](../../tests/verification/entire-trial/report.md#october-31-alien-execution-follow-up).
 No new natural timing pair, full parity or native-client acceptance follows;
 all16 cells, canceled-base safety gap and original ownership blocker remain open.
 
@@ -89,7 +89,7 @@ postflights, matching managed launcher receipts and all four existing global
 files equal to templates. Native-client acceptance remains0/16; no machine
 tails existed on these hosts, so live tail comparison is not applicable.
 Linux read-only memory health still fails and was not bypassed. The
-[follow-up report](tests/verification/entire-trial/report.md#october-31-installation-and-recovery-follow-up)
+[follow-up report](../../tests/verification/entire-trial/report.md#october-31-installation-and-recovery-follow-up)
 records corrected916 invocation, prior-record restoration evidence/limitations,
 completed prose delivery and mirrored Trail readback. A later idle Alien window
 closed when GitHub work arrived: its guard refused launch, only the queued trial
@@ -105,7 +105,7 @@ missing-provider/stale-head/base-movement negative checks, then actually merged
 without bypass after exact head and base passed. The identical accepted result
 `9742612a71b0301225ded708cf7fb21aa3b9a0fd` was published to a dedicated official
 GitHub trial branch and restored independently from GitHub and offline bundle.
-[Full source-bound receipts and limitations](tests/verification/entire-trial/report.md#october-31-runner-permission-native-execution-and-isolated-merge).
+[Full source-bound receipts and limitations](../../tests/verification/entire-trial/report.md#october-31-runner-permission-native-execution-and-isolated-merge).
 
 **Qualification is incomplete:** configured Checks on main allowed a ready verdict
 while the moved base's only run was canceled. No merge occurred until that base
@@ -126,7 +126,7 @@ October 31 continuation, 8:36 PM EDT: coordinator Codex chat
 [#2022](https://github.com/popcre/ai-devops/issues/2022#issuecomment-6551194895)
 from current main `7cf494770ab062dd1d4b501862d72a0f4b68404c` on a fresh
 `codex/entire-trial-control-20261031` branch. T1 and T2 are **partial**;
-[current receipts](tests/verification/entire-trial/report.md#october-31-t1t2-continuation)
+[current receipts](../../tests/verification/entire-trial/report.md#october-31-t1t2-continuation)
 supersede historical access/install assumptions, not acceptance gates.
 Buildkite is connected only to public ai-devops; a dedicated self-hosted queue
 exists with zero agents/jobs/pipelines. No runner installation or test occurred.
@@ -382,7 +382,7 @@ line numbers can move, so resolve the named target at execution.
   Trail246/Change107 preserved PR2166 source. PR2167's landing appeared exactly
   in Entire and its instruction changes rendered. PR2167 native Trail readback
   was not established in that receipt. See the
-  [operating record](docs/entire-trial.md) and
+  [operating record](../entire-trial.md) and
   [latest signed evidence](https://github.com/popcre/ai-devops/issues/2022#issuecomment-6530210288).
 - A targeted search of the four global templates found no Entire instruction
   on October 30 in this starting tree. There is no signed 16-cell live proof.
@@ -736,7 +736,7 @@ proved public companion.
 
 October 30 implementation continuation: repository instructions now route public
 ai-devops tasks through the bounded
-[session workflow](docs/entire-trial.md#session-workflow), preserving GitHub-only
+[session workflow](../entire-trial.md#session-workflow), preserving GitHub-only
 continuity and advisory Entire readback. The instruction expires at the original
 stop; no runtime, capture, Agent, billing or integration change is introduced.
 This makes the public companion part of session operation rather than expanding
@@ -763,7 +763,7 @@ were live-proved through GitHub PR2156 and Trail231/Change98. It is not a claim
 that private memory, automatic Agents, automated findings, full departure or
 full-feature adoption passed. GitHub remains authoritative; private capture
 stays off and billing stays dropped. See the
-[clarification](docs/entire-trial.md#meaning-of-live-and-original-deadline).
+[clarification](../entire-trial.md#meaning-of-live-and-original-deadline).
 
 Session wrap-up: the authorized public-companion rollout and support-ruling
 documentation are complete. There is no active support wait. Retention and old
@@ -776,7 +776,7 @@ October 30 support disposition: Albert supplied Entire support's answer that
 Trails cannot be deleted. Trail113 therefore cannot be removed; the same product
 limitation governs133. Closing changes lifecycle only; unlinking detaches a
 branch while retaining the branch, code, reviews and sessions. See the
-[support ruling and exact supported commands](docs/entire-trial.md#support-ruling--trails-cannot-be-deleted).
+[support ruling and exact supported commands](../entire-trial.md#support-ruling--trails-cannot-be-deleted).
 Step6's original Trail-erasure criterion is **unmet / unsupported**, not a pending
 vendor deletion or a successful departure test. Do not retry deletion or treat
 close/unlink as erasure. Backup-retention disposition and removed-login issued
@@ -807,7 +807,7 @@ and Change98 Merged, with “Changes were merged into main” and exact source
 activity retained. Earlier synchronization lag resolved. The merged view's
 Checks/Findings both say Not checked; no historical check archive or automated
 finding qualification is claimed. Scoped public-companion live proof passes.
-See the [current operating scope](docs/entire-trial.md#current-scope--public-companion-alongside-github).
+See the [current operating scope](../entire-trial.md#current-scope--public-companion-alongside-github).
 
 The prior full-feature rejection remains valid: frozen retrieval scored baseline
 10/10 versus Entire 8/10 and raw-capture privacy failed. This is no authorization
@@ -857,7 +857,7 @@ The paragraphs below describe earlier execution boundaries; their support and
 profile statements must not override this closeout update.
 
 Independent testing continued October 29 without waiting for support. The
-[finished free-feature tests](tests/verification/entire-trial/report.md#independent-zero-spend-tests)
+[finished free-feature tests](../../tests/verification/entire-trial/report.md#independent-zero-spend-tests)
 supersede the earlier not-tested memory-pair and two-branch dispositions:
 twenty fresh matched runs scored ordinary lookup 10/10 versus Entire-assisted
 8/10; raw synthetic capture retained sensitive-channel markers; two-branch
@@ -919,23 +919,23 @@ request, submitted October 29 at 2:59 PM EDT, to delete only synthetic Trail
 established. Closing the Trail still does not prove deletion. Metered Agents
 remain disabled: current billing documentation still permits overrun beyond
 zero. Shared installation and GitHub rulesets compare unchanged. See the
-[repair receipts](tests/verification/entire-trial/report.md#captured-memory-repair-and-scoped-departure).
+[repair receipts](../../tests/verification/entire-trial/report.md#captured-memory-repair-and-scoped-departure).
 Historical repair branch: `codex/entire-trial-unblock-20261029`; source
 `24cb1bb8872d6e625b06f1137b0ee337265e24ea`, reconciled with `13a35ade`.
 All original deadlines remain unchanged.
 
 | Step | State (October 29, 2026 EDT) | Evidence / remaining acceptance |
 |---|---|---|
-| 1. Scope, access, baseline and recovery inventory | Authenticated access passed; free-metadata boundary observed; Agent/data gates open | [Operating record](docs/entire-trial.md), [baseline](tests/verification/entire-trial/baseline.md); no card/no Agent/zero non-final metered spend |
-| 2. Isolated GitHub mirror and privacy qualification | Existing mirror observed; trial writes scoped to ai-devops; full capture/export qualification incomplete | [Online report](tests/verification/entire-trial/report.md#online-qualification-and-departure); one synthetic Trail created and closed |
-| 3. Sessions, graph, brain and search | Captured retrieval works narrowly; fresh matched pilot negative | [New memory measurements](tests/verification/entire-trial/memory-results.md#independent-matched-retrieval); 8/10 versus 10/10; extraction/five-history/hosted quality not established |
+| 1. Scope, access, baseline and recovery inventory | Authenticated access passed; free-metadata boundary observed; Agent/data gates open | [Operating record](../entire-trial.md), [baseline](../../tests/verification/entire-trial/baseline.md); no card/no Agent/zero non-final metered spend |
+| 2. Isolated GitHub mirror and privacy qualification | Existing mirror observed; trial writes scoped to ai-devops; full capture/export qualification incomplete | [Online report](../../tests/verification/entire-trial/report.md#online-qualification-and-departure); one synthetic Trail created and closed |
+| 3. Sessions, graph, brain and search | Captured retrieval works narrowly; fresh matched pilot negative | [New memory measurements](../../tests/verification/entire-trial/memory-results.md#independent-matched-retrieval); 8/10 versus 10/10; extraction/five-history/hosted quality not established |
 | 4. Trails and failure handling | Two-branch manual finding/check failure-repair and offline continuity tested | Trail133 Changes35/37; paid automated review not run; no full hosted/native semantics claim |
 | 5. Optional shadow CI | Omitted / not tested | Hosted prerequisites unavailable; original CI preserved |
 | 6. Rollback rehearsal | Local state restored; exact refresh sessions removed; immediate bearer revocation failed | Six pre-existing logins preserved; Trail113/133 deletion and backup retention unproved; only113 support request authorized |
 | 7. Decision and closeout | Stop/no full-feature adoption; independent free tests finished with failures/limits | Full hosted departure/live proof open; no extension, background worker or paid expansion |
 
-Online continuation: [full receipts and downstream drift](tests/verification/entire-trial/report.md#online-qualification-and-departure),
-[adversarial dispositions](tests/verification/entire-trial/adversarial-results.md).
+Online continuation: [full receipts and downstream drift](../../tests/verification/entire-trial/report.md#online-qualification-and-departure),
+[adversarial dispositions](../../tests/verification/entire-trial/adversarial-results.md).
 No new Agent, payment, integration grant, private import or required-check change.
 Only documented free synthetic metadata was hosted; the new captured transcript
 stayed local. Supported session-inclusive export/import worked, but zero-fact
