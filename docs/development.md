@@ -322,6 +322,12 @@ result. Cancelling the rest was measured and not worth building: over 1,000 runs
 ([#3986](https://github.com/popcre/ai-devops/issues/3986)). To measure again, run
 `python3 tools/ci/measure-leftover-runs.py`.
 
+On multi-user runners, the scoped skills install test compares metadata and the resolved path when it cannot read a host file. The merge-queue drift workflow keeps each run's ruleset files in a private temporary directory and removes it on exit.
+
+Evidence: tests/test-scoped-skills-install.py
+
+<!-- kb-decision {"id":"ai-devops.shared-host-test-files-shared-host-test-files","kind":"incident","scope":"shared-host-test-files","authority":"application","date":"2026-12-28","status":"settled","source":"docs/development.md#testing","terms":["ci-test","shared-host tests","temporary files","scoped skills install"],"bindings":[],"includes":["On multi-user runners, the scoped skills install test compares metadata and the resolved path when it cannot read a host file. The merge-queue drift workflow keeps each run's ruleset files in a private temporary directory and removes it on exit."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ### Running only the relevant suites
 
 `bash tests/test-all.sh` with no arguments still runs every Bash suite and is
