@@ -95,6 +95,13 @@ needs a patch comparison. Unclear → keep it.
 
 ## 4. Move bulk off C: (when a second drive exists)
 
+**Owner ruling 2026-12-29** ([`owner-rulings.md`](owner-rulings.md)): storage that
+does not affect speed goes on D: on every computer that has one; anything
+speed-sensitive stays on C:. Never replace a synced folder with a link.
+**Do not run the script below as it stands:** it still lists folders under
+`.local\state\ai-devops`, which must stay on the home drive
+([rule 7](reviewer-rotation-rules.md)).
+
 Policy: **SSD (usually C:) holds speed** — live repos, tool binaries, packages,
 auth. **HDD (often D:) holds bulk/growth** — review sandboxes, worktrees, session
 logs, archives, thread history.
