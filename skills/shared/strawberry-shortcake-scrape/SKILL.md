@@ -37,6 +37,7 @@ failure silently destroys data.
 The capture is already built and tested. Use it.
 
 ```bash
+export OP_SERVICE_ACCOUNT_TOKEN="$(tr -d '\r\n' < ~/.config/ai-devops/op-service-account)"  # one-vault key; never a personal sign-in
 op run --env-file wildbrain/.env.op -- npm --prefix wildbrain run scrape
 ```
 

@@ -229,6 +229,7 @@ shared-db's job (see the `shared-db-change` skill). The *rows* belong to this
 application, so loading them needs no issue and no dispatch.
 
 ```bash
+export OP_SERVICE_ACCOUNT_TOKEN="$(tr -d '\r\n' < ~/.config/ai-devops/op-service-account)"  # one-vault key; never a personal sign-in
 export PGPASSWORD="$(op read 'op://vibe_coding/Supabase DB Password - shared POP database/password')"
 node peanuts/loader/peanuts-load.mjs --raw peanuts/raw --dry-run
 node peanuts/loader/peanuts-load.mjs --raw peanuts/raw

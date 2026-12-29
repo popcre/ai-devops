@@ -28,6 +28,7 @@ printf '%s\n' "$*" >> "$FAKE_OP_LOG"
 [ -t 0 ] && { echo "stdin open" >&2; exit 9; }
 read -r -t 0 _ && true
 [ "${1:-}" = read ] || exit 2
+[ "${OP_SERVICE_ACCOUNT_TOKEN:-}" = fixture-key ] || exit 7
 case "$2" in
   *"private key") [ -n "${FAKE_OP_FAIL:-}" ] && exit 1; cat "$FAKE_OP_PRIV" ;;
   *"public key")  cat "$FAKE_OP_PUB" ;;
@@ -41,7 +42,8 @@ printf 'Match host vps !exec "ping -n 1 -w 800 192.0.2.10"\n' > "$TMP/windows-te
 
 run(){ # home, extra env...
   local home="$1"; shift
-  env HOME="$home" PATH="$TMP/bin:$PATH" FAKE_OP_LOG="$TMP/op.log" \
+  mkdir -p "$home/.config/ai-devops"; [ -n "${NO_KEY:-}" ] || echo fixture-key > "$home/.config/ai-devops/op-service-account"
+  env -u OP_SERVICE_ACCOUNT_TOKEN -u AI_DEVOPS_CONFIG_DIR HOME="$home" PATH="$TMP/bin:$PATH" FAKE_OP_LOG="$TMP/op.log" \
       FAKE_OP_PRIV="$TMP/fixture" FAKE_OP_PUB="$TMP/fixture.pub" \
       AI_SSH_SETUP_TEMPLATE="$TMP/template" "$@" "$TOOL"
 }
@@ -103,6 +105,14 @@ check 'no op keeps existing key' cmp -s "$TMP/other" "$H/.ssh/916-alien"
 # 5. op read fails: existing key untouched.
 out="$(run "$H" FAKE_OP_FAIL=1 2>&1)"
 check 'op failure keeps existing key' cmp -s "$TMP/other" "$H/.ssh/916-alien"
+
+# 5b. No service-account key: stop clearly and never call op (a personal sign-in).
+KH="$TMP/hkey"; mkdir -p "$KH/.ssh"; cp "$TMP/other" "$KH/.ssh/916-alien"; : > "$TMP/op.log"
+out="$(NO_KEY=1 run "$KH" 2>&1)"; rc=$?
+check 'missing 1Password key fails' test "$rc" -ne 0
+check 'missing 1Password key is named' grep -q 'Missing 1Password service-account key' <<<"$out"
+check 'missing 1Password key never calls op' test ! -s "$TMP/op.log"
+check 'missing 1Password key keeps existing key' cmp -s "$TMP/other" "$KH/.ssh/916-alien"
 
 # 6. Garbage from op is never installed.
 printf 'not a key\n' > "$TMP/garbage"

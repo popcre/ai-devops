@@ -55,8 +55,12 @@ def resolve_key() -> str:
     env = os.environ.copy()
     env["AI_JEV_REEXEC"] = "1"
     token_file = Path(os.environ.get("AI_DEVOPS_CONFIG_DIR") or Path.home() / ".config/ai-devops") / "op-service-account"
-    if "OP_SERVICE_ACCOUNT_TOKEN" not in env and token_file.is_file():
-        env["OP_SERVICE_ACCOUNT_TOKEN"] = token_file.read_text(encoding="utf-8").strip()
+    if not env.get("OP_SERVICE_ACCOUNT_TOKEN"):
+        # Never fall through to a personal 1Password sign-in.
+        token = token_file.read_text(encoding="utf-8").strip() if token_file.is_file() else ""
+        if not token:
+            raise SystemExit(f"missing 1Password service-account key: {token_file}")
+        env["OP_SERVICE_ACCOUNT_TOKEN"] = token
     fd, ref_file = tempfile.mkstemp(suffix=".env")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:

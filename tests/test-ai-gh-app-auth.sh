@@ -131,5 +131,21 @@ cp "$TMP/qualified-token" "$FIXTURE/token"
 printf '1 ghs_synthetic_installation\n' > "$AI_GH_APP_DIR/token-o"
 PATH="$TMP/interrupt-bin:$PATH" "$SCRIPT" token o > "$TMP/interrupted-token" 2> "$TMP/interrupted-errors"
 check 'interrupted metadata publication preserves minted token and cleans its private temporary' "cmp '$TMP/minted' '$TMP/interrupted-token' && [ -s '$FIXTURE/interrupted-temporary' ] && [ ! -e \"\$(cat '$FIXTURE/interrupted-temporary')\" ] && ! '$SCRIPT' context o && grep -q 'metadata unavailable' '$TMP/interrupted-errors'"
+# Install reads 1Password only with the one-vault key, never a personal sign-in.
+mkdir -p "$TMP/op-bin" "$TMP/op-cfg" "$TMP/op-empty"
+cat > "$TMP/op-bin/op" <<'OP'
+#!/usr/bin/env bash
+echo called >> "$OP_LOG"
+[ "${OP_SERVICE_ACCOUNT_TOKEN:-}" = fixture-key ] || exit 7
+cat "$OP_PEM"
+OP
+chmod +x "$TMP/op-bin/op"; echo fixture-key > "$TMP/op-cfg/op-service-account"
+cp "$AI_GH_APP_DIR/pop-ai-watchers.pem" "$TMP/op.pem"
+app_install(){ env -u OP_SERVICE_ACCOUNT_TOKEN PATH="$TMP/op-bin:$PATH" OP_LOG="$TMP/op.log" OP_PEM="$TMP/op.pem" \
+  AI_DEVOPS_CONFIG_DIR="$1" AI_GH_APP_DIR="$TMP/op-app" "$SCRIPT" install > "$TMP/op-out" 2>&1; }
+app_install "$TMP/op-empty"; rc=$?
+check 'install without the 1Password key stops and never calls op' "[ $rc -eq 1 ] && grep -q 'missing 1Password service-account key' '$TMP/op-out' && [ ! -e '$TMP/op.log' ]"
+app_install "$TMP/op-cfg" || true
+check 'install loads the 1Password key file' "cmp '$TMP/op.pem' '$TMP/op-app/pop-ai-watchers.pem'"
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

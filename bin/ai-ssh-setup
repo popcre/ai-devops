@@ -57,6 +57,16 @@ restore_key() {
     warn "ssh-keygen not found - skipping 916-alien key restore."
     return 0
   fi
+  # Only the one-vault service-account key may open 1Password; without it stop,
+  # never fall through to a personal 1Password sign-in (owner ruling 2026-12-29).
+  local token_file="${AI_DEVOPS_CONFIG_DIR:-$HOME/.config/ai-devops}/op-service-account"
+  if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
+    if [ ! -s "$token_file" ]; then
+      warn "Missing 1Password service-account key ($token_file) - 916-alien key not restored."
+      return 1
+    fi
+    local -x OP_SERVICE_ACCOUNT_TOKEN; OP_SERVICE_ACCOUNT_TOKEN="$(tr -d '\r\n' < "$token_file")"
+  fi
   local work; work="$(mktemp -d "${TMPDIR:-/tmp}/ai-ssh-setup.XXXXXX")" || return 1
   # shellcheck disable=SC2064
   trap "rm -rf '$work'" RETURN
