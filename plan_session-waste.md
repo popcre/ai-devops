@@ -362,12 +362,15 @@ that 5 and 6 share one.
      it prints a report and succeeds whatever it finds (`bin/ai-kb:235`).
   3. Accept more real checks: `uv run pytest`, `npx vitest`, `npx tsc --noEmit`,
      and `npm run` with `lint`, `typecheck` or `build`. Accept `ai-doc-safety` for
-     documentation only. The turn log holds only a class and a status today (lines
-     669 to 671), so record one more word, `doc` or `code`, for each change **and**
-     each check. A `.md` file is `doc`; everything else, and anything uncertain, is
-     `code`. A `doc` check never proves a `code` change; mixed changes need a `code`
-     check. Do not add `ai-shared-db-closeout-check`. The command's result must be
-     the check's own result.
+     documentation only. Record `doc` or `code` for each change and check in the
+     turn log. A `.md` file is `doc`. Treat other or uncertain changes as `code`.
+     A `doc` check never proves a `code` change. Record each changed code file
+     and the explicit file or project targets of newly recognized code checks.
+     Accept these new checks only if the passing checks' targets together include
+     every changed code file. If scope is unknown, keep the reminder. A matching
+     target alone says nothing about test coverage.
+     Do not add `ai-shared-db-closeout-check`. The command's result must be the
+     check's own result.
   4. **Before merging, replay the rule** on the closings the reminder stopped in the
      last six days of transcripts, and read every newly accepted one. Accept the rule
      only if none hides unfinished work or lacks a real disclosure. Two reviews by
@@ -620,6 +623,7 @@ cases go in the existing suites.
 | Closing reply | disclosure early, claim at the end | stop | `early disclosure does not excuse claim` |
 | Check command | `npm run build; true` or `tsc \| tail` | not proof | `masked result is not proof` |
 | Turn log | code edit followed only by a documentation check | stop | `unrelated check is not proof` |
+| Turn log | backend edit followed only by a passing frontend `npm run build` | stop | `unrelated code check is not proof` |
 | Turn log | test passes, then a `HANDOFF.d/` file edited | no stop | `bookkeeping keeps proof` |
 | Turn log | test passes, then any plan edit, STATUS rows included | stop | `plan edit cancels proof` |
 | Turn log | code and `.md` both changed, then only `ai-doc-safety` | stop | `mixed change needs code check` |
