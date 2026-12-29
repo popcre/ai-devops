@@ -18,6 +18,32 @@ PASS=0; FAIL=0
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 export XDG_STATE_HOME="$TMP/state"
 
+# --- New York clock without a time-zone database -----------------------------
+clock_prompt() {
+  printf '%s\n' '{"hook_event_name":"UserPromptSubmit","session_id":"clock-test"}' |
+    TZDIR=/nonexistent AI_CLOCK_EPOCH="${1:-}" bash "$HOOK"
+}
+
+mkdir -p "$TMP/clock-bin"
+cat >"$TMP/clock-bin/date" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' 'Wednesday 2026-07-15 4:00 PM GMT'
+EOF
+chmod +x "$TMP/clock-bin/date"
+
+check "clock is New York without zoneinfo" '
+  clock_out="$(clock_prompt)" &&
+  printf "%s\n" "$clock_out" | grep -Eq "^Current time in New York .* [0-9]+:[0-9]{2} (AM|PM) (EST|EDT)\." &&
+  bad_clock_out="$(PATH="$TMP/clock-bin:$PATH" clock_prompt)" &&
+  [[ "$bad_clock_out" != *"Current time in New York"* ]]
+'
+check "clock handles summer and midnight" '
+  july_clock_out="$(clock_prompt 1784131200)" &&
+  printf "%s\n" "$july_clock_out" | grep -Eq "^Current time in New York .*2026-07-15 12:00 PM EDT\." &&
+  midnight_clock_out="$(clock_prompt 1798777800)" &&
+  printf "%s\n" "$midnight_clock_out" | grep -Eq "^Current time in New York .*2026-12-31 11:30 PM EST\."
+'
+
 # fire <prompt_id> <message> [extra_json_fields]
 fire() {
   local pid="$1" msg="$2" extra="${3:-}"

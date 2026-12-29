@@ -124,7 +124,7 @@ report() {
 
   number="$(gh issue list --state open --search "\"$title\" in:title" --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
   if [ -s "$faults" ]; then
-    when="$(TZ=America/New_York date '+%A %B %-d, %Y %-I:%M %p %Z')"
+    when="$(TZ='EST5EDT,M3.2.0,M11.1.0' date '+%A %B %-d, %Y %-I:%M %p %Z')"
     count="$(wc -l < "$faults" | tr -d ' ')"
     {
       printf 'Kept by the weekly documentation keeper; this text is replaced on every run. Last run: %s on `%s` — %s fault(s).\n\n' "$when" "$branch" "$count"

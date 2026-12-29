@@ -381,7 +381,7 @@ do_alert() {
   # The alert repository is public: post only the failed stages and counts,
   # never repository names or raw output (the full journal stays on the host).
   local body; body="$(printf 'The nightly GitHub backup failed at %s.\n\n```\n%s\n```\n\nFailed stages:\n```\n%s\n```\n\nDetails: journalctl --user -u %s on the backup host.\n\n-- ai-github-backup on %s' \
-    "$(TZ=America/New_York date '+%F %-I:%M %p %Z')" "$(cat "$ROOT/last-run.json" 2>/dev/null)" \
+    "$(TZ='EST5EDT,M3.2.0,M11.1.0' date '+%F %-I:%M %p %Z')" "$(cat "$ROOT/last-run.json" 2>/dev/null)" \
     "$(journalctl --user -u "$unit.service" -n 200 --no-pager -o cat 2>/dev/null | grep -o 'ERROR [^:/0-9]*' | sort -u)" "$unit" "$(hostname)")"
   local n; n="$("$GH" issue list --repo "$repo" --state open --search "\"$title\" in:title" --json number -q '.[0].number // empty' 2>/dev/null)"
   if [ -n "$n" ]; then "$GH" issue comment "$n" --repo "$repo" --body "$body" >/dev/null
