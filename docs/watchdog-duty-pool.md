@@ -136,6 +136,12 @@ Evidence: tests/test-ai-runner-pool-watch.sh
 
 <!-- kb-decision {"id":"ai-devops.runner-pool-completed-cache-completed-verify-job-cache","kind":"rule","scope":"runner-pool-completed-cache","authority":"application","date":"2026-12-28","status":"settled","source":"docs/watchdog-duty-pool.md#7-current-state-2026-10-05","terms":["runner-pool watchdog","completed verify run"],"bindings":["bin/ai-runner-pool-watch"],"includes":["Reuse completed attempts, including empty results, during subsequent scans."],"excludes":["Do not cache unfinished or failed responses, or reuse an earlier attempt for a rerun."],"exception_to":[],"supersedes":[]} -->
 
+The runner-pool watchdog strips trailing carriage returns from jq output before Bash reads it. Native Windows jq emits CRLF, so a completed run now reaches the same attempt cache as with LF output.
+
+Evidence: tests/test-ai-runner-pool-watch.sh
+
+<!-- kb-decision {"id":"ai-devops.runner-pool-jq-line-endings-runner-pool-jq-line-endings","kind":"incident","scope":"runner-pool-jq-line-endings","authority":"application","date":"2026-12-28","status":"settled","source":"docs/watchdog-duty-pool.md#7-current-state-2026-10-05","terms":["runner-pool watchdog","Windows jq CRLF"],"bindings":["bin/ai-runner-pool-watch"],"includes":["The runner-pool watchdog strips trailing carriage returns from jq output before Bash reads it. Native Windows jq emits CRLF, so a completed run now reaches the same attempt cache as with LF output."],"excludes":["A failed jq response is still a failure."],"exception_to":[],"supersedes":[]} -->
+
 ### Runner-pool token (`RUNNER_POOL_READ_TOKEN`)
 
 Scheduled `ai-runner-pool-watch` needs a GitHub Administration: Read-only token

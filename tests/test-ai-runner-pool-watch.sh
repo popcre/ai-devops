@@ -233,35 +233,60 @@ check 'report-only never writes labels' "AI_RUNNER_POOL_WATCH_SETTLE=0 bash $SCR
 check 'report-only wrote no PUT' "! grep -q 'api -X PUT' '$CALL_LOG'"
 check 'report-only says what it would do' "grep -q 'report-only' '$TMP/home/tick.log'"
 
-echo 'completed job cache (#4113)'
-cache_health(){ AI_RUNNER_POOL_WATCH_HOME="$TMP/cache-home" bash "$SCRIPT" --report-only health; }
+cache_health(){
+  PATH="$cache_jq_path" AI_RUNNER_POOL_WATCH_HOME="$cache_home" bash "$SCRIPT" --report-only health
+}
 write_cache_runs(){
   jq -n --arg status "$1" --argjson attempt "$2" '{workflow_runs: (
     [{id: 100, run_attempt: $attempt, status: $status}] +
     [range(101; 120) | {id: ., run_attempt: 1, status: "completed"}]
   )}' > "$RUNS_FILE"
 }
-write_cache_runs in_progress 1
-: > "$CALL_LOG"
-check 'a cold scan fetches all 20 job lists' 'cache_health && [ "$(grep -c /jobs "$CALL_LOG")" -eq 20 ]'
-echo '{"jobs":[]}' > "$JOBS_FILE"
-: > "$CALL_LOG"
-check 'the next scan fetches only the unfinished run and reuses never-started evidence' \
-  'cache_health 2> "$TMP/cache.out" && [ "$(grep /jobs "$CALL_LOG")" = "api repos/popcre/ai-devops/actions/runs/100/jobs?per_page=100" ] && grep -q "PAUSED win-bad" "$TMP/cache.out"'
+export REAL_JQ="$(command -v jq)"
+mkdir -p "$TMP/crlf-bin"
+cat > "$TMP/crlf-bin/jq" <<'EOF'
+#!/usr/bin/env bash
+set -o pipefail
+# Emit one CR per line even if the underlying jq already uses CRLF.
+"$REAL_JQ" "$@" | sed $'s/\r$//; s/$/\r/'
+EOF
+chmod +x "$TMP/crlf-bin/jq"
 
-write_cache_runs completed 1
-: > "$CALL_LOG"
-check 'a newly completed attempt whose request fails is still eligible for retry' \
-  'FAIL_JOBS=1 cache_health && [ "$(grep /jobs "$CALL_LOG")" = "api repos/popcre/ai-devops/actions/runs/100/attempts/1/jobs?per_page=100" ]'
-echo '{"jobs":[]}' > "$JOBS_FILE"
-: > "$CALL_LOG"
-check 'the failed request retries and a successful empty result is cached' \
-  'cache_health && cache_health && [ "$(grep -c /jobs "$CALL_LOG")" -eq 1 ]'
+for cache_output in default CRLF; do
+  echo "completed job cache (#4113, $cache_output jq output)"
+  cache_home="$TMP/cache-$cache_output"
+  cache_jq_path="$PATH"
+  [ "$cache_output" != CRLF ] || cache_jq_path="$TMP/crlf-bin:$PATH"
+  host_roster win-bad 5 '["ai-devops-windows","ai-devops-windows-qualified"]'
+  cat > "$JOBS_FILE" <<'EOF'
+{"jobs":[{"name":"windows-offline-section (2)","runner_id":5,"runner_name":"win-bad","started_at":null,"conclusion":"timed_out","status":"completed","completed_at":"2026-11-06T10:30:00Z"}]}
+EOF
+  write_cache_runs in_progress 1
+  : > "$CALL_LOG"
+  check 'a cold scan fetches all 20 job lists' 'cache_health && [ "$(grep -c /jobs "$CALL_LOG")" -eq 20 ]'
+  echo '{"jobs":[]}' > "$JOBS_FILE"
+  : > "$CALL_LOG"
+  check 'the next scan fetches only the unfinished run and reuses never-started evidence' \
+    'cache_health 2> "$TMP/cache.out" && [ "$(grep /jobs "$CALL_LOG")" = "api repos/popcre/ai-devops/actions/runs/100/jobs?per_page=100" ] && grep -q "PAUSED win-bad" "$TMP/cache.out"'
+  check 'cached signal has an LF-terminated timestamp' \
+    'grep -q "2026-11-06T10:30:00Z$" "$cache_home/verify-signals-v1/popcre/ai-devops/101-1.tsv"'
 
-write_cache_runs completed 2
-: > "$CALL_LOG"
-check 'a rerun fetches its own attempt and drops the superseded cache entry' \
-  'cache_health && [ "$(grep /jobs "$CALL_LOG")" = "api repos/popcre/ai-devops/actions/runs/100/attempts/2/jobs?per_page=100" ] && [ ! -e "$TMP/cache-home/verify-signals-v1/popcre/ai-devops/100-1.tsv" ]'
+  write_cache_runs completed 1
+  : > "$CALL_LOG"
+  check 'a newly completed attempt whose request fails is still eligible for retry' \
+    'FAIL_JOBS=1 cache_health && [ "$(grep /jobs "$CALL_LOG")" = "api repos/popcre/ai-devops/actions/runs/100/attempts/1/jobs?per_page=100" ]'
+  echo '{"jobs":[]}' > "$JOBS_FILE"
+  : > "$CALL_LOG"
+  check 'the failed request retries and a successful empty result is cached' \
+    'cache_health && cache_health && [ "$(grep -c /jobs "$CALL_LOG")" -eq 1 ] &&
+     [ -f "$cache_home/verify-signals-v1/popcre/ai-devops/100-1.tsv" ] &&
+     [ ! -s "$cache_home/verify-signals-v1/popcre/ai-devops/100-1.tsv" ]'
+
+  write_cache_runs completed 2
+  : > "$CALL_LOG"
+  check 'a rerun fetches its own attempt and drops the superseded cache entry' \
+    'cache_health && [ "$(grep /jobs "$CALL_LOG")" = "api repos/popcre/ai-devops/actions/runs/100/attempts/2/jobs?per_page=100" ] && [ ! -e "$cache_home/verify-signals-v1/popcre/ai-devops/100-1.tsv" ]'
+done
 
 echo 'help'
 check 'help mentions never Blacksmith' "bash $SCRIPT --help | grep -qi blacksmith"
