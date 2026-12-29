@@ -28,6 +28,7 @@ No rows were submitted.
 Before the rows are submitted, the check must pass.
 The comment was posted.
 Request 12: it is now saved on AAA0001 in DesignFlow; I checked.
+It is now saved on the item in DesignFlow.
 The PR is submitted and its checks passed.
 Two pull requests are merged and one is queued.
 I sent the coordinator my answer.
@@ -39,6 +40,8 @@ Done.
 The workbook is ready.
 The import ran. It is ready.
 The file is saved in DesignFlow.
+Regarding the workbook, it is ready in GitHub.
+It is saved in GitHub.
 It is saved now. The rest is in DesignFlow.
 Attached is your spreadsheet.
 Here is ColdLion-import.xlsx.

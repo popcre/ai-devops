@@ -68,6 +68,9 @@ class TestWordedRequest(unittest.TestCase):
             "- 10 of 123 floating-frame canvases show None instead of their finish.\n"
             "- AAA0001 in SP001 seems deleted, not switched off.",
             "Two requests came in, both for Spruce: Metal for perpetual calendars and Fabric for deskmats.",
+            "Open items for Spruce include storage.",
+            "Open storage requests for Spruce are pending.",
+            "Do not move clocks to POP.",
             "- You — Should the 82 SP001 blocks move to CW001, or stay in Workspace?",
             "- Waiting on — Sam: open the garden group for Spruce Generic.",
         )
@@ -77,6 +80,7 @@ class TestWordedRequest(unittest.TestCase):
         for text in ASKING:
             self.assertTrue(before_tool.worded(text.format(d="Spruce Generic", p="garden"), chat=True), text)
         for text in ("Please add a garden group to Spruce Generic.", "Could you open clocks under POP?",
+                     "Move clocks to POP.", "Open storage under Spruce Generic.",
                      "remove storage from EH001", "Why not add clocks to POP?", "We need clocks set up in POP.",
                      "Don't forget to add clocks to POP.", "For Spruce Licensed:\n- storage\n- please add it",
                      "Clocks should be moved to Spruce Generic."):
