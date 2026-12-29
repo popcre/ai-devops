@@ -272,10 +272,12 @@ over it, so the reminder needs tuning, not removal.
      bookkeeping that does not cancel an earlier passing check. If the turn
      changed nothing else, the file is the deliverable: still require a check,
      and accept `ai-doc-safety` or `ai-kb audit` as that check.
-  3. Accept as checks: `uv run pytest`, `npx vitest`, `npx tsc --noEmit`,
-     `npm run` with `lint`, `typecheck` or `build`, `ai-doc-safety`, and
-     `ai-shared-db-closeout-check`. The existing rule that the command's result
-     must be the check's own result still applies.
+  3. Require evidence that covers the work claimed. Accept `uv run pytest`,
+     `npx vitest`, `npx tsc --noEmit` and `npm run` with `lint`, `typecheck` or
+     `build` for code they check. Count `ai-doc-safety` and `ai-kb audit` only
+     for documentation and `ai-shared-db-closeout-check` only for database
+     closeout. Mixed changes still need a matching code check. The command's
+     result must be the check's own result.
 - **Intent:** stop interrupting honest replies; keep stopping unproven ones.
 - **Works when:** the section 10 cases pass, and every existing case in
   `tests/test-ai-completion-check-hook.sh` passes unchanged. If an existing case
@@ -374,21 +376,24 @@ as the text it replaces.
   1. Were files changed, or work published?
   2. Is anything promised, unfinished or unproven?
   3. Is any child chat or background job still open?
-  4. Is any database or `popcre/shared-db` claim held?
+  4. Did this session touch the shared database or `popcre/shared-db`, dispatch
+     any child (even one already finished), or ever hold a database or
+     `popcre/shared-db` claim? Check session history and issue claims.
   5. Did any password or key appear?
   6. Was any lasting decision or fact learned?
 - **All six clearly "no":** report "Session closed, nothing open" in one or two
   lines and stop. Do not load other skills or run `ai-housekeeping`.
-- **Any "yes" or "unknown":** run only the matching parts. Changes: docs, ship and
+- **Any "yes" or "unknown":** run the shared-database gate first if question 4
+  is yes or unknown, then only the remaining matching parts. Changes: docs, ship and
   workspace steps. Unfinished: handoff and next-session prompt. Children:
-  `close-nested`. Claims: the shared-database gate. Credentials:
+  `close-nested`. Credentials:
   `secrets-to-1password`. Decision: docs step.
 - **Move, do not delete:** put the long shared-database ownership text and the
   workspace and path rules in `skills/shared/wrap-up/references/`, loaded only by
   the parts that need them. Every existing obligation must still be reachable
   from the main file. Confirm that `ai-install-skills` copies the folder.
 - **Works when:** the main file is under 9,000 characters (now about 18,000), and
-  the three cases in section 10 behave as described.
+  all wrap-up cases in section 10 behave as described.
 - **lead-only:** a dropped obligation would lose work silently.
 
 **Cut point.** Re-read Phase C before starting it.
@@ -398,8 +403,9 @@ as the text it replaces.
 #### Step 8. Install and prove it live
 
 1. Install through each system's normal route on hetz, 916, al8960ofc, edge-dev
-   and edge-dev4. A linked worktree cannot install; use the installed copy
-   (`ai-devops root`).
+   and edge-dev4. For protected Linux updates, run `update.sh` from a separate
+   clean candidate worktree at the exact merged commit. The installed checkout
+   (`ai-devops root`) is the target.
 2. On each machine: `ai-install-pr-poll-guard-hook --check`,
    `ai-install-completion-check-hook --check`, and the globals check.
 3. Live proof on one Windows and one Linux machine, in new sessions: the clock
@@ -451,6 +457,7 @@ cases go in the existing suites.
 | Closing reply | "nothing failed" with no check | stop | `negated failure is not disclosure` |
 | Closing reply | disclosure early, claim at the end | stop | `early disclosure does not excuse claim` |
 | Check command | `npm run build; true` or `tsc \| tail` | not proof | `masked result is not proof` |
+| Turn log | code edit followed only by a documentation or database closeout check | stop | `unrelated check is not proof` |
 | Turn log | test passes, then STATUS edit | no stop | `bookkeeping keeps proof` |
 | Turn log | test passes, then code edit | stop | `code edit cancels proof` |
 | Turn log | only a handoff written, no check | stop | `handoff deliverable needs check` |
@@ -474,8 +481,8 @@ cases go in the existing suites.
 - `tests/test-session-cost-audit.py`: a small made-up transcript with one reply
   split over three lines is counted once; output contains no message text.
 - Wrap-up, tried in real sessions: question-only chat (stops at the quick check);
-  chat with an unmerged PR (handoff and prompt); chat holding a claim
-  (shared-database gate).
+  chat with an unmerged PR (handoff and prompt); shared-database gate cases
+  (claim held, database work with no remaining claim, or finished child with no claim).
 - Stay green: every suite named above, `tests/test-client-globals-required-phrases.sh`,
   `tests/test-ai-adopt-globals.sh`, `tests/test-context-audit.ps1`,
   `tests/test-skill-trigger-policy.sh`, `tests/test-shared-db-fast-close-skill.sh`,
