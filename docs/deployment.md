@@ -60,7 +60,9 @@ Windows can reclaim memory from Ubuntu on a different schedule.
   Install the merged tools/ci/edge_wake.py and config/edge-dev4-runners.tsv
   together under /opt/edge-wake. Keep the existing runners enabled. Install
   edge-wake.service (system user edge-wake) and edge-wake-tunnel.service
-  as system units and edge-wake-control.service as an ai user unit.
+  as system units and edge-wake-control.service in both the ai and ci-test
+  user managers. Each controller only manages its own installed units. Keep
+  edge-dev4-heartbeat.service and its GitHub sign-in in ai's user manager.
   Put tools/ci/90-edge-wake.conf in each managed user unit's .service.d
   directory and reload the user manager before starting the controller.
   Without the override the old listener can leave a stale GitHub session.
@@ -70,7 +72,10 @@ Windows can reclaim memory from Ubuntu on a different schedule.
   Subscribe each managed repository to signed workflow_run and workflow_job
   events. Add lowercase repository names to /opt/edge-wake/enabled only
   after signed ping delivery. A missing signal keeps the pool online.
-  Install edge-wake-archive.service and its timer under the same user.
+  Install edge-wake-archive.service and its timer under ai. Create
+  /var/lib/edge-wake-recovery owned by ai with mode 0755 so both controllers
+  can read missed-event timestamps and only ai can publish them. Keep
+  /var/lib/edge-wake owned by the webhook receiver and readable by both accounts.
   The archived HiClaw project cannot receive hooks. Check its archive
   flag once per rotation and restore service if reopened or proof expires.
   Every 45 seconds the timer checks one project, recovering missed events
@@ -78,9 +83,22 @@ Windows can reclaim memory from Ubuntu on a different schedule.
   The controller starts each repository's group on demand and waits five
   idle minutes after activity. After 7-10 continuous days asleep a group
   reconnects briefly to avoid GitHub removing registrations at 14 days.
-  Keep the installed housekeeping script in
-  sync. To roll back, disable and stop the user controller first (restores
-  all managed services), verify listeners, then retire timer, hooks and transport.
+  Update routed entries to use an absolute /home/ci-test/ runner folder when
+  moving a group. The heartbeat uses process ownership and that folder to
+  report ci-test state without opening its home. Shared DB's two direct test
+  runners stay online and use the separate Shared DB heartbeat.
+  Install the housekeeping timer in each user manager. Run the script with
+  --user-only under ci-test and keep ai's system-service scan. After draining
+  and deregistering an old runner, archive its folder and disabled unit outside
+  the active inventory for rollback. To roll back wake management, disable
+  and stop both controllers first (restores their managed services), verify
+  listeners, then retire the archive timer, hooks and transport.
+
+Separate user controllers manage only installed runner units assigned to their account. Routed ci-test status is read from its runner processes. Only ai publishes the shared heartbeat and missed-event timestamps.
+
+Evidence: tests/test_edge_wake.py
+
+<!-- kb-decision {"id":"ai-devops.edge-dev4-account-runner-wake-edge-dev4-per-account-runner-wake","kind":"rule","scope":"edge-dev4-account-runner-wake","authority":"application","date":"2026-12-28","status":"settled","source":"docs/deployment.md#install-and-recover-the-on-demand-runners","terms":["ci-test","edge-dev4 wake controller","runner heartbeat"],"bindings":[],"includes":["Separate user controllers manage only installed runner units assigned to their account. Routed ci-test status is read from its runner processes. Only ai publishes the shared heartbeat and missed-event timestamps."],"excludes":[],"exception_to":[],"supersedes":[]} -->
 
 ### Runner sign-ins
 
