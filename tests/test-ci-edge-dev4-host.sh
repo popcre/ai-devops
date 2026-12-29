@@ -11,6 +11,17 @@ mkdir -p "$tmp/tools/ci" "$tmp/tools/lib" "$tmp/bin" "$HOME"
 cp "$ROOT"/tools/ci/{edge-dev4-heartbeat,install-edge-dev4-runner}.sh "$tmp/tools/ci/"
 cp "$ROOT/tools/lib/path-identity.sh" "$tmp/tools/lib/"
 export PATH="$tmp/bin:$PATH"
+# Use fixture accounts before any installer call, including on a ci-test runner.
+export TEST_RUNNER_USER=ai
+cat > "$tmp/bin/id" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  -un) echo "$TEST_RUNNER_USER" ;;
+  -u) echo 1800 ;;
+  -Gn) echo "${TEST_RUNNER_GROUPS:-ci-test}" ;;
+  *) exit 1 ;;
+esac
+EOF
 cat > "$tmp/bin/ai-gh" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "$CALLS"
@@ -77,7 +88,7 @@ cat > "$EDGE_DEV4_RUNNER_TEMPLATE/config.sh" <<'EOF'
 #!/usr/bin/env bash
 set -eu
 [[ "$ACTIONS_RUNNER_INPUT_TOKEN" == fixture-token ]]
-expected='--unattended --url https://github.com/o/a --name edge-dev4-linux --labels custom --work _work'
+expected="--unattended --url https://github.com/o/a --name ${TEST_RUNNER_NAME:-edge-dev4-linux} --labels custom --work _work"
 [[ "${TEST_RUNNER_USER:-ai}" == ci-test ]] || expected+=' --replace'
 [[ "$*" == "$expected" ]]
 touch .runner
@@ -102,21 +113,12 @@ grep -Fq 'selected non-root account (missing)' "$tmp/wrong-user"
 if bash "$installer" --rootless-docker o/a custom > "$tmp/wrong-docker-user" 2>&1; then exit 1; fi
 grep -Fq 'requires the ci-test account' "$tmp/wrong-docker-user"
 
-cat > "$tmp/bin/id" <<'EOF'
-#!/usr/bin/env bash
-case "$1" in
-  -un) echo "$TEST_RUNNER_USER" ;;
-  -u) echo 1800 ;;
-  -Gn) echo "${TEST_RUNNER_GROUPS:-ci-test}" ;;
-  *) exit 1 ;;
-esac
-EOF
 cat > "$tmp/bin/getent" <<'EOF'
 #!/usr/bin/env bash
 [[ "$*" == 'passwd ci-test' ]] || exit 1
 printf 'ci-test:x:1800:1800::%s:/bin/bash\n' "$TEST_RUNNER_HOME"
 EOF
-chmod +x "$tmp/bin/id" "$tmp/bin/getent"
+chmod +x "$tmp/bin/getent"
 export TEST_RUNNER_USER=ci-test TEST_RUNNER_HOME="$tmp/ci-home"
 mkdir "$TEST_RUNNER_HOME"
 : > "$CALLS"
@@ -157,4 +159,15 @@ grep -Fxq "WorkingDirectory=$HOME/actions-runners/actions-runner-o-a" "$unit"
 EDGE_DEV4_RUNNER_USER=ci-test bash "$installer" o/a custom </dev/null
 if grep -Fq DOCKER_HOST "$unit"; then exit 1; fi
 [[ ! -s "$CALLS" ]]
+for instance in 1 2; do
+  TEST_RUNNER_NAME="edge-dev4-citest-o-a-$instance" \
+    bash "$installer" --user ci-test --instance "$instance" --rootless-docker o/a custom <<< fixture-token
+  unit="$HOME/.config/systemd/user/actions-runner-o-a-$instance.service"
+  dir="$HOME/actions-runners/actions-runner-o-a-$instance"
+  [[ -f "$dir/.runner" ]]
+  grep -Fxq "WorkingDirectory=$dir" "$unit"
+  grep -Fxq 'Requires=docker.service' "$unit"
+  bash "$installer" --user ci-test --instance "$instance" --rootless-docker o/a custom </dev/null
+done
+if bash "$installer" --user ci-test --instance '../2' o/a custom >/dev/null 2>&1; then exit 1; fi
 echo 'PASS test-ci-edge-dev4-host'
