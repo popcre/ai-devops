@@ -143,7 +143,7 @@ section's authority and app process. Record the source and both inclusion
 and exclusion in the existing work record or test. Verify both cases.
 Code names never establish policy.
 
-**Use POP's standard terms exactly**, never a synonym, in replies, issue comments, documents and session briefs: popcre/shared-db `docs/business-rules/standard-terms.md`.
+**Use POP's standard terms exactly**, never a synonym, in replies, issue comments, documents and session briefs: popcre/shared-db `docs/business-rules/standard-terms.md`. Before writing to staff, check your wording there. Name the approval (concept approval, PPS approval, prepro approval, buyer approval), never "go-ahead", "sign-off" or "green light".
 
 For POP repo tasks, including read-only and chat-only work, start from verified
 knowledge: use the source pointers the startup hook supplies, else give the
