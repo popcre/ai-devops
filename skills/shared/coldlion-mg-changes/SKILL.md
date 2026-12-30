@@ -47,9 +47,10 @@ from code, data shape or an old workbook.
 - **Getting rid of a value happens in ColdLion.** For a duplicate, add workbook
   rows that move the items to the most-used value, then delete the other. Do
   not switch it off in DesignFlow.
-- **Only a ColdLion value with no parent gets a parent.** Albert, 2026-12-30: "we don't create MG values on our side. we only use what coldlion gives us. the only thing we can do on our side is set an MG value's parent-child relationship once it comes in on the coldlion API and is not linked to any parent"
+- **We never create MG values; a ColdLion value with no parent gets one.** Albert, 2026-12-30: "we don't create MG values on our side. we only use what coldlion gives us. the only thing we can do on our side is set an MG value's parent-child relationship once it comes in on the coldlion API and is not linked to any parent"
   If the same division + type + category + code already has a parent in live
-  `dflow_prod."merchGroup"`, stop: never add, propose or ask for a second one
+  `dflow_prod."merchGroup"`, a second one is **Open** (Q200, asked 2026-12-30):
+  until Albert answers, add none and remove none
   ([rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/merchandise-and-product-taxonomy.md#mg02--mg03-parent-child-tree--settled-owner-ruling-by-albert-hazan-2026-11-19)).
 - **DesignFlow owns only the MG01 > MG02 > MG03 parent tree.** Changes go
   through `popcre/shared-db` (load `shared-db-change`); the DesignFlow login
@@ -97,7 +98,7 @@ workspace, stationery, floor, garden; EH001 = generic, all categories).
   requested for** (for an MG02, its MG01), in a "Requested for: MG01 > MG02"
   column. ColdLion does not hold the parent. Record the request, with that
   parent, on the work issue. Once ColdLion sends the code, link it under that
-  parent only ([ruling 2026-12-30](https://github.com/popcre/designflow-data-syncing/blob/develop/docs/coldlion-mg-lessons.md#who-decides-what)).
+  parent ([ruling 2026-12-30](https://github.com/popcre/designflow-data-syncing/blob/develop/docs/coldlion-mg-lessons.md#who-decides-what)).
   The checker blocks an MG03 add with no `parent`, written `MG01 > MG02`.
 - Item rows start from the item's **current** live codes. Codes on items created
   before 2025-05-14 carry pre-rebuild meanings: show them, never copy them.
