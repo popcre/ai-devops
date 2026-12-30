@@ -807,6 +807,8 @@ s3_reply() {
 check "plain not-merged close passes" '[ "$(s3_reply s3a "The PR is not merged yet")" = 0 ]'
 check "resolved merge is not disclosure" '[ "$(s3_reply s3b "The PR was not merged, so I merged it")" = 2 ]'
 check "historical failures are not disclosure" '[ "$(s3_reply s3c "Previously 3 failed, now all pass")" = 2 ] && [ "$(s3_reply s3c2 "Previously 10 passed, 2 failed")" = 2 ]'
+check "past work does not hide current deployment status (#4257)" '[ "$(s3_reply s3c3 "The fix was applied, but deployment is still pending")" = 0 ]'
+check "past work does not hide current failures (#4257)" '[ "$(s3_reply s3c4 "The fix was applied, 0 passed, 3 failed")" = 0 ]'
 check "claim beats disclosure" '[ "$(s3_reply s3d "All done. Not merged yet.")" = 2 ] && [ "$(s3_reply s3d2 "All set. Deployment is not merged yet.")" = 2 ]'
 check "substring of claim word does not defeat disclosure (#4238)" '[ "$(s3_reply s3d3 "All settings updated. Deployment is not merged yet.")" = 0 ]'
 check "negated failure is not disclosure" '[ "$(s3_reply s3e1 "nothing failed")" = 2 ] && [ "$(s3_reply s3e2 "No failed checks")" = 2 ]'
