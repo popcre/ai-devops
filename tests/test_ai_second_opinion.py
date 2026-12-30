@@ -1502,7 +1502,7 @@ sys.exit(ns['main'](['glm', 'doctor']))
         r = subprocess.run([sys.executable, TOOL, "glm", "store-key"], cwd=self.repo, env=self.env,
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("subscription login", r.stdout)
+        self.assertIn("zcode-cli key-login", r.stdout)
 
     def test_deepseek_doctor_checks_harness_and_live_turn_key(self):
         dsh = write_fake(os.path.join(self.tmp, "dsh"), "#!/usr/bin/env python3\n")
