@@ -60,7 +60,7 @@ from code, data shape or an old workbook.
 
 ## 3. Check live before proposing (mandatory)
 
-Put every proposed row in a CSV (`action,division,mg_type,category,code,name,item`;
+Put every proposed row in a CSV (`action,division,mg_type,category,code,name,item,parent`;
 actions `add | on | off | rename | item`) and run the bundled checker through the
 1Password `op_run` tool:
 
@@ -89,6 +89,12 @@ workspace, stationery, floor, garden; EH001 = generic, all categories).
 
 - Quote the exact five-part key on every code row: company `EDGEHOME`, division,
   type, category, code. EDGEHOME only; never touch UCI.
+- **Every add-code row names the division and the full MG01 > MG02 the code is
+  requested for** (for an MG02, its MG01), in a "Requested for: MG01 > MG02"
+  column. ColdLion does not hold the parent. Record the request, with that
+  parent, on the work issue. Linking the code under any other parent needs its
+  own recorded approval ([ruling 2026-12-30](https://github.com/popcre/designflow-data-syncing/blob/develop/docs/coldlion-mg-lessons.md#who-decides-what)).
+  The checker blocks an MG03 add with no `parent`, written `MG01 > MG02`.
 - Item rows start from the item's **current** live codes. Codes on items created
   before 2025-05-14 carry pre-rebuild meanings: show them, never copy them.
 - Switch off (Active = N) rather than delete, unless Albert asks for a delete.

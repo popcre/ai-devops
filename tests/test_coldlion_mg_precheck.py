@@ -29,8 +29,9 @@ def levels(row):
     return [lvl for lvl, _ in mg.check(row, CODES)]
 
 
-def row(action, div, t, cat, c, name=""):
-    return {"action": action, "division": div, "mg_type": t, "category": cat, "code": c, "name": name, "item": ""}
+def row(action, div, t, cat, c, name="", parent="P Hard storage > F1 Lift-off"):
+    return {"action": action, "division": div, "mg_type": t, "category": cat, "code": c, "name": name, "item": "",
+            "parent": parent}
 
 
 class PrecheckTests(unittest.TestCase):
@@ -55,6 +56,21 @@ class PrecheckTests(unittest.TestCase):
 
     def test_new_unique_code_passes(self):
         self.assertNotIn("BLOCK", levels(row("add", "SP001", "03", "Storage", "Z9", "Bamboo Lid")))
+
+    def test_mg03_add_without_full_parent_blocks(self):
+        for parent in (None, "", " ", "P Hard storage", "P Hard storage >", "> F1 Lift-off", "P > F1 > G2"):
+            for t in ("03", "3"):
+                with self.subTest(parent=parent, t=t):
+                    res = mg.check(row("add", "SP001", t, "Storage", "Z9", "Bamboo Lid", parent), CODES)
+                    self.assertEqual([lvl for lvl, _ in res], ["BLOCK"])
+                    self.assertIn("no parent", res[0][1])
+        old_csv = row("add", "SP001", "03", "Storage", "Z9", "Bamboo Lid")
+        del old_csv["parent"]
+        self.assertIn("BLOCK", levels(old_csv))
+
+    def test_parent_is_required_only_on_mg03_adds(self):
+        self.assertNotIn("BLOCK", levels(row("add", "EH001", "02", "Storage", "Z9", "Bamboo Lid", "")))
+        self.assertNotIn("BLOCK", levels(row("off", "SP001", "03", "Floor", "P12", "", "")))
 
     def test_blank_active_mark_is_read_and_counts_as_active(self):
         feed = [{"mgCode": "S1", "mgDesc": "8x10", "mgCategory": "", "active": mark} for mark in (None, "", " ")]
