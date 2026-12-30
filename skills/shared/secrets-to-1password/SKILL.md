@@ -88,10 +88,11 @@ export OP_SERVICE_ACCOUNT_TOKEN="$(tr -d '\r\n' < ~/.config/ai-devops/op-service
 $env:OP_SERVICE_ACCOUNT_TOKEN = (Get-Content -Raw "$HOME/.config/ai-devops/op-service-account").Trim()
 ```
 
-Never use Albert's personal 1Password sign-in, never ask Albert to turn "Integrate
-with 1Password CLI" back on, and never run `op signin` or `op account add`. "No
+Never use Albert's personal 1Password sign-in, never ask Albert to turn on
+"Integrate with 1Password CLI" (it is off on every computer), and never run `op signin` or `op account add`. "No
 accounts configured" means the key was not loaded: load it. A script that calls
 `op` must load the key itself and stop with a clear message when it is missing.
+Every `op item` command also needs `--vault vibe_coding`; the key is refused without it.
 
 **Allowed transports**
 

@@ -40,7 +40,7 @@ Submission properties (replaces the old Product-page Property select):
 - `/submit-job` renders every entitled contract as a radio `submission[contract_id]` whose value is the contract UUID, with contract metadata in `data-contract-*` attributes (title, territories and IDs, product detail and IDs, office, status, region).
 - Each contract's entitled properties are rendered in the page as checkboxes named `contract_property_selection[<contract UUID>][selected][]`. Their `value` is the exact Warner property **label**; no property UUID is exposed there. Read them straight from the DOM; no form field needs filling and nothing needs to be clicked. Never submit the wizard.
 - Match these labels to the stored product-catalogue UUIDs by exact label. A label that matches nothing is a rename or a new property: report it, do not guess.
-- The property-to-character catalogue lives in wizard step 3. Reaching it needs a draft job. Reuse a draft that already exists (My Workspace). Only if none exists may you choose a job type and press Save and Next on `/submit-job` to create one, and only after the owner approves that in the current session (he approved one on 2026-10-21; that does not carry over). This is the single exception to the read-only rule below: never submit, never press Save anywhere else, and the owner deletes the draft himself. Step 3's character picker then reads `GET /api/autocomplete/categories?context=character&contract_id=<contract uuid>&q=&property=<JSON array of exact property labels>` (the same call works for any property once one draft exists). Send `property` as `JSON.stringify([label])`: a bare label with a comma ("Wizard of Oz, The (1939)") is split and returns only the placeholder. Omit `page`: without it the whole list returns (server page size 2000); passing `page` returns one row. Rows are labels only (`id` is `category-<slug>`), so carry Warner UUIDs from the stored catalogue by exact label and mark the rest `id_fallback=true`. On 2026-10-21 all four contracts returned identical lists.
+- The property-to-character catalogue lives in wizard step 3. Reaching it needs a draft job. Reuse a draft that already exists (My Workspace). Only if none exists may you choose a job type and press Save and Next on `/submit-job` to create one, and only after the owner approves that in the current session (he approved one on 2026-10-21; that does not carry over). This is the single exception to the read-only rule below: never submit, never press Save anywhere else, and the owner deletes the draft himself. Step 3's character picker then reads `GET /api/autocomplete/categories?context=character&contract_id=<contract uuid>&q=&property=<JSON array of exact property labels>` (the same call works for any property once one draft exists). Send `property` as `JSON.stringify([label])`: a bare label with a comma ("WB/WZ") is split and returns only the placeholder. Omit `page`: without it the whole list returns (server page size 2000); passing `page` returns one row. Rows are labels only (`id` is `category-<slug>`), so carry Warner UUIDs from the stored catalogue by exact label and mark the rest `id_fallback=true`. On 2026-10-21 all four contracts returned identical lists.
 
 Creative (Art Assets) properties:
 
@@ -94,7 +94,7 @@ Inside Add Design, the Character menu visibly renders 20 rows, but its React com
 
 After the last batch, close the Add Design dialog without pressing OK, then reload the Product page to clear the temporary form state. Verify Submit is disabled. This proves the crawl did not add a product or submit a job.
 
-Use the Product page as direct relationship evidence when its list is safely available. Warner's Character list is broader than people: it can include vehicles, locations, logos, groups, combined elements, and royalty placeholders. Preserve first; classify later. Treat any `WW` code as ambiguous because internal systems have used it for both WWE and Wonder Woman.
+Use the Product page as direct relationship evidence when its list is safely available. Warner's Character list is broader than people: it can include vehicles, locations, logos, groups, combined elements, and royalty placeholders. Preserve first; classify later. Treat any `WW` code as ambiguous because internal systems have used it for both WWE and WB/WW.
 
 ## Site-wide direct style-guide relationship audit
 
@@ -183,7 +183,7 @@ Confirm the exact folder path and any season prefix with the licensing team befo
 
 ### Building the checklist
 
-Do not build the list from the filter panels. The NXQL search endpoint returns the whole guide in one authenticated read from the portal tab, with exact file names, byte sizes, UUIDs, and ready-made download URLs (proven 2026-08-19 on Harry Potter TV Series):
+Do not build the list from the filter panels. The NXQL search endpoint returns the whole guide in one authenticated read from the portal tab, with exact file names, byte sizes, UUIDs, and ready-made download URLs (proven 2026-08-19 on WB/H9):
 
 ```js
 const q = encodeURIComponent("SELECT * FROM Document WHERE public:styleGuideName LIKE '%Dark Train%' AND ecm:isVersion = 0 AND ecm:isTrashed = 0");
@@ -253,4 +253,4 @@ The source layer must preserve Warner values. Promotion into `core.property`, `c
 
 ## Learning loop
 
-After each real scrape, update this skill with durable portal behavior: endpoints, pagination, IDs, failure modes, sentinels, and exact recovery steps. Never add licensed scrape rows, credentials, account numbers, contract numbers, or other confidential values to the skill. Explicitly report whether the entitled catalogue contains Adventure Time, Over the Garden Wall, Regular Show, and Smiling Friends, but keep their extracted records only in the private data repository.
+After each real scrape, update this skill with durable portal behavior: endpoints, pagination, IDs, failure modes, sentinels, and exact recovery steps. Never add licensed scrape rows, credentials, account numbers, contract numbers, or other confidential values to the skill. Explicitly report whether the entitled catalogue contains WB/ADT, WB/OGW, WB/RS, and WB/SFS, but keep their extracted records only in the private data repository.

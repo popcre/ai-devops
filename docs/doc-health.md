@@ -43,12 +43,33 @@ Only files listed by `git ls-files` are judged. Each fault is one line:
   "index": "docs/INDEX.md",
   "header_exempt": ["AGENTS.md", "CLAUDE.md", "README.md", "HANDOFF.md", "HANDOFF.d/**"],
   "root_markdown_allow": ["AGENTS.md", "CLAUDE.md", "README.md", "HANDOFF.md", "plan_*.md"],
-  "status_stale_days": 120
+  "status_stale_days": 120,
+  "property_names": false,
+  "property_names_skip": []
 }
 ```
 
 Every key is optional and defaults to the value shown, except `exclude`, which
 defaults to empty. A missing file or a wrong type is exit 2.
+
+## Property names in public repositories
+
+Property names stay out of public repositories (popcre/shared-db owner ruling
+6.51). A public repository sets `"property_names": true`; every `property-name`
+fault then gives a file and a line number and never repeats the name. Write the
+codes (`XX/YY`) or `property <core.property id>` there instead. Private
+repositories leave it off.
+
+- It reads tracked `.md`, `.csv` and `.txt` files, including excluded ones, but
+  not the `shared-db/` copy. It does not read program code or tests.
+- The name list is private. `config/property-name-hashes.txt` holds only
+  shortened hashes. Rebuild it from the private list in
+  `u2giants/licensor-source-data`, `public-repo-originals/README.md`, with
+  `ai-doc-health --write-name-hashes <file>`.
+- `property_names_skip` lists data files a program still reads with real names,
+  so each one is not repeated on every pull request.
+- A one-word name counts only when capitalized. A few very common words and
+  names that are also licensor names are left out, so a clean result is not proof.
 
 ## Document header
 

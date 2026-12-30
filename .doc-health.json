@@ -15,6 +15,7 @@
   "handoff_dir": "HANDOFF.d",
   "handoff_max_age_days": 30,
   "index": "docs/INDEX.md",
+  "property_names": true,
   "header_exempt": [
     "AGENTS.md",
     "CLAUDE.md",
