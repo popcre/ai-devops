@@ -38,6 +38,10 @@ From invocation on, no session in the tree takes new work. Children finish what
 is genuinely in flight (unpushed commit, open PR, running test), then stop.
 Anything new becomes a task in the handoff, never work.
 
+Reuse the coordinator's `wrap-up` Quick check and Shared-database gate results.
+If called directly, run the Quick check and any required gate before Step 1.
+Continue only for work outside `shared-db-handover`.
+
 ## Step 1 — inventory the tree
 
 1. Read any tidy ledger on the coordinator's issue or in its scratch folder
@@ -90,9 +94,11 @@ Rules while waiting:
 
 ## Step 3 — wrap up this session
 
-Run `wrap-up` steps 1–6 on this session itself (shared-db gate, docs, secrets,
-ship & verify, workspace close). Skip its step 7 and closing report; this skill
-writes them for the whole tree.
+Never restart `wrap-up` on the coordinator. Apply only its matching Docs, Secrets,
+DesignFlow detection, Ship & verify, and Workspace & housekeeping instructions.
+Steps 1–2 already cover children. Release claims and locks and complete the
+required ownership checks before reporting. Steps 4–6 and the closing report
+below own the sole coordinator handoff, prompt and report.
 
 ## Step 4 — merge the open-task list
 

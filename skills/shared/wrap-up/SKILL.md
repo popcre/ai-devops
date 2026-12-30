@@ -31,11 +31,12 @@ Answer all six questions from this session's history and **one combined read-onl
 
 ### Shared-database gate (Q4 yes/unknown — FIRST)
 Stop and run `shared-db-handover`, and read [`references/shared-db-ownership.md`](references/shared-db-ownership.md). Bare "wrap up" is enough to trigger this gate.
+- `shared-db-handover` owns the entire closeout for work it governs. Never merge its unfinished implementation PR. Only its prose-only closeout PR may merge. After the checks below, stop if it covered everything. In mixed sessions, run the remaining steps only for other work.
 - Every owned item must be either natively released or actually accepted by a verified successor (for a known successor, that actual session accepts the exact ready receipt). Preserve dirty or remote work through the governed recovery route before release; `--stop-author` is intermediate only — do not end the session with its reservation idle.
 - After the last ownership operation, run `ai-shared-db-closeout-check` with this session's UUID and require zero owned open claims and zero owned preview, merge, or production stages before any closing statement.
 
 ### Children and background jobs (Q3 yes/unknown)
-Load and run `close-nested` for open child chats, finish or record open background jobs, and merge every unresolved tidy-ledger row (`nested-checkup` issue comment or `tidy-ledger.md`) into unfinished work.
+For open child chats, transfer coordinator closure to `close-nested` with the Quick check answers and gate results. It owns the single coordinator handoff, prompt and report. Stop here after it returns. Otherwise finish or record open background jobs and merge every unresolved tidy-ledger row (`nested-checkup` issue comment or `tidy-ledger.md`) into unfinished work.
 
 ### Docs (Q1 or Q6 yes/unknown)
 Run `session-docs-update`: record lasting rulings/fixes in their owning guide via `ai-kb record` (never only a handoff/issue/commit), confirm temporary `ai-kb note` entries name `ends_with` and `review_by`, keep `ai-kb resume`, and resume any unfinished delivery check. When nothing changed and no durable fact was learned, report `"docs: n/a"` without running the skill (#498).
@@ -47,7 +48,7 @@ Run `secrets-to-1password` for credentials only (`vibe_coding`, owner ruling 202
 Read [`references/workspace-and-paths.md`](references/workspace-and-paths.md) for DesignFlow detection, `HANDOFF.d/` concurrency/retention, ship & verify, workspace close order, `ai-housekeeping`, and GitHub-URL-only path rules.
 - **DesignFlow detection (Q1):** check `git remote get-url origin` for `popcre/designflow-{bff,frontend,backend,item-master,tracking,data-syncing}` and use `dflow-ship` (after docs/secrets).
 - **Handoff (Q1/Q2/Q3):** if anything is unfinished (including ledger leftovers or scope-freeze deferrals), write ONE new `HANDOFF.d/<UTC>-<machine>-<agent>-<slug>.md` via `handoff-writer` using GitHub URLs only. Never rewrite static `HANDOFF.md` or another session's file; delete yours only after verified completion and successor review.
-- **Ship & verify (Q1/Q2):** commit, push, PR/merge/deploy per repo rules; confirm clean tree and live proof.
+- **Ship & verify (Q1/Q2):** only for work outside `shared-db-handover`, commit, push, PR/merge/deploy per repo rules and confirm clean tree and live proof.
 - **Workspace & housekeeping (Q1–Q6 any yes/unknown):** decide every uncommitted file, delete branch only after `gh pr view` shows `MERGED`, remove worktree via `cleanup-worktree` only when clean and landed/preserved, and run report-only `ai-housekeeping`.
 
 ### Next-session prompt (Q1/Q2/Q3 unfinished — REQUIRED)
