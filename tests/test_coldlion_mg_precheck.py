@@ -68,6 +68,28 @@ class PrecheckTests(unittest.TestCase):
         del old_csv["parent"]
         self.assertIn("BLOCK", levels(old_csv))
 
+    def test_same_name_mg03_needs_a_different_parent(self):
+        def node(t, c, name, parent):
+            return {"division": "SP001", "mg_type": t, "category": "Storage", "code": c, "name": name, "parent": parent}
+
+        codes = [code("SP001", "03", "N1", "Nonwoven", "Storage"), code("SP001", "03", "X1", "Oxford", "Storage")]
+        tree = [node("02", "C1", "Chest", "N Soft storage"), node("02", "C1", "Chest", "P Hard storage"),
+                node("02", "U1", "Collapsible Cube", "N Soft storage"), node("03", "N1", "Nonwoven", "N Soft storage > U1 Collapsible Cube")]
+
+        def blocks(c, parent, tree=tree, name="Nonwoven"):
+            return [m for lvl, m in mg.check(row("add", "SP001", "03", "Storage", c, name, parent), codes, tree) if lvl == "BLOCK"]
+
+        self.assertEqual(blocks("N9", "N Soft storage > C1 Chest"), [])
+        # The same MG02 name under another MG01 is a different parent.
+        hard = tree + [node("03", "N1", "Nonwoven", "P Hard storage > C1 Chest")]
+        self.assertEqual(blocks("N9", "N Soft storage > C1 Chest", hard), [])
+        self.assertIn("already has a value", blocks("N9", "P Hard storage > C1 Chest", hard)[0])
+        self.assertIn("already has a value", blocks("N9", "N Soft storage > U1 Collapsible Cube")[0])
+        self.assertIn("already exists in", blocks("X1", "N Soft storage > C1 Chest")[0])
+        self.assertIn("tree CSV", blocks("N9", "N Soft storage > C1 Chest", None)[0])
+        self.assertIn("matches 0", blocks("N9", "N Soft storage > Z1 Nothing")[0])
+        self.assertIn("no parent in DesignFlow", blocks("X9", "N Soft storage > C1 Chest", name="Oxford")[0])
+
     def test_parent_is_required_only_on_mg03_adds(self):
         self.assertNotIn("BLOCK", levels(row("add", "EH001", "02", "Storage", "Z9", "Bamboo Lid", "")))
         self.assertNotIn("BLOCK", levels(row("off", "SP001", "03", "Floor", "P12", "", "")))
