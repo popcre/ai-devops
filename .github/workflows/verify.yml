@@ -47,7 +47,7 @@ jobs:
     steps:
       - name: Record provenance and reuse complete exact-SHA proof
         id: decide
-        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v7
         with:
           script: |
             const owner = context.repo.owner;
@@ -106,7 +106,7 @@ jobs:
     env:
       SELECTION_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Install offline test dependencies
@@ -165,7 +165,7 @@ jobs:
       - name: Keep each suite's result
         # Failed and timed-out sections too: the reporter names tests from it.
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: suite-results-linux-${{ matrix.shard }}
           path: ${{ runner.temp }}/suite-results.tsv
@@ -190,7 +190,7 @@ jobs:
     env:
       SELECTION_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The aggregate re-derives the selected inventory from the PR base
           # SHA, so it needs the same full history the sections already fetch.
@@ -233,7 +233,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - id: evidence
@@ -260,7 +260,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Reachability compares against the PR or queue base commit.
           fetch-depth: 0
@@ -308,7 +308,7 @@ jobs:
       windows_matrix: ${{ steps.route.outputs.windows_matrix }}
       linux_matrix: ${{ steps.route.outputs.linux_matrix }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history: the Linux eligibility step lists each section's
           # selected suites against the pull request base, as the sections do.
@@ -334,7 +334,7 @@ jobs:
           echo "eligible Linux sections: ${eligible:-none}"
           echo "shards=$eligible" >> "$GITHUB_OUTPUT"
       - id: route
-        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v7
         env:
           POOL_TOKEN: ${{ secrets.RUNNER_POOL_READ_TOKEN }}
           LINUX_ELIGIBLE_SHARDS: ${{ steps.linux-eligible.outputs.shards }}
@@ -383,7 +383,7 @@ jobs:
     env:
       SELECTION_BASE: ${{ github.event.pull_request.base.sha }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Verify offline test dependencies
@@ -449,7 +449,7 @@ jobs:
         section: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Verify offline test dependencies
@@ -467,7 +467,7 @@ jobs:
       - name: Keep each suite's result
         # Failed and timed-out sections too: the reporter names tests from it.
         if: ${{ always() }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: suite-results-windows-${{ matrix.section }}
           path: ${{ runner.temp }}/suite-results.tsv
@@ -542,7 +542,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Report every advisory verification path
         run: |
           bash tools/ci/verify-closure.sh \
@@ -566,7 +566,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -592,7 +592,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Check out the fixer (trusted main, never the PR head)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: popcre/ai-devops
           ref: main
@@ -616,7 +616,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Open, update or close the scheduled verification incident
         shell: bash
         run: |
@@ -656,7 +656,7 @@ jobs:
     env:
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # Not tied to one pull request: it has usually merged by now, so its own
@@ -677,7 +677,7 @@ jobs:
         # No files means the lane is reported by its own name.
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: suite-results-*
           path: ${{ runner.temp }}/suite-results
