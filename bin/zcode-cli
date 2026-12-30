@@ -47,6 +47,15 @@ if [[ "${1:-}" == key-login ]]; then
   bundle="$runtime/dist/zcode.cjs"
   if [[ -n "$suffix" ]]; then
     key_file="$(cygpath -m "$key_file")"; helper="$(cygpath -m "$helper")"; bundle="$(cygpath -m "$bundle")"
+    # The key is long-lived, so its encryption secret gets the same owner-only
+    # access as the key file; the profile otherwise lets sandbox accounts read it.
+    AI_DEVOPS_PRIVATE_HELPER="$(cygpath -w "$repo_root/bin/windows-private-file.ps1")" \
+      AI_DEVOPS_PRIVATE_TARGET="$(cygpath -w "$ZCODE_CREDENTIAL_SECRET_FILE")" \
+      powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \
+      '$ErrorActionPreference="Stop"; . $env:AI_DEVOPS_PRIVATE_HELPER; $null = Protect-AiDevOpsPrivatePath -Path $env:AI_DEVOPS_PRIVATE_TARGET' || {
+      printf 'Could not make the ZCode credential secret owner-only; key not saved.\n' >&2
+      exit 1
+    }
   fi
   NODE_NO_WARNINGS=1 exec "$node" "$helper" "$bundle" "$key_file"
 fi
