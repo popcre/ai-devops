@@ -11,6 +11,7 @@ Input: a CSV with columns
   code        the MG code (for item rows: the new code)
   name        the code's name (add/rename: the new name; on/off: optional)
   item        item number (item rows only)
+  parent      the full 'MG01 > MG02' the code is requested for (required on MG03 add rows)
 
 The API key comes from env K, injected by the 1Password op_run tool:
   env K = op://vibe_coding/Coldlion ERP API key x5.coldlion.com/credential
@@ -58,6 +59,12 @@ def active_mark(value):
     return (value or "").strip().upper() or "Y"
 
 
+def has_parent(value):
+    """True for a full 'MG01 > MG02' parent: exactly two parts, neither blank."""
+    parts = [p.strip() for p in (value or "").split(">")]
+    return len(parts) == 2 and all(parts)
+
+
 def load_codes(types):
     rows = []
     for d in DIVISIONS:
@@ -98,6 +105,8 @@ def check(row, codes):
         return out
 
     if a == "add":
+        if t == "03" and not has_parent(row.get("parent")):
+            flag("BLOCK", "no parent: fill the parent column with the full 'MG01 > MG02' this MG03 is requested for")
         if exact:
             e = exact[0]
             flag("DONE" if norm(e["name"]) == norm(name) and e["active"] == "Y" else "BLOCK",
