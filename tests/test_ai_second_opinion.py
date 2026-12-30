@@ -548,8 +548,9 @@ sys.exit(ns['main'](['glm', 'doctor', '--live']))
         env = dict(self.env, AI_TASK_GATES_DIR=gates_dir)
         gates = os.path.join(ROOT, "bin", "ai-task-gates")
         if os.name == "nt":
-            git_exe = shutil.which("git")
-            bash = os.path.join(os.path.dirname(os.path.dirname(git_exe)), "bin", "bash.exe")
+            # git may resolve to <Git>/cmd, <Git>/bin or <Git>/mingw64/bin.
+            bash = next(str(p / "bin" / "bash.exe") for p in pathlib.Path(shutil.which("git")).parents
+                        if (p / "bin" / "bash.exe").is_file())
             cmd = [bash, gates.replace("\\", "/"), *args]
         else:
             cmd = [gates, *args]
