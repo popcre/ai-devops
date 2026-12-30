@@ -9,7 +9,8 @@
 # is made on the default branch, opened as its own PR and queued to merge.
 # Owner rulings come first (#4052): a finding that asks for something a ruling
 # decided is left open for a session, and a fix to code that carries out a
-# ruling opens its PR but never merges by itself.
+# ruling opens its PR but never merges by itself. Neither does a fix that takes
+# back what the source PR made its own tests expect (#4248); adding tests is free.
 #
 #   review-fixer.sh ISSUE_NUMBER
 #
@@ -145,6 +146,19 @@ for the other findings, and end with DECISION: RULING. Never use INVALID for
 such a finding. Every other finding is ordinary: fix it as usual, also when a
 ruling is about the same code.
 
+The reviewed change was measured and tested before it merged. Weigh that
+against the review, which usually ran nothing:
+- Look in source-pull-request.md, in the tests it added and in the comments
+  beside the code for what it measured or proved: counts, times, costs, a live
+  question answered before and after, a reported case that now works.
+- A repair keeps that result, and keeps what those tests expect. Look for a
+  smaller one that does, and add a test for it. Do not turn an expected result
+  around, or rename or remove a test, to make your change pass.
+- If a finding can only be repaired by giving that result up, do not repair it:
+  report it as REMAINING (step 4), or end with DECISION: FAILED when nothing
+  else is left to fix. Name the measurement or test it would undo. A session
+  then decides.
+
 Rules you must follow:
 - You only edit files. This script commits, pushes and opens the PR after you
   finish; never decide a finding is unfixable because you cannot publish.
@@ -248,7 +262,7 @@ case "$decision" in
     # #2093: FIXED must state what was tested; the PR body carries the line.
     # Agents often end lines with trailing spaces (Markdown line breaks).
     grep -qE '^TESTS: (.+ PASSED|NONE .+)[[:space:]]*$' "$last" || fail "the agent reported FIXED without a TESTS line"
-    held="$(python3 "$lifecycle" hold "$work" "$start" "$tree" "$rulings" "$receipt")" || fail "could not check the fix against the owner rulings"
+    held="$(python3 "$lifecycle" hold "$work" "$start" "$tree" "$rulings" "$receipt")" || fail "could not check the fix against the owner rulings and the source tests"
     python3 "$lifecycle" check "$receipt" "$work"
     rc=$?; [ "$rc" = 3 ] && exit 0; [ "$rc" = 0 ] || fail "publication preflight failed"
     git -C "$work" commit -q -m "Fix review finding #$issue" \
@@ -316,7 +330,7 @@ case "$decision" in
       report="$(sed -E "s~\b(close[sd]?|fix(e[sd])?|resolve[sd]?)(:?[[:space:]]+([[:alnum:]_./-]*#|https?://[^[:space:]]*/issues/|GH-)$issue\b)~refers to\3~Ig" <<<"$report")"
     fi
     if [ -n "$held" ]; then
-      held="This fix changes code that carries out an owner ruling, so it does not merge by itself. A session checks it against the ruling, then merges or closes it:"$'\n\n'"$held"
+      held="This fix does not merge by itself. It changes code that carries out an owner ruling, or takes back what the source pull request made its own tests expect. A session checks it against that ruling or against what the source pull request measured, then merges or closes it:"$'\n\n'"$held"
       note="$note$held"$'\n\n'; report="$held"$'\n\n'"$report"
     fi
     url="$(pgh pr create --repo "$repo" --base "$base" --head "$branch" \

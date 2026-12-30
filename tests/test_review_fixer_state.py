@@ -1155,13 +1155,8 @@ class GraphqlReads(unittest.TestCase):
             self.assertIsNone(self.state.forward_pr_state(9))
 
 
-class OwnerRulings(unittest.TestCase):
-    """#4052: which fixes wait for a session, on a real repository."""
-    TEXT = ('Q66: "only if". Q79, Q111 and OPS-14 too. See `pkg/mail_privacy.py`.\n'
-            "[a](https://github.com/popcre/shared-db/blob/main/docs/business-rules/ops.md#ops-14) "
-            "[b](https://github.com/popcre/shared-db/blob/main/docs/business-rules/ops.md) "
-            "[c](https://github.com/someone/else/blob/main/docs/business-rules/ops.md)\n")
-
+class WorkingCopy(unittest.TestCase):
+    """A real repository to judge fixes in."""
     def setUp(self):
         folder = tempfile.TemporaryDirectory(); self.addCleanup(folder.cleanup)
         self.work, self.out = Path(folder.name, "work"), Path(folder.name, "rulings")
@@ -1178,6 +1173,14 @@ class OwnerRulings(unittest.TestCase):
             Path(self.work, name).write_text(text, encoding="utf-8")
         self.git("add", "-A")
         return self.git("write-tree")
+
+
+class OwnerRulings(WorkingCopy):
+    """#4052: which fixes wait for a session, on a real repository."""
+    TEXT = ('Q66: "only if". Q79, Q111 and OPS-14 too. See `pkg/mail_privacy.py`.\n'
+            "[a](https://github.com/popcre/shared-db/blob/main/docs/business-rules/ops.md#ops-14) "
+            "[b](https://github.com/popcre/shared-db/blob/main/docs/business-rules/ops.md) "
+            "[c](https://github.com/someone/else/blob/main/docs/business-rules/ops.md)\n")
 
     def held(self, before, after):
         base = self.tree(before)
@@ -1221,6 +1224,87 @@ class OwnerRulings(unittest.TestCase):
         with patch.object(m, "gh", side_effect=subprocess.CalledProcessError(1, "gh", "", "HTTP 502")):
             with self.assertRaises(subprocess.CalledProcessError):
                 m.save_rulings(str(self.work), str(self.out))
+
+
+class SourceTests(WorkingCopy):
+    """#4248: a fix that takes back what the source PR's own tests expect waits."""
+    CASES = ('@pytest.mark.parametrize(\n    ("a", "b", "same"),\n    [\n        ("x/1", "y/2", True),\n'
+             '        ("pay 1", "pay 9", False),\n    ],\n)\n')
+    BODY = 'def test_only_a_link_may_differ(a, b, same):\n    item = copy(a)\n    assert same_text(a, b) is same\n'
+    CHECK = ('\n\ndef test_look():\n    out = run(first=1)\n    assert kinds(out) == [\n        "check",\n'
+             '        "rewrite",\n    ]\n')
+    PY = CASES + BODY + CHECK
+    TWICE = "\n\ndef test_twice():\n    assert limit() == 1\n    grow()\n    assert limit() == 1\n"
+    PY += TWICE
+    SH = 'run A\ncheck "keeps the tail" \'[ $rc = 0 ]\'\n[ -f x ] || fail "no file"\n'
+    TS = "it('allows a read', () => {\n  const u = user();\n  expect(allowed('POST')).toBe(true);\n});\n"
+    OLD = "def test_older():\n    assert one() == 1\n"
+
+    def commit(self, files):
+        self.tree(files)
+        self.git("commit", "-qm", "x")
+        return self.git("rev-parse", "HEAD")
+
+    def setUp(self):
+        super().setUp()
+        self.first = self.commit({"a.py": "a = 1\n", "tests/test_old.py": self.OLD})
+        self.source = self.commit({"a.py": "a = 2\n", "tests/test_a.py": self.PY, "tests/test-b.sh": self.SH,
+                                   "src/c.test.ts": self.TS})
+        self.merged = {"fix_forward": True, "merge_commit": self.source}
+
+    def rewritten(self, path, old, new, more=None):
+        text = Path(self.work, path).read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        tree = self.tree({path: text.replace(old, new), **(more or {})})
+        found = m.rewritten_tests(str(self.work), self.source, tree, self.merged)
+        self.git("reset", "-q", "--hard", self.source)
+        return found
+
+    def test_a_changed_or_removed_expectation_is_held(self):
+        for path, old, new in (
+                ("tests/test_a.py", '"y/2", True', '"y/2", False'),  # theoracle PRs 2809 and 2972
+                ("tests/test_a.py", "test_only_a_link_may_differ", "test_only_tracking_may_differ"),  # 2919
+                ("tests/test_a.py", '"rewrite",\n    ]', '"rewrite",\n        "check",\n    ]'),  # 2879
+                ("tests/test_a.py", self.CHECK, ""),
+                ("tests/test_a.py", "grow()\n    assert limit() == 1\n", "grow()\n    assert limit() == 10\n"),
+                ("tests/test_a.py", "def test_look()", "def test_look_again()"),
+                ("tests/test_a.py", "    assert same_text(a, b) is same\n", "    same_text(a, b)\n"),
+                ("tests/test-b.sh", "$rc = 0", "$rc = 1"),
+                ("tests/test-b.sh", '[ -f x ] || fail "no file"\n', ""),
+                ("src/c.test.ts", "toBe(true)", "toBe(false)")):
+            with self.subTest(old=old, new=new):
+                self.assertEqual(list(self.rewritten(path, old, new)), [path])
+
+    def test_a_deleted_test_file_is_held(self):
+        Path(self.work, "tests/test_a.py").unlink()
+        found = m.rewritten_tests(str(self.work), self.source, self.tree({}), self.merged)
+        self.assertEqual(list(found), ["tests/test_a.py"])
+
+    def test_an_ordinary_fix_is_not_held(self):
+        for path, old, new in (
+                ("a.py", "a = 2", "a = 3"),
+                ("tests/test_a.py", self.CHECK, self.CHECK + "\n\ndef test_new():\n    assert two() == 2\n"),
+                ("tests/test_a.py", '"pay 9", False),\n', '"pay 9", False),\n        ("z", "z", True),\n'),
+                ("tests/test_a.py", '"b", "same"),', '"b", "same"),  # as sent'),
+                ("tests/test_a.py", "copy(a)", "copy(a, box=1)"),
+                ("tests/test_a.py", "run(first=1)", "run(first=1, second=2)"),
+                ("tests/test_a.py", "may_differ(a, b, same)", "may_differ(\n    a, b, same, db\n)"),
+                ("tests/test_a.py", '[\n        "check",\n        "rewrite",\n    ]', '["check", "rewrite"]'),
+                ("tests/test_old.py", "== 1", "== 2"),  # not a test of the source pull request
+                ("src/c.test.ts", "user()", "user('b')")):
+            with self.subTest(old=old, new=new):
+                self.assertEqual(self.rewritten(path, old, new), {})
+
+    def test_a_test_moved_to_another_file_is_not_held(self):
+        self.assertEqual(self.rewritten("tests/test_a.py", self.CHECK, "", {"tests/test_c.py": self.CHECK}), {})
+
+    def test_an_open_source_pull_request_is_compared_from_where_it_left_the_default_branch(self):
+        self.git("update-ref", "refs/remotes/origin/main", self.first)
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        tree = self.tree({"tests/test_a.py": self.PY.replace("True", "False"),
+                          "tests/test_old.py": self.OLD.replace("1", "2")})
+        self.assertEqual(list(m.rewritten_tests(str(self.work), self.source, tree, {"target_head": self.source})),
+                         ["tests/test_a.py"])
 
 
 if __name__ == "__main__":

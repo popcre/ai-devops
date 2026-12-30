@@ -17,6 +17,11 @@ printf 'Q66 (#1): "only if the text says so".\n[OPS-14](https://github.com/popcr
 printf '"""Reads files as ruling Q66 says."""\n' > "$tmp/source/ruled.py"
 git -C "$tmp/source" add -A
 git -C "$tmp/source" -c user.name=t -c user.email=t@t commit -q -m init
+# The source pull request's merge commit, with the test it wrote.
+mkdir -p "$tmp/source/tests"
+printf 'def test_kept():\n    assert limit() == 35\n' > "$tmp/source/tests/test_limit.py"
+git -C "$tmp/source" add -A
+git -C "$tmp/source" -c user.name=t -c user.email=t@t commit -q -m source
 export STUB_HEAD="$(git -C "$tmp/source" rev-parse HEAD)" STUB_SOURCE="$tmp/source"
 git -C "$tmp/source" update-ref refs/pull/2/head "$STUB_HEAD"
 cat > "$tmp/bin/gh" <<'GH'
@@ -78,6 +83,8 @@ case "$STUB_DECISION" in
     git -C "$dir" add -A; git -C "$dir" commit -qm agent; d=FIXED ;;
   INVALID-DIRTY) echo changed > "$dir/hidden.py"; d=INVALID ;;
   FIXED-CLEAN) d=FIXED ;;
+  REWRITE-TEST) sed -i 's/== 35/== 42/' "$dir/tests/test_limit.py"; d=FIXED ;;
+  ADD-TEST) printf 'def test_new():\n    assert more() == 1\n' >> "$dir/tests/test_limit.py"; d=FIXED ;;
   RULING-DIRTY)
     echo x > "$dir/safe.py"
     printf 'summary\nRULING: Q66, 2026-12-24, docs/owner-rulings.md - asks to read every file\nDECISION: RULING\n' > "$out"; exit 0 ;;
@@ -110,9 +117,9 @@ refused() {
     grep -q "add-label fixer-done" "$1/log" &&
     ! grep -Eq "add-label fixer-(failed|deferred)|issue close|pr create" "$1/log"
 }
-# held DIR: the fix PR is open, names the ruling and was never queued to merge.
+# held DIR WHY: the fix PR is open, says why it waits and was never queued to merge.
 held() {
-  grep -q "pr create" "$1/log" && grep -q "does not merge by itself" "$1/log" && grep -q "cites Q66" "$1/log" &&
+  grep -q "pr create" "$1/log" && grep -q "does not merge by itself" "$1/log" && grep -q "$2" "$1/log" &&
     grep -q '"ruling_hold": true' "$1/log" && grep -q "add-label fixer-done" "$1/log" && ! grep -q "pr merge" "$1/log"
 }
 check() { if eval "$2"; then echo "  ok   $1"; else echo "  FAIL $1"; cat "$tmp/out" "$tmp/log"; fail=1; fi; }
@@ -261,7 +268,13 @@ STUB_MERGED=1 run RULING-DIRTY; rc=$?
 check "a finding a ruling already answers changes nothing, names the ruling and stays open" '[ $rc = 0 ] && grep -q "RULING: Q66, 2026-12-24" "$tmp/log" && grep -q "Left open for a session" "$tmp/log" && grep -q "add-label fixer-done" "$tmp/log" && ! grep -Eq "pr create|pr merge|issue close|add-label fixer-(failed|deferred|invalid)" "$tmp/log"'
 check "the agent gets the rulings, the linked business rule and the source PR" 'grep -q "only if the text says so" "$tmp/log.rulings" && grep -q "business rule OPS-14" "$tmp/log.rulings" && grep -q "left out on purpose" "$tmp/log.rulings" && grep -q "Owner rulings come first" "$tmp/log.prompt"'
 STUB_MERGED=1 run EDIT:ruled.py; rc=$?
-check "a fix to code that cites a ruling opens its PR but never merges by itself" '[ $rc = 0 ] && held "$tmp"'
+check "a fix to code that cites a ruling opens its PR but never merges by itself" '[ $rc = 0 ] && held "$tmp" "cites Q66"'
+# What the source PR's own tests expect (#4248).
+STUB_MERGED=1 run REWRITE-TEST; rc=$?
+check "a fix that takes back what the source PR's test expects opens its PR but never merges by itself" '[ $rc = 0 ] && held "$tmp" "tests/test_limit.py.*limit() == 35" && ! grep -q "issue close" "$tmp/log"'
+check "the agent is told to weigh what the source PR measured" 'grep -q "measured and tested before it merged" "$tmp/log.prompt"'
+STUB_MERGED=1 run ADD-TEST; rc=$?
+check "a fix that only adds a test still merges by itself" '[ $rc = 0 ] && grep -q "pr merge 9 --repo o/r --auto" "$tmp/log" && ! grep -q "ruling_hold" "$tmp/log"'
 STUB_MERGED=1 run FIXED; rc=$?
 check "a fix to other code still merges by itself" '[ $rc = 0 ] && grep -q "pr merge 9 --repo o/r --auto" "$tmp/log" && ! grep -q "ruling_hold" "$tmp/log"'
 STUB_MERGED=1 STUB_NO_RULES=1 run FIXED; rc=$?

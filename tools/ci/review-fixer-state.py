@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import hashlib
 import os
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import re
@@ -138,6 +139,95 @@ def ruling_files(work, base, tree, rulings):
             held[path] = "named in " + RULINGS
         elif RULING_WORDS.search(git_text(work, "--literal-pathspecs", "diff", "--no-renames", "-U3", base, tree, "--", path)):
             held[path] = "an owner ruling is cited beside the changed lines"
+    return held
+
+
+# What a test file expects (#4248): a named test, a check, or a table of cases. Python,
+# JavaScript/TypeScript and the shell suites' `check "name" 'test'` lines.
+TEST_FILE = re.compile(r"(?:^|/)(?:tests?|__tests__|e2e)/|(?:^|/)test[-_][^/]*$|[-_.](?:test|spec)\.[^/]+$", re.I)
+TEST_NAME = re.compile(r"""^\s*(?:(?:async\s+)?def\s+(test\w*)|(?:it|test|describe)(?:\.\w+)*\(\s*(["'`].+?["'`])\s*,|check\s+("[^"]+"))""")
+TEST_CHECK = re.compile(r"^\s*(?:await\s+)?(?:assert\w*\b|self\.assert\w+\(|expect\(|(?:async\s+)?with\s+(?:pytest|self\.assert)\w*[.(]|check\s)|.*\|\|\s*fail\b")
+TEST_CASES = re.compile(r"^\s*(?:@pytest\.mark\.parametrize\(|(?:it|test|describe)\.each\()")
+
+
+def squeezed(text):
+    """Text without layout, so reformatted or re-indented code compares equal."""
+    return re.sub(r",(?=[)\]}])", "", "".join(text.split()))
+
+
+def expectations(text):
+    """[(first line, last line, what the test expects, is it a case)] of one test file."""
+    lines, found = text.split("\n"), []
+    for start, line in enumerate(lines):
+        name = TEST_NAME.match(line)
+        if name:
+            found.append((start, start, next(filter(None, name.groups())), False))
+        cases = TEST_CASES.match(line)
+        if not cases and not TEST_CHECK.match(line):
+            continue
+        end, depth = start, 0
+        for end in range(start, min(start + 60, len(lines))):
+            depth += sum(lines[end].count(c) for c in "([{") - sum(lines[end].count(c) for c in ")]}")
+            if depth <= 0:
+                break
+        else:
+            end = start  # brackets inside a string: judge the first line alone
+        if cases:  # each row by itself, so that adding a row changes nothing
+            found += [(n, n, lines[n].rstrip().rstrip(")]},"), True) for n in range(start, end + 1)
+                      if re.search(r"\w", lines[n]) and not re.match(r"\s*(#|//)", lines[n])]
+        else:
+            found.append((start, end, "\n".join(lines[start:end + 1]), False))
+    return found
+
+
+def source_test_lines(work, data):
+    """{test file: the lines the source pull request wrote in it}."""
+    if data.get("fix_forward") is True:
+        since, until = data["merge_commit"] + "^1", data["merge_commit"]
+    else:
+        until = data["target_head"]
+        since = git_text(work, "merge-base", "refs/remotes/origin/HEAD", until).strip()
+    wrote, path = {}, None
+    for line in git_text(work, "-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-renames", "-U0",
+                         "--src-prefix=a/", "--dst-prefix=b/", since, until, "--").split("\n"):
+        if line.startswith("+++ "):
+            name = line[4:].rstrip("\t").strip('"')
+            path = name[2:] if name.startswith("b/") and TEST_FILE.search(name[2:]) else None
+        elif path and line.startswith("+") and line[1:].strip():
+            wrote.setdefault(path, set()).add(squeezed(line[1:]))
+    return wrote
+
+
+def rewritten_tests(work, base, tree, data):
+    """The test files where the fix takes back something the source pull request
+    made its own tests expect. New tests, new cases, other set-up code and tests
+    from anywhere else hold nothing."""
+    changed = diff_paths(work, base, tree)
+    wrote = {path: lines for path, lines in source_test_lines(work, data).items() if path in changed}
+    if not wrote:
+        return {}
+    texts = [[git_text(work, "show", f"{side}:{path}", missing_ok=True)
+              for path in sorted(changed) if TEST_FILE.search(path)] for side in (base, tree)]
+    # Counted over all changed test files, so a test that only moved is still
+    # there, and one of two equal checks cannot go unnoticed.
+    was, now_is = [Counter(squeezed(item[2]) for text in side for item in expectations(text)) for side in texts]
+    after = squeezed("\n".join(texts[1]))
+
+    def kept(text, case):
+        if now_is[text] >= was[text]:
+            return True
+        # A one-line table of cases that only grew still starts with the old one.
+        return case and re.search(re.escape(text) + r"(?!\w)", after) is not None
+
+    held = {}
+    for path, lines in sorted(wrote.items()):
+        before = git_text(work, "show", f"{base}:{path}", missing_ok=True)
+        rows = [squeezed(line) for line in before.split("\n")]
+        gone = [text for start, end, text, case in expectations(before)
+                if not kept(squeezed(text), case) and lines & set(rows[start:end + 1])]
+        if gone:
+            held[path] = (f"changes or removes {len(gone)} thing(s) the source pull request's own tests expect, first "
+                          + json.dumps(" ".join(gone[0].split())[:160], ensure_ascii=False))
     return held
 
 
@@ -546,7 +636,8 @@ class State:
         over 30 minutes. Both are retired and the finding is re-dispatched once.
         A fix-forward PR waiting in the merge queue is landing, not idle; one
         that is neither queued nor set to merge is queued here. A fix held for
-        an owner ruling waits for a session: never queued here, never idle.
+        an owner ruling, or because it changes what the source pull request's
+        own tests expect, waits for a session: never queued here, never idle.
         """
         detail = api(f"{self.prefix}/pulls/{pr['number']}")
         if detail.get("mergeable") is False:
@@ -837,10 +928,12 @@ def main():
         return 0
     if command == "hold":
         work, base, tree, rulings, receipt = args
+        data = json.loads(Path(receipt).read_text(encoding="utf-8"))
         held = ruling_files(work, base, tree, rulings)
+        for path, why in rewritten_tests(work, base, tree, data).items():
+            held[path] = f"{held[path]}; {why}" if path in held else why
         if held:
             # In the fix PR's receipt, so no later sweep queues it either.
-            data = json.loads(Path(receipt).read_text(encoding="utf-8"))
             data["ruling_hold"] = True
             Path(receipt).write_text(json.dumps(data), encoding="utf-8")
         print("\n".join(f"- {json.dumps(path)}: {why}" for path, why in held.items()), end="")
