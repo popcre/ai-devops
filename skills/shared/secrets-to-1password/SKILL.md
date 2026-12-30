@@ -241,7 +241,11 @@ address, or project identifier.
 - Reviewer/model keys: `deepseek API key for reviewer only`, `GLM z.ai API`,
   `Meta ai Muse Spark API Key tied to hello@popcre.com`,
   `ai provider api keys openai deepseek claude` (holds the per-app Claude keys)
-- GitHub: `GitHub App - pop-ai-watchers`, `GitHub PAT ai-devops RUNNER pool read token`
+- GitHub: `GitHub App - pop-ai-watchers`, `GitHub PAT ai-devops RUNNER pool read token`,
+  `GitHub App - popcre-shared-db-mirror (production)`,
+  `GitHub App - u2giants-shared-db-mirror (production)`,
+  `GitHub App - popcre-shared-db-automation (production)`,
+  `GitHub App - popcre-shared-db-settings-read (shared-db branch protection, read only)`
 - Hosting: `Railway API`, `Coolify API Token - Hetz production VPS`,
   `cloudflare token`, `cloudflare-tunnel-tokens`,
   `Cloudflare API Token - AI DNS manager (all zones, DNS and Zone edit)`,
