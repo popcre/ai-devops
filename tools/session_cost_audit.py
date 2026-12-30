@@ -190,7 +190,7 @@ def classify_tool(block):
     if NY_CLOCK.search(command) and (CLOCK_COMMAND.search(command) or "ai-" in command):
         flags.add("ny_clock")
     if (name in {"write", "edit", "multiedit", "apply_patch", "notebookedit"}
-            or re.search(r"\bgit\s+commit\b|\b(?:gh|ai-gh)\s+pr\s+create\b|"
+            or re.search(r"\bgit\s+commit\b|\b(?:gh|ai-gh)(?:\.cmd)?\s+pr\s+(?:create|edit|close|merge|reopen)\b|"
                          r"\b(?:Set-Content|Add-Content|Out-File)\b|"
                          r"(?<![<>\d&])>{1,2}(?![&=>])\s*(?!/dev/null\b|NUL\b)\S",
                          command, re.I)):
@@ -492,10 +492,9 @@ def turn_spend(replies, events):
             else:
                 active.add(kind)
             index += 1
-        categories = active
         if any("wrap_up" in tool.flags for tool in reply.tools.values()):
-            categories = active | {"wrap_up"}
-        for kind in categories:
+            active.add("wrap_up")
+        for kind in active:
             spend[kind] += reply.cost
         active.discard("proof")
     return spend
@@ -568,7 +567,7 @@ def jobs_report(coordinators, sessions, children, costs, statuses, expected_chil
         issues = job_status(sessions[coord].tracked_issues or refs, group_statuses, "issue")
         prs = job_status(refs, group_statuses, "pr")
         finished = (all(state == "closed" for state in issues) if issues else
-                    "merged" in prs and all(state in {"closed", "merged"} for state in prs))
+                    bool(prs) and all(state in {"closed", "merged"} for state in prs))
         row = {"sessions": len(available), "issues": len(issues), "pull_requests": len(prs)}
         missing_links = (
             len(group) == 1 or available != group or scan_errors
@@ -588,7 +587,6 @@ def jobs_report(coordinators, sessions, children, costs, statuses, expected_chil
         else:
             report[kind]["unfinished"].append(row)
             unfinished["no_tracking"] += not issues and not prs
-            unfinished["abandoned"] += not issues and bool(prs) and all(state == "closed" for state in prs)
     # The order must not expose session identifiers or depend on filesystem order.
     for kind in report.values():
         for rows in kind.values():
@@ -605,6 +603,10 @@ def build_report(scan, statuses):
     costs = Counter()
     children = defaultdict(set)
     started_chats = defaultdict(set)
+    # Count explicit chat links before tool processing adds subagents to children.
+    for key, session in scan.sessions.items():
+        started_chats[key].update(child for child in session.children
+                                  if child not in scan.sessions or not scan.sessions[child].sidechain)
     anonymous_launches = Counter()
     named_launches = defaultdict(set)
     anonymous_chat_launches = Counter()
@@ -658,8 +660,6 @@ def build_report(scan, statuses):
     main = {key for key, session in scan.sessions.items() if not session.sidechain}
     for key, session in scan.sessions.items():
         children[key].update(session.children)
-        if any(kind == "pr" for kind, _ in session.refs):
-            changed.add(key)
         for parent in session.parents:
             children[parent].add(key)
             if not session.sidechain:

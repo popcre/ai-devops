@@ -189,6 +189,32 @@ class AuditFixture(unittest.TestCase):
             "spend_percent": share(110), "calls": 1, "gmt_answers": 1,
         })
 
+    def test_skill_wrap_up_continues_until_next_prompt_after_pr_view(self):
+        write(self.archive / "view.jsonl", [
+            reply("view", 1, "inspect", [tool("pr", "Bash", command="gh pr view 3")]),
+            reply("view", 2, "close", [tool("skill", "Skill", skill="wrap-up")]),
+            user("view", 3, [result("skill", "loaded")]),
+            reply("view", 4, "continued"),
+            user("view", 5, "Next task"),
+            reply("view", 6, "next"),
+        ])
+        self.assertEqual(self.audit()["wrap_up"], {
+            "chats": 1, "chats_with_nothing_to_save": 1, "spend_percent": 50,
+        })
+
+    def test_explicit_child_links_without_launch_tools(self):
+        write(self.archive / "parent.jsonl", [
+            reply("parent", 1, "parent-reply", childSessionId="one", linkedSessionId="two",
+                  spawnedSessionId="three", issue={"number": 7, "state": "closed"}),
+        ])
+        for child in ("one", "two", "three"):
+            write(self.archive / f"{child}.jsonl", [reply(child, 2, child)])
+        report = self.audit()
+        self.assertEqual(report["coordinators"]["spend_percent"], 25)
+        self.assertEqual(report["jobs"]["by_kind"]["unknown"]["finished"], [
+            {"sessions": 4, "issues": 1, "pull_requests": 0, "weighted_cost": 440.0},
+        ])
+
     def test_finished_jobs_and_omissions(self):
         self.statuses.write_text(json.dumps({
             "https://github.com/example/project/issues/1": "closed",
@@ -198,7 +224,7 @@ class AuditFixture(unittest.TestCase):
             ("done-issue", "code", {"issue": "https://github.com/example/project/issues/1",
                                     "prs": [5]}),
             ("done-pr", "database", {"prs": [2, 3]}),
-            ("abandoned", "documents", {"prs": [3, 4]}),
+            ("all-closed", "documents", {"prs": [3, 4]}),
             ("no-tracking", "unknown", {}),
             ("open-pr", "database", {"prs": [2, 5]}),
             ("unknown-status", "code", {"issue": 6, "prs": [2]}),
@@ -222,8 +248,11 @@ class AuditFixture(unittest.TestCase):
         self.assertEqual(jobs["by_kind"]["database"]["finished"], [
             {"sessions": 5, "issues": 0, "pull_requests": 2, "weighted_cost": 550.0},
         ])
+        self.assertEqual(jobs["by_kind"]["documents"]["finished"], [
+            {"sessions": 5, "issues": 0, "pull_requests": 2, "weighted_cost": 550.0},
+        ])
         for kind, issue_count, pr_count in (
-            ("documents", 0, 2), ("unknown", 0, 0), ("database", 0, 2), ("code", 1, 1),
+            ("unknown", 0, 0), ("database", 0, 2), ("code", 1, 1),
         ):
             self.assertEqual(jobs["by_kind"][kind]["unfinished"], [
                 {"sessions": 5, "issues": issue_count, "pull_requests": pr_count},
@@ -231,7 +260,7 @@ class AuditFixture(unittest.TestCase):
         self.assertEqual(jobs["cost_omitted"], {
             "ambiguous_links": 0, "missing_links": 1, "missing_status": 1,
         })
-        self.assertEqual(jobs["unfinished_reasons"], {"abandoned": 1, "no_tracking": 1})
+        self.assertEqual(jobs["unfinished_reasons"], {"abandoned": 0, "no_tracking": 1})
         without_status = self.audit()["jobs"]
         self.assertTrue(all(not group["finished"] for group in without_status["by_kind"].values()))
         self.assertEqual(without_status["cost_omitted"]["missing_status"], 6)
