@@ -90,6 +90,20 @@ class PrecheckTests(unittest.TestCase):
         self.assertIn("matches 0", blocks("N9", "N Soft storage > Z1 Nothing")[0])
         self.assertIn("no parent in DesignFlow", blocks("X9", "N Soft storage > C1 Chest", name="Oxford")[0])
 
+    def test_same_parent_blocks_blank_category_and_recent_rename(self):
+        parent = "P Hard storage > F1 Lift-off"
+        home = dict(division="SP001", mg_type="02", category="Storage", code="F1",
+                    name="Lift-off", parent="P Hard storage")
+        proposal = row("add", "SP001", "03", "Storage", "Z9", "Greyboard Suitcase")
+        for category, mirrored_name in (("", "Greyboard Suitcase"), ("Storage", "Old name")):
+            with self.subTest(category=category, mirrored_name=mirrored_name):
+                codes = [code("SP001", "03", "U", proposal["name"], category)]
+                child = dict(home, mg_type="03", category=category, code="U", name=mirrored_name, parent=parent)
+                result = mg.check(proposal, codes, [home, child])
+                self.assertIn("BLOCK", [level for level, _ in result])
+                child["parent"] = "N Soft storage > U1 Collapsible Cube"
+                self.assertNotIn("BLOCK", [level for level, _ in mg.check(proposal, codes, [home, child])])
+
     def test_parent_is_required_only_on_mg03_adds(self):
         self.assertNotIn("BLOCK", levels(row("add", "EH001", "02", "Storage", "Z9", "Bamboo Lid", "")))
         self.assertNotIn("BLOCK", levels(row("off", "SP001", "03", "Floor", "P12", "", "")))

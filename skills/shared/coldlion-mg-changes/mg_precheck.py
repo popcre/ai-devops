@@ -92,9 +92,11 @@ def reuse_problem(row, same_name, tree):
     if len(homes) != 1:
         return f"parent '{row['parent'].strip()}' matches {len(homes)} MG02 in the tree: write it as 'code name > code name'"
     home = homes[0]
-    children = [t for t in here if t["mg_type"] == "03" and t["category"] == cat
+    children = [t for t in here if t["mg_type"] == "03"
                 and norm(t["parent"]) == norm(f"{home['parent']} > {home['code']} {home['name']}")]
-    if any(norm(t["name"]) == norm(row["name"]) for t in children):
+    # A ColdLion rename can precede the nightly copy. Match its identity even when the category is blank.
+    live_keys = {(c["cat"], c["code"]) for c in same_name}
+    if any((t["category"], t["code"]) in live_keys or norm(t["name"]) == norm(row["name"]) for t in children):
         return "that parent already has a value with this name"
     for c in same_name:
         if not any(t["mg_type"] == "03" and t["code"] == c["code"] and t["category"] == c["cat"] for t in here):
