@@ -154,8 +154,9 @@ COMMENT = re.compile(r"\s*(?:#|//)")
 
 def squeezed(text):
     """Text without layout, so reformatted or re-indented code compares equal.
-    Spaces inside a quoted string are part of what is expected and stay."""
-    bare = re.sub(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\s+""", lambda found: found[1] or "", text)
+    Spaces inside a quoted string are part of what is expected and stay; a
+    "# comment" after the code is not."""
+    bare = re.sub(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\\n])*`)|[ \t]+#(?:[ \t][^\n]*)?(?=\n|$)|\s+""", lambda found: found[1] or "", text)
     return re.sub(r",(?=[)\]}])", "", bare)
 
 
@@ -171,7 +172,8 @@ def expectations(text):
             continue
         end, depth = start, 0
         for end in range(start, min(start + 60, len(lines))):
-            depth += sum(lines[end].count(c) for c in "([{") - sum(lines[end].count(c) for c in ")]}")
+            code = squeezed(lines[end])
+            depth += sum(code.count(c) for c in "([{") - sum(code.count(c) for c in ")]}")
             if depth <= 0:
                 break
         else:

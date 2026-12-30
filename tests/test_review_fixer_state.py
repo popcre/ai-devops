@@ -1237,7 +1237,7 @@ class SourceTests(WorkingCopy):
     TWICE = "\n\ndef test_twice():\n    assert limit() == 1\n    grow()\n    assert limit() == 1\n"
     PY += TWICE
     SH = 'run A\ncheck "keeps the tail" \'[ $rc = 0 ]\'\n[ -f x ] || fail "no file"\n'
-    TS = "it('allows a read', () => {\n  const u = user();\n  expect(allowed('POST')).toBe(true);\n});\n"
+    TS = "it('allows a read', () => {\n  expect(cost).toBe(`pay # 9`);\n  const u = user();\n  expect(allowed('POST')).toBe(true);\n});\n"
     OLD = "def test_older():\n    assert one() == 1\n"
 
     def commit(self, files):
@@ -1268,6 +1268,7 @@ class SourceTests(WorkingCopy):
                 ("tests/test_a.py", self.CHECK, ""),
                 ("tests/test_a.py", "grow()\n    assert limit() == 1\n", "grow()\n    assert limit() == 10\n"),
                 ("tests/test_a.py", "def test_look()", "def test_look_again()"),
+                ("tests/test_a.py", '"pay 9"', '"pay # 9"'),
                 ("tests/test_a.py", "    assert same_text(a, b) is same\n", "    same_text(a, b)\n"),
                 ("tests/test-b.sh", "$rc = 0", "$rc = 1"),
                 ("tests/test-b.sh", '[ -f x ] || fail "no file"\n', ""),
@@ -1275,6 +1276,8 @@ class SourceTests(WorkingCopy):
                 ("tests/test_a.py", '("pay 1", "pay 9"', '("pay 1", "pay9"'),
                 ("tests/test_a.py", "def test_look()", "@pytest.mark.skip\ndef test_look()"),
                 ("src/c.test.ts", "it('allows", "it.skip('allows"),
+                ("src/c.test.ts", "`pay # 9`", "`pay # 10`"),
+                ("tests/test_a.py", '"check",\n        "rewrite"', '"check",  #\n        "again"'),
                 ("src/c.test.ts", "toBe(true)", "toBe(false)")):
             with self.subTest(old=old, new=new):
                 self.assertEqual(list(self.rewritten(path, old, new)), [path])
@@ -1290,6 +1293,7 @@ class SourceTests(WorkingCopy):
                 ("tests/test_a.py", self.CHECK, self.CHECK + "\n\ndef test_new():\n    assert two() == 2\n"),
                 ("tests/test_a.py", '"pay 9", False),\n', '"pay 9", False),\n        ("z", "z", True),\n'),
                 ("tests/test_a.py", '"b", "same"),', '"b", "same"),  # as sent'),
+                ("tests/test_a.py", "is same\n", "is same  # only (these two\n"),
                 ("tests/test_a.py", "copy(a)", "copy(a, box=1)"),
                 ("tests/test_a.py", "run(first=1)", "run(first=1, second=2)"),
                 ("tests/test_a.py", "may_differ(a, b, same)", "may_differ(\n    a, b, same, db\n)"),
