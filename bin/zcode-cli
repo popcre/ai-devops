@@ -27,9 +27,11 @@ fi
 state_dir="$root/state"
 if [[ -n "$suffix" ]]; then state_dir="$(cygpath -m "$state_dir")"; fi
 export ZCODE_DATA_BASE_DIR="${ZCODE_DATA_BASE_DIR:-$state_dir}"
+manage_secret=0
 if [[ -z "${ZCODE_CREDENTIAL_SECRET:-}" && -z "${ZCODE_CREDENTIAL_SECRET_FILE:-}" ]]; then
+  manage_secret=1
   export ZCODE_CREDENTIAL_SECRET_FILE="$state_dir/credential-secret"
-  if [[ ! -f "$ZCODE_CREDENTIAL_SECRET_FILE" ]]; then
+  if [[ -z "$suffix" && ! -f "$ZCODE_CREDENTIAL_SECRET_FILE" ]]; then
     ( umask 077; mkdir -p "$state_dir" )
     "$node" -e '
       const { randomBytes } = require("node:crypto");
@@ -43,6 +45,31 @@ if [[ -z "${ZCODE_CREDENTIAL_SECRET:-}" && -z "${ZCODE_CREDENTIAL_SECRET_FILE:-}
   fi
 fi
 
+# Windows state can be readable by sandbox accounts. Publish new secrets
+# from private staging and tighten existing files before ZCode reads them.
+if [[ -n "$suffix" && -z "${ZCODE_CREDENTIAL_SECRET:-}" &&
+      ( "$manage_secret" == 1 || "${1:-}" == key-login ) ]]; then
+  AI_DEVOPS_PRIVATE_HELPER="$(cygpath -w "$repo_root/bin/windows-private-file.ps1")" \
+    AI_DEVOPS_PRIVATE_TARGET="$(cygpath -w "$ZCODE_CREDENTIAL_SECRET_FILE")" \
+    AI_DEVOPS_MANAGE_SECRET="$manage_secret" \
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command '
+      $ErrorActionPreference = "Stop"
+      . $env:AI_DEVOPS_PRIVATE_HELPER
+      $path = $env:AI_DEVOPS_PRIVATE_TARGET
+      if ($env:AI_DEVOPS_MANAGE_SECRET -eq "1" -and ![IO.File]::Exists($path)) {
+        $bytes = New-Object byte[] 32
+        $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+        $hex = [BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
+        Set-AiDevOpsPrivateFileAtomic -Path $path -Bytes ([Text.Encoding]::ASCII.GetBytes($hex)) -CreateOnly
+      } else {
+        Protect-AiDevOpsPrivatePath -Path $path
+      }' || {
+    printf 'Could not make the ZCode credential secret owner-only.\n' >&2
+    exit 1
+  }
+fi
+
 # `key-login`: sign in with the stored Z.ai coding-plan key, which needs no
 # browser approval. bin/setup-zcode-cli.sh and the GLM key setup
 # (bin/setup-opencode-glm) both run it, so either may come first on a new
@@ -53,15 +80,6 @@ if [[ "${1:-}" == key-login ]]; then
   bundle="$runtime/dist/zcode.cjs"
   if [[ -n "$suffix" ]]; then
     key_file="$(cygpath -m "$key_file")"; helper="$(cygpath -m "$helper")"; bundle="$(cygpath -m "$bundle")"
-    # The key is long-lived, so its encryption secret gets the same owner-only
-    # access as the key file; the profile otherwise lets sandbox accounts read it.
-    AI_DEVOPS_PRIVATE_HELPER="$(cygpath -w "$repo_root/bin/windows-private-file.ps1")" \
-      AI_DEVOPS_PRIVATE_TARGET="$(cygpath -w "$ZCODE_CREDENTIAL_SECRET_FILE")" \
-      powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \
-      '$ErrorActionPreference="Stop"; . $env:AI_DEVOPS_PRIVATE_HELPER; $null = Protect-AiDevOpsPrivatePath -Path $env:AI_DEVOPS_PRIVATE_TARGET' || {
-      printf 'Could not make the ZCode credential secret owner-only; key not saved.\n' >&2
-      exit 1
-    }
   fi
   NODE_NO_WARNINGS=1 exec "$node" "$helper" "$bundle" "$key_file"
 fi

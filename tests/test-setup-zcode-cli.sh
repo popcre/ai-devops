@@ -25,6 +25,7 @@ esac
 
 T="$(mktemp -d)"
 trap 'rm -rf -- "$T"' EXIT
+unset ZCODE_CREDENTIAL_SECRET ZCODE_CREDENTIAL_SECRET_FILE ZCODE_DATA_BASE_DIR
 
 home_unix="$T/home"
 home_win="$(cygpath -w "$home_unix" 2>/dev/null || printf '%s' "$home_unix")"
@@ -92,6 +93,8 @@ function applyCliRuntimeEnvSanitization() {}
 function init_bootstrap_loader() {}
 async function loadBootstrapModule() {
   return { configureCodingPlanApiKey: async ({ apiKey, env, providerId }) => {
+    if (env.EXPECT_DIRECT_SECRET && (env.ZCODE_CREDENTIAL_SECRET !== "fixture-direct-secret" || env.ZCODE_CREDENTIAL_SECRET_FILE))
+      throw new Error("direct secret did not reach ZCode unchanged");
     require("node:fs").writeFileSync(env.ZCODE_DATA_BASE_DIR + "/saved", [providerId, apiKey, env.STUB_PREPARED].join(" "));
     return { model: "stub/GLM-5.4" };
   } };
@@ -115,6 +118,34 @@ if [[ -n "$suffix" ]]; then
     fail 'the ZCode credential secret still inherits other accounts'
 fi
 rm "$state/saved"
+# Exercise the Windows launcher even on Linux. Direct sign-in needs no file
+# or PowerShell, and must still pass the stored key through to ZCode.
+if [[ -z "$suffix" ]]; then
+  cp "$target/node" "$target/node.exe"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "$2"' > "$T/stub-bin/cygpath"
+  chmod +x "$T/stub-bin/cygpath"
+fi
+out="$(HOME="$home_unix" USERPROFILE="$home_win" PATH="$T/stub-bin:$PATH" \
+  AI_REVIEW_SIMPLE_SECRETS_DIR="$secrets" EXPECT_DIRECT_SECRET=1 ZCODE_CREDENTIAL_SECRET=fixture-direct-secret \
+  bash -c 'OSTYPE=msys; source "$1" key-login' bash "$ROOT/bin/zcode-cli" 2>&1)" ||
+  fail "direct Windows secret sign-in failed: $out"
+[[ "$(cat "$state/saved")" == 'zai fake-key-0123456789abcdef 1' ]] || fail 'direct secret sign-in did not save the key'
+rm "$state/saved"
+if [[ -n "$suffix" ]]; then
+  rm "$state/credential-secret"
+  launch_version() {
+    HOME="$home_unix" USERPROFILE="$home_win" bash "$ROOT/bin/zcode-cli" --version
+  }
+  if AI_DEVOPS_TEST_ICACLS_FAIL=1 launch_version >/dev/null 2>&1; then
+    fail 'Windows launch continued without private staging'
+  fi
+  [[ ! -e "$state/credential-secret" ]] || fail 'secret published before protection succeeded'
+  launch_version >/dev/null
+  original="$(<"$state/credential-secret")"
+  [[ "$original" =~ ^[0-9a-f]{64}$ ]] || fail 'ordinary launch did not create a secret'
+  launch_version >/dev/null
+  [[ "$original" == "$(<"$state/credential-secret")" ]] || fail 'launch replaced the secret'
+fi
 printf 'ZAI_API_KEY=op://vibe_coding/replaced/key\n' > "$T/mcp.env"
 out="$(run_setup)" || fail "a stale key must only warn: $out"
 grep -Fq '[WARN] ZCode CLI could not sign in' <<<"$out" || fail 'stale key gave no warning'
@@ -179,6 +210,8 @@ if command -v python3 >/dev/null 2>&1 && python3 -c 'import pty, termios' >/dev/
 shift
 printf '%s\n' "${1:-}"
 EOF
+  printf '%s\n' '#!/usr/bin/env bash' 'test -f "$AI_DEVOPS_PRIVATE_TARGET"' > "$pty_dir/bin/powershell.exe"
+  chmod +x "$pty_dir/bin/powershell.exe"
   cat > "$pty_dir/win/System32/chcp.com" <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
