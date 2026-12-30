@@ -129,7 +129,7 @@ Two traps worth stating plainly:
 ## Scope reality
 
 The licensee account sees **one property**: all assets are
-`Strawberry Shortcake: Classic`. The dictionaries expose 116 brands, 6
+`SS/SSH`. The dictionaries expose 116 brands, 6
 franchises and 217 characters spanning Peanuts, Teletubbies, Degrassi and
 others — **none of it licensed to us and none of it backed by reachable
 assets.** Keep dictionaries for ID resolution and scope proof. Never present
