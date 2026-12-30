@@ -301,6 +301,36 @@ class DocHealthTests(unittest.TestCase):
         self.repo.commit()
         self.assertEqual(self.faults(), [])
 
+    def test_property_name_is_flagged_by_line_and_never_printed(self) -> None:
+        # The toolkit is copied so the test uses an invented name, never the real hashed list.
+        toolkit = tempfile.TemporaryDirectory()
+        self.addCleanup(toolkit.cleanup)
+        root = Path(toolkit.name)
+        (root / "bin").mkdir()
+        (root / "config").mkdir()
+        tool = root / "bin" / "ai-doc-health"
+        tool.write_bytes(CHECKER.read_bytes())
+        (root / "names.txt").write_text("Zorblax & the Moon's Edge\nQuibble\n", encoding="utf-8")
+        subprocess.run([sys.executable, str(tool), "--write-name-hashes", str(root / "names.txt")], check=True, capture_output=True)
+        hashed = (root / "config" / "property-name-hashes.txt").read_text(encoding="utf-8")
+        self.assertNotRegex(hashed.lower(), "zorblax|quibble")
+
+        def lines(config: dict) -> tuple[list[str], str]:
+            repo = Repo(config)
+            self.addCleanup(repo.cleanup)
+            repo.write("AGENTS.md", "# Router\n\nArt for ZORBLAX and the\nMoon\u2019s Edge line.\nA quibble. Zorblax\n\nand the moon edge.\n")
+            repo.write("data/list.csv", "code,name\n1,Quibble\n")
+            repo.write("shared-db/copy.md", "Quibble\n")
+            repo.write("src/app.ts", "Quibble\n")
+            repo.git("add", "-A")
+            proc = subprocess.run([sys.executable, str(tool), "--repo", str(repo.path)], capture_output=True, text=True, encoding="utf-8")
+            return [x for x in proc.stdout.splitlines() if x.startswith("property-name")], proc.stdout + proc.stderr
+
+        found, output = lines({**CONFIG, "property_names": True})
+        self.assertEqual([" ".join(x.split()[1:4]) for x in found], ["AGENTS.md line 3", "data/list.csv line 2"])
+        self.assertNotRegex(output.lower(), "zorblax|quibble")
+        self.assertEqual(lines(CONFIG)[0], [])
+
     def test_status_stale_needs_a_commit_in_window(self) -> None:
         self.repo.write("docs/old.md", header() + "# Old\n")
         self.repo.write("docs/done.md", header(status="done") + "# Done\n")
