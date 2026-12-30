@@ -16,7 +16,8 @@ name: review-fixer
 # branch in its own PR and queued to merge (#2367); those run in up to three
 # jobs side by side, and only the first also retires stale fix PRs.
 # A finding that an owner ruling already answers is never fixed, and a fix to
-# code that carries out a ruling waits for a session to merge it (#4052).
+# code that carries out a ruling waits for a session to merge it (#4052). So
+# does a fix that takes back what the source PR's own tests expect (#4248).
 
 on:
   issues:
