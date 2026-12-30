@@ -66,8 +66,8 @@ LIST_KEYS = ("exclude", "header_exempt", "root_markdown_allow", "property_names_
 INT_KEYS = ("router_max_bytes", "living_max_bytes", "handoff_max_age_days", "status_stale_days")
 STR_KEYS = ("router", "handoff_dir", "index")
 # Property names stay out of public repositories (popcre/shared-db owner ruling 6.51). The list
-# itself is private, so only shortened hashes are kept here and a fault never repeats the name.
-NAME_HASHES = Path(__file__).resolve().parents[1] / "config" / "property-name-hashes.txt"
+# and its searchable hashes stay private. A fault never repeats the name.
+NAME_HASHES = Path.home() / ".local" / "state" / "ai-devops" / "property-name-hashes.txt"
 NAME_SUFFIXES = (".md", ".csv", ".txt")
 NAME_SALT = "pop-property-name-v1:"
 
@@ -168,12 +168,12 @@ def name_words(text: str) -> list[tuple[str, int, bool]]:
     """Every word as (plain lower-case word, position, starts with a capital or digit)."""
     text = re.sub(r"(?<=\w)['\u2019](?=\w)", "\0", text)
     found = []
-    # A sentence end, a blank line or a table edge comes back as "|", which no name contains.
+    # Keep punctuation distinct so a period in a name cannot match a table edge.
     for match in re.finditer(r"[^\W_\0]+(?:\0[^\W_\0]+)*|&|[.!?](?=\s)|[|;{}\u2192]|\n\s*\n", text):
         word = match[0].replace("\0", "")
         if word == "&":
             word = "and"
-        elif not word[0].isalnum():
+        elif word.startswith("\n"):
             word = "|"
         found.append((word.lower(), match.start(), not word[0].islower()))
     return found
@@ -186,10 +186,19 @@ def name_hash(words: list[str]) -> str:
 def write_name_hashes(source: Path) -> int:
     rows = set()
     for line in source.read_text(encoding="utf-8").splitlines():
-        words = [word for word, _, _ in name_words(line) if word != "|"]
+        words = [word for word, _, _ in name_words(line)]
+        # Keep internal punctuation exactly as the scanner sees it.
+        while words and not words[0][0].isalnum():
+            words.pop(0)
+        while words and not words[-1][0].isalnum():
+            words.pop()
         if words:
             rows.add(f"{name_hash(words[:1])} {len(words)} {name_hash(words)}")
-    NAME_HASHES.write_text("\n".join(sorted(rows)) + "\n", encoding="utf-8", newline="\n")
+    if not rows:
+        raise ConfigError("No Property names to hash")
+    NAME_HASHES.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with os.fdopen(os.open(NAME_HASHES, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8", newline="\n") as out:
+        out.write("\n".join(sorted(rows)) + "\n")
     return len(rows)
 
 
@@ -421,7 +430,9 @@ def run(repo: Path, args: argparse.Namespace) -> tuple[list[tuple[str, str, str]
         if size > config["router_max_bytes"]:
             faults.append(("router-size", router, f"{size} bytes, over the {config['router_max_bytes']} byte budget"))
 
-    if config["property_names"]:
+    if config["property_names"] and (not NAME_HASHES.is_file() or not NAME_HASHES.stat().st_size):
+        faults.append(("property-name", CONFIG_NAME, "private hashes missing; Property names were not checked"))
+    elif config["property_names"]:
         for path, line in property_name_lines(repo, [glob_regex(p) for p in config["property_names_skip"]]):
             faults.append(("property-name", path, f"line {line} holds a Property name; write its code or ID (ruling 6.51)"))
 
@@ -526,11 +537,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--today", default=os.environ.get("AI_DOC_HEALTH_TODAY"), help=argparse.SUPPRESS)
     parser.add_argument("--write-name-hashes", metavar="FILE", help="Rebuild the hashed Property list from a private file, one name per line")
     args = parser.parse_args(argv)
-    if args.write_name_hashes:
-        print(f"{write_name_hashes(Path(args.write_name_hashes))} names hashed", file=sys.stderr)
-        return 0
     repo = Path(args.repo).resolve()
     try:
+        if args.write_name_hashes:
+            print(f"{write_name_hashes(Path(args.write_name_hashes))} names hashed", file=sys.stderr)
+            return 0
         if not (repo / ".git").exists():
             raise ConfigError(f"Not a Git working tree: {repo}")
         faults, wrote = run(repo, args)

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -302,7 +303,7 @@ class DocHealthTests(unittest.TestCase):
         self.assertEqual(self.faults(), [])
 
     def test_property_name_is_flagged_by_line_and_never_printed(self) -> None:
-        # The toolkit is copied so the test uses an invented name, never the real hashed list.
+        # Isolate the private list on both Unix and Windows.
         toolkit = tempfile.TemporaryDirectory()
         self.addCleanup(toolkit.cleanup)
         root = Path(toolkit.name)
@@ -310,28 +311,33 @@ class DocHealthTests(unittest.TestCase):
         (root / "config").mkdir()
         tool = root / "bin" / "ai-doc-health"
         tool.write_bytes(CHECKER.read_bytes())
-        (root / "names.txt").write_text("Zorblax & the Moon's Edge\nQuibble\n", encoding="utf-8")
-        subprocess.run([sys.executable, str(tool), "--write-name-hashes", str(root / "names.txt")], check=True, capture_output=True)
-        hashed = (root / "config" / "property-name-hashes.txt").read_text(encoding="utf-8")
-        self.assertNotRegex(hashed.lower(), "zorblax|quibble")
+        env = dict(os.environ, HOME=str(root), USERPROFILE=str(root))
+        (root / "names.txt").write_text("Zorblax & the Moon's Edge\nQuibble\nDr. Example\n", encoding="utf-8")
+        subprocess.run([sys.executable, str(tool), "--write-name-hashes", str(root / "names.txt")], check=True, capture_output=True, env=env)
+        hashes = root / ".local/state/ai-devops/property-name-hashes.txt"
+        self.assertFalse((root / "config/property-name-hashes.txt").exists())
+        self.assertNotRegex(hashes.read_text(encoding="utf-8").lower(), "zorblax|quibble|example")
 
         def lines(config: dict) -> tuple[list[str], str]:
             repo = Repo(config)
             self.addCleanup(repo.cleanup)
             repo.write("AGENTS.md", "# Router\n\nArt for ZORBLAX and the\nMoon\u2019s Edge line.\nA quibble. Zorblax\n\nand the moon edge.\n")
             repo.write("data/list.csv", "code,name\n1,Quibble\n")
+            repo.write("data/list.txt", "Dr | Example\nDr. Example\nDr\n\nExample\n")
             repo.write("shared-db/copy.md", "Quibble\n")
             repo.write("src/app.ts", "Quibble\n")
             repo.git("add", "-A")
-            proc = subprocess.run([sys.executable, str(tool), "--repo", str(repo.path)], capture_output=True, text=True, encoding="utf-8")
+            proc = subprocess.run([sys.executable, str(tool), "--repo", str(repo.path)], capture_output=True, text=True, encoding="utf-8", env=env)
             return [x for x in proc.stdout.splitlines() if x.startswith("property-name")], proc.stdout + proc.stderr
 
         found, output = lines({**CONFIG, "property_names": True})
-        self.assertEqual([" ".join(x.split()[1:4]) for x in found], ["AGENTS.md line 3", "data/list.csv line 2"])
-        self.assertNotRegex(output.lower(), "zorblax|quibble")
+        self.assertEqual([" ".join(x.split()[1:4]) for x in found], ["AGENTS.md line 3", "data/list.csv line 2", "data/list.txt line 2"])
+        self.assertNotRegex(output.lower(), "zorblax|quibble|example")
         self.assertEqual(lines(CONFIG)[0], [])
         skipped, _ = lines({**CONFIG, "property_names": True, "property_names_skip": ["data/**"]})
         self.assertEqual([x.split()[1] for x in skipped], ["AGENTS.md"])
+        hashes.unlink()
+        self.assertIn("Property names were not checked", lines({**CONFIG, "property_names": True})[1])
 
     def test_status_stale_needs_a_commit_in_window(self) -> None:
         self.repo.write("docs/old.md", header() + "# Old\n")
