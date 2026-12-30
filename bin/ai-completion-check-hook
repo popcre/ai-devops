@@ -656,13 +656,21 @@ if closing.rstrip().endswith('?'):
     sys.stdout.write('pass\n')
     raise SystemExit(0)
 
-segs = [re.sub(r'\s+', ' ', s).strip() for s in re.split(r'[,.;:?!\r\n]+', norm(closing)) if s.strip()]
+sentences = [s.strip() for s in re.split(r'[.;:?!\r\n]+', norm(closing)) if s.strip()]
+clause_items = []
+for sent in sentences:
+    parts = [re.sub(r'\s+', ' ', p).strip() for p in sent.split(',') if p.strip()]
+    sent_pre = ''
+    for part in parts:
+        clause_items.append((part, sent_pre))
+        sent_pre = f'{sent_pre}, {part}' if sent_pre else part
 
-def seg_discloses(seg):
+def seg_discloses(seg, sent_pre=''):
     for phrase in EXISTING_DISCLOSURES:
         for m in re.finditer(rf"{WL}{re.escape(phrase)}{WR}", seg):
             pre = seg[:m.start()]
-            if PAST_RE.search(pre):
+            past_ctx = f'{sent_pre} {pre}' if sent_pre else pre
+            if PAST_RE.search(past_ctx):
                 continue
             if NEG_RE.search(after_last_because(pre)):
                 continue
@@ -670,7 +678,8 @@ def seg_discloses(seg):
     m = ENDS_IN_RE.search(seg)
     if m:
         pre = seg[:m.start()]
-        if not PAST_RE.search(pre) and not NEG_RE.search(after_last_because(pre)):
+        past_ctx = f'{sent_pre} {pre}' if sent_pre else pre
+        if not PAST_RE.search(past_ctx) and not NEG_RE.search(after_last_because(pre)):
             return True
     m = BEGINS_WITH_RE.match(seg)
     if m:
@@ -679,17 +688,18 @@ def seg_discloses(seg):
         if re.search(r'[a-z0-9]', rest_clean):
             if head == 'waiting on' and re.match(r"^(?:—\s*)?anyone(?![a-z0-9'])", rest_clean):
                 pass
-            elif not NEG_RE.search(rest_clean):
+            elif not PAST_RE.search(sent_pre) and not NEG_RE.search(rest_clean):
                 return True
     m = BECAUSE_DEPLOY_RE.search(seg)
     if m:
         rest = re.sub(r"^[*_`\"'\s]+|[*_`\"'\s]+$", '', m.group(1).strip())
-        if re.search(r'[a-z0-9]', rest) and not NEG_RE.search(rest):
+        if re.search(r'[a-z0-9]', rest) and not PAST_RE.search(sent_pre) and not NEG_RE.search(rest):
             return True
     return False
 
-for i, seg in enumerate(segs):
-    if seg_discloses(seg):
+segs = [c for c, _ in clause_items]
+for i, (seg, sent_pre) in enumerate(clause_items):
+    if seg_discloses(seg, sent_pre):
         if not any(RES_RE.search(later) for later in segs[i + 1:]):
             sys.stdout.write('pass\n')
             raise SystemExit(0)
@@ -1098,8 +1108,10 @@ if (( sensors )) && [[ -n "$sensor_python" ]]; then
       }' "$turn_log" 2>/dev/null || echo "0 0")
   fi
   closing_verdict="$(eval_sensors_closing "$closing" | tr -d '\r')"
-  if [[ "$closing_verdict" == claim\ * ]] && [[ -z "$matched" ]]; then
+  if [[ "$closing_verdict" == claim\ * ]]; then
     matched="${closing_verdict#claim }"
+  else
+    matched=""
   fi
   if (( verified )) && [[ -n "$matched" ]]; then
     exit 0
