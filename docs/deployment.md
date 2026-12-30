@@ -152,6 +152,10 @@ coding-plan key instead (`zcode-cli key-login`), which needs no browser.
   temporarily unavailable". The runners have no 1Password access, so pipe both in
   from the Windows side of edge-dev4 without line endings; never put a value in a
   command. Then run `bin/setup-openrouter-registry.sh` as `ai` for the client.
+- **GLM needs `zai-coding-plan-key.json`** in the same folder. Pipe it in the same
+  way from the Windows copy (`~/.config/ai-devops/secrets`), then run
+  `zcode-cli key-login` as `ai`. Repeat both when the GLM key is replaced: this
+  runner is the one computer that cannot fetch the new key itself (#4286).
 
 Linux runner Codex sign-ins must be their own codex login, never a copied auth.json: refresh tokens are single-use, so a copy fails once the original refreshes.
 
