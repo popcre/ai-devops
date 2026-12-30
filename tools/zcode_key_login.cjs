@@ -10,6 +10,7 @@
 // ZCODE_DATA_BASE_DIR and ZCODE_CREDENTIAL_SECRET_FILE).
 "use strict";
 const fs = require("node:fs");
+const { execFileSync } = require("node:child_process");
 const Module = require("node:module");
 const path = require("node:path");
 
@@ -28,7 +29,19 @@ async function run() {
   if (!process.env.ZCODE_DATA_BASE_DIR) throw new Error("ZCODE_DATA_BASE_DIR is not set");
   let key = "";
   try {
-    key = String(JSON.parse(fs.readFileSync(process.argv[3], "utf8")).key || "").trim();
+    // Use the exact bytes checked by the cache reader, without reopening the file.
+    key = execFileSync(process.platform === "win32" ? "python" : "python3", [
+      "-I", "-B", "-c", `
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from glm_credit import cached_key
+file = Path(sys.argv[2])
+if file.parts[-2:] != ("secrets", "zai-coding-plan-key.json"):
+    raise ValueError("unexpected cache path")
+sys.stdout.write(cached_key(file.parent.parent))
+`, __dirname, process.argv[3],
+    ], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   } catch {
     // The parse error can quote the file, so report only that it is unusable.
   }

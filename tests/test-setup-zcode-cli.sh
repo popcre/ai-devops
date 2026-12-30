@@ -11,6 +11,13 @@ read -r revision cli_version _ < <(sed -n '2{ s/\r$//; p; }' "$ROOT/config/zcode
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
+# The first Windows install runs before the key exists. Provision it before login.
+awk '
+  /& \$glmSetup -RepoPath/ { provisioned = 1 }
+  /& \$gitBash .*zcode-cli.* key-login/ && provisioned { signed_in = 1 }
+  END { exit !signed_in }
+' "$ROOT/bin/setup-machine.ps1" || fail 'Windows setup must sign in after GLM provisioning'
+
 suffix=""
 case "${OSTYPE:-}" in
   msys*|cygwin*) suffix=".exe" ;;
@@ -70,8 +77,13 @@ grep -Fq 'No stored GLM key yet' <<<"$out" || fail "setup did not report the mis
 # never prints the key.
 command -v node >/dev/null 2>&1 || fail 'node is required for the key sign-in cases'
 real_node="$(command -v node)"
-secrets="$T/secrets"; mkdir -p "$secrets"
-printf '{"key":"fake-key-0123456789abcdef"}\n' > "$secrets/zai-coding-plan-key.json"
+secrets="$T/secrets"
+printf 'ZAI_API_KEY=op://vibe_coding/test/key\n' > "$T/mcp.env"
+publish_key() {
+  printf '%s' 'fake-key-0123456789abcdef' | AI_DEVOPS_CONFIG_DIR="$T" \
+    "$(command -v python3 || command -v python)" "$ROOT/tools/glm_credit.py" publish
+}
+publish_key
 cat > "$target/dist/zcode.cjs" <<'EOF'
 #!/usr/bin/env node
 var provider_runtime_env_exports = { prepareCliProviderRuntimeEnv: async () => ({ STUB_PREPARED: "1" }) };
@@ -102,11 +114,22 @@ if [[ -n "$suffix" ]]; then
   icacls "$(cygpath -w "$state/credential-secret")" | grep -Fq '(I)' &&
     fail 'the ZCode credential secret still inherits other accounts'
 fi
+rm "$state/saved"
+printf 'ZAI_API_KEY=op://vibe_coding/replaced/key\n' > "$T/mcp.env"
+out="$(run_setup)" || fail "a stale key must only warn: $out"
+grep -Fq '[WARN] ZCode CLI could not sign in' <<<"$out" || fail 'stale key gave no warning'
+[[ ! -e "$state/saved" ]] || fail 'ZCode saved a stale key'
+publish_key
+cache="$secrets/zai-coding-plan-key.json"
+payload="$(<"$cache")"
+printf '%s' "${payload/fake-key/substituted-key}" > "$cache"
+out="$(run_setup)" || fail "a substituted key must only warn: $out"
+[[ ! -e "$state/saved" ]] || fail 'ZCode saved a substituted key'
 printf 'fake-key-broken-json\n' > "$secrets/zai-coding-plan-key.json"
 out="$(run_setup)" || fail "an unusable key must only warn: $out"
 grep -Fq '[WARN] ZCode CLI could not sign in' <<<"$out" || fail "an unusable key gave no warning: $out"
 grep -Fq 'fake-key' <<<"$out" && fail 'setup printed the unusable key file'
-printf '{"key":"fake-key-0123456789abcdef"}\n' > "$secrets/zai-coding-plan-key.json"
+publish_key
 sed -i 's/^void main();$/main();/' "$target/dist/zcode.cjs"
 out="$(run_setup)" || fail "a changed ZCode build must only warn: $out"
 grep -Fq 'different entry point' <<<"$out" || fail "a changed ZCode build was not detected: $out"
