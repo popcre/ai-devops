@@ -894,7 +894,7 @@ def analyse(cmd, depth=0, outer_stack=None, outer_sleep=False):
         if gh_run:
             sub, run_word = gh_run
             if sub == 'watch':
-                return block_msg('bare gh run watch is a polling loop')
+                return block_msg('a bare run-watch command is a polling loop')
             # A for header runs once per entry, but enclosing loops can repeat it.
             if stack:
                 for f in stack:
