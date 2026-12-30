@@ -15,6 +15,12 @@ fresh unauthenticated clone proves it.
 
 **`u2giants/ai-devops-transcripts`** — mounted here as the `transcripts/` submodule.
 
+Transcript store question labels are pointers, not proof. Before relying on a label or stored summary that says Albert ruled something, confirm it in Albert's own typed words in the chat: of 24 'decision by Albert' labels checked in December 2026, 6 were wrong or unsupported. Labelling was a one-time run covering sections present on 2026-12-29, so a missing label means unknown, not no.
+
+Evidence: docs/archive/plan_transcript-store.md
+
+<!-- kb-decision {"id":"ai-devops.transcript-store-labels-how-far-to-trust-transcript-store-labels","kind":"incident","scope":"transcript-store-labels","authority":"application","date":"2026-12-30","status":"settled","source":"docs/transcripts.md#session-transcripts-live-in-a-private-repo","terms":["question_labels","transcript store","owner-ruling label"],"bindings":[],"includes":["Transcript store question labels are pointers, not proof. Before relying on a label or stored summary that says Albert ruled something, confirm it in Albert's own typed words in the chat: of 24 'decision by Albert' labels checked in December 2026, 6 were wrong or unsupported. Labelling was a one-time run covering sections present on 2026-12-29, so a missing label means unknown, not no."],"excludes":[],"exception_to":[],"supersedes":[]} -->
+
 ## Get the transcripts locally (optional, ~1 GB)
 ```
 git submodule update --init transcripts
