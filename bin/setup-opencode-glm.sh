@@ -227,4 +227,6 @@ done
 [ "$ok" = 1 ] || die "server did not become healthy. Check: systemctl --user status opencode-glm; journalctl --user -u opencode-glm -n 50"
 
 info "OpenCode GLM server is up on 127.0.0.1:$PORT (pinned $VERSION)"
+# The launcher has now stored the current key; GLM itself runs in ZCode (#4286).
+"$REPO_ROOT/bin/zcode-cli" key-login || warn "ZCode CLI could not sign in with the GLM key; retry: zcode-cli key-login"
 info "Next: ai-glm doctor"

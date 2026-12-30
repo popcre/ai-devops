@@ -124,6 +124,20 @@ grep -Fq "Building ZCode CLI $cli_version" <<<"$out" ||
 
 echo "ok: setup-zcode-cli checks @zcode/tui runtime readiness"
 
+# #4286: a new Windows computer installs ZCode before its key is stored, so the
+# GLM key setup signs ZCode in too, and must not fail where ZCode comes later.
+none="$T/no-zcode"; mkdir -p "$none"
+none_win="$(cygpath -w "$none" 2>/dev/null || printf '%s' "$none")"
+out="$(HOME="$none" USERPROFILE="$none_win" bash "$ROOT/bin/zcode-cli" key-login 2>&1)" ||
+  fail "key-login without ZCode installed must not fail the GLM key setup: $out"
+grep -Fq 'not installed yet' <<<"$out" || fail "key-login did not say ZCode is missing: $out"
+for setup in setup-opencode-glm.sh setup-opencode-glm.ps1; do
+  healthy="$(grep -n 'OpenCode GLM server is up' "$ROOT/bin/$setup" | cut -d: -f1)"
+  login="$(grep -nE "zcode-cli['\"].* key-login" "$ROOT/bin/$setup" | head -1 | cut -d: -f1)"
+  [[ -n "$login" && "$login" -gt "$healthy" ]] || fail "$setup does not sign ZCode in after storing the key"
+done
+echo "ok: storing the GLM key also signs ZCode in"
+
 # Git Bash uppercases Windows env vars (SystemRoot -> SYSTEMROOT), so zcode-cli
 # must check SYSTEMROOT before skipping the Windows UTF-8 code-page switch.
 grep -Fq 'SYSTEMROOT' "$ROOT/bin/zcode-cli" ||
