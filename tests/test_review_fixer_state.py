@@ -1271,6 +1271,10 @@ class SourceTests(WorkingCopy):
                 ("tests/test_a.py", "    assert same_text(a, b) is same\n", "    same_text(a, b)\n"),
                 ("tests/test-b.sh", "$rc = 0", "$rc = 1"),
                 ("tests/test-b.sh", '[ -f x ] || fail "no file"\n', ""),
+                ("tests/test_a.py", '        ("pay 1", "pay 9", False),', '        # ("pay 1", "pay 9", False),'),
+                ("tests/test_a.py", '("pay 1", "pay 9"', '("pay 1", "pay9"'),
+                ("tests/test_a.py", "def test_look()", "@pytest.mark.skip\ndef test_look()"),
+                ("src/c.test.ts", "it('allows", "it.skip('allows"),
                 ("src/c.test.ts", "toBe(true)", "toBe(false)")):
             with self.subTest(old=old, new=new):
                 self.assertEqual(list(self.rewritten(path, old, new)), [path])

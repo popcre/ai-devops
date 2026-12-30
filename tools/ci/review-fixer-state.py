@@ -148,11 +148,15 @@ TEST_FILE = re.compile(r"(?:^|/)(?:tests?|__tests__|e2e)/|(?:^|/)test[-_][^/]*$|
 TEST_NAME = re.compile(r"""^\s*(?:(?:async\s+)?def\s+(test\w*)|(?:it|test|describe)(?:\.\w+)*\(\s*(["'`].+?["'`])\s*,|check\s+("[^"]+"))""")
 TEST_CHECK = re.compile(r"^\s*(?:await\s+)?(?:assert\w*\b|self\.assert\w+\(|expect\(|(?:async\s+)?with\s+(?:pytest|self\.assert)\w*[.(]|check\s)|.*\|\|\s*fail\b")
 TEST_CASES = re.compile(r"^\s*(?:@pytest\.mark\.parametrize\(|(?:it|test|describe)\.each\()")
+TEST_OFF = re.compile(r"\bmark\.(?:skip|xfail)\b|\b(?:pytest|unittest)\.skip\b|\.skipTest\(|\b(?:it|test|describe)\.(?:skip|todo)\b|\bx(?:it|describe)\(")
+COMMENT = re.compile(r"\s*(?:#|//)")
 
 
 def squeezed(text):
-    """Text without layout, so reformatted or re-indented code compares equal."""
-    return re.sub(r",(?=[)\]}])", "", "".join(text.split()))
+    """Text without layout, so reformatted or re-indented code compares equal.
+    Spaces inside a quoted string are part of what is expected and stay."""
+    bare = re.sub(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\s+""", lambda found: found[1] or "", text)
+    return re.sub(r",(?=[)\]}])", "", bare)
 
 
 def expectations(text):
@@ -174,14 +178,14 @@ def expectations(text):
             end = start  # brackets inside a string: judge the first line alone
         if cases:  # each row by itself, so that adding a row changes nothing
             found += [(n, n, lines[n].rstrip().rstrip(")]},"), True) for n in range(start, end + 1)
-                      if re.search(r"\w", lines[n]) and not re.match(r"\s*(#|//)", lines[n])]
+                      if re.search(r"\w", lines[n]) and not COMMENT.match(lines[n])]
         else:
             found.append((start, end, "\n".join(lines[start:end + 1]), False))
     return found
 
 
-def source_test_lines(work, data):
-    """{test file: the lines the source pull request wrote in it}."""
+def source_test_lines(work, data, paths):
+    """{test file in paths: the lines the source pull request wrote in it}."""
     if data.get("fix_forward") is True:
         since, until = data["merge_commit"] + "^1", data["merge_commit"]
     else:
@@ -192,7 +196,7 @@ def source_test_lines(work, data):
                          "--src-prefix=a/", "--dst-prefix=b/", since, until, "--").split("\n"):
         if line.startswith("+++ "):
             name = line[4:].rstrip("\t").strip('"')
-            path = name[2:] if name.startswith("b/") and TEST_FILE.search(name[2:]) else None
+            path = name[2:] if name[2:] in paths else None
         elif path and line.startswith("+") and line[1:].strip():
             wrote.setdefault(path, set()).add(squeezed(line[1:]))
     return wrote
@@ -202,16 +206,16 @@ def rewritten_tests(work, base, tree, data):
     """The test files where the fix takes back something the source pull request
     made its own tests expect. New tests, new cases, other set-up code and tests
     from anywhere else hold nothing."""
-    changed = diff_paths(work, base, tree)
-    wrote = {path: lines for path, lines in source_test_lines(work, data).items() if path in changed}
+    changed = {path for path in diff_paths(work, base, tree) if TEST_FILE.search(path)}
+    wrote = source_test_lines(work, data, changed) if changed else {}
     if not wrote:
         return {}
     texts = [[git_text(work, "show", f"{side}:{path}", missing_ok=True)
-              for path in sorted(changed) if TEST_FILE.search(path)] for side in (base, tree)]
+              for path in sorted(changed)] for side in (base, tree)]
     # Counted over all changed test files, so a test that only moved is still
     # there, and one of two equal checks cannot go unnoticed.
     was, now_is = [Counter(squeezed(item[2]) for text in side for item in expectations(text)) for side in texts]
-    after = squeezed("\n".join(texts[1]))
+    after = squeezed("\n".join(line for text in texts[1] for line in text.split("\n") if not COMMENT.match(line)))
 
     def kept(text, case):
         if now_is[text] >= was[text]:
@@ -225,6 +229,8 @@ def rewritten_tests(work, base, tree, data):
         rows = [squeezed(line) for line in before.split("\n")]
         gone = [text for start, end, text, case in expectations(before)
                 if not kept(squeezed(text), case) and lines & set(rows[start:end + 1])]
+        if len(TEST_OFF.findall(git_text(work, "show", f"{tree}:{path}", missing_ok=True))) > len(TEST_OFF.findall(before)):
+            held[path] = "switches off a test in a file the source pull request wrote tests in"
         if gone:
             held[path] = (f"changes or removes {len(gone)} thing(s) the source pull request's own tests expect, first "
                           + json.dumps(" ".join(gone[0].split())[:160], ensure_ascii=False))
