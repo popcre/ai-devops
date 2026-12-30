@@ -1005,9 +1005,11 @@ Evidence: docs/owner-rulings.md
 
 Verbatim (Albert Hazan, 2026-12-07): "i want everything using 1password MCP, not 1password CLI. so that i can scope your access to just 1 vault"
 
-Verbatim (Albert Hazan, 2026-12-29, answering Q189, switching off the 1Password app setting that lets the command-line tool use his personal sign-in): "A. are you able to restrict access to my personal login? if no, spin up a nested opus 5.6 low subsession to walk me though fixing the 1password app setting that also allows my personal sign-in. are you sure this will not stop anything from working? if what you're proposing scopes everything's access to just vibe-coding vault, then ok to proceed."
+Verbatim (Albert Hazan, 2026-12-29, answering Q189): "A. are you able to restrict access to my personal login? if no, spin up a nested opus 5.6 low subsession to walk me though fixing the 1password app setting that also allows my personal sign-in. are you sure this will not stop anything from working? if what you're proposing scopes everything's access to just vibe-coding vault, then ok to proceed."
 
-Current rule: AI sessions and helper programs open 1Password only with the service-account key, which reaches only `vibe_coding`. Prefer the 1Password MCP. The 1Password app setting "Integrate with 1Password CLI" is to be off on every computer; never ask for it back on, and never use the personal sign-in. A helper that calls `op` loads the key itself and stops with a clear message when it is missing. An item needed from another vault is a question for Albert, never a copy. The 1Password SSH agent, browser extension and Git signing are separate settings and stay as they are.
+Current rule: AI sessions and helper programs open 1Password only with the service-account key, which reaches only `vibe_coding`. Prefer the 1Password MCP. The 1Password app setting "Integrate with 1Password CLI" stays off on every computer; never ask for it to be turned on, and never use the personal sign-in. A helper that calls `op` loads the key itself and stops with a clear message when it is missing. An item needed from another vault is a question for Albert, never a copy. The 1Password SSH agent, browser extension and Git signing are separate settings and stay as they are.
+
+Correction, 2026-12-30: Q189 told Albert that the command-line tool could use his personal sign-in on four computers. That was a counting error. Verbatim (Albert Hazan, 2026-12-30): "Integrate with 1Password CLI was not ticked in the first place." Checked the same day without the key on edge-dev4, edge-dev, 916, 4837 and t16: no account is available on any of them. No setting was changed.
 
 How to load the key: `skills/shared/secrets-to-1password/SKILL.md`.
 
