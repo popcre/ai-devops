@@ -227,7 +227,8 @@ Need a new password rather than storing an existing one? `password_generate`
 
 Listed 2026-10-21 through the 1Password MCP (titles only). Look here before
 searching. When you create an item, add its exact title to this list in the
-same change. Never add a value, address, or project identifier.
+same change if it is safe to publish. Never add a value, private hostname,
+address, or project identifier.
 
 - ScaleDown: `scaledown.ai API key for testing`, `scaledown.ai API key for
   popdam image tagging`, `scaledown.ai API key for designflow dflow plm`
@@ -254,10 +255,13 @@ same change. Never add a value, address, or project identifier.
 - DesignFlow sandbox test logins: `DesignFlow PLM vendor account test login 1 -
   alsand sandbox (users.level=vendor)`, `DesignFlow PLM vendor account test
   login 2 - alsand sandbox (users.level=vendor)`
-- Storage and internal tools (added 2026-11-24; both were exposed in synced
-  memory notes and wait for rotation, popcre/ai-devops#2816): `Linode Object
-  Storage keys - Seafile on hetz (production)`, `bizanalysis interview admin
-  token - Cloudflare Worker (production)`
+- `bizanalysis interview admin token - Cloudflare Worker (production)`
+  (rotated 2026-12-29, popcre/ai-devops#2816 closed)
+- `DigitalOcean Spaces key - Backrest (nyc3, production, backrest bucket only)`
+- `Seafile NAS status token - POP Creations (production)`
+
+For the Linode Seafile item, search 1Password for `Linode Object Storage keys - Seafile`
+(rotated 2026-12-29, popcre/ai-devops#2816 closed).
 
 ## Title format
 
