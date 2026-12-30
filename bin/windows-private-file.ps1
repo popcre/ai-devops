@@ -61,7 +61,8 @@ function Set-AiDevOpsPrivateFileAtomic {
   [CmdletBinding()]
   param(
     [Parameter(Mandatory)][string]$Path,
-    [Parameter(Mandatory)][byte[]]$Bytes
+    [Parameter(Mandatory)][byte[]]$Bytes,
+    [switch]$CreateOnly
   )
   $parent = Split-Path -Parent $Path
   New-Item -ItemType Directory -Force -Path $parent | Out-Null
@@ -73,6 +74,17 @@ function Set-AiDevOpsPrivateFileAtomic {
     [IO.File]::WriteAllBytes($candidate, $Bytes)
     Protect-AiDevOpsPrivatePath -Path $candidate
     Assert-AiDevOpsPrivateAcl -Path $candidate
+
+    if ($CreateOnly) {
+      # A concurrent first launch may already have published its secret.
+      try { [IO.File]::Move($candidate, $Path) }
+      catch [IO.IOException] {
+        if (-not [IO.File]::Exists($Path)) { throw }
+        Protect-AiDevOpsPrivatePath -Path $Path
+      }
+      Assert-AiDevOpsPrivateAcl -Path $Path
+      return
+    }
 
     $backup = $null
     if (Test-Path -LiteralPath $Path) {
