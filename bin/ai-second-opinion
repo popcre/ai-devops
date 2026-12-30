@@ -1554,8 +1554,8 @@ def main(argv):
             print("codex: uses the Codex CLI's own sign-in; no API key file needed.")
             return 0
         if p == "glm" and not ars.PROVIDERS["glm"].get("key_file"):
-            print("glm: uses the ZCode CLI's subscription login (zcode-cli login zai); "
-                  "no API key file needed.")
+            print("glm: uses the key ZCode CLI already holds (zcode-cli key-login); "
+                  "nothing to store here.")
             return 0
         if_missing = "--if-missing" in argv
         # A route (explicit or provider default) can have its own 1Password item.

@@ -53,8 +53,21 @@ runtime_ready() {
   fi
 }
 
+# Sign in with the stored coding-plan key; the browser sign-in expires (#4286).
+# Runs every time, so a replaced key is picked up. A failure only warns: the
+# GLM doctor that follows setup reports whether GLM can answer.
+key_login() {
+  if [[ -f "${AI_REVIEW_SIMPLE_SECRETS_DIR:-$profile_root/.config/ai-devops/secrets}/zai-coding-plan-key.json" ]]; then
+    "$repo_root/bin/zcode-cli" key-login ||
+      printf '[WARN] ZCode CLI could not sign in with the stored GLM key.\n' >&2
+  else
+    printf 'No stored GLM key yet. Run bin/setup-opencode-glm to store it, then zcode-cli key-login.\n'
+  fi
+}
+
 if runtime_ready "$target"; then
   printf 'ZCode CLI %s already current.\n' "$cli_version"
+  key_login
   exit 0
 fi
 
@@ -244,4 +257,5 @@ if ! runtime_ready "$target"; then
   fi
 fi
 runtime_ready "$target"
-printf 'ZCode CLI %s installed. Use zcode-cli login zai --no-browser to sign in if needed.\n' "$cli_version"
+printf 'ZCode CLI %s installed.\n' "$cli_version"
+key_login

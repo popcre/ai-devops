@@ -12,7 +12,7 @@ advice only (owner ruling 2026-10-29, #2104): nothing waits on GLM. The
 
 `ai-glm` is a thin entry to `bin/ai-second-opinion glm`, the same path and
 provider definition the advisory CI reviewer uses: the ZCode CLI on Albert's
-subscription login (`zcode-cli login zai`), GLM-5.4 as its default model. Every call runs on a
+subscription, signed in with the coding-plan key (`zcode-cli key-login`), GLM-5.4 as its default model. Every call runs on a
 private copy of the repository (HEAD plus uncommitted changes, no git remote);
 your checkout is never touched.
 

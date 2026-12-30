@@ -73,7 +73,8 @@ MAX_SAVED_FINDINGS = 60_000  # under GitHub's 65,536-character issue body
 
 # Provider facts for the advisory CI reviewer and bin/ai-second-opinion
 # (ai-glm, ai-muse, ai-deepseek). Owner ruling 2026-12-08: GLM-5.4 runs in the
-# ZCode CLI on Albert's subscription login (`zcode-cli login zai`; no key file),
+# ZCode CLI on Albert's subscription, signed in with the coding-plan key that
+# ZCode keeps itself (`zcode-cli key-login`, #4286; so no key file here),
 # and Muse runs in Meta's Muse Code (routes muse-meta, then muse-openrouter, in
 # config/reviewer-routes.json).
 GLM_MODEL = "GLM-5.4"
@@ -494,7 +495,7 @@ def resolve_zcode():
     Override AI_REVIEW_SIMPLE_ZCODE (tests). Otherwise the pinned build that
     bin/setup-zcode-cli.sh installs, run the way bin/zcode-cli runs it: its own
     node, its private state directory and credential secret, so the login from
-    `zcode-cli login zai` is the one used."""
+    `zcode-cli key-login` is the one used."""
     override = os.environ.get("AI_REVIEW_SIMPLE_ZCODE")
     if override:
         return ([override], {}) if os.path.isfile(override) else None
