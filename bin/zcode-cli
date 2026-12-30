@@ -14,6 +14,10 @@ runtime="$root/$revision"
 node="$runtime/node$suffix"
 
 if [[ ! -x "$node" || ! -f "$runtime/dist/zcode.cjs" ]]; then
+  if [[ "${1:-}" == key-login ]]; then
+    printf 'ZCode CLI is not installed yet; bin/setup-zcode-cli.sh signs it in with the key.\n'
+    exit 0
+  fi
   printf 'ZCode CLI is missing. Run %s/bin/setup-zcode-cli.sh\n' "$repo_root" >&2
   exit 1
 fi
@@ -40,7 +44,9 @@ if [[ -z "${ZCODE_CREDENTIAL_SECRET:-}" && -z "${ZCODE_CREDENTIAL_SECRET_FILE:-}
 fi
 
 # `key-login`: sign in with the stored Z.ai coding-plan key, which needs no
-# browser approval. bin/setup-zcode-cli.sh runs it on every setup.
+# browser approval. bin/setup-zcode-cli.sh and the GLM key setup
+# (bin/setup-opencode-glm) both run it, so either may come first on a new
+# computer and a replaced key reaches ZCode.
 if [[ "${1:-}" == key-login ]]; then
   key_file="${AI_REVIEW_SIMPLE_SECRETS_DIR:-$profile_root/.config/ai-devops/secrets}/zai-coding-plan-key.json"
   helper="$repo_root/tools/zcode_key_login.cjs"

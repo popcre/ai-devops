@@ -634,6 +634,14 @@ Run it in the foreground to see it live:
 }
 
 Ok "OpenCode GLM server is up on 127.0.0.1:$Port (pinned $Version)"
+
+# The launcher has now stored the current key; GLM itself runs in ZCode (#4286).
+# On a new computer ZCode was installed before the key existed, so sign in here.
+& $GitBash --noprofile --norc ((Join-Path $RepoPath 'bin\zcode-cli') -replace '\\', '/') key-login
+if ($LASTEXITCODE -ne 0) {
+  Warn 'ZCode CLI could not sign in with the GLM key; retry: zcode-cli key-login'
+  $global:LASTEXITCODE = 0
+}
 Write-Host ""
 Write-Host "Open a NEW PowerShell window, then from inside a repository:" -ForegroundColor Cyan
 Write-Host "  ai-glm doctor"
