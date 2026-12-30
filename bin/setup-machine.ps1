@@ -1526,6 +1526,11 @@ if (Test-Path -LiteralPath $glmSetup) {
     & $glmSetup -RepoPath $RepoPath
     if ($LASTEXITCODE -ne 0) { throw "setup-opencode-glm.ps1 exited $LASTEXITCODE" }
     Ok "GLM runs locally: ai-glm is on PATH and the OpenCode server is healthy"
+    # On a fresh machine the earlier ZCode install ran before GLM stored its key.
+    if ($env:COMPUTERNAME -ne 't16') {
+      & $gitBash (Join-Path $RepoPath 'bin\zcode-cli') key-login
+      if ($LASTEXITCODE -ne 0) { Warn "ZCode CLI could not sign in with the stored GLM key." }
+    }
   } catch {
     # Loud, not silent: say what broke and what still works.
     Warn "Local GLM setup did not complete: $($_.Exception.Message)"
