@@ -98,6 +98,10 @@ out="$(run_setup)" || fail "setup with a stored key failed: $out"
 grep -Fq 'ZCode key sign-in saved: stub/GLM-5.4' <<<"$out" || fail "setup did not sign in with the key: $out"
 [[ "$(cat "$state/saved")" == 'zai fake-key-0123456789abcdef 1' ]] || fail 'the stored key did not reach ZCode'
 grep -Fq 'fake-key' <<<"$out" && fail 'setup printed the key'
+if [[ -n "$suffix" ]]; then
+  icacls "$(cygpath -w "$state/credential-secret")" | grep -Fq '(I)' &&
+    fail 'the ZCode credential secret still inherits other accounts'
+fi
 printf 'fake-key-broken-json\n' > "$secrets/zai-coding-plan-key.json"
 out="$(run_setup)" || fail "an unusable key must only warn: $out"
 grep -Fq '[WARN] ZCode CLI could not sign in' <<<"$out" || fail "an unusable key gave no warning: $out"
