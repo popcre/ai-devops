@@ -48,7 +48,7 @@ Downloading assets is NOT banned. When Albert explicitly asks for a named style 
 Read `nbcu/LICENSED_SCOPE.md` in the private repository before every capture. Scrape only resolved authorized titles.
 
 - `Franchise` means every NBCU child title and related property under that franchise.
-- How to Train Your Dragon means every related animated and live-action property.
+- NB/HD means every related animated and live-action property.
 - Preserve restrictions exactly. Do not widen a restricted title.
 - Resolve each business title to NBCU's exact labels and paths. Record aliases and unresolved titles. Never use free-text file-name matches as entitlement proof.
 - Do not maintain a hard-coded Property denylist. Per the 2026-08-10 owner ruling, metadata the signed-in account makes available is licensed unless the current task supplies a narrower work, character, channel, territory, or use restriction. Preserve those explicit restrictions exactly.
@@ -100,13 +100,13 @@ The default blank search can retain prior state and is not a completeness source
 
 When adding a narrow scope to an existing capture, union by exact `detail_href`. Reuse an already-valid detail record and add the new scope evidence rather than fetching the same detail page again. Fetch only hrefs missing valid metadata.
 
-The result counter displays `100 out of 100+ files` rather than an exact total. Continue paging to a short or empty page. The 2026-08-09 entitled directory produced 108,133 unique asset detail paths across 43 authorized scopes; large examples included Jurassic, Woody Woodpecker, Gabby's movie, Trolls, Minions/Despicable Me, and Fast & Furious. Use durable 2,000-row chunks with four concurrent 100-row reads. A single long sequential franchise request exceeded the browser control limit.
+The result counter displays `100 out of 100+ files` rather than an exact total. Continue paging to a short or empty page. The 2026-08-09 entitled directory produced 108,133 unique asset detail paths across 43 authorized scopes; large examples included NB/JD, NB/TR, NB/MN and NB/FX. Use durable 2,000-row chunks with four concurrent 100-row reads. A single long sequential franchise request exceeded the browser control limit.
 
 ## Speed, scoping and staying signed in (2026-10-26 re-capture)
 
 This is a text scrape: index pages and detail pages are HTML, and no asset or rendition is downloaded. When a run is slow, check these first:
 
-- **A broken scope silently crawls the whole catalog.** Some `paths` values (seen for top-level folders such as `universal/jurassic`, `dreamworks/shrek`, `illumination/minions`, and `dreamworks-television/gabbys-dollhouse/film`), including links on the portal's own home directory, are ignored by search, which then returns the entire catalog. Deep offsets then take 5-15 s per page and fail often. Before paging any path, fetch offset 0 and require that the returned asset paths sit inside that folder. If none do, drop the path and use exact Property-tag searches for that family instead (tag values from the `caf-tags:property/` inputs on the search page; each tag has its own input name, so read it from the DOM every run). While paging a path, filter each page to in-folder assets and stop at the first page with none.
+- **A broken scope silently crawls the whole catalog.** Some `paths` values (seen for top-level folders such as `<studio>/<property>` and `<studio>-television/<property>/film`), including links on the portal's own home directory, are ignored by search, which then returns the entire catalog. Deep offsets then take 5-15 s per page and fail often. Before paging any path, fetch offset 0 and require that the returned asset paths sit inside that folder. If none do, drop the path and use exact Property-tag searches for that family instead (tag values from the `caf-tags:property/` inputs on the search page; each tag has its own input name, so read it from the DOM every run). While paging a path, filter each page to in-folder assets and stop at the first page with none.
 - **Deep offsets cost.** Keep each query small (one folder or one Property tag) so no query pages past a few thousand. Never page an unscoped search.
 - `search.results.html` is no lighter than `search.html` (~1.1 MB per 100 rows), and `p.limit` above 100 is ignored.
 - **No silent sign-in renewal.** The portal session lasts about one hour. Its sign-in link sends `prompt=login` to the NBCU Azure B2C sign-in, so every renewal asks for the password again; a hidden-iframe renewal does not work (verified 2026-10-26). Plan the run in one-hour windows: index with small scoped queries, read detail pages with 32 workers, checkpoint, and resume automatically when the user signs back in.
@@ -156,7 +156,7 @@ Treat relationships as many-to-many and preserve their evidence:
 - asset to style guide from explicit metadata or a clearly labelled guide folder, with evidence type recorded
 - style guide to Property from the guide asset's explicit Property metadata
 
-The Character facet is a global list. On 2026-08-09 it exposed 311 stable tag IDs shaped like `caf-tags:character/<namespace>/<character>`. Search result facet counts did not provide Character counts scoped to the selected `paths`. Do not treat the whole global list as licensed. A character-to-franchise or character-to-property link is supported only when the tag namespace itself is an authorized NBCU family, such as `shrek-franchise`, `trolls-2016`, `minions`, `dragons`, `how-to-train-your-dragon`, or `gabby-s-dollhouse-2021`. Record the tag ID as evidence. Do not infer an asset-to-character link when asset detail metadata lacks `CHARACTER`.
+The Character facet is a global list. On 2026-08-09 it exposed 311 stable tag IDs shaped like `caf-tags:character/<namespace>/<character>`. Search result facet counts did not provide Character counts scoped to the selected `paths`. Do not treat the whole global list as licensed. A character-to-franchise or character-to-property link is supported only when the tag namespace itself is an authorized NBCU family, such as `<property>`, `<property>-franchise` or `<property>-<year>`. Record the tag ID as evidence. Do not infer an asset-to-character link when asset detail metadata lacks `CHARACTER`.
 
 Search pages can retain broader state and return unrelated assets even when a `paths` parameter is supplied. The 2026-08-09 capture found and excluded 107 such records by checking each detail page's explicit Property metadata against the private rights list. Never trust the search scope alone as final entitlement proof.
 
@@ -208,7 +208,7 @@ metadata scrape.
 ### 1. Resolve the guide to an exact DAM folder
 
 Do not trust a full-text search: `?fulltext=Dream Touch` on 2026-08-19 returned 11 files
-mixing Shrek, Illumination and Kung Fu Panda assets. Use full text only to discover the
+mixing NB/SH, Illumination and NB/KP assets. Use full text only to discover the
 folder, then re-run the search scoped to that path and work from the scoped list:
 
 ```text

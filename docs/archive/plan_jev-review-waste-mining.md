@@ -276,7 +276,7 @@ Dependency: 3.3.
 
 ### Phase 4 — Review-arc stitch + value Score
 
-**Step 4.1 — Stitch review arcs.**
+**Step 4.1 — DY/LS review arcs.**
 Using the events-log join keys (Step 1.3) plus adjacent marked chunks, assemble **review interactions**: one dispatch/PR head → reviewer verdict → author reaction/fix (or non-fix). One interaction is the unit that receives one `value_level` Score. Do not score isolated chunks.
 Done when: a synthetic fixture test proves three chunk fragments + one event become exactly one interaction, and a chunk with no event stays unscored.
 Dependency: 3.3, 1.3.

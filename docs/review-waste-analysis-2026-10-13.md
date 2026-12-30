@@ -38,7 +38,7 @@ This document records what the data showed. Policy change is Albert's decision.
 | Heads present in archive | **2,290** (these are the scored population) |
 | Value labels decided | **654** (of 2,290; rest abstain/error after retries) |
 | Discretionary decided (joined) | **492** |
-| Method | Stitch review arc (dispatch/head → verdict → author reaction) → Jev `Score` on five ordered levels |
+| Method | DY/LS review arc (dispatch/head → verdict → author reaction) → Jev `Score` on five ordered levels |
 | Five levels | `highest` (problem + useful fix) · `medium` (problem, no fix) · `low` (style) · `none` (nothing added) · `negative` (wrong finding) |
 | Safety-gate rule | Mandatory safety reviews that find nothing are **assurance**, not discretionary waste — separate bucket |
 | Privacy | Aggregates only in the public repo. Raw transcripts never committed. |

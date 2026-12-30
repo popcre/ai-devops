@@ -116,9 +116,9 @@ Examples:
 
 - `Crumb Rubber Door Mat_Bows & Wildflower Pattern 30x18" x7mm`
   -> item type `Crumb Rubber Door Mat`; artwork `Bows & Wildflower Pattern`.
-- `Disney Printed Glass Shadowbox Stitch wink Oh Yeah Whatever blue 12x12"`
+- `Disney Printed Glass Shadowbox DY/LS wink Oh Yeah Whatever blue 12x12"`
   -> item type `Printed Glass Shadowbox`; size `12x12"`; licensor `Disney`;
-  property `Stitch`; artwork `wink Oh Yeah Whatever blue`.
+  property `DY/LS`; artwork `wink Oh Yeah Whatever blue`.
 
 ### 5. Consolidate product families and preserve MG attributes
 

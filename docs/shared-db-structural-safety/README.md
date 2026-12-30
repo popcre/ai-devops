@@ -330,7 +330,7 @@ evaluate the check, it is theatre. Make the machine decide it, or make the
 machine refuse and escalate to an engineer. Do not route it through a rubber
 stamp. `incident-ledger.md` records why.
 
-This does NOT retire genuine owner questions. "Which property should the Coco
+This does NOT retire genuine owner questions. "Which property should the DY/CC
 style guide point at" is a real business judgement only Albert can make. "Do you
 accept `material_access_change`" is not.
 
