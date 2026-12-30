@@ -47,10 +47,11 @@ from code, data shape or an old workbook.
 - **Getting rid of a value happens in ColdLion.** For a duplicate, add workbook
   rows that move the items to the most-used value, then delete the other. Do
   not switch it off in DesignFlow.
-- **We never create MG values; a ColdLion value with no parent gets one.** Albert, 2026-12-30: "we don't create MG values on our side. we only use what coldlion gives us. the only thing we can do on our side is set an MG value's parent-child relationship once it comes in on the coldlion API and is not linked to any parent"
+- **Every MG value has only one parent, and we never create MG values.** Albert, 2026-12-30: "we don't create MG values on our side. we only use what coldlion gives us. the only thing we can do on our side is set an MG value's parent-child relationship once it comes in on the coldlion API and is not linked to any parent"
   If the same division + type + category + code already has a parent in live
-  `dflow_prod."merchGroup"`, a second one is **Open** (Q200, asked 2026-12-30):
-  until Albert answers, add none and remove none
+  `dflow_prod."merchGroup"`, never add a second one. Request a new ColdLion value for
+  the needed MG01 > MG02, even when the same name exists under another parent. Albert,
+  same day: "if an mg value is needed we must have coldlion add that missing MG value and on our side we record the parent child relationship so that when the value comes over the coldlion API in it's automatically linked. every MG value can have only 1 parent."
   ([rule](https://github.com/popcre/shared-db/blob/main/docs/business-rules/merchandise-and-product-taxonomy.md#mg02--mg03-parent-child-tree--settled-owner-ruling-by-albert-hazan-2026-11-19)).
 - **DesignFlow owns only the MG01 > MG02 > MG03 parent tree.** Changes go
   through `popcre/shared-db` (load `shared-db-change`); the DesignFlow login
@@ -76,7 +77,7 @@ env:  K = op://vibe_coding/Coldlion ERP API key x5.coldlion.com/credential
 ```
 
 - **BLOCK** rows never go on the workbook. Typical causes: the same name already
-  exists under another code (any category, including blank), the code is taken
+  exists under the parent the row names, the code is taken
   in that division+category, switching on a code that duplicates an active one,
   or an item row pointing at a code that isn't active in the item's division.
 - **DONE** rows are already true in ColdLion: drop them.
