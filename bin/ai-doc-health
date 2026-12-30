@@ -60,8 +60,9 @@ DEFAULTS = {
     "root_markdown_allow": ["AGENTS.md", "CLAUDE.md", "README.md", "HANDOFF.md", "plan_*.md"],
     "status_stale_days": 120,
     "property_names": False,
+    "property_names_skip": [],
 }
-LIST_KEYS = ("exclude", "header_exempt", "root_markdown_allow")
+LIST_KEYS = ("exclude", "header_exempt", "root_markdown_allow", "property_names_skip")
 INT_KEYS = ("router_max_bytes", "living_max_bytes", "handoff_max_age_days", "status_stale_days")
 STR_KEYS = ("router", "handoff_dir", "index")
 # Property names stay out of public repositories (popcre/shared-db owner ruling 6.51). The list
@@ -192,7 +193,7 @@ def write_name_hashes(source: Path) -> int:
     return len(rows)
 
 
-def property_name_lines(repo: Path) -> list[tuple[str, int]]:
+def property_name_lines(repo: Path, skip: list[re.Pattern[str]]) -> list[tuple[str, int]]:
     """(path, line) of each Property name in tracked text, copies of shared-db left out."""
     names: dict[str, dict[int, set[str]]] = {}
     for row in NAME_HASHES.read_text(encoding="utf-8").splitlines():
@@ -202,6 +203,8 @@ def property_name_lines(repo: Path) -> list[tuple[str, int]]:
     found = []
     for path in sorted(set(git(repo, "ls-files", "-z").split("\0"))):
         if not path.lower().endswith(NAME_SUFFIXES) or path.startswith("shared-db/") or not (repo / path).is_file():
+            continue
+        if matches(path, skip):
             continue
         text = read_bytes(repo, path).decode("utf-8", "replace")
         words = name_words(text)
@@ -419,7 +422,7 @@ def run(repo: Path, args: argparse.Namespace) -> tuple[list[tuple[str, str, str]
             faults.append(("router-size", router, f"{size} bytes, over the {config['router_max_bytes']} byte budget"))
 
     if config["property_names"]:
-        for path, line in property_name_lines(repo):
+        for path, line in property_name_lines(repo, [glob_regex(p) for p in config["property_names_skip"]]):
             faults.append(("property-name", path, f"line {line} holds a Property name; write its code or ID (ruling 6.51)"))
 
     headers: dict[str, dict[str, str]] = {}

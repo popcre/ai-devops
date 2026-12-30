@@ -44,7 +44,8 @@ Only files listed by `git ls-files` are judged. Each fault is one line:
   "header_exempt": ["AGENTS.md", "CLAUDE.md", "README.md", "HANDOFF.md", "HANDOFF.d/**"],
   "root_markdown_allow": ["AGENTS.md", "CLAUDE.md", "README.md", "HANDOFF.md", "plan_*.md"],
   "status_stale_days": 120,
-  "property_names": false
+  "property_names": false,
+  "property_names_skip": []
 }
 ```
 
@@ -65,6 +66,8 @@ repositories leave it off.
   shortened hashes. Rebuild it from the private list in
   `u2giants/licensor-source-data`, `public-repo-originals/README.md`, with
   `ai-doc-health --write-name-hashes <file>`.
+- `property_names_skip` lists data files a program still reads with real names,
+  so each one is not repeated on every pull request.
 - A one-word name counts only when capitalized. A few very common words and
   names that are also licensor names are left out, so a clean result is not proof.
 

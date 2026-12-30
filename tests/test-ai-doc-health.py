@@ -330,6 +330,8 @@ class DocHealthTests(unittest.TestCase):
         self.assertEqual([" ".join(x.split()[1:4]) for x in found], ["AGENTS.md line 3", "data/list.csv line 2"])
         self.assertNotRegex(output.lower(), "zorblax|quibble")
         self.assertEqual(lines(CONFIG)[0], [])
+        skipped, _ = lines({**CONFIG, "property_names": True, "property_names_skip": ["data/**"]})
+        self.assertEqual([x.split()[1] for x in skipped], ["AGENTS.md"])
 
     def test_status_stale_needs_a_commit_in_window(self) -> None:
         self.repo.write("docs/old.md", header() + "# Old\n")
