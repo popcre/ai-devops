@@ -1830,6 +1830,91 @@ git -C "$APP3" add .ai-devops/task-gates.json cloudbuild.yaml src/router.ts
 git -C "$APP3" commit -qm 'designflow reviewer-safety release fixture'
 check 'designflow app reviewer-safety change generic-deploys per owner ruling 2026-11-03' \
   "rc 0 '$APP3' check --before deploy --technical-only 'Release fixture tests routing only'"
+
+# Owner ruling 2026-12-30 (Q35): u2giants/popcrm-web deploys automatically on
+# merge to main via Coolify/GHCR, so its reviewer-safety paths open the generic
+# deploy lane both alone and combined with deployment paths while preserving
+# every declared required gate and keeping other repositories strictly sealed.
+POPCRM_POLICY='{"schema_version":1,"paths":[{"glob":"AGENTS.md","class":"reviewer-safety"},{"glob":"src/**","class":"ui-live-workflow"},{"glob":"src/auth/**","class":"reviewer-safety"},{"glob":"src/lib/supabase.ts","class":"reviewer-safety"},{"glob":"workers/**","class":"reviewer-safety"},{"glob":".github/workflows/**","class":"deployment"},{"glob":"Dockerfile","class":"deployment"},{"glob":".env.example","class":"deployment"},{"glob":"migrations/**","class":"shared-db"}],"gates":{"reviewer-safety":{"required":["direct-main-reconciliation","local-tests","repository-rulebook-full-treatment"],"forbidden_actions":[]},"deployment":{"required":["direct-main-reconciliation","local-tests","production-release-review","owner-authorization"],"forbidden_actions":[]},"shared-db":{"required":["stop-and-route-to-u2giants-shared-db"],"forbidden_actions":["database"]}}}'
+
+POPCRM_MIXED="$TMP/popcrm-mixed-release"
+newrepo "$POPCRM_MIXED" u2giants/popcrm-web
+mkdir -p "$POPCRM_MIXED/.ai-devops"
+printf '%s\n' "$POPCRM_POLICY" > "$POPCRM_MIXED/.ai-devops/task-gates.json"
+git -C "$POPCRM_MIXED" add .ai-devops/task-gates.json && git -C "$POPCRM_MIXED" commit -qm 'popcrm policy'
+POPCRM_MIXED_BASE="$(git -C "$POPCRM_MIXED" rev-parse HEAD)"
+git -C "$POPCRM_MIXED" checkout -qb feat/popcrm-mixed
+( cd "$POPCRM_MIXED" && "$GATES" start --class deployment --base "$POPCRM_MIXED_BASE" >/dev/null 2>&1 )
+mkdir -p "$POPCRM_MIXED/workers" "$POPCRM_MIXED/.github/workflows" "$POPCRM_MIXED/src/lib"
+printf 'export const worker = true;\n' > "$POPCRM_MIXED/workers/crm-worker.mjs"
+printf 'export const supabase = true;\n' > "$POPCRM_MIXED/src/lib/supabase.ts"
+printf 'VITE_API_URL=https://example.invalid\n' > "$POPCRM_MIXED/.env.example"
+printf 'name: deploy\n' > "$POPCRM_MIXED/.github/workflows/deploy.yml"
+printf '# rules\n' > "$POPCRM_MIXED/AGENTS.md"
+git -C "$POPCRM_MIXED" add workers .github .env.example src AGENTS.md
+git -C "$POPCRM_MIXED" commit -qm 'popcrm mixed reviewer-safety and deployment release'
+POPCRM_MIXED_OUT="$(out "$POPCRM_MIXED" check --before deploy --technical-only 'Retired key cleanup release fixture')"
+POPCRM_MIXED_RC=$?
+check 'popcrm-web allows deploy for mixed reviewer-safety and deployment PRs while keeping all declared gates' \
+  "[ '$POPCRM_MIXED_RC' -eq 0 ] && grep -q 'effective class \"deployment\" in u2giants/popcrm-web' <<<\"\$POPCRM_MIXED_OUT\" && grep -q 'local-tests' <<<\"\$POPCRM_MIXED_OUT\" && grep -q 'direct-main-reconciliation' <<<\"\$POPCRM_MIXED_OUT\" && grep -q 'repository-rulebook-full-treatment' <<<\"\$POPCRM_MIXED_OUT\" && grep -q 'production-release-review' <<<\"\$POPCRM_MIXED_OUT\" && grep -q 'owner-authorization' <<<\"\$POPCRM_MIXED_OUT\""
+
+POPCRM_PURE="$TMP/popcrm-pure-reviewer-safety"
+newrepo "$POPCRM_PURE" u2giants/popcrm-web
+mkdir -p "$POPCRM_PURE/.ai-devops"
+printf '%s\n' "$POPCRM_POLICY" > "$POPCRM_PURE/.ai-devops/task-gates.json"
+git -C "$POPCRM_PURE" add .ai-devops/task-gates.json && git -C "$POPCRM_PURE" commit -qm 'popcrm policy'
+POPCRM_PURE_BASE="$(git -C "$POPCRM_PURE" rev-parse HEAD)"
+git -C "$POPCRM_PURE" checkout -qb feat/popcrm-pure
+( cd "$POPCRM_PURE" && "$GATES" start --class reviewer-safety --base "$POPCRM_PURE_BASE" >/dev/null 2>&1 )
+mkdir -p "$POPCRM_PURE/workers"
+printf 'export const worker = 2;\n' > "$POPCRM_PURE/workers/crm-worker.mjs"
+git -C "$POPCRM_PURE" add workers && git -C "$POPCRM_PURE" commit -qm 'popcrm worker-only change'
+POPCRM_PURE_OUT="$(out "$POPCRM_PURE" check --before deploy --technical-only 'Worker-only release fixture')"
+POPCRM_PURE_RC=$?
+check 'popcrm-web allows deploy for pure reviewer-safety worker PRs while keeping required gates' \
+  "[ '$POPCRM_PURE_RC' -eq 0 ] && grep -q 'effective class \"reviewer-safety\" in u2giants/popcrm-web' <<<\"\$POPCRM_PURE_OUT\" && grep -q 'local-tests' <<<\"\$POPCRM_PURE_OUT\" && grep -q 'direct-main-reconciliation' <<<\"\$POPCRM_PURE_OUT\" && grep -q 'repository-rulebook-full-treatment' <<<\"\$POPCRM_PURE_OUT\""
+check 'popcrm-web explain omits deploy from forbidden_actions on pure reviewer-safety' \
+  "out '$POPCRM_PURE' explain --json | jq -e '.changed_count==1 and .effective_class==\"reviewer-safety\" and (.forbidden_actions | index(\"deploy\") == null) and (.forbidden_actions | index(\"database\") != null)' >/dev/null"
+check 'popcrm-web pure reviewer-safety still blocks database, infrastructure, production, and shared-db-promotion' \
+  "rc 3 '$POPCRM_PURE' check --before database && rc 3 '$POPCRM_PURE' check --before infrastructure && rc 3 '$POPCRM_PURE' check --before production && rc 3 '$POPCRM_PURE' check --before shared-db-promotion"
+mkdir -p "$POPCRM_PURE/migrations"
+printf 'select 1;\n' > "$POPCRM_PURE/migrations/001.sql"
+( cd "$POPCRM_PURE" && "$GATES" start --class shared-db --base "$POPCRM_PURE_BASE" >/dev/null 2>&1 )
+check 'popcrm-web shared-db change remains blocked for generic deploy' \
+  "rc 3 '$POPCRM_PURE' check --before deploy --technical-only 'Shared-db refusal fixture'"
+rm -rf "$POPCRM_PURE/migrations"
+( cd "$POPCRM_PURE" && "$GATES" start --class reviewer-safety --base "$POPCRM_PURE_BASE" >/dev/null 2>&1 )
+jq '.gates["reviewer-safety"].forbidden_actions=["deploy"]' "$POPCRM_PURE/.ai-devops/task-gates.json" > "$POPCRM_PURE/.ai-devops/task-gates.json.tmp"
+mv "$POPCRM_PURE/.ai-devops/task-gates.json.tmp" "$POPCRM_PURE/.ai-devops/task-gates.json"
+check 'popcrm-web respects a consumer-declared deploy ban on reviewer-safety' \
+  "rc 3 '$POPCRM_PURE' check --before deploy --technical-only 'Consumer deploy ban fixture'"
+
+OTHER_APP="$TMP/other-app-reviewer-safety"
+newrepo "$OTHER_APP" u2giants/popdam3
+mkdir -p "$OTHER_APP/.ai-devops" "$OTHER_APP/workers"
+printf '%s\n' "$POPCRM_POLICY" > "$OTHER_APP/.ai-devops/task-gates.json"
+git -C "$OTHER_APP" add .ai-devops/task-gates.json && git -C "$OTHER_APP" commit -qm 'other app policy'
+OTHER_APP_BASE="$(git -C "$OTHER_APP" rev-parse HEAD)"
+git -C "$OTHER_APP" checkout -qb feat/other-app
+( cd "$OTHER_APP" && "$GATES" start --class deployment --base "$OTHER_APP_BASE" >/dev/null 2>&1 )
+printf 'export const worker = true;\n' > "$OTHER_APP/workers/job.mjs"
+printf 'ENV=1\n' > "$OTHER_APP/.env.example"
+git -C "$OTHER_APP" add workers .env.example && git -C "$OTHER_APP" commit -qm 'other app mixed change'
+check 'other application repositories remain refused for generic deploy on reviewer-safety' \
+  "got=\"\$(out '$OTHER_APP' check --before deploy --technical-only 'Other repo refusal fixture')\"; status=\$?; [ \"\$status\" -eq 3 ] && grep -q 'Reviewer-safety changes cannot use the generic deploy action' <<<\"\$got\""
+
+AIDEVOPS_SEAL="$TMP/ai-devops-reviewer-safety-seal"
+newrepo "$AIDEVOPS_SEAL" popcre/ai-devops
+mkdir -p "$AIDEVOPS_SEAL/.ai-devops" "$AIDEVOPS_SEAL/bin"
+printf '%s\n' '{"schema_version":1,"paths":[{"glob":"bin/sealed-reviewer","class":"reviewer-safety"}]}' > "$AIDEVOPS_SEAL/.ai-devops/task-gates.json"
+git -C "$AIDEVOPS_SEAL" add .ai-devops/task-gates.json && git -C "$AIDEVOPS_SEAL" commit -qm 'seal fixture'
+AIDEVOPS_SEAL_BASE="$(git -C "$AIDEVOPS_SEAL" rev-parse HEAD)"
+git -C "$AIDEVOPS_SEAL" checkout -qb feat/sealed-reviewer
+( cd "$AIDEVOPS_SEAL" && "$GATES" start --class reviewer-safety --base "$AIDEVOPS_SEAL_BASE" >/dev/null 2>&1 )
+printf '#!/usr/bin/env bash\n' > "$AIDEVOPS_SEAL/bin/sealed-reviewer"
+git -C "$AIDEVOPS_SEAL" add bin/sealed-reviewer && git -C "$AIDEVOPS_SEAL" commit -qm 'sealed reviewer change'
+check 'popcre/ai-devops remains strictly refused for generic deploy on reviewer-safety' \
+  "got=\"\$(out '$AIDEVOPS_SEAL' check --before deploy --technical-only 'Toolkit seal refusal fixture')\"; status=\$?; [ \"\$status\" -eq 3 ] && grep -q 'Reviewer-safety changes cannot use the generic deploy action' <<<\"\$got\""
 check 'the exact committed application source target records its independent approval' \
   "out '$APP' check --before deploy --technical-only 'Release fixture tests routing only' --application-release-target .ai-devops/application-release-target.json --reviewer-approval '$APP_APPROVAL' | grep -q 'recorded exact application source-release override'"
 check 'outside shared-db the application source route records its release without a reviewer approval' \

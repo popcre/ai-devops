@@ -1359,6 +1359,9 @@ cmd_explain(){
   local required_full="" unchecked_required=""
   required_full="$(printf '%s\n' "$required_gate" | sed -n 's/^required\t//p' | paste -sd, -)"; split_required_gates "$required_full"; required="$REQUIRED_CHECKED"; unchecked_required="$REQUIRED_UNCHECKED"
   forbidden="$(printf '%s\n' "$effective_gate" | sed -n 's/^forbidden\t//p' | paste -sd, -)"
+  if [ "$effective" = reviewer-safety ] && popcrm_reviewer_safety_deploy_allowed; then
+    forbidden="$(printf '%s\n' "$effective_gate" | sed -n 's/^forbidden\t//p' | sed '/^deploy$/d' | paste -sd, -)"
+  fi
 
   if [ "$as_json" = true ]; then
     printf '%s\n' "$(printf '%s\n' "${CONTRIBUTORS[@]+"${CONTRIBUTORS[@]}"}" | jq -R -s --arg identity "$IDENTITY" \
@@ -1605,6 +1608,18 @@ business_preflight(){
   state_record_override business-scope "$action" "$record" "$OBSERVED_CLASS" ||
     fail_closed 'Cannot record business scope.'
   printf 'Business scope recorded for %s. Verify authority, relevance and passing behavior separately.\n' "$IDENTITY"
+}
+
+# Owner ruling 2026-12-30 (Q35): u2giants/popcrm-web merges to main to deploy
+# via Coolify/GHCR, so its reviewer-safety paths may use the generic deploy
+# action unless a repository/consumer gate explicitly forbids deploy (fail
+# closed on fallback or lookup error). All other repositories remain sealed.
+popcrm_reviewer_safety_deploy_allowed(){
+  local repo_gate=""
+  [ "$IDENTITY" = u2giants/popcrm-web ] \
+    && [ "$TG_TABLE_OK" = 1 ] && [ -z "${TG_CONSUMER_ROWS[fallback]:-}" ] \
+    && repo_gate="$(merged_gate "$IDENTITY" reviewer-safety repository)" \
+    && ! grep -Fxq $'forbidden\tdeploy' <<<"$repo_gate"
 }
 
 cmd_check(){
@@ -1953,6 +1968,14 @@ sys.stdout.buffer.write(("\n".join(names) + "\n").encode("utf-8", "surrogateesca
         # apps generic-deploy like designflow-backend; the closed
         # qualified-Linux source-release lane is no longer required for them.
         ;;
+      u2giants/popcrm-web)
+        # Owner ruling 2026-12-30 (Q35): POP CRM merges to main directly to
+        # deploy via Coolify/GHCR; its reviewer-safety paths use the generic
+        # deploy lane while keeping all declared required gates and respecting
+        # any repository-declared deploy ban.
+        popcrm_reviewer_safety_deploy_allowed \
+          || blocked 'ai-task-gates: STOP. Reviewer-safety changes cannot use the generic deploy action; use a separate installation task.'
+        ;;
       *)
         blocked 'ai-task-gates: STOP. Reviewer-safety changes cannot use the generic deploy action; use a separate installation task.' ;;
     esac
@@ -1983,6 +2006,10 @@ sys.stdout.buffer.write(("\n".join(names) + "\n").encode("utf-8", "surrogateesca
     && [ "$IDENTITY" = popcre/designflow-item-master ] && [ -n "$APP_RELEASE_PROOF" ] \
     && hts_repository_gate="$(merged_gate "$IDENTITY" "$effective" repository)" \
     && ! grep -Fxq $'forbidden\tdeploy' <<<"$hts_repository_gate"; then
+    forbidden="$(printf '%s\n' "$forbidden" | sed '/^deploy$/d')"
+  fi
+  if [ "$action" = deploy ] && [ "$effective" = reviewer-safety ] \
+    && popcrm_reviewer_safety_deploy_allowed; then
     forbidden="$(printf '%s\n' "$forbidden" | sed '/^deploy$/d')"
   fi
   local required_full="" unchecked_required=""
