@@ -662,6 +662,13 @@ for sent in sentences:
     parts = [re.sub(r'\s+', ' ', p).strip() for p in sent.split(',') if p.strip()]
     sent_pre = ''
     for part in parts:
+        # A leading "Previously," or a continued tally shares its time marker.
+        # An independent clause starts with its own tense.
+        if not (PAST_RE.fullmatch(sent_pre) or (
+            re.search(r'\b\d+ (?:passed|failed|skipped)$', sent_pre)
+            and re.match(r'(?:and )?\d+ (?:passed|failed|skipped)\b', part)
+        )):
+            sent_pre = ''
         clause_items.append((part, sent_pre))
         sent_pre = f'{sent_pre}, {part}' if sent_pre else part
 
