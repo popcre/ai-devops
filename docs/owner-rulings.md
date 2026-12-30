@@ -1049,3 +1049,19 @@ Verbatim (Albert Hazan, 2026-07-26, 3:42 PM EDT): "all legacy deprecated apps th
 Current rule: Directus, Twenty and Plane are retired. Do not deploy, repair,
 extend or add code for them. Recorded here on 2026-12-29; whether anything of
 them is still on the server was not checked then.
+
+## 2026-12-30 — POP CRM release lane for reviewer-safety deploys (Q35)
+
+Verbatim (Albert Hazan, 2026-12-30, 4:47 PM EST, answering Q35): "Q35: Option A — Yes, start a nested session to add POP CRM's release lane in the company AI rules, then release the retired-key cleanup"
+
+Current rule: `u2giants/popcrm-web` merges to `main` to deploy automatically
+through Coolify/GHCR and has a supported release lane in `bin/ai-task-gates`
+for `check --before deploy` when a change touches its `reviewer-safety` paths
+(`workers/**`, `src/lib/supabase.ts`, `src/auth/**`, `AGENTS.md`, etc.) alone
+or combined with `deployment` paths (`.env.example`, `.github/workflows/**`,
+`Dockerfile`). Every declared required gate (`local-tests`,
+`direct-main-reconciliation`, `repository-rulebook-full-treatment`,
+`production-release-review`, `owner-authorization`), business-scope preflight,
+and all stronger-class or non-deploy prohibitions stay enforced, and all other
+repositories (including `popcre/ai-devops`) remain sealed against generic
+`deploy` on `reviewer-safety`.
