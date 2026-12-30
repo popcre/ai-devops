@@ -92,8 +92,9 @@ workspace, stationery, floor, garden; EH001 = generic, all categories).
 - **Every add-code row names the division and the full MG01 > MG02 the code is
   requested for** (for an MG02, its MG01), in a "Requested for: MG01 > MG02"
   column. ColdLion does not hold the parent. Record the request, with that
-  parent, on the work issue. Linking the code under any other parent needs its
-  own recorded approval ([ruling 2026-12-30](https://github.com/popcre/designflow-data-syncing/blob/develop/docs/coldlion-mg-lessons.md#who-decides-what)).
+  parent, on the work issue. When ColdLion has the value active and real products of
+  that division belong under another MG02, add that parent link without asking
+  Albert; add nothing where no real product belongs ([rulings 2026-12-30](https://github.com/popcre/designflow-data-syncing/blob/develop/docs/coldlion-mg-lessons.md#who-decides-what)).
   The checker blocks an MG03 add with no `parent`, written `MG01 > MG02`.
 - Item rows start from the item's **current** live codes. Codes on items created
   before 2025-05-14 carry pre-rebuild meanings: show them, never copy them.
