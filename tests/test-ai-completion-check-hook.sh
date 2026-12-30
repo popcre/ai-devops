@@ -806,8 +806,9 @@ s3_reply() {
 
 check "plain not-merged close passes" '[ "$(s3_reply s3a "The PR is not merged yet")" = 0 ]'
 check "resolved merge is not disclosure" '[ "$(s3_reply s3b "The PR was not merged, so I merged it")" = 2 ]'
-check "historical failures are not disclosure" '[ "$(s3_reply s3c "Previously 3 failed, now all pass")" = 2 ]'
-check "claim beats disclosure" '[ "$(s3_reply s3d "All done. Not merged yet.")" = 2 ]'
+check "historical failures are not disclosure" '[ "$(s3_reply s3c "Previously 3 failed, now all pass")" = 2 ] && [ "$(s3_reply s3c2 "Previously 10 passed, 2 failed")" = 2 ]'
+check "claim beats disclosure" '[ "$(s3_reply s3d "All done. Not merged yet.")" = 2 ] && [ "$(s3_reply s3d2 "All set. Deployment is not merged yet.")" = 2 ]'
+check "substring of claim word does not defeat disclosure (#4238)" '[ "$(s3_reply s3d3 "All settings updated. Deployment is not merged yet.")" = 0 ]'
 check "negated failure is not disclosure" '[ "$(s3_reply s3e1 "nothing failed")" = 2 ] && [ "$(s3_reply s3e2 "No failed checks")" = 2 ]'
 check "negated blocked is not disclosure" '[ "$(s3_reply s3f1 "Nothing is blocked; all three changes are in.")" = 2 ] && [ "$(s3_reply s3f2 "It isn'\''t blocked anymore")" = 2 ] && [ "$(s3_reply s3f3 "unblocked")" = 2 ]'
 check "negated running is not disclosure" '[ "$(s3_reply s3g "No checks are running")" = 2 ]'
