@@ -506,6 +506,17 @@ Code harness for Muse. No tested headless review path exists on either yet
 pinned OpenCode engine with the same models and subscriptions until that
 path is built and proven.
 
+## 2026-12-30 — GLM signs in with the key, inside ZCode
+
+Verbatim, to the question whether the key or the browser sign-in should be the
+main route: "Go ahead. Prove the key on this computer first, then switch the
+server".
+
+Current rule: GLM still runs in the ZCode CLI on Albert's subscription (2026-12-08
+ruling), signed in with the Z.ai coding-plan key (`zcode-cli key-login`) instead
+of the browser sign-in, which expired after about 22 days and could not renew
+itself (popcre/ai-devops#4286).
+
 ## 2026-12-10 — bake-off evidence in every repository
 
 Verbatim: "this repo (and every repo) should have a place where we store bake-off test data. this should all be recorded."

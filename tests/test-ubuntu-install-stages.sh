@@ -96,7 +96,7 @@ zc() { ( export REPO_ROOT="$T/repo" HOME="$T/zhome" ZCODE_DATA_BASE_DIR="$T/zsta
 zc SETUP_RC=1 && fail 'ZCode stage passed when the ZCode installer failed'
 zc DOCTOR_RC=0 || fail 'ZCode stage failed with GLM selected'
 zc DOCTOR_RC=3 || fail 'ZCode stage failed only because ZCode is not signed in'
-grep -Fq 'zcode-cli login zai' "$T/out" || fail 'ZCode stage did not warn about the missing sign-in'
+grep -Fq 'zcode-cli key-login' "$T/out" || fail 'ZCode stage did not warn about the missing sign-in'
 mkdir -p "$T/zstate/.zcode/v2"; : > "$T/zstate/.zcode/v2/credentials.json"
 zc DOCTOR_RC=3 && fail 'ZCode stage passed with a signed-in non-GLM model'
 grep -Fq 'setup-zcode-cli.sh" </dev/null || return 1' "$ROOT/install.sh" ||

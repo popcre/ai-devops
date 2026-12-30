@@ -63,6 +63,51 @@ out="$(HOME="$home_unix" USERPROFILE="$home_win" PATH="$T/stub-bin:$PATH" bash "
 grep -Fq "ZCode CLI $cli_version already current." <<<"$out" ||
   fail "complete zcode-cli install did not report already current: $out"
 
+grep -Fq 'No stored GLM key yet' <<<"$out" || fail "setup did not report the missing GLM key: $out"
+
+# #4286: setup signs in with the stored key. The stub bundle stands in for
+# ZCode's own key setup, so this proves the helper reaches it with the key and
+# never prints the key.
+command -v node >/dev/null 2>&1 || fail 'node is required for the key sign-in cases'
+real_node="$(command -v node)"
+secrets="$T/secrets"; mkdir -p "$secrets"
+printf '{"key":"fake-key-0123456789abcdef"}\n' > "$secrets/zai-coding-plan-key.json"
+cat > "$target/dist/zcode.cjs" <<'EOF'
+#!/usr/bin/env node
+var provider_runtime_env_exports = { prepareCliProviderRuntimeEnv: async () => ({ STUB_PREPARED: "1" }) };
+function init_provider_runtime_env() {}
+function applyCliRuntimeEnvSanitization() {}
+function init_bootstrap_loader() {}
+async function loadBootstrapModule() {
+  return { configureCodingPlanApiKey: async ({ apiKey, env, providerId }) => {
+    require("node:fs").writeFileSync(env.ZCODE_DATA_BASE_DIR + "/saved", [providerId, apiKey, env.STUB_PREPARED].join(" "));
+    return { model: "stub/GLM-5.4" };
+  } };
+}
+void main();
+async function main() { throw new Error("the CLI itself must not start"); }
+EOF
+sed -i "s#^exit 1\$#exec \"$real_node\" \"\$@\"#" "$target/node$suffix"
+state="$home_unix/.local/share/ai-devops/zcode-cli/state"
+mkdir -p "$state"; : > "$state/credential-secret"
+run_setup() {
+  HOME="$home_unix" USERPROFILE="$home_win" PATH="$T/stub-bin:$PATH" AI_REVIEW_SIMPLE_SECRETS_DIR="$secrets" \
+    bash "$ROOT/bin/setup-zcode-cli.sh" 2>&1
+}
+out="$(run_setup)" || fail "setup with a stored key failed: $out"
+grep -Fq 'ZCode key sign-in saved: stub/GLM-5.4' <<<"$out" || fail "setup did not sign in with the key: $out"
+[[ "$(cat "$state/saved")" == 'zai fake-key-0123456789abcdef 1' ]] || fail 'the stored key did not reach ZCode'
+grep -Fq 'fake-key' <<<"$out" && fail 'setup printed the key'
+printf 'fake-key-broken-json\n' > "$secrets/zai-coding-plan-key.json"
+out="$(run_setup)" || fail "an unusable key must only warn: $out"
+grep -Fq '[WARN] ZCode CLI could not sign in' <<<"$out" || fail "an unusable key gave no warning: $out"
+grep -Fq 'fake-key' <<<"$out" && fail 'setup printed the unusable key file'
+printf '{"key":"fake-key-0123456789abcdef"}\n' > "$secrets/zai-coding-plan-key.json"
+sed -i 's/^void main();$/main();/' "$target/dist/zcode.cjs"
+out="$(run_setup)" || fail "a changed ZCode build must only warn: $out"
+grep -Fq 'different entry point' <<<"$out" || fail "a changed ZCode build was not detected: $out"
+echo "ok: setup signs ZCode in with the stored GLM key"
+
 rm -rf -- "$target/node_modules"
 if out="$(HOME="$home_unix" USERPROFILE="$home_win" PATH="$T/stub-bin:$PATH" bash "$ROOT/bin/setup-zcode-cli.sh" 2>&1)"; then
   fail "incomplete zcode-cli install (missing @zcode/tui) unexpectedly succeeded: $out"

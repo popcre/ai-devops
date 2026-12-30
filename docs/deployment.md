@@ -131,8 +131,8 @@ isolation once the test runners move.
 
 The sign-in runners share the `ai` user's home and its `~/.codex/auth.json`.
 That sign-in must be the runners' own: run `codex login` in WSL as `ai`.
-The same applies to the GLM (`zcode-cli login zai --no-browser`) and
-Antigravity (`agy`) sign-ins.
+The same applies to the Antigravity (`agy`) sign-in. GLM uses the stored
+coding-plan key instead (`zcode-cli key-login`), which needs no browser.
 
 - **Never copy `auth.json` from another computer or from the Windows desktop.**
   Codex refresh tokens are single-use. A copy works until the original

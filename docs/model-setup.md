@@ -55,9 +55,12 @@ There is no local GLM server on Windows. Windows Claude and Codex sessions run
 
 Full dotfiles sync installs `zcode-cli` from pinned Z.ai source. Fresh Windows
 setup calls the same installer. Use `zcode-cli --version` to check installation.
-The standalone CLI uses its own per-user credential storage. On first use on
-each machine, run `zcode-cli login zai --no-browser`, complete browser
-authorization, then open `zcode-cli` and select a model.
+The standalone CLI uses its own per-user encrypted credential storage. Setup
+signs it in with the stored GLM coding-plan key and selects GLM-5.4; to repeat
+that by hand, run `zcode-cli key-login`. Do not use `zcode-cli login zai`: that
+browser sign-in expired after about 22 days and stores nothing to renew it
+([#4286](https://github.com/popcre/ai-devops/issues/4286)). It also switches
+ZCode back off the key until `key-login` runs again.
 
 For a manual read-only second opinion, use `zcode-cli --mode plan
 --disallowed-tools "Bash Edit Write ApplyPatch" --prompt "<review request>"`.

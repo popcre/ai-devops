@@ -987,7 +987,7 @@ else
     "$REPO_ROOT/bin/ai-second-opinion" glm doctor </dev/null && return 0
     local state="${ZCODE_DATA_BASE_DIR:-$HOME/.local/share/ai-devops/zcode-cli/state}"
     if [ ! -f "$state/.zcode/v2/credentials.json" ]; then
-      echo "[WARN] ZCode CLI is not signed in, so GLM cannot review yet. Sign in once: zcode-cli login zai --no-browser"
+      echo "[WARN] ZCode CLI is not signed in, so GLM cannot review yet. Store the GLM key (bin/setup-opencode-glm.sh), then run: zcode-cli key-login"
       return 0
     fi
     echo "ZCode CLI is signed in but its selected model is not GLM's; select it in zcode-cli"

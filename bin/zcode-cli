@@ -39,6 +39,18 @@ if [[ -z "${ZCODE_CREDENTIAL_SECRET:-}" && -z "${ZCODE_CREDENTIAL_SECRET_FILE:-}
   fi
 fi
 
+# `key-login`: sign in with the stored Z.ai coding-plan key, which needs no
+# browser approval. bin/setup-zcode-cli.sh runs it on every setup.
+if [[ "${1:-}" == key-login ]]; then
+  key_file="${AI_REVIEW_SIMPLE_SECRETS_DIR:-$profile_root/.config/ai-devops/secrets}/zai-coding-plan-key.json"
+  helper="$repo_root/tools/zcode_key_login.cjs"
+  bundle="$runtime/dist/zcode.cjs"
+  if [[ -n "$suffix" ]]; then
+    key_file="$(cygpath -m "$key_file")"; helper="$(cygpath -m "$helper")"; bundle="$(cygpath -m "$bundle")"
+  fi
+  NODE_NO_WARNINGS=1 exec "$node" "$helper" "$bundle" "$key_file"
+fi
+
 # ZCode draws its terminal interface with UTF-8 bytes. A native Windows
 # console can still be using an OEM code page when launched from PowerShell.
 # Git Bash uppercases Windows env vars (SystemRoot -> SYSTEMROOT).

@@ -260,8 +260,9 @@ skills,” run the full procedure below.
    machines. Run `<repo>/bin/setup-zcode-cli.sh` in Git Bash on Windows and Bash
    on Ubuntu. A current build returns immediately. Installation or repair builds
    the pinned vendor source and verifies `zcode-cli --version` before reporting
-   success. Report a failed installation as incomplete. First-time account
-   setup uses `zcode-cli login zai --no-browser` and model selection in the CLI.
+   success. Report a failed installation as incomplete. It also signs
+   ZCode in with the stored GLM key (`zcode-cli key-login`), so no browser approval
+   is needed. If it warns that no key is stored, finish step 2b and rerun it.
 
 3. **Memory is one transaction, and it runs at most once a day.** Step 7 does the
    whole round trip; there is no separate pull step. Memory is the slow half of a
