@@ -80,17 +80,19 @@ for file in files:
     if not match:
         sys.exit(f"FAIL: {file.name} has no coordinator contract")
     blocks.append(" ".join(match.group().split()))
-if len(set(blocks)) != 1 or len(blocks[0].split()) > 150:
-    sys.exit("FAIL: coordinator contract differs across clients or exceeds 150 words")
+# #4192 added delegation and child-ledger duties to the coordinator paragraph.
+if len(set(blocks)) != 1 or len(blocks[0].split()) > 174:
+    sys.exit("FAIL: coordinator contract differs across clients or exceeds 174 words")
 
 cases = (
     ("preparation complete with unresolved dependency is waiting, not assumed active", (
-        r"Before claiming agents are working, verify with a fresh message or existing status view",
+        r"When you start a child, add its row to the ledger",
+        r"Check progress from the ledger and the session list, and message a child only when it needs something",
         r"otherwise report activity unverified",
         r"preparation complete but waiting, blocked needing coordinator action, and complete",
         r"Check at meaningful transitions, not on a polling schedule",
         r"Preparation may legitimately leave agents idle; never invent busywork",
-    ), "fresh message or existing status view"),
+    ), "ledger and the session list"),
     ("actionable blocker is acted on and ready work resumes with safe stopping exceptions", (
         r"Act on authorized actionable blockers and resume ready work when dependencies clear",
         r"do not end an execution turn with either untouched",
