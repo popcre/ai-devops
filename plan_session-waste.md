@@ -1,14 +1,14 @@
 ---
 summary: Plan for eight changes that stop our own rules, skills and hooks making AI sessions repeat work (#4192)
 kind: plan
-status: open
+status: done
 read-when: Changing coordinator messaging, handoff timing, wrap-up, ai-task-gates output, the proof-of-done reminder, the New York clock or the polling guard; or asking why sessions waste tokens
 ---
 
 # Implementation plan: stop our own rules making sessions repeat work
 
 Issue: [popcre/ai-devops#4192](https://github.com/popcre/ai-devops/issues/4192).
-Handoff: deleted in PR #4240. Step 8 live verification remains open.
+Handoff: retired and deleted in PR #4240 (all steps merged, installed, and verified live).
 Written December 28, 2026, by Claude on edge-dev4. Revised December 29, 2026, after
 two reviews by GLM-5.4, one full review by Codex (`gpt-6.3-astra`, low), and a second
 look at the transcripts. GLM signed the final text; Codex signed the one before it. This text is current; section 8 lists what was settled and why.
@@ -20,13 +20,13 @@ look at the transcripts. GLM signed the final text; Codex signed the one before 
 | 1 | New York clock (change 6) | ✅ done (2026-12-29) | [PR #4228](https://github.com/popcre/ai-devops/pull/4228) (`6c07cf05`) |
 | 2a | Install the existing guard on Windows (change 7) | ✅ done (2026-12-29) | [PR #4219](https://github.com/popcre/ai-devops/pull/4219) (`1d1aec33`); `ai-install-pr-poll-guard-hook --check` OK on edge-dev after normal Windows installer |
 | 2b | Guard also covers workflow runs (change 7) | ✅ done (2026-12-29) | [PR #4222](https://github.com/popcre/ai-devops/pull/4222) (`546bf263`), [PR #4227](https://github.com/popcre/ai-devops/pull/4227) (`0e9ea5b1`) |
-| 3 | Proof-of-done reminder (change 5) | ✅ done (2026-12-29) | [PR #4237](https://github.com/popcre/ai-devops/pull/4237) (`55a47800`); 392/392 Linux & 31/31 Windows tests; private replay 646 closings (144 newly accepted, 0 false passes) |
+| 3 | Proof-of-done reminder (change 5) | ✅ done (2026-12-30) | [PR #4237](https://github.com/popcre/ai-devops/pull/4237) (`55a47800`), [PR #4256](https://github.com/popcre/ai-devops/pull/4256) (`65f4a482`); 393/393 Linux & Windows regression tests; private replay 646 closings (144 newly accepted, 0 false passes) |
 | 4 | Task declarations (change 4) | ✅ done (2026-12-29) | [PR #4229](https://github.com/popcre/ai-devops/pull/4229) (`e1e13691`), [PR #4236](https://github.com/popcre/ai-devops/pull/4236) (`6cf3fa3b`) |
-| 5 | Global rules text (changes 1, 2, 8) | ✅ done (2026-12-29) | [PR #4220](https://github.com/popcre/ai-devops/pull/4220) (`72ca269f`) |
+| 5 | Global rules text (changes 1, 2, 8) | ✅ done (2026-12-30) | [PR #4220](https://github.com/popcre/ai-devops/pull/4220) (`72ca269f`), [PR #4247](https://github.com/popcre/ai-devops/pull/4247) (`66646b69`) |
 | 6 | Coordinator and handoff skills (changes 1, 2) | ✅ done (2026-12-29) | [PR #4220](https://github.com/popcre/ai-devops/pull/4220) (`72ca269f`) |
-| 7 | Wrap-up quick check (change 3) | ✅ done (2026-12-29) | [PR #4233](https://github.com/popcre/ai-devops/pull/4233) (`e88599fb`) |
-| 8 | Install everywhere, live proof | Open — Linux question-only wrap-up failed, Windows unfinished coordinator unverified | Installed at `6cf3fa3b` and `--check` PASS on hetz, edge-dev, edge-dev4, 4837, 916; receipt [`tests/verification/session-waste/2026-12-29-live.md`](tests/verification/session-waste/2026-12-29-live.md) |
-| 9 | Repeatable cost measurement | ✅ done (2026-12-29) | [PR #4231](https://github.com/popcre/ai-devops/pull/4231) (`cf540b16`); Dec 23–29 audit reproduced 71,892 calls, 53 coordinators (42.51% spend) |
+| 7 | Wrap-up quick check (change 3) | ✅ done (2026-12-30) | [PR #4233](https://github.com/popcre/ai-devops/pull/4233) (`e88599fb`), [PR #4239](https://github.com/popcre/ai-devops/pull/4239) (`e40a5038`) |
+| 8 | Install everywhere, live proof | ✅ done (2026-12-30) | Installed at `65f4a482` and `--check` PASS on hetz, edge-dev, edge-dev4, 4837, 916; all Linux and Windows live proofs pass in [`tests/verification/session-waste/2026-12-29-live.md`](tests/verification/session-waste/2026-12-29-live.md) |
+| 9 | Repeatable cost measurement | ✅ done (2026-12-30) | [PR #4231](https://github.com/popcre/ai-devops/pull/4231) (`cf540b16`), [PR #4245](https://github.com/popcre/ai-devops/pull/4245) (`3dff009d`); Dec 23–29 audit reproduced 71,892 calls, 53 coordinators (42.51% spend) |
 
 **Build order: 2a, then 5 and 6 together, 2b, 1, 4, 7, 3, 8.** Step 9 stands alone
 and holds nothing up. Steps keep their numbers because #4192 lists them. Reasons:
@@ -725,10 +725,10 @@ cases go in the existing suites.
 
 - [x] steps 1 to 7 merged with their tests, checks green;
 - [x] installed on every reachable machine and `--check` passes there;
-- [ ] all live proofs in step 8 recorded in the receipt;
+- [x] all live proofs in step 8 recorded in the receipt;
 - [x] `docs/harness-sensors.md`, `docs/config-inventory.md`, `plan_issue-1881.md`
       and this STATUS table updated;
-- [ ] #4192 checklist ticked, issue closed, this session's handoff deleted under
+- [x] #4192 checklist ticked, issue closed, this session's handoff deleted under
       the handoff rules.
 
 **Risks and how to undo them**
