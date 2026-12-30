@@ -13,6 +13,16 @@ Input: a CSV with columns
   item        item number (item rows only)
   parent      the full 'MG01 > MG02' the code is requested for (required on MG03 add rows)
 
+Optional second argument: DesignFlow's parent tree as a CSV. ColdLion holds no parents, so
+without it every MG03 add whose name already exists is blocked. Export it fresh, read-only:
+  select m."divisionCode_fk" division, m."mgTypeCode" mg_type, m."mgCategory" category, m.mg_code code,
+         m.mg_desc name, concat(g.mg_code || ' ' || g.mg_desc || ' > ', p.mg_code || ' ' || p.mg_desc) parent
+    from dflow_prod."merchGroup" m join dflow_prod."merchGroup" p on p.mg_id = m.parent_id
+    left join dflow_prod."merchGroup" g on g.mg_id = p.parent_id
+   where m."mgTypeCode" in ('02', '03');
+With it, a new MG03 may reuse a name only under a different MG01 > MG02 of the same division
+(every MG value has one parent: owner ruling 2026-12-30).
+
 The API key comes from env K, injected by the 1Password op_run tool:
   env K = op://vibe_coding/Coldlion ERP API key x5.coldlion.com/credential
 Never print it.
@@ -65,6 +75,38 @@ def has_parent(value):
     return len(parts) == 2 and all(parts)
 
 
+def names(text, code, name):
+    """True when text is the code, the name, or 'code name'."""
+    return norm(text) in {norm(code), norm(name), norm(f"{code} {name}")}
+
+
+def reuse_problem(row, same_name, tree):
+    """Why a new MG03 may not reuse an existing name, or None when its parent is a different, free one."""
+    if tree is None:
+        return "pass the DesignFlow tree CSV to prove it belongs to a different parent"
+    div, cat = row["division"].strip(), (row.get("category") or "").strip()
+    mg01, mg02 = [p.strip() for p in row["parent"].split(">")]
+    here = [t for t in tree if t["division"] == div]
+    homes = [t for t in here if t["mg_type"] == "02" and t["category"] == cat
+             and names(mg02, t["code"], t["name"]) and norm(mg01) == norm(t["parent"])]
+    if len(homes) != 1:
+        return f"parent '{row['parent'].strip()}' matches {len(homes)} MG02 in the tree: write it as 'code name > code name'"
+    home = homes[0]
+    children = [t for t in here if t["mg_type"] == "03" and t["category"] == cat
+                and norm(t["parent"]) == norm(f"{home['parent']} > {home['code']} {home['name']}")]
+    if any(norm(t["name"]) == norm(row["name"]) for t in children):
+        return "that parent already has a value with this name"
+    for c in same_name:
+        if not any(t["mg_type"] == "03" and t["code"] == c["code"] and t["category"] == c["cat"] for t in here):
+            return f"code {c['code']} has no parent in DesignFlow yet: place that one, don't add another"
+    return None
+
+
+def load_tree(path):
+    with open(path, encoding="utf-8-sig") as f:
+        return [{k: (v or "").strip() for k, v in r.items()} for r in csv.DictReader(f)]
+
+
 def load_codes(types):
     rows = []
     for d in DIVISIONS:
@@ -77,7 +119,7 @@ def load_codes(types):
     return rows
 
 
-def check(row, codes):
+def check(row, codes, tree=None):
     a = row["action"].strip().lower()
     div, t, cat = row["division"].strip(), row["mg_type"].strip().zfill(2), row.get("category", "").strip()
     code, name = row["code"].strip(), row.get("name", "").strip()
@@ -112,8 +154,12 @@ def check(row, codes):
             flag("DONE" if norm(e["name"]) == norm(name) and e["active"] == "Y" else "BLOCK",
                  f"{div} MG{t} {code} already exists in '{cat}' as '{e['name']}' (active {e['active']})")
         same_name = [c for c in same_div_type if norm(c["name"]) == norm(name) and c["code"] != code]
+        reuse = t == "03" and same_name and has_parent(row.get("parent"))
+        problem = reuse_problem(row, same_name, tree) if reuse else "use it, don't add a duplicate"
         for c in same_name:
-            flag("BLOCK", f"same name already exists as code {c['code']} (category '{c['cat'] or 'blank'}', active {c['active']}): use it, don't add a duplicate")
+            flag("BLOCK" if problem else "INFO",
+                 f"same name already exists as code {c['code']} (category '{c['cat'] or 'blank'}', active {c['active']}): "
+                 + (problem or "allowed, it belongs to a different parent"))
         other_cat = [c for c in same_div_type if c["code"] == code and c["cat"] != cat]
         for c in other_cat:
             flag("INFO", f"{code} also means '{c['name']}' in category '{c['cat'] or 'blank'}' (allowed: codes are scoped by category)")
@@ -155,9 +201,10 @@ def check(row, codes):
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit("usage: mg_precheck.py proposals.csv")
+    if len(sys.argv) not in (2, 3):
+        sys.exit("usage: mg_precheck.py proposals.csv [designflow_tree.csv]")
     rows = list(csv.DictReader(open(sys.argv[1], encoding="utf-8-sig")))
+    tree = load_tree(sys.argv[2]) if len(sys.argv) == 3 else None
     try:
         codes = load_codes({r["mg_type"].strip().zfill(2) for r in rows})
     except Exception as e:  # noqa: BLE001
@@ -166,7 +213,7 @@ def main():
     blocked = False
     for i, r in enumerate(rows, 1):
         label = f"{i}. {r['action']} {r['division']} MG{r['mg_type']} {r.get('category','')} {r['code']} {r.get('name','')} {r.get('item','')}".strip()
-        res = check(r, codes)
+        res = check(r, codes, tree)
         verdict = "BLOCK" if any(l == "BLOCK" for l, _ in res) else "DONE" if any(l == "DONE" for l, _ in res) else "OK"
         blocked |= verdict == "BLOCK"
         print(f"[{verdict}] {label}")
