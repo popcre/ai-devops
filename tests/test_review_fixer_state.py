@@ -1237,7 +1237,7 @@ class SourceTests(WorkingCopy):
     TWICE = "\n\ndef test_twice():\n    assert limit() == 1\n    grow()\n    assert limit() == 1\n"
     PY += TWICE
     SH = 'run A\ncheck "keeps the tail" \'[ $rc = 0 ]\'\n[ -f x ] || fail "no file"\n'
-    TS = "it('allows a read', () => {\n  const u = user();\n  expect(allowed('POST')).toBe(true);\n});\n"
+    TS = "it('allows a read', () => {\n  expect(cost).toBe(`pay # 9`);\n  const u = user();\n  expect(allowed('POST')).toBe(true);\n});\n"
     OLD = "def test_older():\n    assert one() == 1\n"
 
     def commit(self, files):
@@ -1276,6 +1276,8 @@ class SourceTests(WorkingCopy):
                 ("tests/test_a.py", '("pay 1", "pay 9"', '("pay 1", "pay9"'),
                 ("tests/test_a.py", "def test_look()", "@pytest.mark.skip\ndef test_look()"),
                 ("src/c.test.ts", "it('allows", "it.skip('allows"),
+                ("src/c.test.ts", "`pay # 9`", "`pay # 10`"),
+                ("tests/test_a.py", '"check",\n        "rewrite"', '"check",  #\n        "again"'),
                 ("src/c.test.ts", "toBe(true)", "toBe(false)")):
             with self.subTest(old=old, new=new):
                 self.assertEqual(list(self.rewritten(path, old, new)), [path])

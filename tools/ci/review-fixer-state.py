@@ -156,7 +156,7 @@ def squeezed(text):
     """Text without layout, so reformatted or re-indented code compares equal.
     Spaces inside a quoted string are part of what is expected and stay; a
     "# comment" after the code is not."""
-    bare = re.sub(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\s+#\s[^\n]*|\s+""", lambda found: found[1] or "", text)
+    bare = re.sub(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\\n])*`)|[ \t]+#(?:[ \t][^\n]*)?(?=\n|$)|\s+""", lambda found: found[1] or "", text)
     return re.sub(r",(?=[)\]}])", "", bare)
 
 
