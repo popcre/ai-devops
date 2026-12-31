@@ -204,14 +204,15 @@ A passing check grants no send permission.
   of "still waiting" on the same item.
   Never design or build an automated hold, wait, retry delay or timeout
   longer than 30 minutes; a closed or resolved item never holds anything.
-- **Verify immediately; no unnecessary multi-day waits (owner ruling 2026-12-28).**
-  Default to automated tests, sandbox proof, and a direct or manual live
-  run/check, then close the issue the same day. Do not invent multi-day soak
-  windows, multi-night rehearsals, or future-dated scheduled follow-up checks
-  when a direct check can prove the fix. Only exception: when enforcing a new
-  restriction or access-refusal list could lock live users out on unmapped
-  paths, watch live traffic for 1–2 working days max unless Albert explicitly
-  asks for longer.
+- **Nothing future-dated unless it must; run manually now to finish (owner rulings 2026-12-28, 2026-12-30).**
+  Applies in every repository, harness, and computer: never future-date a
+  task, check, job, or follow-up unless it genuinely must wait for a future
+  date. If a check, job, or verification can be safely run manually now in
+  order to complete a task, run it now and close the issue the same day instead
+  of waiting for a scheduled run, multi-day soak window, or multi-night
+  rehearsal. Only exception: when enforcing a new restriction or access-refusal
+  list could lock live users out on unmapped paths, watch live traffic for
+  1–2 working days max unless Albert explicitly asks for longer.
 - **Keep canonical checkouts landing-only.** Each write-capable task, and
   each child Git repository, uses its own worktree before editing.
 - **Never guess where ai-devops lives** (drive or folder): `ai-devops root`

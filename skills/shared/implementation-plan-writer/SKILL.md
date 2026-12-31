@@ -84,14 +84,16 @@ thin plan costs a whole session of rediscovery and a wrong build.
    - **No long holds:** no step may make work wait more than 30 minutes
      (hold windows, cool-downs, retry delays, idle limits). A closed or
      resolved item never holds anything (owner rule 2026-11-20).
-   - **Verify immediately; no unnecessary multi-day waits (owner ruling
-     2026-12-28):** prove steps with automated tests, sandbox proof, and a
-     direct or manual live run/check so the issue closes the same day. Do not
-     specify multi-day soak windows, multi-night rehearsals, or future-dated
-     scheduled follow-up checks when a direct check proves the fix. Only
-     exception: when enforcing a new restriction or access-refusal list could
-     lock live users out on unmapped paths, watch live traffic for 1–2 working
-     days max unless Albert explicitly asks for longer.
+   - **Nothing future-dated unless it must; run manually now to finish (owner
+     rulings 2026-12-28, 2026-12-30):** never future-date a task, check, job,
+     or follow-up unless it genuinely must wait for a future date. If a check,
+     job, or verification can be safely run manually now in order to complete
+     a task, run it now and close the issue the same day. Do not specify
+     multi-day soak windows, multi-night rehearsals, or future-dated scheduled
+     follow-up checks when a direct or manual run completes and proves the
+     work. Only exception: when enforcing a new restriction or access-refusal
+     list could lock live users out on unmapped paths, watch live traffic for
+     1–2 working days max unless Albert explicitly asks for longer.
    - **Verification gate: "you'll know it worked when ___"** — a command,
      an HTTP check, a test name, or a screenshot of a specific screen.
    - For trust-boundary work (parsers, pricing/money, files or data coming
@@ -209,9 +211,10 @@ When asked whether the plan is comprehensive/detailed enough:
 - No out-of-scope list, so scope grows silently.
 - Sending the first draft of trust-boundary work to review without the
   adversarial-cases table.
-- Specifying multi-day soak windows, multi-night rehearsals, or future-dated
-  scheduled follow-up checks when a direct/manual test proves the change
-  (owner ruling 2026-12-28).
+- Future-dating tasks, checks, or jobs, or specifying multi-day soak windows,
+  multi-night rehearsals, or scheduled follow-up checks when something can be
+  safely run manually now to complete and prove the task (owner rulings
+  2026-12-28, 2026-12-30).
 - A plan that only lives in chat. It must be a file (see Mechanics).
 - Naming a model as a step's implementer, or leaving a step without a
   `lead-only` / `helper-ok` mark.

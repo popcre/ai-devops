@@ -1071,3 +1071,9 @@ or combined with `deployment` paths (`.env.example`, `.github/workflows/**`,
 and all stronger-class or non-deploy prohibitions stay enforced, and all other
 repositories (including `popcre/ai-devops`) remain sealed against generic
 `deploy` on `reviewer-safety`.
+
+## 2026-12-30 — Nothing future-dated unless it must; run manually now to finish
+
+Verbatim (Albert Hazan, 2026-12-30, 9:19 PM EST): "Yes. And make a rule in all repos, in all harnesses, on all computers that nothing should be future-dated unless it must. If something can me manually run now in order to complete a task, it should."
+
+Current rule: applies in every repository, every AI harness, and every computer, extending the 2026-12-28 verify-immediately ruling. Nothing may be future-dated — no future-dated tasks, checks, jobs, verification windows, or follow-ups — unless it genuinely must wait for a future date. If a check, job, migration, or verification can be safely run manually now in order to complete a task, run it now and finish the task the same day rather than waiting for a scheduled run, multi-day soak window, or multi-night rehearsal. The only exception remains watching live traffic for 1–2 working days max when enforcing a new restriction or access-refusal list could lock live users out on unmapped paths, unless Albert explicitly asks for longer.

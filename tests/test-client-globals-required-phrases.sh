@@ -47,6 +47,7 @@ required_phrases=(
   "Process rules never override this** (except the wrap-up prompt above)."
   "Skills and procedures govern the work and what goes into files"
   "1Password is for credentials only"
+  "Nothing future-dated unless it must"
 )
 
 for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL"; do
