@@ -29,6 +29,12 @@ skill is how that happens. A bake-off that is not logged is unfinished work.
   Count errors and unusable answers as misses. Record cost, p50/p95 latency, and the
   error count.
 - Never print API keys. Load them through the repository's approved secret path.
+- **Accounts shared with live.** Before the first call, find out whether live uses the
+  same key or account, and check its balance and limits. Estimate the whole run's cost
+  and stop well before the end of the balance. If the provider shows no balance (SubQ),
+  do not run on that account: use a test account, or ask the coordinator first. Stop at
+  the first credit or limit refusal and check that live still works
+  (popcre/designflow-backend#1641: a test used up live's SubQ credit).
 
 ## 3. Log the result (required)
 
