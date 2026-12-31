@@ -143,15 +143,19 @@ def reuse_problem(row, parent, same_name, tree, rows):
              and norm(n["name"]) == norm(row["name"])]
     shared = {n["code"] for n in twins}
     split, keeper = read_split(row)
+    split_categories = set()
     if (row.get("split") or "").strip():
         if not split:
             return "cannot read the split column: write 'CODE stays with PARENT'", []
         if split not in shared:
             return f"split: code {split} is not a value named '{row['name'].strip()}' under '{parent}'", []
-        if norm(keeper) == norm(parent) or not any(n["code"] == split and n["category"] in (cat, "")
-                                                   and norm(n["parent"]) == norm(keeper) for n in here):
+        split_categories = {n["category"] for n in twins if n["code"] == split}
+        split_categories.intersection_update(n["category"] for n in here
+                                             if n["code"] == split and norm(n["parent"]) == norm(keeper))
+        if norm(keeper) == norm(parent) or not split_categories:
             return f"split: code {split} is not linked to another parent '{keeper}' in the tree", []
-    own = sorted({n["code"] for n in twins if n["code"] != split and not is_borrowed(n, here)})
+    own = sorted({n["code"] for n in twins if (n["code"] != split or n["category"] not in split_categories)
+                  and not is_borrowed(n, here)})
     if own:
         return f"that parent already has its own value with this name ({', '.join(own)})", []
     for r in rows:
@@ -192,8 +196,10 @@ def check_add(row, codes, tree, rows, same_div_type, exact, flag):
         if r is not row and r["action"].strip().lower() == "add" and row_key(r) == (div, t, cat):
             if code and r["code"].strip() == code:
                 flag("BLOCK", f"code {code} is asked for twice in this list")
-            elif parent and norm(r.get("parent")) == norm(row["parent"]) and norm(r.get("name")) == norm(name):
-                flag("BLOCK", f"this list asks for the same name under the same parent twice ({code} and {r['code'].strip()})")
+            elif parent and norm(r.get("name")) == norm(name) and has_parent(r.get("parent"), t):
+                other_parent, _ = find_parent(r, codes, tree, rows)
+                if other_parent and norm(other_parent) == norm(parent):
+                    flag("BLOCK", f"this list asks for the same name under the same parent twice ({code} and {r['code'].strip()})")
     if exact:
         flag("DONE" if exists and not problem else "BLOCK",
              f"{div} MG{t} {code} already exists in '{cat}' as '{exact[0]['name']}' (active {exact[0]['active']})"
@@ -265,7 +271,11 @@ def item_category(item, cur, codes, rows):
     mg01 = (cur.get("merchGroup01") or "").strip()
     for r in rows:
         if r["action"].strip().lower() == "item" and row_key(r)[1] == "01" and (r.get("item") or "").strip() == item:
-            mg01 = r["code"].strip()
+            proposed = r["code"].strip()
+            if not (r.get("split") or "").strip() and any(
+                    c["div"] == cur.get("divisionCode") and c["type"] == "01" and c["code"] == proposed
+                    and c["active"] == "Y" for c in codes):
+                mg01 = proposed
     found = [c["cat"] for c in codes if c["div"] == cur.get("divisionCode") and c["type"] == "01" and c["code"] == mg01]
     return (found[0] if found else None), mg01
 

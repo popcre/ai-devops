@@ -253,6 +253,13 @@ class ParentAndSplitTests(unittest.TestCase):
                 self.assertIn(split.split(" stays with ")[1], shown[0])
                 self.assertIn(f"{c} replaces it under '{parent}'", shown[0])
 
+    def test_split_needs_both_links_in_one_category(self):
+        keeper = f"{SOFT} > H1 Hamper"
+        split = self.add("03", "U9", "Suitcase", f"{HARD} > L1 Lift-off", f"U stays with {keeper}")
+        link = node("03", "U", "Suitcase", keeper)
+        self.assertIn("not linked", self.blocks(split, tree=self.tree + [link])[0])
+        self.assertEqual(self.blocks(split, tree=self.tree + [{**link, "category": ""}]), [])
+
     def test_wrong_split_blocks(self):
         for t, name, parent, split, why in (
                 ("02", "Chest", HARD, "C1", "cannot read"),
@@ -276,6 +283,13 @@ class ParentAndSplitTests(unittest.TestCase):
         self.assertIn("same parent twice", self.blocks(split, {**split, "code": "C6"})[0])
         self.assertIn("twice", self.blocks(self.add("03", "Z9", "Bamboo", f"{HARD} > L1 Lift-off"),
                                            self.add("03", "Z9", "Straw", f"{HARD} > L1 Lift-off"))[0])
+
+    def test_duplicate_mg03_uses_resolved_parent(self):
+        short = self.add("03", "Z8", "Bamboo", f"{HARD} > C1")
+        full = self.add("03", "Z9", "Bamboo", f"{HARD} > C1 Chest")
+        for result in self.run_rows(short, full):
+            self.assertTrue(any(level == "BLOCK" and "same parent twice" in msg for level, msg in result))
+        self.assertEqual(self.blocks(short, {**full, "parent": f"{SOFT} > C1 Chest"}), [])
 
     def test_mg03_waits_for_an_mg02_requested_in_the_same_list(self):
         child = self.add("03", "G6", "Greyboard", f"{HARD} > C5 Chest")
@@ -308,6 +322,11 @@ class ParentAndSplitTests(unittest.TestCase):
         self.assertEqual(blocked("03", "T7", "N", move), "")
         self.assertIn("this item is Tabletop", blocked("03", "X1", "N", move))
         self.assertIn("WARN", [lvl for lvl, _ in run("03", "X1", cat="Wall")])
+        # An inactive move is omitted from the workbook. The live MG01 still applies.
+        self.codes = [{**c, "active": "N"} if c["code"] == "F" else c for c in self.codes]
+        self.assertIn("not an active", blocked("01", "F"))
+        self.assertIn("this item is Storage", blocked("03", "T7", "N", move))
+        self.assertEqual(blocked("03", "X1", "N", move), "")
 
     def change(self, action, t, c, name="", parent="", codes=(), tree=()):
         """Findings on an on/rename row, with extra codes and links."""
