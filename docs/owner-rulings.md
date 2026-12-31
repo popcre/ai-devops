@@ -517,6 +517,12 @@ ruling), signed in with the Z.ai coding-plan key (`zcode-cli key-login`) instead
 of the browser sign-in, which expired after about 22 days and could not renew
 itself (popcre/ai-devops#4286).
 
+Extended the same day, verbatim: "make this how it works in the ai-devops toolkit
+for all future computers and all other current computers right now". All seven
+toolkit copies were switched and answered live that day. Setup signs a new
+computer in once the key is stored there; the edge-dev4 review runner is handed
+the key by hand (`docs/deployment.md`, Runner sign-ins).
+
 ## 2026-12-10 — bake-off evidence in every repository
 
 Verbatim: "this repo (and every repo) should have a place where we store bake-off test data. this should all be recorded."
