@@ -25,6 +25,8 @@ command result, a path on GitHub, or an issue number.
 |-------|-------------|-----------|
 | `C:\Users\<user>\.local\state\ai-devops\review-sandboxes\` | Full Git clones of repos made for AI reviews (history included) | **~192 GB / 3,950 folders** |
 | `C:\Users\<user>\.zcode\cli\exec\` | ZCode exec session stdout logs — one runaway log hit **197 GB** | **~198 GB / 1 file** (2026-09-27) |
+| `C:\Users\<user>\AppData\Local\Temp\claude\` | Claude session folders. A Python prompt started in the background without a script loops on `WinError 123` and fills its `tasks\*.output` file | **4.8 GB / 1 file** (2026-12-31) |
+| `C:\Users\<user>\AppData\Local\Temp\jest\` | Jest's own cache; the next test run rebuilds it, so it may be deleted when no jest process runs | **5 GB** (2026-12-31) |
 | `C:\Users\<user>\.codex\worktrees\` | Codex task working copies | **~34 GB / 160 folders** |
 | `C:\Users\<user>\.codex\` root | Chat/thread SQLite logs + `.bak` leftovers | several GB |
 | `C:\Users\<user>\.codex\archived_sessions\` | Old chat archives | several GB |
