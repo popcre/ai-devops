@@ -623,9 +623,7 @@ Start at the first open STATUS row. Create your own worktree and branch from
 main before editing. You do steps 0, 1, 2, 4, 5 and 6 yourself. Step 3 may go
 to your helper after step 2 is written, while you run the tests.
 
-Your helper is your own tool's smaller model — Haiku (high effort) for
-Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for
-Mimo Pro. Never a full-strength model. Rules:
+Rules:
 https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
 
 Helper rules: it returns finished work or an evidenced blocker; it makes no

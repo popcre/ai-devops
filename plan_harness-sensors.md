@@ -613,9 +613,7 @@ in section 7.
 
 Do steps 1, 2, 3, 4 and 6 yourself (all lead-only). Steps 1 → 2 → 3 run in order;
 step 4 is independent. Step 5 (docs) may go to your helper after steps 2–4 are in
-your branch. Your helper is your own tool's smaller model: Haiku (high effort) for
-Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro.
-Never a full-strength model. Rules:
+your branch. Rules:
 https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
 
 Helper rules: return finished work or an evidenced blocker; make no design
