@@ -385,6 +385,36 @@ class ParentAndSplitTests(unittest.TestCase):
         off = [code("SP001", "02", c, "Bamboo", "Storage", "N") for c in ("Z8", "Z9")]
         self.assertNotIn("BLOCK", [lvl for lvl, _ in self.change("on", "02", "Z9", codes=off, tree=None)])
 
+    def test_blank_category_checks_named_categories_in_both_actions(self):
+        for action in ("on", "rename"):
+            r = row(action, "SP001", "03", "", "U", "Oxford", "")
+            codes = [c if c["code"] != "U" or action == "rename" else {**c, "active": "N", "name": "Oxford"}
+                     for c in self.codes]
+            for parent, expected in ((f"{SOFT} > H1 Hamper", True), (f"{HARD} > L1 Lift-off", False)):
+                tree = [{**n, "parent": parent} if n["code"] == "U" else n for n in self.tree]
+                self.assertEqual(any(l == "BLOCK" for l, _ in mg.check(r, codes, tree)), expected)
+
+    def test_incomplete_parent_cannot_own_a_code_by_item_count(self):
+        tree = [node("03", "X1", "Oxford", f"{SOFT} >", "100"),
+                node("03", "Z9", "Bamboo", f"{SOFT} > H1 Hamper")]
+        res = self.change("rename", "03", "Z9", "Oxford", codes=[code("SP001", "03", "Z9", "Bamboo", "Storage")],
+                          tree=tree)
+        self.assertTrue(any(l == "BLOCK" and "duplicate under the same parent" in m for l, m in res))
+
+    def test_pending_names_are_compared_in_both_directions(self):
+        for actions in (("on", "on"), ("rename", "rename"), ("rename", "on")):
+            codes, rows = [], []
+            for action, c in zip(actions, ("Z8", "Z9")):
+                codes.append(code("SP001", "02", c, "Bamboo Lid" if action == "on" else c, "Storage",
+                                  "N" if action == "on" else "Y"))
+                rows.append(row(action, "SP001", "02", "Storage", c, "" if action == "on" else "Lid with Bamboo", ""))
+            for parent, expected in ((SOFT, True), (HARD, False)):
+                tree = self.tree + [node("02", "Z8", codes[0]["name"], SOFT)]
+                rows[1]["parent"] = parent
+                for r in rows:
+                    res = mg.check(r, self.codes + codes, tree, rows)
+                    self.assertEqual(any(l == "BLOCK" for l, _ in res), expected, (actions, r, res))
+
     def test_similar_names_still_warn_on_both_levels(self):
         for r in (self.add("02", "Z9", "Chest Large", HARD), self.add("03", "Z9", "Oxford Weave", f"{HARD} > L1 Lift-off")):
             self.assertIn("WARN", [lvl for lvl, _ in self.run_rows(r)[0]])

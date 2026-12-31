@@ -221,16 +221,41 @@ def check_add(row, codes, tree, rows, same_div_type, exact, flag):
             flag("INFO", f"{code} also means '{c['name']}' in category '{c['cat'] or 'blank'}' (allowed: codes are scoped by category)")
 
 
-def check_same_name(row, codes, tree, rows, same_name, flag):
+def check_same_name(row, codes, tree, rows, same_div_type, name, flag):
     """An MG02 or MG03 being switched on or renamed may share its name only with values of other parents."""
     div, t, cat = row_key(row)
     code = row["code"].strip()
+    target = norm(name)
+    switching_on = row["action"].strip().lower() == "on"
+    candidates = {(c["cat"], c["code"]): c for c in same_div_type
+                  if (c["cat"], c["code"]) != (cat, code) and (not cat or c["cat"] in (cat, ""))}
+    matches = {key: c for key, c in candidates.items()
+               if (not switching_on or c["active"] == "Y") and norm(c["name"]) == target}
+    proposals = {}
+    for other in rows:
+        action = other["action"].strip().lower()
+        if action not in ("on", "rename"):
+            continue
+        other_div, other_type, other_cat = row_key(other)
+        if (other_div, other_type) != (div, t):
+            continue
+        key = other_cat, other["code"].strip()
+        c = candidates.get(key)
+        if not c:
+            continue
+        proposed = c["name"] if action == "on" else (other.get("name") or "").strip()
+        done = c["active"] == "Y" if action == "on" else norm(c["name"]) == norm(proposed)
+        if not done and norm(proposed) == target:
+            matches[key] = {**c, "name": proposed}
+            proposals[key] = other
+    if not matches:
+        return
+    here = [n for n in tree or [] if n["division"] == div and n["mg_type"] == t and has_parent(n["parent"], t)]
 
     def links(c, category):
-        return [n for n in tree if (n["division"], n["mg_type"], n["category"], n["code"]) == (div, t, category, c)
-                and has_parent(n["parent"], t)]
+        return [n for n in here if (n["category"], n["code"]) == (category, c)]
 
-    listed = ", ".join(sorted(c["code"] for c in same_name))
+    listed = ", ".join(sorted(c["code"] for c in matches.values()))
     if tree is None:
         flag("BLOCK", f"same name as {listed}: pass the DesignFlow tree CSV to prove they belong to different parents")
         return
@@ -250,12 +275,18 @@ def check_same_name(row, codes, tree, rows, same_name, flag):
         flag("BLOCK", f"same name as {listed}, and the parent cannot be established: {code} has no full parent "
              "in DesignFlow. Fill the parent column")
         return
-    here = [n for n in tree if n["division"] == div and n["mg_type"] == t]
-    for c in same_name:
+    for key, c in matches.items():
         label = f"code {c['code']} '{c['name']}' (category '{c['cat'] or 'blank'}', active {c['active']})"
         theirs = links(c["code"], c["cat"])
+        other = proposals.get(key)
+        # A proposed parent without tree links has no evidence of borrowing.
+        from_tree = bool(theirs)
+        if not theirs and other and has_parent(other.get("parent"), t):
+            named, _ = find_parent(other, codes, tree, rows)
+            if named:
+                theirs = [{"parent": named}]
         shared = [n for n in theirs if norm(n["parent"]) in {norm(p) for p in parents}]
-        own = [n["parent"] for n in shared if not is_borrowed(n, here)]
+        own = [n["parent"] for n in shared if not from_tree or not is_borrowed(n, here)]
         if not theirs:
             flag("BLOCK", f"same name as {label}, whose own parent cannot be established: it has no full parent in DesignFlow")
         elif own:
@@ -345,10 +376,7 @@ def check(row, codes, tree=None, rows=()):
             if e["active"] == want:
                 flag("DONE", f"already Active = {want}")
             if a == "on" and t in ("02", "03"):
-                same_name = [c for c in same_div_type if c["code"] != code and c["active"] == "Y" and c["cat"] in (cat, "")
-                             and norm(c["name"]) == norm(e["name"])]
-                if same_name:
-                    check_same_name(row, codes, tree, rows, same_name, flag)
+                check_same_name(row, codes, tree, rows, same_div_type, e["name"], flag)
                 name = name or e["name"]
             elif a == "on":
                 for c in same_div_type:
@@ -362,14 +390,13 @@ def check(row, codes, tree=None, rows=()):
             flag("BLOCK", f"no {div} MG{t} {code} row in category '{cat}' exists")
         elif norm(exact[0]["name"]) == norm(name):
             flag("DONE", "already has that name")
-        same_name = [c for c in same_div_type if c["code"] != code and norm(c["name"]) == norm(name)
-                     and (c["cat"] == cat or c["cat"] == "" and t in ("02", "03"))]
-        if same_name and t in ("02", "03"):
+        if t in ("02", "03"):
             if exact:
-                check_same_name(row, codes, tree, rows, same_name, flag)
+                check_same_name(row, codes, tree, rows, same_div_type, name, flag)
         else:
-            for c in same_name:
-                flag("BLOCK", f"code {c['code']} already has the name '{name}' in '{cat}'")
+            for c in same_div_type:
+                if c["code"] != code and c["cat"] == cat and norm(c["name"]) == norm(name):
+                    flag("BLOCK", f"code {c['code']} already has the name '{name}' in '{cat}'")
     else:
         flag("BLOCK", f"unknown action '{a}'")
 
