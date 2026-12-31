@@ -228,10 +228,13 @@ Ordinary questions and updates in a shared `+Claude+Albert` Teams group chat
 need no check ([owner ruling](owner-rulings.md), 2026-12-23). Code-change
 requests and files staff will act on still do.
 
-Before a request for new MG02 or MG03 values goes to whoever approves it, compare it
-with the rules and live ColdLion: `python -m tools.repo_knowledge.request_check`, inputs
-in its header. It stops a wrong group, a value that already exists, a wrong division or
-parent, and a message that differs from its list. A clean result approves and sends nothing.
+A request for new MG02 or MG03 values goes to Carlos through the Teams tool
+`send_value_request` and no other way ([owner ruling](owner-rulings.md), 2026-12-31).
+The Teams server reads live ColdLion and DesignFlow's parents itself, then sends
+exactly that text or refuses it with the reasons. Use `dry_run: true` first; it
+sends nothing. The tool's own description gives the one form a value line may
+have. The writer approves nothing, and the grant list is not used. Every other
+code change to staff is still withheld by the check before a send.
 
 The completion hook checks unmarked merchandise-group action rows, selected requests and script output signals as well as explicitly flagged output. It rechecks the signed receipt, current grant and final bytes on retries. This detects omissions on supported events. Only the simulated receiver owns its inbox and prevents release there. Never count ordinary client output as intercepted from a Stop event alone.
 

@@ -1,15 +1,12 @@
 """Requests for new merchandise values. Every product, value and chat here is made up."""
 
-import contextlib
-import io
 import json
-import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from tools.repo_knowledge import before_tool, delivery, request_check, staff_question
+from tools.repo_knowledge import before_tool, delivery, staff_question
 from tools.repo_knowledge.worded_request import value_request
 
 SEND = "mcp__teams__send_message"
@@ -23,20 +20,6 @@ CHATS = [
 ]
 TEXT = ("Hi Carlos, this is Albert's Claude. Please request one new MG03 on the Request MG Code page: "
         "Cork, for generic (EH001) Object > Figural.")
-ROW = {"action": "add", "division": "EH001", "mg_type": "03", "category": "Tabletop", "code": "", "name": "Cork",
-       "item": "", "parent": "J Object > F4 Figural"}
-
-
-def node(kind, code, name, parent, division="EH001", category="Tabletop", items="1"):
-    return {"division": division, "mg_type": kind, "category": category, "code": code, "name": name, "parent": parent,
-            "items": items}
-
-
-TREE = [node("02", "F4", "Figural", "J Object"), node("02", "B1", "Bookend", "J Object"),
-        node("03", "G1", "Glass", "J Object > F4 Figural"), node("03", "R1", "Resin", "J Object > B1 Bookend"),
-        node("02", "F4", "Figural", "J Object", "SP001")]
-CODES = [{"div": "EH001", "type": "03", "code": code, "name": name, "cat": "Tabletop", "active": "Y"}
-         for code, name in (("G1", "Glass"), ("R1", "Resin"))]
 ORDERS = (
     "Please request a new MG03 value Cork in EH001 under MG01 Object > MG02 Figural on the Request MG Code page.",
     "Please request two new values on DesignFlow's Request MG Code page: Cork for generic Object > Figural, and Felt under "
@@ -109,70 +92,22 @@ class TestValueRequest(unittest.TestCase):
                 self.assertFalse(sent(**wrong), wrong)
 
 
-class TestRequestCheck(unittest.TestCase):
-    MG = request_check.precheck()
+class TestCheckedSend(unittest.TestCase):
+    """The Teams server judges the text of this one tool. Its own tests are in u2giants/teams-mcp."""
 
-    def stops(self, text=TEXT, rows=None, title="Carlos+Claude+Albert", codes=CODES, tree=TREE, **change):
-        rows = [{**ROW, **change}] if rows is None else rows
-        return request_check.problems(text, rows, codes, tree, title, self.MG)[0]
+    GIVEN = {"text": "Please request Cork as a new MG03 under J Object > F4 Figural (EH001, Tabletop).", "asker": "x", "chat_id": GROUP}
 
-    def test_a_correct_request_is_clean(self):
-        self.assertEqual(self.stops(), [])
-        listed = ("Hi Carlos. Please request these new MG03 for generic (EH001):\n- Cork, under Object > Figural\n"
-                  "- Felt, under J Object > B1 Bookend")
-        self.assertEqual(self.stops(listed, [ROW, {**ROW, "name": "Felt", "parent": "J Object > B1 Bookend"}]), [])
+    def allowed(self, tool="mcp__teams__send_value_request", **change):
+        return before_tool.check({"tool_name": tool, "tool_input": {**self.GIVEN, **change}}, None).allowed
 
-    def test_a_wrong_or_unproven_reader_is_stopped(self):
-        for title in ("", "Fern+Claude+Albert", "Carlos", "Claude+Albert"):
-            self.assertTrue(self.stops(title=title), title)
-
-    def test_a_broken_rule_is_stopped(self):
-        exists = {**CODES[0], "name": "Cork", "code": "K1"}
-        for why, given in {
-            "exists in ColdLion under this parent": dict(codes=[*CODES, exists],
-                                                         tree=[*TREE, node("03", "K1", "Cork", "J Object > F4 Figural")]),
-            "exists in ColdLion with no parent yet": dict(codes=[*CODES, exists]),
-            "a division that makes no such product": dict(text=TEXT.replace("generic (EH001)", "SP001"), division="SP001"),
-            "unknown division": dict(division="EP001"),
-            "a Product Type of another category": dict(category="Wall"),
-            "no such parent": dict(text=TEXT.replace("Figural", "Vase"), parent="J Object > V1 Vase"),
-            "half a parent": dict(parent="J Object"),
-            "no parent": dict(parent=""),
-            "another kind of change": dict(action="off"),
-            "a Product Type itself": dict(mg_type="01"),
-            "no name": dict(name=""),
-        }.items():
-            self.assertTrue(self.stops(**given), why)
-        self.assertTrue(self.stops(rows=[ROW, ROW]))
-        self.assertTrue(self.stops(rows=[]))
-
-    def test_the_message_and_the_list_must_say_the_same(self):
-        for text in (TEXT.replace("Cork", "Felt"), TEXT.replace("generic (EH001) ", ""), TEXT.replace("Figural", "Bookend"),
-                     TEXT + " Also Felt for Functional > Framed.", TEXT + " The same for SP001.", TEXT + " And remove Glass.",
-                     TEXT + "\ncreate | EH001 | MG03 | Felt", "Hi Carlos, please do the usual."):
-            self.assertTrue(self.stops(text), text)
-
-    def run_main(self, folder, *, age=0, codes=CODES):
-        message, rows, tree = (Path(folder, name) for name in ("m.txt", "r.csv", "t.csv"))
-        message.write_text(TEXT, encoding="utf-8")
-        for path, lines in ((rows, [ROW]), (tree, TREE)):
-            path.write_text("\n".join([",".join(lines[0]), *(",".join(line.values()) for line in lines)]), encoding="utf-8")
-        os.utime(tree, (tree.stat().st_atime, tree.stat().st_mtime - age))
-        source = patch.object(self.MG, "load_codes", side_effect=codes if isinstance(codes, Exception) else None, return_value=codes)
-        out = io.StringIO()
-        with source, patch.object(request_check, "precheck", return_value=self.MG), contextlib.redirect_stdout(out), \
-                patch.object(staff_question, "chats", return_value=CHATS), patch.object(staff_question, "WINDOWS", True):
-            status = request_check.main(["--message", str(message), "--rows", str(rows), "--tree", str(tree), "--chat-id", GROUP])
-        return status, json.loads(out.getvalue())
-
-    def test_command(self):
-        with tempfile.TemporaryDirectory() as folder:
-            status, said = self.run_main(folder)
-            self.assertEqual((status, said["clean"], said["sha256"]), (0, True, delivery.digest(TEXT.encode())))
-            self.assertTrue(said["approves_nothing"])
-            # Old, missing or unreadable facts never pass.
-            for given in ({"age": 4000}, {"age": -600}, {"codes": []}, {"codes": OSError("no answer")}):
-                self.assertEqual(self.run_main(folder, **given)[0], 2, given)
+    def test_only_that_tool_with_only_those_values_passes(self):
+        self.assertTrue(self.allowed())
+        self.assertTrue(self.allowed(dry_run=True))
+        for tool in (SEND, "mcp__teams2__send_value_request", "mcp__mail__send_value_request", "mcp__teams__send_value_request2"):
+            self.assertFalse(self.allowed(tool), tool)
+        for change in ({"user_id": "someone"}, {"text": [self.GIVEN["text"]]}, {"dry_run": "no"}, {"asker": ORDERS[2]},
+                       {"html": self.GIVEN["text"]}):
+            self.assertFalse(self.allowed(**change), change)
 
 
 if __name__ == "__main__":

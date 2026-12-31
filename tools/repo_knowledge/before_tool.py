@@ -43,6 +43,10 @@ LOCAL_SERVER = re.compile(r"(?i)^(ccd_.*|terminal|visualize|computer-use|playwri
 CONTENT_KEYS = {"text", "body", "message", "content", "html", "subject", "comment", "values", "rows", "data"}
 FILE_KEYS = ("contentBase64", "content_base64", "file", "file_path", "filePath")
 # Labels the client or this company's connector adds for its own display.
+# The Teams server checks this tool's text itself, against live ColdLion and DesignFlow, and sends it only when it is
+# right (owner ruling 2026-12-31, docs/owner-rulings.md). The author cannot take part, so nothing is approved here.
+CHECKED_SEND = "mcp__teams__send_value_request"
+CHECKED_KEYS = {"text", "asker", "chat_id", "dry_run"}
 LABEL_KEYS = {"asker", "toolSummary", "toolAction"}
 INLINE_KEYS = ("content", "data", "html", "values", "rows")
 NAME_KEYS = ("filename", "fileName", "destination_path", "path", "name", "title")
@@ -488,6 +492,10 @@ def check(event: dict, guard: delivery.DeliveryGuard | None) -> delivery.Decisio
         server, _, action = tool.removeprefix("mcp__").rpartition("__")
         if not tool.startswith("mcp__") or LOCAL_SERVER.fullmatch(server) or not OUTBOUND.search(action):
             return allowed
+        if (tool == CHECKED_SEND and set(given) <= CHECKED_KEYS and isinstance(given.get("dry_run", False), bool)
+                and all(isinstance(given.get(key), str) for key in ("text", "asker", "chat_id"))
+                and not actionable(given["asker"]) and not value_request(given["asker"])):
+            return delivery.Decision(True, "checked-by-the-teams-server")
         files = list(attachments(given, cwd))
         acting = [data for data, name in files if holds_action(data, name)]
         # A long table can split its subject and its rows across separate values.
@@ -522,5 +530,7 @@ def main(guard) -> int:
         return 0
     print(f"Withheld before release ({decision.reason}). This content asks for a merchandise group or import "
           "action. Only exact content and a destination that an administrator approved can be delivered. "
+          "A request for a new MG02 or MG03 value goes to Carlos through the Teams tool send_value_request, which "
+          "checks it and sends it. "
           "Do not send it another way; say that it was withheld.", file=sys.stderr)
     return 2

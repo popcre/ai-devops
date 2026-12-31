@@ -163,23 +163,17 @@ def listed(body: str) -> list:
     return []
 
 
-def group_title(chat_id: str) -> str:
-    """The title of a proven shared group, as the Teams server gives it now. Empty when anything is not proven."""
+def shared_group(chat_id: str) -> bool:
     if not WINDOWS:
-        return ""
+        return False
     try:
         found = [chat for chat in chats() if chat["chat_id"] == chat_id]
-        proven = (len(found) == 1 and isinstance(found[0]["members"], list) and found[0]["type"] == "group"
-                  and bool(TITLE.fullmatch(found[0]["topic"] or ""))
-                  and found[0]["members"].count("Albert Hazan") == 1
-                  and found[0]["members"].count("Albert's Claude") == 1)
-        return found[0]["topic"] if proven else ""
+        return (len(found) == 1 and isinstance(found[0]["members"], list) and found[0]["type"] == "group"
+                and bool(TITLE.fullmatch(found[0]["topic"] or ""))
+                and found[0]["members"].count("Albert Hazan") == 1
+                and found[0]["members"].count("Albert's Claude") == 1)
     except Exception:  # Whatever went wrong, nothing is proven.
-        return ""
-
-
-def shared_group(chat_id: str) -> bool:
-    return bool(group_title(chat_id))
+        return False
 
 
 def excused(event: dict, tool: str, given: dict) -> bool:

@@ -65,6 +65,10 @@ from code, data shape or an old workbook.
 - **Only Carlos requests new MG codes**; admins review. A Carlos answer that
   contradicts a Settled rule is checked against the rules and live usage and
   raised with Albert before it goes anywhere.
+- **Ask Carlos for a new MG02 or MG03 value only with the Teams tool
+  `send_value_request`** (Albert, 2026-12-31). It runs the check in section 3 on the
+  Teams server and sends the text or refuses it. Try `dry_run: true` first. A
+  refusal is final until the facts are right; never send it another way.
 
 ## 3. Check live before proposing (mandatory)
 
@@ -93,7 +97,8 @@ borrows cannot be told from its own value, and the row blocks.
   column and that division** (ColdLion items, and `dflow_prod."itemHeader"`
   `udf_merchgroupNN_id` for all statuses). Anything above 0 is not switched off.
 
-The checker reads ColdLion only; it writes nothing. Also check each row against
+The checker reads ColdLion only; it writes nothing. `u2giants/teams-mcp` runs an exact
+copy (`teams_mcp/mg_precheck.py`): after a change here, copy it there. Also check each row against
 the division rule (CW001 = wall, tabletop, clocks; SP001 = licensed storage,
 workspace, stationery, floor, garden; EH001 = generic, all categories).
 
