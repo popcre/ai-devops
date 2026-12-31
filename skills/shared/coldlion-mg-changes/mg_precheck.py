@@ -104,9 +104,13 @@ def reuse_problem(row, same_name, tree):
     if len(homes) != 1:
         return f"parent '{row['parent'].strip()}' matches {len(homes)} MG02 in the tree: write it as 'code name > code name'", []
     home = homes[0]
-    children = [t for t in here if t["mg_type"] == "03" and t["category"] == cat
+    children = [t for t in here if t["mg_type"] == "03"
                 and norm(t["parent"]) == norm(f"{home['parent']} > {home['code']} {home['name']}")]
-    twins = [t for t in children if norm(t["name"]) == norm(row["name"])]
+    # ColdLion may have renamed a code since the nightly copy. Match its full
+    # identity within this division and type, including a blank category.
+    live_twins = {(c["cat"], c["code"]) for c in same_name}
+    twins = [t for t in children if (t["category"], t["code"]) in live_twins
+             or (t["category"] == cat and norm(t["name"]) == norm(row["name"]))]
     own = [t["code"] for t in twins if not is_borrowed(t, here)]
     if own:
         return f"that parent already has its own value with this name ({', '.join(own)})", []
@@ -167,7 +171,8 @@ def check(row, codes, tree=None):
             e = exact[0]
             flag("DONE" if norm(e["name"]) == norm(name) and e["active"] == "Y" else "BLOCK",
                  f"{div} MG{t} {code} already exists in '{cat}' as '{e['name']}' (active {e['active']})")
-        same_name = [c for c in same_div_type if norm(c["name"]) == norm(name) and c["code"] != code]
+        same_name = [c for c in same_div_type if norm(c["name"]) == norm(name)
+                     and (c["code"] != code or (t == "03" and c["cat"] != cat))]
         reuse = t == "03" and same_name and has_parent(row.get("parent"))
         problem, replaces = reuse_problem(row, same_name, tree) if reuse else ("use it, don't add a duplicate", [])
         for shared in replaces:

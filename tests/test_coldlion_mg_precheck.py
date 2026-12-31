@@ -90,6 +90,21 @@ class PrecheckTests(unittest.TestCase):
         self.assertIn("matches 0", blocks("N9", "N Soft storage > Z1 Nothing")[0])
         self.assertIn("no parent in DesignFlow", blocks("X9", "N Soft storage > C1 Chest", name="Oxford")[0])
 
+    def test_same_parent_checks_live_name_even_before_nightly_copy(self):
+        proposal = row("add", "SP001", "03", "Storage", "N9", "Nonwoven")
+        home = row("", "SP001", "02", "Storage", "F1", "Lift-off", "P Hard storage")
+        for category, old_name in (("", "Nonwoven"), ("Storage", "Old name"), ("", "Old name")):
+            with self.subTest(category=category, old_name=old_name):
+                codes = [code("SP001", "03", "N1", "Nonwoven", category)]
+                child = row("", "SP001", "03", category, "N1", old_name)
+                result = mg.check(proposal, codes, [home, child])
+                self.assertTrue(any(level == "BLOCK" and "own value" in msg for level, msg in result))
+                if category == "":
+                    same_code = mg.check({**proposal, "code": "N1"}, codes, [home, child])
+                    self.assertIn("BLOCK", [level for level, _ in same_code])
+                child["parent"] = "N Soft storage > U1 Collapsible Cube"
+                self.assertNotIn("BLOCK", [level for level, _ in mg.check(proposal, codes, [home, child])])
+
     def test_new_code_may_replace_a_borrowed_code(self):
         def node(t, c, name, parent, items="", cat="Wall"):
             return {"division": "CW001", "mg_type": t, "category": cat, "code": c, "name": name, "parent": parent, "items": items}
