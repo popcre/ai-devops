@@ -1077,3 +1077,20 @@ repositories (including `popcre/ai-devops`) remain sealed against generic
 Verbatim (Albert Hazan, 2026-12-30, 9:19 PM EST): "Yes. And make a rule in all repos, in all harnesses, on all computers that nothing should be future-dated unless it must. If something can me manually run now in order to complete a task, it should."
 
 Current rule: applies in every repository, every AI harness, and every computer, extending the 2026-12-28 verify-immediately ruling. Nothing may be future-dated — no future-dated tasks, checks, jobs, verification windows, or follow-ups — unless it genuinely must wait for a future date. If a check, job, migration, or verification can be safely run manually now in order to complete a task, run it now and finish the task the same day rather than waiting for a scheduled run, multi-day soak window, or multi-night rehearsal. The only exception remains watching live traffic for 1–2 working days max when enforcing a new restriction or access-refusal list could lock live users out on unmapped paths, unless Albert explicitly asks for longer.
+
+## 2026-12-31 — An automatic checker releases merchandise-code requests to staff (Q244)
+
+Verbatim (Albert Hazan, 2026-12-31, 12:07 PM EST): "build the automatic checker. what's a 'coldlion key'? we don't have one and i don't think they offer one."
+
+He chose A: "Yes, build the automatic checker, with that access. No work for
+you." The access shown to him was a ColdLion key on the server that sends our
+Teams messages, and a DesignFlow login that can only read the merchandise code
+list. The key is the existing one that DesignFlow's nightly copy uses; no new
+one is requested from ColdLion.
+
+Current rule: a message that asks staff to request a new MG02 or MG03 value is
+released by the checker on the Teams server, not by Albert and not by the AI
+that wrote it. The checker reads live ColdLion and DesignFlow itself, then sends
+exactly that text or refuses it. Carlos still judges whether a product needs the
+value. Every other merchandise-code change stays withheld as before.
+How to use it: [Delivery preflight](repository-knowledge.md#delivery-preflight).
