@@ -242,7 +242,11 @@ ExecStart=/bin/sh -ec 'for entry in /proc/sys/fs/binfmt_misc/WSLInterop*; do if 
 RequiredBy=user@1001.service
 ```
 
-Before restarting, check for active `Runner.Worker` jobs. After the restart,
+Before restarting, check for active `Runner.Worker` jobs, and check that none of
+these is running: `build.py`, `ai-transcript-store`, `ai-transcript-upload`,
+`edge-dev4-transcript-dropbox`, `ai-github-backup`. A restart stops them partway
+(#4252). After the restart, confirm that both "WSL keepalive" scheduled tasks in
+Windows are running, then
 check the guard, runner services, heartbeat timers and backup paths. Verify
 as `ci-test` that neither Windows drive can be traversed, all `WSLInterop*`
 handlers are disabled or absent, and rootless Docker can run Alpine. A
