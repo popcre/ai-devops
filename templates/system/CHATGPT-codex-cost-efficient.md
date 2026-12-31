@@ -28,6 +28,10 @@ read, decide, implement, verify, and explain outcomes in plain English.
 11. If the plan is wrong, stop and explain the mismatch instead of improvising a
     broad redesign.
 12. End substantial sessions with docs/handoff/git/verification state safe.
+13. Nothing may be future-dated unless it genuinely must wait for a future
+    date: if a check, job, or verification can be safely run manually now in
+    order to complete a task, run it now and close the issue the same day
+    (owner rulings 2026-12-28, 2026-12-30).
 
 ## Prompt shape that works best
 

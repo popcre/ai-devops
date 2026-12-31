@@ -16,6 +16,7 @@ This repo is onboarded to the AI DevOps staged workflow. When you act as the
 - Never force-push, never delete branches, never merge to `main`/`master`
   without a recorded, recoverable reason (never a human approval request).
 - Run on a **feature branch**, never directly on `main`/`master`.
+- **Nothing future-dated unless it must (owner rulings 2026-12-28, 2026-12-30):** never future-date a task, check, or job unless it genuinely must wait; if it can be safely run manually now to complete the task, run it now instead of waiting for a scheduled run.
 - When done, summarize files changed, tests added, and any plan deviations.
 
 Review stages (plan / diff / security / final) are handled by Opus and are

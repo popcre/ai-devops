@@ -60,13 +60,15 @@ Mark each LOCKED (do not relitigate) or OPEN (implementer's judgment).
 ## 9. The plan — numbered, ordered steps
 Per step: target files (file:line/function), intended behavior when done,
 dependencies, and a verification gate — "you'll know it worked when ___."
-Verify immediately with automated tests, sandbox proof, and a direct or manual
-live run/check so the issue closes the same day; never specify multi-day soak
-windows, multi-night rehearsals, or future-dated scheduled follow-up checks
-when a direct check proves the fix (only exception: 1–2 working days max of
-live-traffic watching when a new restriction or access-refusal list could lock
-live users out on unmapped paths, unless Albert explicitly asks for longer;
-owner ruling 2026-12-28).
+Nothing may be future-dated unless it genuinely must wait for a future date:
+if a check, job, or verification can be safely run manually now in order to
+complete a task, run it now and close the issue the same day; never specify
+multi-day soak windows, multi-night rehearsals, or future-dated scheduled
+follow-up checks when a direct or manual run completes and proves the work
+(only exception: 1–2 working days max of live-traffic watching when a new
+restriction or access-refusal list could lock live users out on unmapped
+paths, unless Albert explicitly asks for longer; owner rulings 2026-12-28,
+2026-12-30).
 Group into phases for large work; mark the context cut points.
 Mark every step `lead-only` or `helper-ok` with a one-line reason, by risk and
 never by model name (criteria and pairs: `model-tier-delegation.md`). Each
@@ -152,7 +154,7 @@ a specific missing checklist item — fix exactly that, re-grade, answer "Yes."
 - Unlabeled decisions, silently redesigned by the implementer.
 - No out-of-scope list.
 - First draft of trust-boundary work sent to review without the adversarial-cases table.
-- Multi-day soak windows, multi-night rehearsals, or future-dated scheduled follow-up checks when a direct/manual test proves the change (owner ruling 2026-12-28).
+- Future-dating tasks, checks, or jobs, or specifying multi-day soak windows, multi-night rehearsals, or scheduled follow-up checks when something can be safely run manually now to complete and prove the task (owner rulings 2026-12-28, 2026-12-30).
 - A plan that only lives in chat.
 
 ## Mechanics
