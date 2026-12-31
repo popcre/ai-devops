@@ -80,7 +80,11 @@ for root in "${roots[@]}"; do
 [ -d "$root" ] || { ((explicit)) && { echo "WARN no repos root $root"; rc=1; }; continue; }
 for d in "$root"/*/ "$root"/*/*/; do
   d="${d%/}"
-  [ -L "$d" ] && continue                             # never follow a symlink out of the root
+  # Never follow a symlink out of the root, except into its fast-drive twin
+  # "<root>-fast" (D:/repos/x -> D:/repos-fast/x), where a moved checkout lives.
+  if [ -L "$d" ]; then
+    case "$(cd "$d" 2>/dev/null && pwd -P)" in "$(cd "$root" && pwd -P)-fast"/*) ;; *) continue ;; esac
+  fi
   [ -d "$d/.git" ] || continue                       # canonical only (worktrees have a .git file)
   dirs+=("$d")
   names+=("${d#"$root"/}")
