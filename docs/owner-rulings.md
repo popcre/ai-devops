@@ -1078,6 +1078,57 @@ Verbatim (Albert Hazan, 2026-12-30, 9:19 PM EST): "Yes. And make a rule in all r
 
 Current rule: applies in every repository, every AI harness, and every computer, extending the 2026-12-28 verify-immediately ruling. Nothing may be future-dated — no future-dated tasks, checks, jobs, verification windows, or follow-ups — unless it genuinely must wait for a future date. If a check, job, migration, or verification can be safely run manually now in order to complete a task, run it now and finish the task the same day rather than waiting for a scheduled run, multi-day soak window, or multi-night rehearsal. The only exception remains watching live traffic for 1–2 working days max when enforcing a new restriction or access-refusal list could lock live users out on unmapped paths, unless Albert explicitly asks for longer.
 
+## 2026-08-19 — Label every new GitHub issue
+
+Verbatim (Albert Hazan, 2026-08-19, about shared-db issues that had no labels):
+"whatever directs the ai sessions to make these Issues needs to know to always
+add labels structured tags and machine-readable classifications"
+
+Current rule: put at least one of the repository's own labels on every issue
+when you create it (`gh label list` shows them), and fill in any
+machine-readable block that repository asks for, such as shared-db's
+`db-work-scope`. He said it about shared-db; it is applied in every POP
+repository. Recorded here on 2026-12-31.
+
+## 2026-12-01 — GLM only busy: wait; use OpenRouter when GLM fails or has no credit
+
+Verbatim (Albert Hazan, 2026-12-01, 2:46 PM EST): "turn off the openrouter
+fallback when the glm subscription is fine, just a little busy. if there's a
+problem with GLM or our subscription is out of credit then it's ok to move to
+openrouter."
+
+Current rule: an application that uses the GLM subscription waits and tries
+again while GLM is only busy. It moves to OpenRouter when GLM returns an error
+or the subscription is out of credit. This replaced his 2026-11-30 answer to
+switch while busy. PopDAM treats more than 10 minutes of waiting as a problem
+with GLM; that number is PopDAM's setting, not Albert's words. Which model is
+the backup is set in Central Admin (ruling of 2026-12-24 above). The order of
+AI reviewers in CI is a separate ruling (2026-12-07). Recorded here on
+2026-12-31.
+
+## 2026-12-08 — Never pick something only because it is cheaper
+
+Verbatim (Albert Hazan, 2026-12-08, 10:21 AM EST): "Don't use anything just
+because it's cheaper, if it's not of at least the same or higher quality
+output. not now, and not after Sunday."
+
+Current rule: a cheaper model, tool or service is chosen only when its output
+is at least as good as what it replaces, shown on our own work. He said it
+about a document-reading model in Oracle; it applies to every such choice.
+Picking the cheapest provider of the same model, as the DeepSeek ruling of
+2026-12-08 does, does not conflict with this. Recorded here on 2026-12-31.
+
+## 2026-12-21 — Test only with real product descriptions
+
+Verbatim (Albert Hazan, 2026-12-21, 3:54 PM EST): "before doing tests with an
+item, make sure it's a real description. don't send 'pending' through the
+system to test. that's just silly."
+
+Current rule: before testing with an item, read its description and use the item
+only when it describes a real product. Never test with "PENDING", other
+placeholder text or an empty description. The exception is a test of how the
+system handles placeholder text itself. Recorded here on 2026-12-31.
+
 ## 2026-12-31 — An automatic checker releases merchandise-code requests to staff (Q244)
 
 Verbatim (Albert Hazan, 2026-12-31, 12:07 PM EST): "build the automatic checker. what's a 'coldlion key'? we don't have one and i don't think they offer one."
