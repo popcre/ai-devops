@@ -16,12 +16,15 @@ Input: a CSV with columns
 Optional second argument: DesignFlow's parent tree as a CSV. ColdLion holds no parents, so
 without it every MG03 add whose name already exists is blocked. Export it fresh, read-only:
   select m."divisionCode_fk" division, m."mgTypeCode" mg_type, m."mgCategory" category, m.mg_code code,
-         m.mg_desc name, concat(g.mg_code || ' ' || g.mg_desc || ' > ', p.mg_code || ' ' || p.mg_desc) parent
+         m.mg_desc name, concat(g.mg_code || ' ' || g.mg_desc || ' > ', p.mg_code || ' ' || p.mg_desc) parent,
+         (select count(*) from dflow_prod."itemHeader" h
+           where h.udf_merchgroup03_id = m.mg_id) items
     from dflow_prod."merchGroup" m join dflow_prod."merchGroup" p on p.mg_id = m.parent_id
     left join dflow_prod."merchGroup" g on g.mg_id = p.parent_id
    where m."mgTypeCode" in ('02', '03');
 With it, a new MG03 may reuse a name only under a different MG01 > MG02 of the same division
-(every MG value has one parent: owner ruling 2026-12-30).
+(every MG value has one parent: owner ruling 2026-12-30). A same-name value that MG02 only borrows
+does not count: its code also sits under another MG02 that has more items, all statuses ("items" column).
 
 The API key comes from env K, injected by the 1Password op_run tool:
   env K = op://vibe_coding/Coldlion ERP API key x5.coldlion.com/credential
@@ -80,26 +83,37 @@ def names(text, code, name):
     return norm(text) in {norm(code), norm(name), norm(f"{code} {name}")}
 
 
+def is_borrowed(child, here):
+    """True when the MG03's code also sits under another MG02 with more items: that one is its main parent."""
+    def items(t):
+        return int(t.get("items") or 0)
+
+    return any(items(t) > items(child) for t in here if t["mg_type"] == "03" and t["code"] == child["code"]
+               and t["category"] == child["category"] and norm(t["parent"]) != norm(child["parent"]))
+
+
 def reuse_problem(row, same_name, tree):
-    """Why a new MG03 may not reuse an existing name, or None when its parent is a different, free one."""
+    """(why a new MG03 may not reuse an existing name, or None; the borrowed codes it replaces)."""
     if tree is None:
-        return "pass the DesignFlow tree CSV to prove it belongs to a different parent"
+        return "pass the DesignFlow tree CSV to prove it belongs to a different parent", []
     div, cat = row["division"].strip(), (row.get("category") or "").strip()
     mg01, mg02 = [p.strip() for p in row["parent"].split(">")]
     here = [t for t in tree if t["division"] == div]
     homes = [t for t in here if t["mg_type"] == "02" and t["category"] == cat
              and names(mg02, t["code"], t["name"]) and norm(mg01) == norm(t["parent"])]
     if len(homes) != 1:
-        return f"parent '{row['parent'].strip()}' matches {len(homes)} MG02 in the tree: write it as 'code name > code name'"
+        return f"parent '{row['parent'].strip()}' matches {len(homes)} MG02 in the tree: write it as 'code name > code name'", []
     home = homes[0]
     children = [t for t in here if t["mg_type"] == "03" and t["category"] == cat
                 and norm(t["parent"]) == norm(f"{home['parent']} > {home['code']} {home['name']}")]
-    if any(norm(t["name"]) == norm(row["name"]) for t in children):
-        return "that parent already has a value with this name"
+    twins = [t for t in children if norm(t["name"]) == norm(row["name"])]
+    own = [t["code"] for t in twins if not is_borrowed(t, here)]
+    if own:
+        return f"that parent already has its own value with this name ({', '.join(own)})", []
     for c in same_name:
-        if not any(t["mg_type"] == "03" and t["code"] == c["code"] and t["category"] == c["cat"] for t in here):
-            return f"code {c['code']} has no parent in DesignFlow yet: place that one, don't add another"
-    return None
+        if c["cat"] == cat and not any(t["mg_type"] == "03" and t["code"] == c["code"] and t["category"] == c["cat"] for t in here):
+            return f"code {c['code']} has no parent in DesignFlow yet: place that one, don't add another", []
+    return None, sorted({t["code"] for t in twins})
 
 
 def load_tree(path):
@@ -155,7 +169,9 @@ def check(row, codes, tree=None):
                  f"{div} MG{t} {code} already exists in '{cat}' as '{e['name']}' (active {e['active']})")
         same_name = [c for c in same_div_type if norm(c["name"]) == norm(name) and c["code"] != code]
         reuse = t == "03" and same_name and has_parent(row.get("parent"))
-        problem = reuse_problem(row, same_name, tree) if reuse else "use it, don't add a duplicate"
+        problem, replaces = reuse_problem(row, same_name, tree) if reuse else ("use it, don't add a duplicate", [])
+        for shared in replaces:
+            flag("INFO", f"replaces the shared code {shared}, whose main parent is another MG02")
         for c in same_name:
             flag("BLOCK" if problem else "INFO",
                  f"same name already exists as code {c['code']} (category '{c['cat'] or 'blank'}', active {c['active']}): "

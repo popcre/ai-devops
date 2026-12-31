@@ -73,13 +73,17 @@ actions `add | on | off | rename | item`) and run the bundled checker through th
 1Password `op_run` tool:
 
 ```
-argv: ["python", "<this skill dir>/mg_precheck.py", "<proposals.csv>"]
+argv: ["python", "<this skill dir>/mg_precheck.py", "<proposals.csv>", "<tree.csv>"]
 env:  K = op://vibe_coding/Coldlion ERP API key x5.coldlion.com/credential
       PYTHONIOENCODING = utf-8
 ```
 
-- **BLOCK** rows never go on the workbook. Typical causes: the same name already
-  exists under the parent the row names, the code is taken
+`tree.csv` is DesignFlow's parent tree, exported fresh with the query at the top of
+the checker, `items` column included. Without `items`, a code that an MG02 only
+borrows cannot be told from its own value, and the row blocks.
+
+- **BLOCK** rows never go on the workbook. Typical causes: the parent the row names
+  already has its own value with that name, the code is taken
   in that division+category, switching on a code that duplicates an active one,
   or an item row pointing at a code that isn't active in the item's division.
 - **DONE** rows are already true in ColdLion: drop them.

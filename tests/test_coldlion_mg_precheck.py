@@ -83,12 +83,56 @@ class PrecheckTests(unittest.TestCase):
         # The same MG02 name under another MG01 is a different parent.
         hard = tree + [node("03", "N1", "Nonwoven", "P Hard storage > C1 Chest")]
         self.assertEqual(blocks("N9", "N Soft storage > C1 Chest", hard), [])
-        self.assertIn("already has a value", blocks("N9", "P Hard storage > C1 Chest", hard)[0])
-        self.assertIn("already has a value", blocks("N9", "N Soft storage > U1 Collapsible Cube")[0])
+        self.assertIn("already has its own value", blocks("N9", "P Hard storage > C1 Chest", hard)[0])
+        self.assertIn("already has its own value", blocks("N9", "N Soft storage > U1 Collapsible Cube")[0])
         self.assertIn("already exists in", blocks("X1", "N Soft storage > C1 Chest")[0])
         self.assertIn("tree CSV", blocks("N9", "N Soft storage > C1 Chest", None)[0])
         self.assertIn("matches 0", blocks("N9", "N Soft storage > Z1 Nothing")[0])
         self.assertIn("no parent in DesignFlow", blocks("X9", "N Soft storage > C1 Chest", name="Oxford")[0])
+
+    def test_new_code_may_replace_a_borrowed_code(self):
+        def node(t, c, name, parent, items="", cat="Wall"):
+            return {"division": "CW001", "mg_type": t, "category": cat, "code": c, "name": name, "parent": parent, "items": items}
+
+        canvas, prints, leaner = "A Stretched/Box > A2 Canvas", "B Framed > R1 Print", "C Plaque > P1 Leaner"
+        codes = [code("CW001", "03", c, n, "Wall") for c, n in
+                 (("01", "None"), ("T4", "Handpaint"), ("D6", "LED"), ("E1", "LED"), ("Z1", "Even"), ("M2", "MDF"))]
+        codes.append(code("CW001", "03", "M1", "MDF", "Storage"))
+        tree = [node("02", "A2", "Canvas", "A Stretched/Box"), node("02", "R1", "Print", "B Framed"),
+                node("02", "P1", "Leaner", "C Plaque"),
+                node("03", "01", "None", canvas, "300"), node("03", "01", "None", prints, "9"),
+                node("03", "T4", "Handpaint", prints, "0"),
+                node("03", "T4", "Handpaint", "J Object > F4 Figural", "50", cat="Tabletop"),
+                node("03", "D6", "LED", canvas, "40"), node("03", "D6", "LED", leaner, "5"),
+                node("03", "E1", "LED", prints, "7"), node("03", "E1", "LED", leaner, "0"),
+                node("03", "Z1", "Even", canvas, "4"), node("03", "Z1", "Even", prints, "4"),
+                node("03", "M2", "MDF", prints, "1")]
+
+        def run(name, parent, tree=tree, codes=codes):
+            res = mg.check(row("add", "CW001", "03", "Wall", "W9", name, parent), codes, tree)
+            return [m for lvl, m in res if lvl == "BLOCK"], " ".join(m for lvl, m in res if lvl == "INFO")
+
+        blocked, info = run("None", prints)
+        self.assertEqual(blocked, [])
+        self.assertIn("replaces the shared code 01", info)
+        # Both borrowed links under one MG02 are replaced.
+        blocked, info = run("LED", leaner)
+        self.assertEqual(blocked, [])
+        self.assertIn("shared code D6", info)
+        self.assertIn("shared code E1", info)
+        # The main parent, a code with one parent in its category, and an equal count keep their value.
+        self.assertIn("own value with this name (01)", run("None", canvas)[0][0])
+        self.assertIn("own value with this name (T4)", run("Handpaint", prints)[0][0])
+        self.assertIn("own value", run("Even", prints)[0][0])
+        # One own value blocks even beside a borrowed one.
+        self.assertIn("(L2)", run("LED", leaner, tree + [node("03", "L2", "LED", leaner, "1")])[0][0])
+        # A tree without item counts proves nothing.
+        old = [{k: v for k, v in t.items() if k != "items"} for t in tree]
+        self.assertIn("own value", run("None", prints, old)[0][0])
+        # Only an unplaced value of the requested category blocks.
+        self.assertEqual(run("MDF", leaner)[0], [])
+        unplaced = codes + [code("CW001", "03", "M7", "MDF", "Wall")]
+        self.assertIn("code M7 has no parent", run("MDF", leaner, codes=unplaced)[0][0])
 
     def test_parent_is_required_only_on_mg03_adds(self):
         self.assertNotIn("BLOCK", levels(row("add", "EH001", "02", "Storage", "Z9", "Bamboo Lid", "")))
