@@ -209,6 +209,8 @@ A passing check grants no send permission.
   Never design or build an automated hold, wait, retry delay or timeout
   longer than 30 minutes; a closed or resolved item never holds anything.
 - **Nothing future-dated unless it must; run manually now to finish (owner rulings 2026-12-28, 2026-12-30).**
+  Verify changes immediately with automated tests, sandbox proof,
+  and a direct or manual live check.
   Applies in every repository, harness, and computer: never future-date a
   task, check, job, or follow-up unless it genuinely must wait for a future
   date. If a check, job, or verification can be safely run manually now in
