@@ -292,6 +292,10 @@ def value_order(text: str) -> bool:
             near = " ".join(text[found.end():].split()[:14])
             if VALUE.search(near) or re.search(rf"(?i)\b{THINGS}\b", near) or VALUE.search(found[0]):
                 return True
+            # "For MG03, please request Cork." Only the immediately preceding label counts.
+            prefix = text[:found.start()].rstrip(" \t,:–—-")
+            if any(label.end() == len(prefix) for label in VALUE.finditer(prefix)):
+                return True
     return False
 
 

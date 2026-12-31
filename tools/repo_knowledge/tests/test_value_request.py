@@ -1,9 +1,12 @@
 """Requests for new merchandise values. Every product, value and chat here is made up."""
 
+import base64
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from tools.repo_knowledge import before_tool, delivery, staff_question
@@ -60,6 +63,22 @@ class TestValueRequest(unittest.TestCase):
         event = {"tool_name": "mcp__mail__send_email", "tool_input": {
             "to": "fern@example.com", "subject": "New ColdLion value", "body": "Please request it today: Cork."}}
         self.assertFalse(before_tool.check(event, None).allowed)
+
+    def test_value_before_the_order(self):
+        self.assertFalse(self.send("For MG03, please request Cork.").allowed)
+        self.assertTrue(self.send("For MG03, did you request Cork?").allowed)
+
+    def test_attached_requests_are_checked_on_send(self):
+        for text, allowed in ((ORDERS[2], False), (ORDINARY[1], True)):
+            doc = io.BytesIO()
+            with zipfile.ZipFile(doc, "w") as archive:
+                archive.writestr("word/document.xml", f"<document><p><t>{text}</t></p></document>")
+            for name, data in (("note.docx", doc.getvalue()), ("note.txt", text.encode())):
+                attachment = {"filename": name, "contentBase64": base64.b64encode(data).decode()}
+                event = {"tool_name": SEND, "tool_input": {"chat_id": GROUP, "text": "See attached.",
+                                                           "attachments": [attachment]}}
+                self.assertEqual(before_tool.check(event, None).allowed, allowed, name)
+                self.assertFalse(before_tool.holds_action(data, name))
 
     def test_an_ordinary_message_still_passes(self):
         for text in ORDINARY:
