@@ -1128,3 +1128,20 @@ Current rule: before testing with an item, read its description and use the item
 only when it describes a real product. Never test with "PENDING", other
 placeholder text or an empty description. The exception is a test of how the
 system handles placeholder text itself. Recorded here on 2026-12-31.
+
+## 2026-12-31 — An automatic checker releases merchandise-code requests to staff (Q244)
+
+Verbatim (Albert Hazan, 2026-12-31, 12:07 PM EST): "build the automatic checker. what's a 'coldlion key'? we don't have one and i don't think they offer one."
+
+He chose A: "Yes, build the automatic checker, with that access. No work for
+you." The access shown to him was a ColdLion key on the server that sends our
+Teams messages, and a DesignFlow login that can only read the merchandise code
+list. The key is the existing one that DesignFlow's nightly copy uses; no new
+one is requested from ColdLion.
+
+Current rule: a message that asks staff to request a new MG02 or MG03 value is
+released by the checker on the Teams server, not by Albert and not by the AI
+that wrote it. The checker reads live ColdLion and DesignFlow itself, then sends
+exactly that text or refuses it. Carlos still judges whether a product needs the
+value. Every other merchandise-code change stays withheld as before.
+How to use it: [Delivery preflight](repository-knowledge.md#delivery-preflight).
