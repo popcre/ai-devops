@@ -251,3 +251,58 @@ def worded_request(text: str, chat: bool = False) -> bool:
     return any(names_both(f"{one} ; {two}") and any(
                    asking(part) and any(names.search(part) for names in (POINTS, DIVISION, PRODUCT, PLAIN_TYPE))
                    for part in (one, two)) for (one, _), (two, _) in zip(parts, parts[1:]))
+
+
+# An order about one merchandise value may name no division: "Please request Metal for generic Object > Figural."
+TYPES = (r"(?:stretched(?:/box)?|framed|plaques?|functional|other\s+(?:wall|tabletop|storage|workspace)|block|box|photo\s+frames?"
+         r"|object|clocks?|(?:soft|hard|tbd)\s+storage|stationery\s+org|desk\s+acc\w*|floor\s+coverings?|garden)")
+VALUE = re.compile(rf"""(?xi)
+    \bMG\s?(?:0?[1-9]|10)\b | \bMG[\s-]+(?:codes?|values?|groups?|types?)\b
+  | \bmerch(?:andise)?[\s-]+(?:codes?|values?|groups?)\b
+  | \bcold\s?lion\s+(?:codes?|values?|groups?|types?|options?|choices?)\b
+  | \b{TYPES}\s*(?:>|\u203a|\u00bb|\u2192|->)\s*\w
+""")
+THINGS = r"(?:codes?|values?|groups?|types?|sub-?types?|options?|choices?|categor(?:y|ies)|materials?|ones?|it|them|both)"
+CHANGE_VALUE = (r"(?:request|create|add|submit|enter|file|raise|set\s+up|rename|remove|delete|retire|disable|enable|deactivate"
+                r"|activate|assign|move|change|switch|turn|put|replace|merge|re-?code|re-?assign|make|open|get|order|ask\s+for)")
+# "Add a note", "change your answer" and "open the Request MG Code page" change no value.
+HARMLESS = (r"(?!\s+(?:(?:a|an|the|your|any|some|more|me|us)\s+)*(?:notes?|comments?|pictures?|photos?|images?|links?|answers?|repl(?:y|ies)"
+            r"|lists?|pages?|screens?|files?|sheets?|details?|sure|access|request\s+MG\s+codes?\s+(?:page|screen))\b)")
+VALUE_ORDER = tuple(re.compile(pattern, re.I) for pattern in (
+    rf"\b(?:please|pls|plz|kindly)\s+(?:(?:also|just|now|go\s+ahead\s+and|help(?:\s+us|\s+me)?(?:\s+to)?)\s+)*{CHANGE_VALUE}\b{HARMLESS}",
+    rf"\b(?:can|could|would|will)\s+(?:you|u|someone|we)\s+(?:(?:please|also|just|kindly|now)\s+)*{CHANGE_VALUE}\b{HARMLESS}",
+    rf"\b(?:need|want|like|ask|asked|asking|remember|have)\s+(?:(?:you|carlos)\s+)?to\s+(?:(?:please|also)\s+)*{CHANGE_VALUE}\b{HARMLESS}",
+    rf"\b(?:don't|do\s+not|never)\s+forget\s+to\s+{CHANGE_VALUE}\b{HARMLESS}",
+    # At the start of a clause a noun is a heading: "Request 4", "Request MG Code has a fault", "Change to MG03".
+    rf"{CLAUSE}{CHANGE_VALUE}\b(?!\s+(?:mg\s+codes?\b(?!\s*[:\"'])|\d+\b|to\b|of\b|from\b|is\b|was\b|has\b|page\b)){HARMLESS}",
+    rf"\b(?:should|must|needs?\s+to|ha(?:s|ve)\s+to)\s+(?:\w+\s+)?be\s+{DONE}\b",
+    rf"\b(?:should|must|needs?\s+to|ha(?:s|ve)\s+to)\s+(?:\w+\s+)?be\s+(?:requested|submitted|filed|raised)\b",
+    rf"(?<!do )(?<!did )\b(?:we|i|they|coldlion|designflow)\s+(?:(?:still|also|now)\s+)*(?:needs?|wants?|requires?)\s+(?:\w+\s+){{0,3}}?(?:new|missing|another|additional)\b",
+    r"\bplease\s+(?:use|go\s+to|open)\b[^.!?]{0,80}\bto\s+(?:request|create|add)\b",
+))
+
+
+@lru_cache(4096)
+def value_order(text: str) -> bool:
+    for pattern in VALUE_ORDER:
+        for found in pattern.finditer(text):
+            if NEGATED.search(text[:found.start()]):
+                continue
+            # The thing ordered has to stand near the order, not only somewhere in the message.
+            near = " ".join(text[found.end():].split()[:14])
+            if VALUE.search(near) or re.search(rf"(?i)\b{THINGS}\b", near) or VALUE.search(found[0]):
+                return True
+    return False
+
+
+def value_request(text: str) -> bool:
+    """Does a message order a change to a merchandise value, with or without a division's name?
+
+    Only the check before a send uses this. A reply on the user's own screen may name such work freely.
+    """
+    text = re.sub(r"\.{2,}|\u2026", ",", LINK.sub(" ", text.replace("\u2019", "'").replace("\u2018", "'")))
+    if not VALUE.search(text):
+        return False
+    parts = [words for words, _ in pieces(text)]
+    near = {place for index, words in enumerate(parts) if VALUE.search(words) for place in range(index - LIST, index + LIST + 1)}
+    return any(value_order(part) for index, part in enumerate(parts) if index in near)

@@ -28,7 +28,7 @@ import zipfile
 
 from tools.repo_knowledge import delivery, staff_question
 from tools.repo_knowledge.boundary import Uninspectable
-from tools.repo_knowledge.worded_request import names_both, row_asks, worded_request
+from tools.repo_knowledge.worded_request import names_both, row_asks, value_request, worded_request
 
 
 MAX_EVENT = 32 * 1024 * 1024
@@ -495,6 +495,8 @@ def check(event: dict, guard: delivery.DeliveryGuard | None) -> delivery.Decisio
         encoded = [inner for text in texts if len(text) >= 24 and (inner := file_bytes(text)) and not inner[1]]
         if (not acting and not any(holds_action(*inner) for inner in encoded)
                 and not any(map(actionable, texts)) and not any(map(acts, ["\n".join(texts), *records(given)]))
+                # An order about one value may name no division, and its page or type may stand in another value.
+                and not any(value_request(plain(part)) for part in pieces("\n".join(texts)))
                 # One request can be split over a subject, a body and named values.
                 and not worded("\n".join(leaves(given, PROSE_KEYS))) and not any(map(row_asks, named_values(given)))):
             return allowed
