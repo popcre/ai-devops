@@ -72,8 +72,8 @@ from code, data shape or an old workbook.
 
 ## 3. Check live before proposing (mandatory)
 
-Put every proposed row in a CSV (`action,division,mg_type,category,code,name,item,parent`;
-actions `add | on | off | rename | item`) and run the bundled checker through the
+Put every proposed row in a CSV (`action,division,mg_type,category,code,name,item,parent`,
+plus `split` when needed; actions `add | on | off | rename | item`) and run the bundled checker through the
 1Password `op_run` tool:
 
 ```
@@ -86,10 +86,20 @@ env:  K = op://vibe_coding/Coldlion ERP API key x5.coldlion.com/credential
 the checker, `items` column included. Without `items`, a code that an MG02 only
 borrows cannot be told from its own value, and the row blocks.
 
+- **The same name under another parent is allowed**, an MG02 under another MG01 and an
+  MG03 under another MG02 (Albert, 2026-12-31: "it's not just MG02. allow the same MG02
+  name under another MG01 and same MG03 name under another MG02."). It stays blocked under
+  the same parent.
+- **Splitting a value linked to two parents:** fill `split` on the new value's row, for
+  example `C1 stays with N Soft storage`. The checker proves both links, then prints a
+  `SPLIT` line. Fill it only for a decision recorded on the work issue, never to clear a block.
+- **Send a whole list in one CSV.** An MG03 whose new MG02 is in the same list is blocked
+  as "waits for its parent"; an item whose MG01 changes is checked in its new category.
+
 - **BLOCK** rows never go on the workbook. Typical causes: the parent the row names
   already has its own value with that name, the code is taken
   in that division+category, switching on a code that duplicates an active one,
-  or an item row pointing at a code that isn't active in the item's division.
+  or an item row pointing at a code that isn't active in the item's division and category.
 - **DONE** rows are already true in ColdLion: drop them.
 - **WARN "similar"** rows need a human-meaning judgement: say which existing
   code you compared and why it is different, in the row's note.
@@ -111,7 +121,7 @@ workspace, stationery, floor, garden; EH001 = generic, all categories).
   column. ColdLion does not hold the parent. Record the request, with that
   parent, on the work issue. Once ColdLion sends the code, link it under that
   parent ([ruling 2026-12-30](https://github.com/popcre/designflow-data-syncing/blob/develop/docs/coldlion-mg-lessons.md#who-decides-what)).
-  The checker blocks an MG03 add with no `parent`, written `MG01 > MG02`.
+  The checker blocks an MG02 or MG03 add without its full `parent`.
 - Item rows start from the item's **current** live codes. Codes on items created
   before 2025-05-14 carry pre-rebuild meanings: show them, never copy them.
 - Switch off (Active = N) rather than delete, unless Albert asks for a delete.

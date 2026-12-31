@@ -134,8 +134,13 @@ class PrecheckTests(unittest.TestCase):
         unplaced = codes + [code("CW001", "03", "M7", "MDF", "Wall")]
         self.assertIn("code M7 has no parent", run("MDF", leaner, codes=unplaced)[0][0])
 
-    def test_parent_is_required_only_on_mg03_adds(self):
-        self.assertNotIn("BLOCK", levels(row("add", "EH001", "02", "Storage", "Z9", "Bamboo Lid", "")))
+    def test_parent_is_required_on_mg02_and_mg03_adds_only(self):
+        for parent in (None, "", " ", "P Hard storage > F1 Lift-off"):
+            res = mg.check(row("add", "EH001", "02", "Storage", "Z9", "Bamboo Lid", parent), CODES)
+            self.assertEqual([lvl for lvl, _ in res], ["BLOCK"])
+            self.assertIn("'MG01' this MG02", res[0][1])
+        self.assertNotIn("BLOCK", levels(row("add", "EH001", "02", "Storage", "Z9", "Bamboo Lid", "P Hard storage")))
+        self.assertNotIn("BLOCK", levels(row("add", "CW001", "05", "", "Z9", "Bamboo Lid", "")))
         self.assertNotIn("BLOCK", levels(row("off", "SP001", "03", "Floor", "P12", "", "")))
 
     def test_blank_active_mark_is_read_and_counts_as_active(self):
@@ -163,6 +168,145 @@ class PrecheckTests(unittest.TestCase):
         item = [{"itemNo": "X1", "divisionCode": "CW001", "active": "Y", "merchGroup04": "S2"}]
         with mock.patch.object(mg, "get", return_value=item):
             self.assertNotIn("BLOCK", [lvl for lvl, _ in mg.check({**row("item", "CW001", "04", "", "S1"), "item": "X1"}, codes)])
+
+
+SOFT, HARD = "N Soft storage", "P Hard storage"
+
+
+def node(t, c, name, parent, items="0", cat="Storage"):
+    return {"division": "SP001", "mg_type": t, "category": cat, "code": c, "name": name, "parent": parent, "items": items}
+
+
+class ParentAndSplitTests(unittest.TestCase):
+    """The same name under another parent, a missing parent, and a declared split, at MG02 and MG03."""
+
+    codes = [code("SP001", "01", "N", "Soft storage", "Storage"), code("SP001", "01", "P", "Hard storage", "Storage"),
+             code("SP001", "01", "R", "Other storage", "Storage"), code("SP001", "01", "F", "Block", "Tabletop"),
+             code("SP001", "02", "C1", "Chest", "Storage"), code("SP001", "02", "H1", "Hamper", "Storage"),
+             code("SP001", "02", "L1", "Lift-off", "Storage"),
+             code("SP001", "03", "X1", "Oxford", "Storage"), code("SP001", "03", "G2", "Greyboard", "Storage"),
+             code("SP001", "03", "U", "Suitcase", ""),
+             code("SP001", "03", "T7", "Slate", "Tabletop"), code("SP001", "03", "M4", "Marble", "Tabletop"),
+             code("SP001", "03", "M4", "Mesh", "Storage")]
+    # By item count alone, Hard storage owns C1 and its Chest owns G2.
+    tree = [node("02", "C1", "Chest", SOFT, "100"), node("02", "C1", "Chest", HARD, "150"),
+            node("02", "H1", "Hamper", SOFT, "20"), node("02", "L1", "Lift-off", HARD, "30"),
+            node("03", "X1", "Oxford", f"{SOFT} > H1 Hamper", "20"),
+            node("03", "G2", "Greyboard", f"{HARD} > C1 Chest", "150"), node("03", "G2", "Greyboard", f"{HARD} > L1 Lift-off", "36"),
+            node("03", "U", "Suitcase", f"{HARD} > L1 Lift-off", "1", cat="")]
+
+    def add(self, t, c, name, parent, split=None):
+        r = row("add", "SP001", t, "Storage", c, name, parent)
+        return r if split is None else {**r, "split": split}
+
+    def run_rows(self, *rows, tree=None):
+        return [mg.check(r, self.codes, self.tree if tree is None else tree, rows) for r in rows]
+
+    def blocks(self, *rows, tree=None):
+        return [m for lvl, m in self.run_rows(*rows, tree=tree)[0] if lvl == "BLOCK"]
+
+    def test_same_name_under_another_parent_passes_at_both_levels(self):
+        self.assertEqual(self.blocks(self.add("02", "H9", "Hamper", HARD)), [])
+        self.assertEqual(self.blocks(self.add("2", "C9", "Chest", "R Other storage")), [])  # an MG01 without any MG02
+        self.assertEqual(self.blocks(self.add("03", "X9", "Oxford", f"{HARD} > L1 Lift-off")), [])
+        # The two parents have the same MG02 name; only the MG01 differs.
+        self.assertEqual(self.blocks(self.add("03", "G9", "Greyboard", f"{SOFT} > C1 Chest")), [])
+
+    def test_same_name_under_the_same_parent_blocks_at_both_levels(self):
+        self.assertIn("own value with this name (H1)", self.blocks(self.add("02", "H9", "Hamper", SOFT))[0])
+        self.assertIn("own value with this name (X1)", self.blocks(self.add("03", "X9", "Oxford", f"{SOFT} > H1 Hamper"))[0])
+        # A value whose category is blank in ColdLion is still that parent's own value.
+        self.assertIn("own value with this name (U)", self.blocks(self.add("03", "U9", "Suitcase", f"{HARD} > L1 Lift-off"))[0])
+        self.assertIn("tree CSV", mg.check(self.add("02", "H9", "Hamper", HARD), self.codes)[0][1])
+
+    def test_a_parent_that_does_not_exist_blocks_even_a_new_name(self):
+        self.assertIn("not an MG01 of SP001", self.blocks(self.add("02", "Z9", "Bamboo", "F Block"))[0])
+        self.assertIn("not an MG01 of SP001", self.blocks(self.add("02", "Z9", "Bamboo", "P"))[0])
+        self.assertIn("matches 0 MG02", self.blocks(self.add("03", "Z9", "Bamboo", f"{HARD} > H1 Hamper"))[0])
+
+    def test_taken_code_blocks_at_both_levels(self):
+        self.assertIn("already exists in", self.blocks(self.add("02", "L1", "Bamboo", SOFT))[0])
+        self.assertIn("already exists in", self.blocks(self.add("03", "X1", "Bamboo", f"{HARD} > L1 Lift-off"))[0])
+        # The same code and name under another parent is a taken code, not work already done.
+        self.assertIn(f"under {SOFT}", self.blocks(self.add("02", "H1", "Hamper", HARD))[0])
+        self.assertIn(f"under {SOFT} > H1", self.blocks(self.add("03", "X1", "Oxford", f"{HARD} > L1 Lift-off"))[0])
+
+    def test_already_there_is_done_at_both_levels(self):
+        for r in (self.add("02", "H1", "Hamper", SOFT), self.add("03", "X1", "Oxford", f"{SOFT} > H1 Hamper")):
+            self.assertEqual({lvl for lvl, _ in self.run_rows(r)[0]} & {"BLOCK", "DONE"}, {"DONE"})
+
+    def test_declared_split_passes_and_is_shown(self):
+        for t, c, name, parent, split in (
+                ("02", "C5", "Chest", HARD, f"C1 stays with {SOFT}"),
+                ("03", "G6", "Greyboard", f"{HARD} > C1 Chest", f"G2 stays with {HARD} > L1 Lift-off")):
+            with self.subTest(t=t):
+                self.assertIn("already has its own value", self.blocks(self.add(t, c, name, parent))[0])
+                res = self.run_rows(self.add(t, c, name, parent, split))[0]
+                self.assertNotIn("BLOCK", [lvl for lvl, _ in res])
+                shown = [m for lvl, m in res if lvl == "SPLIT"]
+                self.assertEqual(len(shown), 1)
+                self.assertIn(split.split(" stays with ")[1], shown[0])
+                self.assertIn(f"{c} replaces it under '{parent}'", shown[0])
+
+    def test_wrong_split_blocks(self):
+        for t, name, parent, split, why in (
+                ("02", "Chest", HARD, "C1", "cannot read"),
+                ("02", "Chest", HARD, f"L1 stays with {SOFT}", "not a value named"),
+                ("02", "Chest", HARD, f"C1 stays with {HARD}", "not linked to another parent"),
+                ("02", "Chest", HARD, "C1 stays with R Other storage", "not linked to another parent"),
+                ("03", "Greyboard", f"{HARD} > C1 Chest", f"X1 stays with {SOFT} > H1 Hamper", "not a value named"),
+                ("03", "Greyboard", f"{HARD} > C1 Chest", f"G2 stays with {SOFT} > H1 Hamper", "not linked to another parent")):
+            with self.subTest(split=split):
+                self.assertIn(why, self.blocks(self.add(t, "Z9", name, parent, split))[0])
+        # A split does not excuse a second value the parent really owns.
+        both = self.tree + [node("02", "C2", "Chest", HARD, "1")]
+        self.assertIn("(C2)", self.blocks(self.add("02", "C5", "Chest", HARD, f"C1 stays with {SOFT}"), tree=both)[0])
+        self.assertIn("split column", self.blocks({**row("off", "SP001", "02", "Storage", "C1"), "split": "C1 stays with x"})[0])
+
+    def test_rows_of_one_list_may_not_contradict_each_other(self):
+        split = self.add("02", "C5", "Chest", HARD, f"C1 stays with {SOFT}")
+        # Soft storage may not also give C1 up, neither by item count nor by a split.
+        for other in (self.add("02", "C6", "Chest", SOFT), self.add("02", "C6", "Chest", SOFT, f"C1 stays with {HARD}")):
+            self.assertIn("stays with this parent", self.blocks(other, split)[0])
+        self.assertIn("same parent twice", self.blocks(split, {**split, "code": "C6"})[0])
+        self.assertIn("twice", self.blocks(self.add("03", "Z9", "Bamboo", f"{HARD} > L1 Lift-off"),
+                                           self.add("03", "Z9", "Straw", f"{HARD} > L1 Lift-off"))[0])
+
+    def test_mg03_waits_for_an_mg02_requested_in_the_same_list(self):
+        child = self.add("03", "G6", "Greyboard", f"{HARD} > C5 Chest")
+        self.assertIn("matches 0 MG02", self.blocks(child)[0])
+        blocked = self.blocks(child, self.add("02", "C5", "Chest", HARD, f"C1 stays with {SOFT}"))
+        self.assertEqual(len(blocked), 1)
+        self.assertIn("waits for its parent: MG02 'C5 Chest'", blocked[0])
+        arrived = self.tree + [node("02", "C5", "Chest", HARD)]
+        self.assertEqual(self.blocks(child, tree=arrived), [])
+
+    def test_item_row_needs_a_code_of_the_items_category(self):
+        def run(t, c, mg01="N", *others, cat=""):
+            live = [{"itemNo": "TEST0001", "divisionCode": "SP001", "active": "Y", "merchGroup01": mg01}]
+            r = {**row("item", "SP001", t, cat, c, parent=""), "item": "TEST0001"}
+            with mock.patch.object(mg, "get", return_value=live):
+                return mg.check(r, self.codes, self.tree, (r, *others))
+
+        def blocked(*args):
+            return " ".join(m for lvl, m in run(*args) if lvl == "BLOCK")
+
+        self.assertEqual(blocked("03", "X1"), "")
+        self.assertEqual(blocked("03", "M4"), "")  # in both categories
+        self.assertEqual(blocked("03", "U"), "")  # blank category
+        self.assertIn("'Slate' in Tabletop, and this item is Storage", blocked("03", "T7"))
+        self.assertIn("'Chest' in Storage, and this item is Tabletop", blocked("02", "C1", "F"))
+        self.assertIn("has no category", blocked("03", "X1", "n"))
+        self.assertEqual(blocked("01", "F"), "")
+        # An MG01 change for the same item in the same list decides the category.
+        move = {**row("item", "SP001", "01", "", "F", parent=""), "item": "TEST0001"}
+        self.assertEqual(blocked("03", "T7", "N", move), "")
+        self.assertIn("this item is Tabletop", blocked("03", "X1", "N", move))
+        self.assertIn("WARN", [lvl for lvl, _ in run("03", "X1", cat="Wall")])
+
+    def test_similar_names_still_warn_on_both_levels(self):
+        for r in (self.add("02", "Z9", "Chest Large", HARD), self.add("03", "Z9", "Oxford Weave", f"{HARD} > L1 Lift-off")):
+            self.assertIn("WARN", [lvl for lvl, _ in self.run_rows(r)[0]])
 
 
 if __name__ == "__main__":
