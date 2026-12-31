@@ -89,7 +89,8 @@ borrows cannot be told from its own value, and the row blocks.
 - **The same name under another parent is allowed**, an MG02 under another MG01 and an
   MG03 under another MG02 (Albert, 2026-12-31: "it's not just MG02. allow the same MG02
   name under another MG01 and same MG03 name under another MG02."). It stays blocked under
-  the same parent.
+  the same parent. This holds for `add`, `on` and `rename`. For `on` and `rename` the checker
+  reads the parent from the tree, and blocks when a same-name value exists and a parent is unknown.
 - **Splitting a value linked to two parents:** fill `split` on the new value's row, for
   example `C1 stays with N Soft storage`. The checker proves both links, then prints a
   `SPLIT` line. Fill it only for a decision recorded on the work issue, never to clear a block.
@@ -98,7 +99,7 @@ borrows cannot be told from its own value, and the row blocks.
 
 - **BLOCK** rows never go on the workbook. Typical causes: the parent the row names
   already has its own value with that name, the code is taken
-  in that division+category, switching on a code that duplicates an active one,
+  in that division+category, switching on or renaming a code into a duplicate under the same parent,
   or an item row pointing at a code that isn't active in the item's division and category.
 - **DONE** rows are already true in ColdLion: drop them.
 - **WARN "similar"** rows need a human-meaning judgement: say which existing

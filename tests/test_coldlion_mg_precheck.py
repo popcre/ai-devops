@@ -219,6 +219,11 @@ class ParentAndSplitTests(unittest.TestCase):
         self.assertIn("own value with this name (U)", self.blocks(self.add("03", "U9", "Suitcase", f"{HARD} > L1 Lift-off"))[0])
         self.assertIn("tree CSV", mg.check(self.add("02", "H9", "Hamper", HARD), self.codes)[0][1])
 
+    def test_a_link_stored_twice_counts_its_items_together(self):
+        twice = self.tree + [node("02", "H1", "Hamper", HARD, "15"), node("02", "H1", "Hamper", HARD, "15")]
+        self.assertIn("own value", self.blocks(self.add("02", "H9", "Hamper", HARD), tree=twice)[0])  # 30 against 20
+        self.assertEqual(self.blocks(self.add("02", "H9", "Hamper", SOFT), tree=twice), [])
+
     def test_a_parent_that_does_not_exist_blocks_even_a_new_name(self):
         self.assertIn("not an MG01 of SP001", self.blocks(self.add("02", "Z9", "Bamboo", "F Block"))[0])
         self.assertIn("not an MG01 of SP001", self.blocks(self.add("02", "Z9", "Bamboo", "P"))[0])
@@ -303,6 +308,63 @@ class ParentAndSplitTests(unittest.TestCase):
         self.assertEqual(blocked("03", "T7", "N", move), "")
         self.assertIn("this item is Tabletop", blocked("03", "X1", "N", move))
         self.assertIn("WARN", [lvl for lvl, _ in run("03", "X1", cat="Wall")])
+
+    def change(self, action, t, c, name="", parent="", codes=(), tree=()):
+        """Findings on an on/rename row, with extra codes and links."""
+        r = row(action, "SP001", t, "Storage", c, name, parent)
+        return mg.check(r, self.codes + list(codes), None if tree is None else self.tree + list(tree), (r,))
+
+    def test_on_and_rename_compare_names_under_the_same_parent_only(self):
+        slot = {"02": (HARD, SOFT, "H1", "Hamper"), "03": (f"{HARD} > L1 Lift-off", f"{SOFT} > H1 Hamper", "X1", "Oxford")}
+        for t, (other, same, twin, name) in slot.items():
+            for action, was in (("on", name), ("rename", "Bamboo")):
+                off = [code("SP001", t, "Z9", was, "Storage", "N" if action == "on" else "Y")]
+                with self.subTest(t=t, action=action):
+                    res = self.change(action, t, "Z9", name, codes=off, tree=[node(t, "Z9", was, other)])
+                    self.assertNotIn("BLOCK", [lvl for lvl, _ in res])
+                    self.assertTrue(any(f"code {twin}" in m and "another parent" in m for lvl, m in res if lvl == "INFO"))
+                    blocked = [m for lvl, m in self.change(action, t, "Z9", name, codes=off, tree=[node(t, "Z9", was, same)])
+                               if lvl == "BLOCK"]
+                    self.assertEqual(len(blocked), 1)
+                    self.assertIn(f"duplicate under the same parent '{same}': code {twin}", blocked[0])
+                    # A code with two parents is compared under both.
+                    both = [node(t, "Z9", was, other), node(t, "Z9", was, same)]
+                    self.assertIn("BLOCK", [lvl for lvl, _ in self.change(action, t, "Z9", name, codes=off, tree=both)])
+
+    def test_on_and_rename_block_when_a_parent_is_unknown(self):
+        slot = {"02": (HARD, SOFT, "Hamper"), "03": (f"{HARD} > L1 Lift-off", f"{SOFT} > H1 Hamper", "Oxford")}
+        for t, (other, same, name) in slot.items():
+            for action, was in (("on", name), ("rename", "Bamboo")):
+                off = [code("SP001", t, "Z9", was, "Storage", "N")]
+
+                def blocked(parent="", codes=off, tree=()):
+                    return " ".join(m for lvl, m in self.change(action, t, "Z9", name, parent, codes, tree) if lvl == "BLOCK")
+
+                with self.subTest(t=t, action=action):
+                    self.assertIn("tree CSV", blocked(tree=None))
+                    self.assertIn("Z9 has no full parent", blocked())
+                    self.assertEqual(blocked(other), "")  # the row names it
+                    self.assertIn("duplicate under the same parent", blocked(same))
+                    self.assertIn("cannot be established", blocked("P"))
+                    self.assertIn("but Z9 is under", blocked(same, tree=[node(t, "Z9", was, other)]))
+                    # The value it is compared with has no parent.
+                    self.assertIn("whose own parent cannot be established",
+                                  blocked(other, codes=off + [code("SP001", t, "Z8", name, "Storage")]))
+
+    def test_on_and_rename_other_cases(self):
+        lift = f"{HARD} > L1 Lift-off"
+        # G2 sits under Lift-off too, but its main parent is Chest.
+        res = self.change("rename", "03", "Z9", "Greyboard", codes=[code("SP001", "03", "Z9", "Bamboo", "Storage")],
+                          tree=[node("03", "Z9", "Bamboo", lift)])
+        self.assertNotIn("BLOCK", [lvl for lvl, _ in res])
+        self.assertTrue(any("only borrows it" in m for _, m in res))
+        # A blank category does not hide a duplicate.
+        res = self.change("rename", "03", "Z9", "Suitcase", codes=[code("SP001", "03", "Z9", "Bamboo", "Storage")],
+                          tree=[node("03", "Z9", "Bamboo", lift)])
+        self.assertIn("BLOCK", [lvl for lvl, _ in res])
+        # Switching on ignores a same-name value that is off; a unique name needs no parent.
+        off = [code("SP001", "02", c, "Bamboo", "Storage", "N") for c in ("Z8", "Z9")]
+        self.assertNotIn("BLOCK", [lvl for lvl, _ in self.change("on", "02", "Z9", codes=off, tree=None)])
 
     def test_similar_names_still_warn_on_both_levels(self):
         for r in (self.add("02", "Z9", "Chest Large", HARD), self.add("03", "Z9", "Oxford Weave", f"{HARD} > L1 Lift-off")):
