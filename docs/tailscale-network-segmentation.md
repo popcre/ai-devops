@@ -30,7 +30,7 @@ every device for no change in access.
 | | | seafile-br | `tag:seafile` |
 | 2 employees (POP Remote) | Staff laptops and desktops | every device signed in with the POP Remote login | `autogroup:member` (untagged user devices) |
 | 3 mydev | Albert's working machines | 4837, 916 (916-alien), t16, edge-dev, edge-dev4, hetz, pfsense-ironcurtain (added 2026-12-16; also keeps `tag:ci`) | `tag:dev` (hetz also `tag:hetz`) |
-| 4 devinfra | Servers the dev machines manage | edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien, compshop, restore-wizard, Authentik on Alibaba Cloud (owner decision 2026-12-16: it only answers sign-ins) | `tag:infra` (restore-wizard also `tag:backupwiz`) |
+| 4 devinfra | Servers the dev machines manage | edge-runn-envy, edge-runn-xps, kvm-97c4, edge-alien, compshop, restore-wizard, Authentik on Alibaba Cloud (owner decision 2026-12-16; powered off since 2026-12-25 and not kept, owner decision 2026-12-31) | `tag:infra` (restore-wizard also `tag:backupwiz`) |
 
 ## Who may start connections
 
