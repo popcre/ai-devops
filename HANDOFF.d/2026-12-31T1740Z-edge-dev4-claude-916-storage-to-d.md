@@ -6,7 +6,7 @@ owner: next session on 916 (written on claude/4304-storage-review)
 
 # Handoff: move three storage folders to D: on 916
 
-Written December 31, 2026, by Claude on edge-dev4. It continues task 4 of [the coordinator handoff](https://github.com/popcre/ai-devops/blob/main/HANDOFF.d/2026-12-31T0325Z-edge-dev4-claude-close-nested-scaledown-bulk.md).
+Written December 31, 2026, by Claude on edge-dev4. It continues task 4 of [the coordinator handoff](https://github.com/popcre/ai-devops/blob/5ec8c23f/HANDOFF.d/2026-12-31T0325Z-edge-dev4-claude-close-nested-scaledown-bulk.md).
 
 ## 0. Business decisions only the owner can make
 
