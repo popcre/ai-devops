@@ -40,6 +40,14 @@ case "$(uname -s)" in
     [ -L "$work/repos/link" ] || { rm -rf "$work/repos/link"; nolink=1; } ;;
   *) ln -s "$work/repos/clean" "$work/repos/link" ;;
 esac
+# A checkout moved to the fast-drive twin "<root>-fast" keeps syncing through its link.
+mkdir -p "$work/repos-fast"; git clone -q "$work/up" "$work/repos-fast/moved"; g "$work/repos-fast/moved" reset -q --hard HEAD~1
+if [ "$nolink" = 0 ]; then
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) cmd //c mklink //J "$(cygpath -w "$work/repos/moved")" "$(cygpath -w "$work/repos-fast/moved")" </dev/null >/dev/null 2>&1 ;;
+    *) ln -s "$work/repos-fast/moved" "$work/repos/moved" ;;
+  esac
+fi
 printf '%s\n' "$work/repos/tk" > "$work/tkfile"; export AI_CANONICAL_SYNC_TOOLKIT_FILE="$work/tkfile"
 out="$(bash "$sync" "$work/repos")"; rc=$?
 check "clean default checkout fast-forwarded" '[ "$(g "$work/repos/clean" rev-parse HEAD)" = "$new" ]'
@@ -47,6 +55,8 @@ check "dirty checkout left alone" '[ "$(g "$work/repos/dirty" rev-parse HEAD)" !
 check "feature-branch checkout left alone" 'grep -q "SKIP branch on feature" <<<"$out"'
 if [ "$nolink" = 1 ]; then skip "symlinked checkout not visited: this Windows host cannot create a symlink or junction"
 else check "symlinked checkout not visited" '[ -L "$work/repos/link" ] && ! grep -q "^OK link" <<<"$out"'; fi
+if [ "$nolink" = 1 ]; then skip "fast-drive checkout synced: this Windows host cannot create a symlink or junction"
+else check "fast-drive checkout synced through its link" '[ -L "$work/repos/moved" ] && [ "$(g "$work/repos-fast/moved" rev-parse HEAD)" = "$new" ]'; fi
 check "toolkit checkout left alone" 'grep -q "SKIP tk is the protected toolkit" <<<"$out" && [ "$(g "$work/repos/tk" rev-parse HEAD)" != "$new" ]'
 check "toolkit-shaped unrelated repo still syncs" '[ "$(g "$work/repos/lookalike" rev-parse HEAD)" = "$new" ] && ! grep -q "SKIP lookalike" <<<"$out"'
 check "failed fetch is visible with reason and exit 1" 'grep -q "WARN badfetch fetch failed: ." <<<"$out" && [ "$rc" = 1 ]'
