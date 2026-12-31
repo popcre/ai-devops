@@ -789,9 +789,7 @@ Build order: 2a, then 5 and 6 together, 2b, 1, 4, 7, 3, 8. Step 9 stands alone.
 You are the lead. Do steps 2a, 2b, 3, 4, 5, 7 and 8 yourself, and the
 nested-checkup part of step 6. Give your helper the fresh-session and close-nested
 parts of step 6 once you have written step 5, then step 1, and step 9 at any time.
-Your helper is your own tool's smaller model — Haiku (high effort) for Claude
-Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never
-a full-strength model. Rules:
+Rules:
 https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
 
 Helper rules: return finished work or an evidenced blocker; make no design

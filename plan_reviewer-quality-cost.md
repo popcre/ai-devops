@@ -115,9 +115,6 @@ Continue popcre/ai-devops #2619 from current main in a fresh codex/ worktree.
 Read plan_reviewer-quality-cost.md STATUS, its handoff, and AGENTS.md first.
 Follow Steps 1–6 yourself. All six are lead-only because they determine evidence,
 runtime or paid decisions. There are no helper-ok steps to dispatch here.
-Your helper is your own tool's smaller model — Haiku (high effort) for
-Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for
-Mimo Pro. Never a full-strength model.
 https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
 If a later scoped mechanical step is marked helper-ok, the helper returns
 finished work or an evidenced blocker, makes no design decisions, merges or

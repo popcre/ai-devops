@@ -129,6 +129,5 @@ Completion of the study requires three evidence-backed outcomes, including a cle
 
 ```
 Read AGENTS.md, this plan's STATUS and its execution handoff. Start at the first open row. Recheck current source and issue ownership. Do steps 1–3 and 5 yourself. After step 1 delegate only the timing script and fixtures in step 4, verify the arithmetic yourself and own the live timing judgment. Run each applicable named suite and live gate; document any conditional trial skipped under step 3, preserve receipts and clean up. Read downstream phases again at each context cut.
-Your helper is your own tool's smaller model — Haiku (high effort) for Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for Mimo Pro. Never a full-strength model.
 Use https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md. Require finished work or a blocker with verbatim evidence. No design decisions, merges or posts by the helper. Send stop-and-ask triggers to the lead; take work back after 30 minutes stuck.
 ```

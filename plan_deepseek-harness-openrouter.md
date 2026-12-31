@@ -570,9 +570,6 @@ Do all listed lead-only judgments yourself: untrusted usage, scope, privacy,
 provider billing, quality, merges and release. Follow numbered dependencies;
 re-read the downstream phase at each context cut. Do not invent measurements
 or infer whole-job savings from partial counters or session continuity.
-Your helper is your own tool's smaller model — Haiku (high effort) for
-Claude Opus, Luna (high) for Sol, GLM Flash for GLM MAX, Mimo Flash for
-Mimo Pro. Never a full-strength model.
 Routing authority:
 https://github.com/popcre/ai-devops/blob/main/templates/system/model-tier-delegation.md
 No helper-ok work is currently specified. If you extract a mechanical substep,
