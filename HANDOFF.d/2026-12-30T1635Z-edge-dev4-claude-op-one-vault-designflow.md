@@ -40,7 +40,7 @@ Not done: on December 30, 2026 neither `develop` nor `main` had the change in ei
 - https://github.com/popcre/designflow-tracking/blob/sandbox-albert/scripts/rotate_sandbox_login.sh
 - https://github.com/popcre/designflow-tracking/blob/sandbox-albert/scripts/ops/overdue-scan-scheduler.sh
 
-The open release https://github.com/popcre/designflow-tracking/pull/484 (sandbox-albert to develop) already contains them. No session has accepted that release as its job.
+Checked December 30, 2026, 10:02 PM EST: the old release https://github.com/popcre/designflow-tracking/pull/484 (all of `sandbox-albert` to `develop`) contains them but is open and in conflict with `develop`. It was not opened by this session. DesignFlow changes now reach production through one small pair of release pull requests per change instead, for example https://github.com/popcre/designflow-tracking/pull/550 (develop) and https://github.com/popcre/designflow-tracking/pull/551 (main). No session has accepted this job.
 
 What was proved: the rotation self-test passed; each script read its 1Password item with the key; without the key each stops with "missing 1Password service-account key"; the sandbox build succeeded.
 
@@ -60,8 +60,8 @@ What was not run: the rotation script's steps that write a new password to 1Pass
 
 ## 6. Exact next steps
 
-1. Read the DesignFlow rules in https://github.com/popcre/designflow-tracking/blob/develop/GATEKEEPER.md and the state of https://github.com/popcre/designflow-tracking/pull/484. If another session is landing it, leave it to them and do only steps 3 to 5. You will know it worked when you can name who is landing it.
-2. Otherwise prove every item in that release under GATEKEEPER.md and merge it to `develop`; then take `develop` to `main` the same way. Do not cherry-pick the two scripts around the release. You will know it worked when both pull requests show MERGED.
+1. Read the DesignFlow rules in https://github.com/popcre/designflow-tracking/blob/develop/GATEKEEPER.md. Then check whether both scripts already reached `develop` or `main`. You will know it worked when you can say which branches still lack the text "missing 1Password service-account key".
+2. Do not wait for release 484. Make a release branch from `develop` holding only the files changed by https://github.com/popcre/designflow-tracking/pull/530, open and merge it to `develop` under GATEKEEPER.md, then do the same from `main`. You will know it worked when both pull requests show MERGED.
 3. Check both scripts on `develop` and `main` for the text "missing 1Password service-account key". You will know it worked when each file on each branch contains it.
 4. At the next real sandbox-login rotation, run the new rotation script and watch it finish. Do not rotate only to test. You will know it worked when the script reports success and the sandbox login works.
 5. Tick issue 4254, close it, and delete this file. You will know it worked when the issue shows CLOSED and this file is gone from `main`.
