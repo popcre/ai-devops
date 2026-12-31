@@ -42,7 +42,7 @@ its private parent folders, so commands using the full path were refused
 keeps the copy inside it, so that folder must already admit those accounts.
 
 Exit codes: 0 answered, 1 usage or local error, 3 provider unavailable
-(missing key, out of credit, timeout, no answer), 4 review answered
+(missing key, out of credit, rate limited, timeout, no answer), 4 review answered
 without a VERDICT line (provider is fine; ask again for the verdict).
 """
 import importlib.machinery
@@ -707,7 +707,7 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
         save_meta(sdir, meta)
         die(f"{provider}: no answer within {timeout}s.", 3)
     meta.pop("child_pid", None)
-    sid, texts, errors, completed = resume, [], [], False
+    sid, texts, errors, completed, failed = resume, [], [], False, False
     for line in out.splitlines():
         try:
             ev = json.loads(line)
@@ -718,9 +718,12 @@ def run_codex_turn(provider, sdir, meta, prompt, spec):
             sid = sid or ev.get("thread_id")
         elif kind == "item.completed" and (ev.get("item") or {}).get("type") == "agent_message":
             texts.append(ev["item"].get("text") or "")
+            if not failed:
+                errors.clear()  # Codex reconnected and carried on
         elif kind == "turn.completed":
             completed = True
         elif kind in ("error", "turn.failed"):
+            failed = failed or kind == "turn.failed"
             errors.append(str(ev.get("message") or (ev.get("error") or {}).get("message") or ev))
     # A progress message followed by a failure is not an answer.
     answer = ars.redact(
@@ -847,7 +850,7 @@ def _run_muse_code_turn(provider, sdir, meta, prompt, spec, effective, auto, new
             return _muse_failover(provider, sdir, meta, prompt, problem)
         meta.update(state="failed", updated=time.time())
         save_meta(sdir, meta)
-        kind = "out of credit" if ars.is_credit_error(problem) else f"no answer (exit {proc.returncode})"
+        kind = ars.failure_kind(problem, proc.returncode)
         die(f"{provider}: {kind}: {problem[:800]}", 3)
     meta["session"], meta["engine"] = sid, "muse-code"
     meta.update(state="idle", turns=meta.get("turns", 0) + 1, updated=time.time())
@@ -1075,7 +1078,7 @@ def run_opencode(provider, sdir, meta, prompt, route=None):
                                                if x.strip()))
                 meta.update(state="failed", updated=time.time())
                 save_meta(sdir, meta)
-                kind = "out of credit" if ars.is_credit_error(problem) else f"no answer (exit {rc})"
+                kind = ars.failure_kind(problem, rc)
                 die(f"{provider}: {kind}: {problem[:800]}", 3)
             if sid or replay is not None:
                 meta["session"] = sid
@@ -1092,7 +1095,7 @@ def run_opencode(provider, sdir, meta, prompt, route=None):
                                                if x.strip()), key)
                 meta.update(state="failed", updated=time.time())
                 save_meta(sdir, meta)
-                kind = "out of credit" if ars.is_credit_error(problem) else f"no answer (exit {rc})"
+                kind = ars.failure_kind(problem, rc)
                 die(f"{provider}: {kind}: {problem[:800]}", 3)
             if sid:
                 meta["session"] = sid
@@ -1182,7 +1185,7 @@ def _run_opencode_turn(provider, sdir, meta, prompt, spec, effective, auto, new_
             return _muse_failover(provider, sdir, meta, prompt, problem)
         meta.update(state="failed", updated=time.time())
         save_meta(sdir, meta)
-        kind = "out of credit" if ars.is_credit_error(problem) else f"no answer (exit {proc.returncode})"
+        kind = ars.failure_kind(problem, proc.returncode)
         die(f"{provider}: {kind}: {problem[:800]}", 3)
     meta.update(state="idle", turns=meta.get("turns", 0) + 1, updated=time.time())
     meta.pop("pid", None)
