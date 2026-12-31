@@ -300,7 +300,8 @@ class SecondOpinion(unittest.TestCase):
             fh.write("credit")
         r = self.run_tool("glm", "ask", B("hello there"))
         self.assertEqual(r.returncode, 3)
-        self.assertIn("out of credit", r.stderr)
+        self.assertIn("rate limited", r.stderr)
+        self.assertNotIn("out of credit", r.stderr)
         self.assertNotIn("k-123456789", r.stderr)
 
     def test_missing_key_is_exit_3(self):
@@ -771,6 +772,15 @@ CODEX_FAKE = textwrap.dedent("""\
                              "for_agent": os.environ.get("AI_DEVOPS_ANSWER_FOR_AGENT")}) + "\\n")
     mode = open(os.path.join(state, "mode")).read().strip() if os.path.exists(os.path.join(state, "mode")) else "ok"
     print(json.dumps({"type": "thread.started", "thread_id": "th_fake1"}))
+    limited = "exceeded retry limit, last status: 429 Too Many Requests"
+    if mode in ("recovered", "limited", "spent"):
+        print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "Looking around."}}))
+        for n in range(1, 3):
+            print(json.dumps({"type": "error", "message": "Reconnecting... %d/5 (%s)" % (n, limited)}))
+    if mode in ("limited", "spent"):
+        final = limited if mode == "limited" else "You've hit your usage limit."
+        print(json.dumps({"type": "turn.failed", "error": {"message": final}}))
+        sys.exit(1)
     print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "CODEX: " + prompt.splitlines()[-1]}}))
     if mode == "fail":
         print(json.dumps({"type": "turn.failed", "error": {"message": "usage limit"}}))
@@ -1013,6 +1023,28 @@ assert os.path.isdir(foreign) and not os.path.exists(sdir)
             fh.write("fail")
         r = self.run_tool("codex", "ask", B("hello"))
         self.assertEqual(r.returncode, 3)
+
+    def set_mode(self, mode):
+        with open(os.path.join(self.state, "mode"), "w") as fh:
+            fh.write(mode)
+
+    def test_answer_after_429_reconnect_is_returned(self):
+        self.set_mode("recovered")
+        r = self.run_tool("codex", "ask", B("hello"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("CODEX: hello", r.stdout)
+        self.assertNotIn("out of credit", r.stderr)
+
+    def test_429_without_answer_is_rate_limited_unless_credit_is_spent(self):
+        for mode, kind, other in (("limited", "rate limited", "out of credit"),
+                                  ("spent", "out of credit", "rate limited")):
+            with self.subTest(mode=mode):
+                self.set_mode(mode)
+                r = self.run_tool("codex", "ask", B("hello"))
+                self.assertEqual(r.returncode, 3)
+                self.assertIn(f"codex: {kind}:", r.stderr)
+                self.assertNotIn(other, r.stderr)
+                self.assertNotIn("Looking around.", r.stdout)
 
     def test_completion_with_provider_failure_is_unavailable(self):
         for mode in ("error", "nonzero"):

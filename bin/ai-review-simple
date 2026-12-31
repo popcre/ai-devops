@@ -189,10 +189,13 @@ or VERDICT: REVISE.
 """
 
 # Anchored to a status/code word so "line 429" or a bare "quota" is not credit.
-CREDIT_RE = re.compile(
-    r"\b(?:status|code|http|error)[\"' :=]{0,4}(?:402|429|1113)\b|insufficient[ _]balance|"
+# SPENT_RE: the credit or allowance is gone. RATE_RE: only "too many requests".
+SPENT_RE = re.compile(
+    r"\b(?:status|code|http|error)[\"' :=]{0,4}(?:402|1113)\b|insufficient[ _](?:balance|quota)|"
     r"out of credits?|exceeded your current quota|(?:quota|allowance)\s+(?:exceeded|exhausted|used up)|"
-    r"rate[ _-]?limit(?:ed| exceeded)|payment required", re.I)
+    r"hit your usage limit|usage limit (?:reached|exceeded)|payment required", re.I)
+RATE_RE = re.compile(
+    r"\b(?:status|code|http|error)[\"' :=]{0,4}429\b|rate[ _-]?limit(?:ed| exceeded)", re.I)
 SECRET_RE = re.compile(r"(?i)\b(\w*(?:API_KEY|TOKEN|SECRET|PASSWORD)\w*)(\s*[=:]\s*)[\"']?[^\s\"',}]+"
                        r"|\bBearer\s+[A-Za-z0-9._~+/=-]+")
 
@@ -281,7 +284,16 @@ def parse_verdict(text):
 
 
 def is_credit_error(text):
-    return bool(text and CREDIT_RE.search(text))
+    return bool(text and (SPENT_RE.search(text) or RATE_RE.search(text)))
+
+
+def failure_kind(text, returncode):
+    """Name why a provider gave no answer; a bare 429 is not spent credit."""
+    if SPENT_RE.search(text or ""):
+        return "out of credit"
+    if RATE_RE.search(text or ""):
+        return "rate limited"
+    return f"no answer (exit {returncode})"
 
 
 def read_events(stdout):
