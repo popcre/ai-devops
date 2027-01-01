@@ -28,7 +28,7 @@ import zipfile
 
 from tools.repo_knowledge import delivery, staff_question
 from tools.repo_knowledge.boundary import Uninspectable
-from tools.repo_knowledge.worded_request import names_both, row_asks, value_request, worded_request
+from tools.repo_knowledge.worded_request import names_both, row_asks, new_value_request, value_request, worded_request
 
 
 MAX_EVENT = 32 * 1024 * 1024
@@ -519,6 +519,9 @@ def check(event: dict, guard: delivery.DeliveryGuard | None) -> delivery.Decisio
         if any(data not in [item.data for item in payload.attachments] for data in acting):
             return delivery.deny("unsupported-attachment")
         decision = approved(guard, tool, route, identifier, payload)
+        # An approval cannot release a new MG02 or MG03 value. Only the checker on the Teams server does (Q244).
+        if decision.allowed and any(new_value_request(plain(part)) for part in pieces("\n".join(texts))):
+            return delivery.deny("new-value-needs-the-teams-checker")
         # A row, an order that names codes and a label that asks are never an ordinary question.
         if (not decision.allowed and not acting and not acts("\n".join(texts)) and not actionable(str(given.get("asker")))
                 and staff_question.excused(event, tool, given)):
