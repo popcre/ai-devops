@@ -10,7 +10,7 @@ import zipfile
 from unittest.mock import patch
 
 from tools.repo_knowledge import before_tool, delivery, staff_question
-from tools.repo_knowledge.worded_request import value_request
+from tools.repo_knowledge.worded_request import new_value_request, value_request
 
 SEND = "mcp__teams__send_message"
 GROUP = "19:group@thread.v2"
@@ -23,6 +23,7 @@ CHATS = [
 ]
 TEXT = ("Hi Carlos, this is Albert's Claude. Please request one new MG03 on the Request MG Code page: "
         "Cork, for generic (EH001) Object > Figural.")
+RENAME = "Hi Carlos, this is Albert's Claude. Please rename the MG03 Cork to Corked."
 ORDERS = (
     "Please request a new MG03 value Cork in EH001 under MG01 Object > MG02 Figural on the Request MG Code page.",
     "Please request two new values on DesignFlow's Request MG Code page: Cork for generic Object > Figural, and Felt under "
@@ -37,6 +38,8 @@ ORDERS = (
     "- Request MG03 Cork for Figural\n- Request MG03 Felt for Framed", "Please rename the MG02 Figural to Figure.",
     "Don't forget to request the MG03 Cork.", "<p>Please <b>request</b> the MG&#48;3 Cork</p>",
     "For MG03, please request Cork.", "For MG02, could you request Figural?",
+    "Under Object > Figural, please request Cork.", "For generic Object > Wall Figural: please add Cork.",
+    "For MG03, please get back to me today and add Cork.", "For MG03, please get Cork added.",
 )
 ORDINARY = (
     "Good morning, how are the samples looking?", "Did you request the MG03 value Cork?",
@@ -48,6 +51,8 @@ ORDINARY = (
     "Do we need a new MG03 for these, or is None right?", "Please check whether the MG03 on this item is right.",
     "MG codes were copied last night. Please add the ship date to the PO.", "What did they say about the MG03 change?",
     "Thanks. The MG codes match now. Can you put the sample in the mail?",
+    "For MG03, please get back to me today.", "Under Object > Figural, could you get back to me by Friday?",
+    "Object > Figural is right for this item, please add the ship date.",
 )
 
 
@@ -91,21 +96,32 @@ class TestValueRequest(unittest.TestCase):
             config, key = Path(folder, "authority.json"), Path(folder, "signing.key")
             key.write_bytes(b"K" * 48)
 
-            def sent(text=TEXT, chat=GROUP, **change):
+            def sent(text=RENAME, chat=GROUP, approve=None, **change):
                 grant = {"grant_id": "g", "principal": "me", "active": True, "expires_at": 2000,
                          "target": {"route": "direct-message", "channel": SEND, "identifier": GROUP, "role": "staff"},
                          "binding": {"checker_id": delivery.STAFF_MESSAGE_CHECKER, "revision": delivery.STAFF_MESSAGE_REVISION,
                                      "schema": 1}, "operations": [],
-                         "policy": {"approved_digests": [delivery.digest(TEXT.encode())]}, **change}
+                         "policy": {"approved_digests": [delivery.digest((approve or text).encode())]}, **change}
                 config.write_text(json.dumps({"version": 1, "grants": [grant]}), encoding="utf-8")
                 guard = delivery.load_local_guard(config_path=config, key_path=key, caller_fn=lambda: "me",
                                                   clock=lambda: 1000, scanner=lambda *a: True, check_ownership=False)
                 return self.send(text, chat, guard).allowed
 
             self.assertTrue(sent())
-            for wrong in ({"text": TEXT + " "}, {"text": TEXT.replace("Cork", "Felt")}, {"chat": "other-person"},
+            for wrong in ({"text": RENAME + " ", "approve": RENAME},
+                          {"text": RENAME.replace("Cork", "Felt"), "approve": RENAME}, {"chat": "other-person"},
                           {"chat": "private"}, {"expires_at": 1000}, {"active": False}, {"principal": "someone else"}):
                 self.assertFalse(sent(**wrong), wrong)
+            # Owner ruling Q244: an approval never releases a new MG02 or MG03 value. Other approved orders still go.
+            for text in (TEXT, *ORDERS[:3], "For MG03, please request Cork.", "Under Object > Figural, please request Cork."):
+                self.assertFalse(sent(text), text)
+            for text in ("Please remove MG03 T9.", "Please switch off the MG value Cork.", "Please request a new MG01 value Cork."):
+                self.assertTrue(sent(text), text)
+
+    def test_which_orders_are_for_a_new_value(self):
+        for text in ("Please request the removal of the MG03 Cork.", "Please submit a request to rename the MG03 Cork.",
+                     "Did you request the MG03 value Cork?"):
+            self.assertFalse(new_value_request(text), text)
 
 
 class TestCheckedSend(unittest.TestCase):

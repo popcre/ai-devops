@@ -281,9 +281,34 @@ VALUE_ORDER = tuple(re.compile(pattern, re.I) for pattern in (
     r"\bplease\s+(?:use|go\s+to|open)\b[^.!?]{0,80}\bto\s+(?:request|create|add)\b",
 ))
 
+# "Get back to me" orders nothing. The words after its "and" still can.
+GET_BACK = re.compile(r"(?i)\bget\s+(?:back\s+(?:to|with)|in\s+touch\s+with)\s+(?:me|us|him|her|them|albert)\b"
+                      r"(?:\s+(?:today|tomorrow|soon|asap|now|first|please|this\s+\w+|by\s+\w+|when\s+you\s+can"
+                      r"|as\s+soon\s+as\s+possible))*(?:,?\s+(?:and|then)\b)*")
+# The rest of a name after "Object > F" when it is a subject, not a statement: "Object > Figural is right".
+PATH_END = re.compile(r"(?i)(?!.*\b(?:is|are|was|were|has|have|had|looks?|seems?|works?|needs?|should|can|will|does|did|do"
+                      r"|match\w*|fits?)\b)\w*(?:\s*[\w/&'()>\u203a\u00bb\u2192+-]+){0,6}")
+CHANGING = r"(?:rename|remove|delete|retire|disable|enable|deactivate|activate|move|change|switch|turn|merge)"
+NEW_VERB = re.compile(rf"""(?xi)
+    \b(?:request|create|add|submit|enter|file|raise|set\s+up|make|open|get|order|ask\s+for)\b
+    (?!\s+(?:mg\s+codes?\s+(?:page|screen)|(?:\w+\s+){{0,3}}?(?:to\s+{CHANGING}|removal|renaming|deletion|deactivation))\b)
+    {HARMLESS}
+  | \b(?:added|created|requested|submitted|filed|raised|new|missing|another|additional)\b
+""")
+
+
+def new_value_request(text: str) -> bool:
+    """Is it an order for a new MG02 or MG03 value? Only the checker on the Teams server releases one (Q244).
+
+    An order that names only other levels, or only renames, removes or switches a value, is not.
+    """
+    levels = {int(level) for level in re.findall(r"(?i)\bMG\s?0?([1-9]|10)\b", text)}
+    return value_request(text) and bool(NEW_VERB.search(text)) and (not levels or bool(levels & {2, 3}))
+
 
 @lru_cache(4096)
 def value_order(text: str) -> bool:
+    text = GET_BACK.sub("", text)
     for pattern in VALUE_ORDER:
         for found in pattern.finditer(text):
             if NEGATED.search(text[:found.start()]):
@@ -294,7 +319,9 @@ def value_order(text: str) -> bool:
                 return True
             # A leading subject can sit immediately before the order: "For MG03, please request Cork."
             lead = text[max(0, found.start() - 100):found.start()].rstrip(" \t,:;-")
-            if any(subject.end() == len(lead) for subject in VALUE.finditer(lead)):
+            if any(subject.end() == len(lead) or (re.search(r"[>\u203a\u00bb\u2192]", subject[0])
+                                                  and PATH_END.fullmatch(lead, subject.end() - 1))
+                   for subject in VALUE.finditer(lead)):
                 return True
     return False
 
