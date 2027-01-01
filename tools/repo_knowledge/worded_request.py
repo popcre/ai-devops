@@ -288,22 +288,28 @@ GET_BACK = re.compile(r"(?i)\bget\s+(?:back\s+(?:to|with)|in\s+touch\s+with)\s+(
 # The rest of a name after "Object > F" when it is a subject, not a statement: "Object > Figural is right".
 PATH_END = re.compile(r"(?i)(?!.*\b(?:is|are|was|were|has|have|had|looks?|seems?|works?|needs?|should|can|will|does|did|do"
                       r"|match\w*|fits?)\b)\w*(?:\s*[\w/&'()>\u203a\u00bb\u2192+-]+){0,6}")
-CHANGING = r"(?:rename|remove|delete|retire|disable|enable|deactivate|activate|move|change|switch|turn|merge)"
+# An order with one of these words changes a value that exists, unless it also asks for a new one.
+CHANGING = (r"(?:renam|remov|delet|retir|disabl|enabl|(?:de-?|re-?)?activat|assign|re-?assign|mov|chang|switch|turn|merg|re-?cod|replac"
+            r"|updat|correct|edit|swap|transfer|relocat|convert|discontinu|drop|clos|split|shift)\w*")
 NEW_VERB = re.compile(rf"""(?xi)
-    \b(?:request|create|add|submit|enter|file|raise|set\s+up|make|open|get|order|ask\s+for)\b
-    (?!\s+(?:mg\s+codes?\s+(?:page|screen)|(?:\w+\s+){{0,3}}?(?:to\s+{CHANGING}|removal|renaming|deletion|deactivation))\b)
-    {HARMLESS}
-  | \b(?:added|created|requested|submitted|filed|raised|new|missing|another|additional)\b
+    \b(?:request|create|add|submit|enter|file|raise|introduce|set\s+up|make|ask\s+for)\b
+    (?!\s+(?:mg\s+codes?\s+(?:page|screen)|(?:\w+\s+){{0,3}}?(?:to\s+{CHANGING}|{CHANGING}|removal))\b){HARMLESS}
+  | \bbe\s+(?:added|created|introduced|requested|submitted|filed|raised)\b
+  | \b(?:needs?|wants?|requires?)\s+(?:\w+\s+){{0,2}}?(?:new|another|additional)\b
 """)
 
 
 def new_value_request(text: str) -> bool:
     """Is it an order for a new MG02 or MG03 value? Only the checker on the Teams server releases one (Q244).
 
-    An order that names only other levels, or only renames, removes or switches a value, is not.
+    Each order is judged by its own sentence. One that names only other levels, or only renames, moves or
+    switches off a value, is not.
     """
-    levels = {int(level) for level in re.findall(r"(?i)\bMG\s?0?([1-9]|10)\b", text)}
-    return value_request(text) and bool(NEW_VERB.search(text)) and (not levels or bool(levels & {2, 3}))
+    for part in value_orders(text):
+        levels = {int(level) for level in re.findall(r"(?i)\bMG\s?0?(10|[1-9])\b", part)}
+        if (not levels or levels & {2, 3}) and (NEW_VERB.search(part) or not re.search(rf"(?i)\b{CHANGING}\b", part)):
+            return True
+    return False
 
 
 @lru_cache(4096)
@@ -319,11 +325,23 @@ def value_order(text: str) -> bool:
                 return True
             # A leading subject can sit immediately before the order: "For MG03, please request Cork."
             lead = text[max(0, found.start() - 100):found.start()].rstrip(" \t,:;-")
-            if any(subject.end() == len(lead) or (re.search(r"[>\u203a\u00bb\u2192]", subject[0])
+            # Or stand as the subject of it: "MG03 Cork must be introduced."
+            named = re.match(r"(?i)(?:should|must|needs?|ha(?:s|ve))\b", found[0])
+            if any(subject.end() == len(lead) or ((named or re.search(r"[>\u203a\u00bb\u2192]", subject[0]))
                                                   and PATH_END.fullmatch(lead, subject.end() - 1))
                    for subject in VALUE.finditer(lead)):
                 return True
     return False
+
+
+def value_orders(text: str) -> list[str]:
+    """The sentences of a message that order a change to a merchandise value."""
+    text = re.sub(r"\.{2,}|\u2026", ",", LINK.sub(" ", text.replace("\u2019", "'").replace("\u2018", "'")))
+    if not VALUE.search(text):
+        return []
+    parts = [words for words, _ in pieces(text)]
+    near = {place for index, words in enumerate(parts) if VALUE.search(words) for place in range(index - LIST, index + LIST + 1)}
+    return [part for index, part in enumerate(parts) if index in near and value_order(part)]
 
 
 def value_request(text: str) -> bool:
@@ -331,9 +349,4 @@ def value_request(text: str) -> bool:
 
     Only the check before a send uses this. A reply on the user's own screen may name such work freely.
     """
-    text = re.sub(r"\.{2,}|\u2026", ",", LINK.sub(" ", text.replace("\u2019", "'").replace("\u2018", "'")))
-    if not VALUE.search(text):
-        return False
-    parts = [words for words, _ in pieces(text)]
-    near = {place for index, words in enumerate(parts) if VALUE.search(words) for place in range(index - LIST, index + LIST + 1)}
-    return any(value_order(part) for index, part in enumerate(parts) if index in near)
+    return bool(value_orders(text))

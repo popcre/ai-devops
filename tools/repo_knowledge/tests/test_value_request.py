@@ -40,6 +40,7 @@ ORDERS = (
     "For MG03, please request Cork.", "For MG02, could you request Figural?",
     "Under Object > Figural, please request Cork.", "For generic Object > Wall Figural: please add Cork.",
     "For MG03, please get back to me today and add Cork.", "For MG03, please get Cork added.",
+    "MG03 Cork must be introduced.",
 )
 ORDINARY = (
     "Good morning, how are the samples looking?", "Did you request the MG03 value Cork?",
@@ -113,9 +114,13 @@ class TestValueRequest(unittest.TestCase):
                           {"chat": "private"}, {"expires_at": 1000}, {"active": False}, {"principal": "someone else"}):
                 self.assertFalse(sent(**wrong), wrong)
             # Owner ruling Q244: an approval never releases a new MG02 or MG03 value. Other approved orders still go.
-            for text in (TEXT, *ORDERS[:3], "For MG03, please request Cork.", "Under Object > Figural, please request Cork."):
+            for text in (TEXT, *ORDERS[:3], "For MG03, please request Cork.", "Under Object > Figural, please request Cork.",
+                         "MG01 is Object. Please add Cork under Object > Figural.", "MG03 Cork must be introduced.",
+                         "Please put Cork under Object > Figural.", "Please rename the MG03 Felt and add Cork."):
                 self.assertFalse(sent(text), text)
-            for text in ("Please remove MG03 T9.", "Please switch off the MG value Cork.", "Please request a new MG01 value Cork."):
+            for text in ("Please remove MG03 T9.", "Please switch off the MG value Cork.", "Please request a new MG01 value Cork.",
+                         "Please rename MG03 Cork to Corked. The new samples arrived.", "Please rename the new MG03 Cork to Corked.",
+                         "Please assign this item to MG03 Cork."):
                 self.assertTrue(sent(text), text)
 
     def test_which_orders_are_for_a_new_value(self):
