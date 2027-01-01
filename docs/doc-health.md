@@ -62,10 +62,13 @@ repositories leave it off.
 
 - It reads tracked `.md`, `.csv` and `.txt` files, including excluded ones, but
   not the `shared-db/` copy. It does not read program code or tests.
-- The name list is private. `config/property-name-hashes.txt` holds only
-  shortened hashes. Rebuild it from the private list in
+- Keep both the name list and its searchable hashes private. Rebuild
+  `~/.local/state/ai-devops/property-name-hashes.txt` on each trusted machine
+  from the private list described in
   `u2giants/licensor-source-data`, `public-repo-originals/README.md`, with
-  `ai-doc-health --write-name-hashes <file>`.
+  `ai-doc-health --write-name-hashes <file>`. Rebuild from the original names
+  to preserve punctuation inside names. Missing hashes produce an advisory
+  warning while the other documentation checks still run.
 - `property_names_skip` lists data files a program still reads with real names,
   so each one is not repeated on every pull request.
 - A one-word name counts only when capitalized. A few very common words and
