@@ -62,6 +62,7 @@ acting. Some call only for live proof or closure, rather than implementation.
 
 ### Shared database, transcripts, and trial closeout
 
+- [#4335: Raven-1 trajectory audit remediation (transcript uploads, chained push guard, GraphQL poll guard, Windows state dir, bake-off record)](../plan_raven-audit-remediation.md)
 - [#1779: idle shared-db reservations and remaining fleet proof](../plan_issue-1779.md)
 - [#1998: live transcript re-audit](../plan_issue-1998.md)
 - [#2017: retire the verified DesignFlow HTS handoff](../plan_issue-2017.md)
