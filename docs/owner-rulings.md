@@ -1145,3 +1145,26 @@ that wrote it. The checker reads live ColdLion and DesignFlow itself, then sends
 exactly that text or refuses it. Carlos still judges whether a product needs the
 value. Every other merchandise-code change stays withheld as before.
 How to use it: [Delivery preflight](repository-knowledge.md#delivery-preflight).
+
+## 2027-01-01 — Sharing general company information with employees needs no permission (Q258)
+
+Verbatim (Albert Hazan, 2027-01-01, about 8:23 AM EST, answering whether the AI
+may give Ilona in Licensing a list of our licensed product codes): "our product
+code list is not some secret. you don't need to ask if you can share general
+company information with employees"
+
+Current rule: an AI gives a POP employee general company information, such as
+product codes, SKU lists and item descriptions, without asking Albert and
+without putting "may I share X?" on his questions page. A file that only holds
+such information, or that the employee fills in with their own answers, needs no
+approved-file entry and no `ai-kb delivery` check. This replaces "files staff
+will act on" in the 2026-12-23 and 2026-12-24 rulings. Unchanged: a
+merchandise-group or ColdLion code request, or a file that orders a change to
+data, still needs the check; staff are written to only in a shared
+`<Name>+Claude+Albert` group chat; factory prices, contract numbers, credentials
+and personal or pay information keep their own limits; nothing here covers
+anyone outside POP or a public repository.
+
+An AI may share general company information, such as product code lists, with POP employees without asking Albert.
+
+Evidence: docs/owner-rulings.md
