@@ -214,7 +214,7 @@ An exploratory audit using `langchain/raven-1-20261208` across 61 recent multi-s
   - Run `ai-doc-health --repo . --fix-index` and `bin/ai-doc-safety --changed origin/main`.
 - **Intended behavior:** Future sessions checking `docs/bake-offs/README.md` find the exact `raven-1` cost, caveats, `zdr: true` 404 finding, and non-adoption status without re-running it.
 - **Dependencies:** None (prose PR, independent of Steps 1–3).
-- **Verification gate:** You'll know it worked when `bin/ai-doc-safety --changed origin/main` passes with exit 0 and `ai-doc-health --repo . --check` reports clean index sync.
+- **Verification gate:** You'll know it worked when `bin/ai-doc-safety --changed origin/main` passes with exit 0 and `ai-doc-health --repo .` reports clean index sync.
 - **Mark:** `helper-ok` — exact content boundaries and format are fixed. **Stop-and-ask trigger:** if `ai-doc-safety` flags any string (such as a 20-letter English word or hostname) or `ai-doc-health` reports an unrelated header error.
 
 ---
@@ -234,9 +234,9 @@ An exploratory audit using `langchain/raven-1-20261208` across 61 recent multi-s
     - Track shell failure-propagation options active in the current scope: `set -e` / `set -euo pipefail` (cleared by `set +e`) and `set -o pipefail` (cleared by `set +o pipefail`).
     - Require **proven failure propagation** from any recognized safety checker to a subsequent `git push` in the same command list:
       1. `piped_unprotected`: piping a safety checker (`ai-doc-safety | tee log && git push`) without `set -o pipefail` active masks the checker's exit code — block a subsequent `git push`! (With `set -o pipefail` active before the pipe, allow `&& git push`.)
-      2. `masked`: following the checker with `||` whose right-hand side does NOT unconditionally abort (i.e. anything other than `exit <nonzero>` or `return <nonzero>`, such as `|| true`, `|| :`, `|| echo ...`, `|| exit 0`) — block a subsequent `git push` even if `set -e` or `&&` follows! Explicit fail-stop handlers (`ai-doc-safety || exit 1; git push` or `ai-doc-safety || return 1; git push`) ARE allowed because failure stops execution before `git push`.
-      3. `unlinked`: following the checker with `;`, `\n`, or `&` (not `&&`) while `set -e` is NOT active — block a subsequent `git push`!
-    - Whenever any earlier safety checker in the same command list enters `piped_unprotected`, `masked`, or `unlinked` before `git push`, refuse with exit 2 and tell the agent: `"Blocked: git push is chained after <checker> without proven failure propagation (';', newline, unprotected pipe, or non-aborting '||') so a STOP/failure would still push. Chain with '&&' (with 'set -o pipefail' if piped) or run git push only after the check exits 0."`
+      2. `masked`: block a subsequent push after `||` unless the handler provably aborts before the push (`ai-doc-safety || exit 1; git push` is safe). Treat `true`, `:`, `echo`, `exit 0`, and top-level `return 1` as masked even with a later `&&` or `set -e`. Accept a nonzero `return` only inside a function or sourced script it demonstrably exits before the push.
+      3. `unlinked`: always block a subsequent push if `&` backgrounds the checker or its pipeline or command list. `set -e` cannot observe its failure. For `;` or newline, require effective `set -e` on the foreground check.
+    - Whenever any earlier safety checker in the same command list enters `piped_unprotected`, `masked`, or `unlinked` before `git push`, refuse with exit 2 and tell the agent: `"Blocked: git push is chained after <checker> without proven failure propagation (';', newline, background check, unprotected pipe, or non-aborting '||') so a STOP/failure would still push. Chain with '&&' (with 'set -o pipefail' if piped) or run git push only after the check exits 0."`
     - Quoted prose, commit messages, `echo`/`printf`, and non-shell heredocs are never judged.
   - **Layer B (`hooks/pre-push` + `bin/ai-install-post-merge-hook`):**
     - Create `hooks/pre-push` opening with `#!/usr/bin/env bash` and `# ai-devops-managed: public boundary pre-push guard`.
@@ -245,7 +245,8 @@ An exploratory audit using `langchain/raven-1-20261208` across 61 recent multi-s
     - For each pushed ref, enumerate outgoing commits excluding **only** destination remote history:
       - If `remote_sha != 0000...0000`: `git rev-list "$remote_sha..$local_sha"`.
       - If `remote_sha == 0000...0000` (new branch): `git rev-list "$local_sha" --not --remotes="$remote_name"`.
-    - Scan **every outgoing commit's actual changed blobs** (never working-tree files, which miss secrets added in an earlier outgoing commit and removed in HEAD): for each outgoing commit `$sha`, extract all added/modified/copied/renamed paths (`git diff-tree --no-commit-id --name-only -r --diff-filter=AMCR -z "$sha"`) from `$sha` via `git show "$sha:$path"` into a clean disposable temp Git repository (preserving exact relative paths plus copying `$root/tools/public-boundary-allowlist.txt` and `$root/tools/public-boundary-path-allowlist.txt` if present), stage them, and run `bash "$root/bin/ai-public-boundary-check" "$tmp_repo"`. Clean up `$tmp_repo` via an `EXIT` trap. If any commit fails, print `pre-push: STOP — public boundary check failed on outgoing commit <sha>; push refused.` to stderr and exit 1.
+    - Scan **every outgoing commit's actual changed blobs**. For each `$sha`, run `git diff-tree --root -m --no-commit-id --name-only -r --diff-filter=AMCR -z "$sha"` in the source repo. Compare roots against the empty tree and merges against each parent. Deduplicate NUL-delimited paths per commit and extract each result with `git show "$sha:$path"` at its exact relative path, never from the working tree.
+    - Use a fresh disposable repo per commit with an `EXIT` cleanup trap. Capture `git rev-parse --local-env-vars` in the source repo. In a subshell, unset every listed variable (including `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE`) before initializing the temp repo, staging or checking. Keep source reads outside that subshell. Copy `$root/tools/public-boundary-allowlist.txt` and `$root/tools/public-boundary-path-allowlist.txt` if present, force-stage the extracted files in `$tmp_repo` and run `bash "$root/bin/ai-public-boundary-check" "$tmp_repo"` there using absolute paths. Fail closed on enumeration, extraction, isolation, staging or checker errors. If any commit fails, print `pre-push: STOP — public boundary check failed on outgoing commit <sha>; push refused.` to stderr and exit 1.
     - Register `manage_hook pre-push '^# ai-devops-managed: public boundary pre-push guard' 'public boundary pre-push guard'` in `bin/ai-install-post-merge-hook` (add `pre-push` to the `for shipped in ...` loop at line 56), AND add `--only <hook>` (accepting `reference-transaction` or `pre-push`) to `bin/ai-install-post-merge-hook` so `--remove --only pre-push` removes ONLY `pre-push` without touching `reference-transaction`. Commit `hooks/pre-push` executable (`100755`, LF endings) and update `tests/test-install-ai-devops-windows.ps1:48-50` to copy `hooks\pre-push` (and use `-c "core.hooksPath=$NoHooks"` on fixture `git push` calls just like its `git commit` calls at lines 151/163/178/231). Foreign `pre-push` hooks stay untouched; `--remove` removes only exact unmodified managed copies.
 - **Intended behavior:** Chaining `; git push` or `|| true && git push` after a safety checker is blocked immediately in Claude Code, AND any `git push` from a `popcre/ai-devops` checkout in any client (Claude, Codex, Antigravity, terminal) is locally stopped before objects reach GitHub if public-boundary content fails.
 - **Dependencies:** None (Phase B; declare `reviewer-safety`).
@@ -333,12 +334,17 @@ Every parser/guard change below handles untrusted or model-generated input and M
 | `ai-pr-poll-guard-hook` chained push | `ai-doc-safety \| tee log && git push` (no `set -o pipefail`) | Blocked (exit 2) — pipe masks checker exit code | `piped ai-doc-safety without pipefail before push refused` (`tests/test-ai-pr-poll-guard-hook.sh`) |
 | `ai-pr-poll-guard-hook` chained push | `set -o pipefail; ai-doc-safety \| tee log && git push` | Allowed (exit 0) — `pipefail` propagates checker exit code | `piped ai-doc-safety with pipefail before push allowed` (`tests/test-ai-pr-poll-guard-hook.sh`) |
 | `ai-pr-poll-guard-hook` chained push | `ai-doc-safety \|\| exit 1; git push` | Allowed (exit 0) — explicit nonzero abort stops push | `ai-doc-safety or exit 1 before push allowed` (`tests/test-ai-pr-poll-guard-hook.sh`) |
+| `ai-pr-poll-guard-hook` chained push | Top-level `ai-doc-safety \|\| return 1; git push` | Blocked (exit 2) | `top-level return before push refused` (`tests/test-ai-pr-poll-guard-hook.sh`) |
+| `ai-pr-poll-guard-hook` chained push | `set -e; ai-doc-safety & git push` | Blocked (exit 2) | `background check with errexit before push refused` (`tests/test-ai-pr-poll-guard-hook.sh`) |
 | `ai-pr-poll-guard-hook` chained push | `ai-doc-safety --changed origin/main && git push` | Allowed (exit 0) | `and-chained push after ai-doc-safety allowed` (`tests/test-ai-pr-poll-guard-hook.sh`) |
 | `ai-pr-poll-guard-hook` chained push | `set -euo pipefail; ai-doc-safety --changed origin/main; git push` | Allowed (exit 0) | `set -e newline/semicolon push allowed` (`tests/test-ai-pr-poll-guard-hook.sh`) |
 | `ai-pr-poll-guard-hook` chained push | `git commit -m 'do not run ai-doc-safety; git push'` | Allowed (exit 0) | `quoted chained push mention allowed` (`tests/test-ai-pr-poll-guard-hook.sh`) |
 | `ai-pr-poll-guard-hook` chained push | `destructive-guard.off` exists + `ai-doc-safety; git push` | Still blocked (exit 2) | `destructive-guard.off does not disable chained push guard` (`tests/test-ai-pr-poll-guard-hook.sh`) |
 | `hooks/pre-push` | Outgoing commit adds synthetic `ghp_...` token or `100.64.x.y` Tailscale IP | Refused (exit 1) before objects leave local repo | `pre-push blocks synthetic secret commit` (`tests/test-ai-review-preflight.sh`) |
 | `hooks/pre-push` | Commit A adds synthetic secret, Commit B deletes it, both pushed together | Refused (exit 1) — Commit A's blob is scanned | `pre-push blocks secret removed in later outgoing commit` (`tests/test-ai-review-preflight.sh`) |
+| `hooks/pre-push` | First push to an empty remote, synthetic secret in the root commit only, deleted at tip | Refused (exit 1) at the root | `pre-push blocks root secret` (`tests/test-ai-review-preflight.sh`) |
+| `hooks/pre-push` | Clean parents, synthetic secret introduced only by merge conflict resolution | Refused (exit 1) at the merge | `pre-push blocks merge resolution secret` (`tests/test-ai-review-preflight.sh`) |
+| `hooks/pre-push` | Export source `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` with unrelated staged edits | Clean push passes, synthetic secret refused, source index bytes and working files unchanged in both runs | `pre-push isolates temporary staging` (`tests/test-ai-review-preflight.sh`) |
 | `hooks/pre-push` | `bin/ai-public-boundary-check` missing/unexecutable | Fails closed (exit 1) | `pre-push fails closed when boundary checker missing` (`tests/test-ai-review-preflight.sh`) |
 | `hooks/pre-push` | New branch push while an unrelated second remote holds the bad commit | Scans against destination remote only and refuses | `pre-push scopes new branch diff to destination remote only` (`tests/test-ai-review-preflight.sh`) |
 | `hooks/pre-push` | Outgoing clean commit or remote branch deletion (`0000...0000`) | Allowed (exit 0) | `pre-push allows clean commit and branch deletion` (`tests/test-ai-review-preflight.sh`) |
@@ -365,8 +371,8 @@ Every parser/guard change below handles untrusted or model-generated input and M
 1. `tests/test-ai-transcript-upload-windows.ps1` — 4 new `Find-DropboxRoot` fallback cases.
 2. `tests/test_hetz_transcript_transport.py` — 2 new `.upload-last.txt` success/failure/copyto cases.
 3. `tests/test_transcript_build.py` — 6 new `MachineStatus` / `UPLOAD_LINE_RX` cases.
-4. `tests/test-ai-pr-poll-guard-hook.sh` — 11 chained-push cases (including pipe-without-`pipefail`, pipe-with-`pipefail`, and `|| exit 1`) + 8 GraphQL poll cases (including variable-held queries and unused loop vars), plus automatic Windows shell-spelling parity replay.
-5. `tests/test-ai-review-preflight.sh` — 7 `hooks/pre-push` & `--only pre-push` cases (blocks synthetic secret/IP, blocks secret removed in later outgoing commit, fails closed on missing checker, scopes new-branch diff to destination remote only, allows clean push & branch deletion, preserves foreign hook, and `--remove --only pre-push` preserves `reference-transaction`) + `hooks/pre-push` committed `100755`; also update `tests/test-install-ai-devops-windows.ps1:48-50` to copy `hooks\pre-push` and pass `-c "core.hooksPath=$NoHooks"` on fixture pushes.
+4. `tests/test-ai-pr-poll-guard-hook.sh` — 13 chained-push cases (including pipe-without-`pipefail`, pipe-with-`pipefail`, `|| exit 1`, top-level `return`, and background checks) + 8 GraphQL poll cases (including variable-held queries and unused loop vars), plus automatic Windows shell-spelling parity replay.
+5. `tests/test-ai-review-preflight.sh` — 10 `hooks/pre-push` & `--only pre-push` cases (blocks synthetic secret/IP, covers root and merge secrets, isolates staging, blocks secret removed in later outgoing commit, fails closed on missing checker, scopes new-branch diff to destination remote only, allows clean push & branch deletion, preserves foreign hook, and `--remove --only pre-push` preserves `reference-transaction`) + `hooks/pre-push` committed `100755`; also update `tests/test-install-ai-devops-windows.ps1:48-50` to copy `hooks\pre-push` and pass `-c "core.hooksPath=$NoHooks"` on fixture pushes.
 6. `tests/test-ai-task-gates.sh` — 4 `STATE_DIR` Windows resolution cases.
 
 ### Existing suites that MUST stay green
@@ -378,7 +384,7 @@ Every parser/guard change below handles untrusted or model-generated input and M
 - `bash tests/test-ai-review-preflight.sh`, `pwsh -NoProfile -File tests/test-install-ai-devops-windows.ps1`, `bash tests/test-uninstall.sh`
 - `bash tests/test-ai-task-gates.sh`, `tests/test-ai-task-gates-part2.sh`, `tests/test-ai-task-gates-part3.sh`, `tests/test-ai-task-gates-part4.sh`, `tests/test-ai-task-gates-bulk.sh`
 - `bin/ai-doc-safety --changed origin/main`
-- `ai-doc-health --repo . --check`
+- `ai-doc-health --repo .`
 
 If any new `tests/test-*.sh` file is added, register it in `config/ci-suites/<name>.json` and `config/ci-suite-manifest.json` (prefer extending existing suites so no new manifest entry is needed).
 
@@ -458,7 +464,7 @@ Helper rules:
 
 Lead verification duties:
 - Independently inspect every diff and re-run every gate in §9–§10 yourself before committing or opening any PR.
-- Verify `git var GIT_COMMITTER_IDENT`, run `bin/ai-doc-safety --changed origin/main` and `ai-doc-health --repo . --check`, merge through the merge queue (never `--admin` or `--squash`), update the plan STATUS table with exact SHAs/artifacts, and post signed live proof on #4335 before closing.
+- Verify `git var GIT_COMMITTER_IDENT`, run `bin/ai-doc-safety --changed origin/main` and `ai-doc-health --repo .`, merge through the merge queue (never `--admin` or `--squash`), update the plan STATUS table with exact SHAs/artifacts, and post signed live proof on #4335 before closing.
 ```
 
 ---
