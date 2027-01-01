@@ -293,7 +293,7 @@ NEW_VERB = re.compile(rf"""(?xi)
     \b(?:request|create|add|submit|enter|file|raise|set\s+up|make|open|get|order|ask\s+for)\b
     (?!\s+(?:mg\s+codes?\s+(?:page|screen)|(?:\w+\s+){{0,3}}?(?:to\s+{CHANGING}|removal|renaming|deletion|deactivation))\b)
     {HARMLESS}
-  | \b(?:added|created|requested|submitted|filed|raised|new|missing|another|additional)\b
+  | \b(?:added|created|introduced|requested|submitted|filed|raised|new|missing|another|additional)\b
 """)
 
 
@@ -302,8 +302,7 @@ def new_value_request(text: str) -> bool:
 
     An order that names only other levels, or only renames, removes or switches a value, is not.
     """
-    levels = {int(level) for level in re.findall(r"(?i)\bMG\s?0?([1-9]|10)\b", text)}
-    return value_request(text) and bool(NEW_VERB.search(text)) and (not levels or bool(levels & {2, 3}))
+    return value_request(text, new_only=True)
 
 
 @lru_cache(4096)
@@ -319,6 +318,10 @@ def value_order(text: str) -> bool:
                 return True
             # A leading subject can sit immediately before the order: "For MG03, please request Cork."
             lead = text[max(0, found.start() - 100):found.start()].rstrip(" \t,:;-")
+            # A passive order can put the value's name between its level and the verb.
+            if re.search(r"(?i)\bbe\s+introduced$", found[0]) and re.search(
+                    r"(?i)\bMG\s?0?(?:[1-9]|10)\b(?:\s+[\w'-]+){1,6}$", lead):
+                return True
             if any(subject.end() == len(lead) or (re.search(r"[>\u203a\u00bb\u2192]", subject[0])
                                                   and PATH_END.fullmatch(lead, subject.end() - 1))
                    for subject in VALUE.finditer(lead)):
@@ -326,7 +329,7 @@ def value_order(text: str) -> bool:
     return False
 
 
-def value_request(text: str) -> bool:
+def value_request(text: str, *, new_only: bool = False) -> bool:
     """Does a message order a change to a merchandise value, with or without a division's name?
 
     Only the check before a send uses this. A reply on the user's own screen may name such work freely.
@@ -336,4 +339,14 @@ def value_request(text: str) -> bool:
         return False
     parts = [words for words, _ in pieces(text)]
     near = {place for index, words in enumerate(parts) if VALUE.search(words) for place in range(index - LIST, index + LIST + 1)}
-    return any(value_order(part) for index, part in enumerate(parts) if index in near)
+    for index, part in enumerate(parts):
+        if index not in near or not value_order(part):
+            continue
+        if not new_only:
+            return True
+        # A separate heading can supply a missing subject, but cannot override a named one.
+        subject = part if VALUE.search(part) else text
+        levels = {int(level) for level in re.findall(r"(?i)\bMG\s?0?([1-9]|10)\b", subject)}
+        if NEW_VERB.search(part) and (not levels or levels & {2, 3}):
+            return True
+    return False

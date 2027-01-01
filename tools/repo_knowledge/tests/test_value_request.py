@@ -117,6 +117,10 @@ class TestValueRequest(unittest.TestCase):
                 self.assertFalse(sent(text), text)
             for text in ("Please remove MG03 T9.", "Please switch off the MG value Cork.", "Please request a new MG01 value Cork."):
                 self.assertTrue(sent(text), text)
+            for text in ("MG01 is Object. Please add Cork under Object > Figural.", "MG03 Cork must be introduced."):
+                self.assertFalse(self.send(text).allowed, text)
+                self.assertFalse(sent(text), text)
+            self.assertTrue(sent("Please rename MG03 Cork to Corked. The new samples arrived."))
 
     def test_which_orders_are_for_a_new_value(self):
         for text in ("Please request the removal of the MG03 Cork.", "Please submit a request to rename the MG03 Cork.",

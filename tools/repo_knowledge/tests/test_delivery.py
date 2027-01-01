@@ -715,6 +715,17 @@ class TestBeforeTool(unittest.TestCase):
         self.assertEqual(self.upload(output.getvalue()).reason, "unreadable-workbook")
         self.assertTrue(self.upload(b"\x89PNG picture bytes, not a workbook", name="photo.png").allowed)
 
+    def test_approved_attachment_cannot_send_a_new_value_request(self):
+        for text, allowed in (("Please add MG03 Cork.", False), ("Please rename MG03 Cork to Corked.", True)):
+            for name, data in (("request.txt", text.encode()), ("request.xlsx", workbook([("hidden", [(text,)])]))):
+                self.grants = [self.grant("upload", "workbook", self.UPLOAD,
+                                          '{"filename":"' + name + '","folder":"folder-1"}', data, file=True)]
+                self.save()
+                decision = self.upload(data, name=name)
+                self.assertEqual(decision.allowed, allowed, (name, text, decision.reason))
+                if not allowed:
+                    self.assertEqual(decision.reason, "new-value-needs-the-teams-checker")
+
     def test_file_named_by_path_and_by_reference(self):
         path = self.root / "request.xlsx"
         path.write_bytes(workbook([("hidden", [FORBIDDEN])]))

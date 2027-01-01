@@ -218,7 +218,11 @@ def orders_value(text: str) -> bool:
     return any(value_request(plain(part)) for part in pieces(text))
 
 
-def holds_action(data: bytes, name: str = "", *, outbound: bool = False) -> bool:
+def orders_new_value(text: str) -> bool:
+    return any(new_value_request(plain(part)) for part in pieces(text))
+
+
+def holds_action(data: bytes, name: str = "", *, outbound: bool = False, new_only: bool = False) -> bool:
     suffix = Path(name.replace("\\", "/")).suffix.lower()
     if len(data) > delivery.MAX_BYTES:
         # Pictures and video are not judged at any size. Text is, up to its own limit.
@@ -230,6 +234,8 @@ def holds_action(data: bytes, name: str = "", *, outbound: bool = False) -> bool
     if suffix in OFFICE or data.startswith(b"PK\x03\x04"):
         try:
             text = office_text(data)
+            if new_only:
+                return orders_new_value(text)
             return actionable(text) or (outbound and orders_value(text))
         except Unreadable:
             if suffix in WORKBOOKS:
@@ -240,6 +246,8 @@ def holds_action(data: bytes, name: str = "", *, outbound: bool = False) -> bool
                            "replace" if suffix in IMPORT_FILES else "strict")
     except UnicodeDecodeError:
         return False
+    if new_only:
+        return orders_new_value(text)
     return acts(text) or (data_asks(text, suffix) if suffix in IMPORT_FILES else worded(text)) or (
         outbound and orders_value(text))
 
@@ -520,7 +528,8 @@ def check(event: dict, guard: delivery.DeliveryGuard | None) -> delivery.Decisio
             return delivery.deny("unsupported-attachment")
         decision = approved(guard, tool, route, identifier, payload)
         # An approval cannot release a new MG02 or MG03 value. Only the checker on the Teams server does (Q244).
-        if decision.allowed and any(new_value_request(plain(part)) for part in pieces("\n".join(texts))):
+        if decision.allowed and (orders_new_value("\n".join(texts)) or any(
+                holds_action(item.data, item.filename, new_only=True) for item in payload.attachments)):
             return delivery.deny("new-value-needs-the-teams-checker")
         # A row, an order that names codes and a label that asks are never an ordinary question.
         if (not decision.allowed and not acting and not acts("\n".join(texts)) and not actionable(str(given.get("asker")))
