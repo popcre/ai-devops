@@ -214,7 +214,11 @@ def data_asks(text: str, suffix: str) -> bool:
         return worded(text)
 
 
-def holds_action(data: bytes, name: str = "") -> bool:
+def orders_value(text: str) -> bool:
+    return any(value_request(plain(part)) for part in pieces(text))
+
+
+def holds_action(data: bytes, name: str = "", *, outbound: bool = False) -> bool:
     suffix = Path(name.replace("\\", "/")).suffix.lower()
     if len(data) > delivery.MAX_BYTES:
         # Pictures and video are not judged at any size. Text is, up to its own limit.
@@ -225,7 +229,8 @@ def holds_action(data: bytes, name: str = "") -> bool:
             return False
     if suffix in OFFICE or data.startswith(b"PK\x03\x04"):
         try:
-            return actionable(office_text(data))
+            text = office_text(data)
+            return actionable(text) or (outbound and orders_value(text))
         except Unreadable:
             if suffix in WORKBOOKS:
                 raise
@@ -235,7 +240,8 @@ def holds_action(data: bytes, name: str = "") -> bool:
                            "replace" if suffix in IMPORT_FILES else "strict")
     except UnicodeDecodeError:
         return False
-    return acts(text) or (data_asks(text, suffix) if suffix in IMPORT_FILES else worded(text))
+    return acts(text) or (data_asks(text, suffix) if suffix in IMPORT_FILES else worded(text)) or (
+        outbound and orders_value(text))
 
 
 def records(value):
@@ -497,14 +503,14 @@ def check(event: dict, guard: delivery.DeliveryGuard | None) -> delivery.Decisio
                 and not actionable(given["asker"]) and not value_request(given["asker"])):
             return delivery.Decision(True, "checked-by-the-teams-server")
         files = list(attachments(given, cwd))
-        acting = [data for data, name in files if holds_action(data, name)]
+        acting = [data for data, name in files if holds_action(data, name, outbound=True)]
         # A long table can split its subject and its rows across separate values.
         texts = list(leaves(given))
         encoded = [inner for text in texts if len(text) >= 24 and (inner := file_bytes(text)) and not inner[1]]
-        if (not acting and not any(holds_action(*inner) for inner in encoded)
+        if (not acting and not any(holds_action(*inner, outbound=True) for inner in encoded)
                 and not any(map(actionable, texts)) and not any(map(acts, ["\n".join(texts), *records(given)]))
                 # An order about one value may name no division, and its page or type may stand in another value.
-                and not any(value_request(plain(part)) for part in pieces("\n".join(texts)))
+                and not orders_value("\n".join(texts))
                 # One request can be split over a subject, a body and named values.
                 and not worded("\n".join(leaves(given, PROSE_KEYS))) and not any(map(row_asks, named_values(given)))):
             return allowed

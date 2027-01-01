@@ -292,6 +292,10 @@ def value_order(text: str) -> bool:
             near = " ".join(text[found.end():].split()[:14])
             if VALUE.search(near) or re.search(rf"(?i)\b{THINGS}\b", near) or VALUE.search(found[0]):
                 return True
+            # A leading subject can sit immediately before the order: "For MG03, please request Cork."
+            lead = text[max(0, found.start() - 100):found.start()].rstrip(" \t,:;-")
+            if any(subject.end() == len(lead) for subject in VALUE.finditer(lead)):
+                return True
     return False
 
 
