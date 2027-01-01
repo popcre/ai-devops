@@ -1,9 +1,12 @@
 """Requests for new merchandise values. Every product, value and chat here is made up."""
 
+import base64
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from tools.repo_knowledge import before_tool, delivery, staff_question
@@ -33,6 +36,7 @@ ORDERS = (
     "Please use the Request MG Code page to request Cork.", "Please remove MG03 T9.", "Please switch off the MG value Cork.",
     "- Request MG03 Cork for Figural\n- Request MG03 Felt for Framed", "Please rename the MG02 Figural to Figure.",
     "Don't forget to request the MG03 Cork.", "<p>Please <b>request</b> the MG&#48;3 Cork</p>",
+    "For MG03, please request Cork.", "For MG02, could you request Figural?",
 )
 ORDINARY = (
     "Good morning, how are the samples looking?", "Did you request the MG03 value Cork?",
@@ -60,6 +64,18 @@ class TestValueRequest(unittest.TestCase):
         event = {"tool_name": "mcp__mail__send_email", "tool_input": {
             "to": "fern@example.com", "subject": "New ColdLion value", "body": "Please request it today: Cork."}}
         self.assertFalse(before_tool.check(event, None).allowed)
+
+    def test_value_requests_in_attachments(self):
+        for text, allowed in (("Please request Cork for generic Object > Figural.", False),
+                              ("For MG03, please request Cork.", False),
+                              ("Did you request the MG03 value Cork?", True)):
+            document = io.BytesIO()
+            with zipfile.ZipFile(document, "w") as archive:
+                archive.writestr("word/document.xml", f"<document><p><t>{text}</t></p></document>")
+            for name, data in (("note.txt", text.encode()), ("note.docx", document.getvalue())):
+                event = {"tool_name": SEND, "tool_input": {"chat_id": GROUP, "text": "See attached.",
+                         "attachments": [{"filename": name, "contentBase64": base64.b64encode(data).decode()}]}}
+                self.assertEqual(before_tool.check(event, None).allowed, allowed, (name, text))
 
     def test_an_ordinary_message_still_passes(self):
         for text in ORDINARY:
