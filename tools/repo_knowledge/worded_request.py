@@ -293,8 +293,8 @@ CHANGING = (r"(?:renam|remov|delet|retir|disabl|enabl|(?:de-?|re-?)?activat|assi
             r"|updat|correct|edit|swap|transfer|relocat|convert|discontinu|drop|clos|split|shift)\w*")
 NEW_VERB = re.compile(rf"""(?xi)
     \b(?:request|create|add|submit|enter|file|raise|introduce|set\s+up|make|ask\s+for)\b
-    (?!\s+(?:mg\s+codes?\s+(?:page|screen)|(?:\w+\s+){{0,3}}?(?:to\s+{CHANGING}|{CHANGING}|removal))\b){HARMLESS}
-  | \bbe\s+(?:added|created|introduced|requested|submitted|filed|raised)\b
+    (?!\s+(?:mg\s+codes?\s+(?:page|screen)|(?:(?!(?:and|or|then)\b)\w+\s+){{0,3}}?(?:to\s+{CHANGING}|{CHANGING}|removal))\b){HARMLESS}
+  | \b(?:be|get{HARMLESS}(?:\s+\w+){{1,14}}?)\s+(?:added|created|introduced|requested|submitted|filed|raised)\b
   | \b(?:needs?|wants?|requires?)\s+(?:\w+\s+){{0,2}}?(?:new|another|additional)\b
 """)
 

@@ -116,7 +116,8 @@ class TestValueRequest(unittest.TestCase):
             # Owner ruling Q244: an approval never releases a new MG02 or MG03 value. Other approved orders still go.
             for text in (TEXT, *ORDERS[:3], "For MG03, please request Cork.", "Under Object > Figural, please request Cork.",
                          "MG01 is Object. Please add Cork under Object > Figural.", "MG03 Cork must be introduced.",
-                         "Please put Cork under Object > Figural.", "Please rename the MG03 Felt and add Cork."):
+                         "Please put Cork under Object > Figural.", "Please rename the MG03 Felt and add Cork.",
+                         "Please add MG03 Cork and remove Felt.", "Please rename MG03 Felt and get Cork added."):
                 self.assertFalse(sent(text), text)
             for text in ("Please remove MG03 T9.", "Please switch off the MG value Cork.", "Please request a new MG01 value Cork.",
                          "Please rename MG03 Cork to Corked. The new samples arrived.", "Please rename the new MG03 Cork to Corked.",
