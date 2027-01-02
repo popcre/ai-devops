@@ -138,9 +138,11 @@ def reuse_problem(row, parent, same_name, tree, rows):
     """(why a new MG02 or MG03 may not reuse an existing name, or None; the shared codes it replaces)."""
     div, t, cat = row_key(row)
     here = [n for n in tree if n["division"] == div and n["mg_type"] == t]
+    # A ColdLion rename can reach us before the nightly tree refresh.
+    live_twins = {(c["cat"], c["code"]) for c in same_name}
     # A value with a blank category still belongs to its parent: ColdLion has a few MG03 codes like that.
     twins = [n for n in here if n["category"] in (cat, "") and norm(n["parent"]) == norm(parent)
-             and norm(n["name"]) == norm(row["name"])]
+             and ((n["category"], n["code"]) in live_twins or norm(n["name"]) == norm(row["name"]))]
     shared = {n["code"] for n in twins}
     split, keeper = read_split(row)
     split_categories = set()
