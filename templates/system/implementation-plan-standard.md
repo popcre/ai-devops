@@ -60,6 +60,8 @@ Mark each LOCKED (do not relitigate) or OPEN (implementer's judgment).
 ## 9. The plan — numbered, ordered steps
 Per step: target files (file:line/function), intended behavior when done,
 dependencies, and a verification gate — "you'll know it worked when ___."
+Verify changes immediately with automated tests, sandbox proof,
+and a direct or manual live check.
 Nothing may be future-dated unless it genuinely must wait for a future date:
 if a check, job, or verification can be safely run manually now in order to
 complete a task, run it now and close the issue the same day; never specify

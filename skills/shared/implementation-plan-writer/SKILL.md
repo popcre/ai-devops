@@ -85,8 +85,10 @@ thin plan costs a whole session of rediscovery and a wrong build.
      (hold windows, cool-downs, retry delays, idle limits). A closed or
      resolved item never holds anything (owner rule 2026-11-20).
    - **Nothing future-dated unless it must; run manually now to finish (owner
-     rulings 2026-12-28, 2026-12-30):** never future-date a task, check, job,
-     or follow-up unless it genuinely must wait for a future date. If a check,
+     rulings 2026-12-28, 2026-12-30):** verify changes immediately with
+     automated tests, sandbox proof, and a direct or manual live check.
+     Never future-date a task, check, job, or follow-up unless it genuinely
+     must wait for a future date. If a check,
      job, or verification can be safely run manually now in order to complete
      a task, run it now and close the issue the same day. Do not specify
      multi-day soak windows, multi-night rehearsals, or future-dated scheduled

@@ -66,6 +66,14 @@ for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBA
     || fail "$(basename "$client_file") still routes live prose to u2giants/shared-db"
 done
 
+# The December 30 scheduling rule extends the December 28 verification rule.
+for guide in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL" \
+  "$REPO_ROOT/templates/system/implementation-plan-standard.md" \
+  "$REPO_ROOT/skills/shared/implementation-plan-writer/SKILL.md"; do
+  grep -qzE 'automated tests,[[:space:]]+sandbox proof,[[:space:]]+and a direct or manual live check' "$guide" \
+    || fail "$guide lost the immediate verification requirements"
+done
+
 # The Entire trial ended November 4, 2026 (#2022, not adopted). Every client
 # global must carry the same short "ended" notice and no live trial policy.
 for client_file in "$CLAUDE_GLOBAL" "$CODEX_GLOBAL" "$ZCODE_GLOBAL" "$MIMO_GLOBAL" "$ANTIGRAVITY_GLOBAL"; do
