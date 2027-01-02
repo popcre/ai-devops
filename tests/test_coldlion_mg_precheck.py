@@ -219,6 +219,14 @@ class ParentAndSplitTests(unittest.TestCase):
         self.assertIn("own value with this name (U)", self.blocks(self.add("03", "U9", "Suitcase", f"{HARD} > L1 Lift-off"))[0])
         self.assertIn("tree CSV", mg.check(self.add("02", "H9", "Hamper", HARD), self.codes)[0][1])
 
+    def test_add_uses_coldlion_name_before_tree_refresh(self):
+        same, other = f"{SOFT} > H1 Hamper", f"{HARD} > L1 Lift-off"
+        for c, name, parent, elsewhere in (("X1", "Oxford", same, other), ("U", "Suitcase", other, same)):
+            with self.subTest(code=c):
+                stale = [{**n, "name": "Nonwoven"} if n["code"] == c else n for n in self.tree]
+                self.assertIn(f"own value with this name ({c})", self.blocks(self.add("03", "Z9", name, parent), tree=stale)[0])
+                self.assertEqual(self.blocks(self.add("03", "Z9", name, elsewhere), tree=stale), [])
+
     def test_a_link_stored_twice_counts_its_items_together(self):
         twice = self.tree + [node("02", "H1", "Hamper", HARD, "15"), node("02", "H1", "Hamper", HARD, "15")]
         self.assertIn("own value", self.blocks(self.add("02", "H9", "Hamper", HARD), tree=twice)[0])  # 30 against 20
